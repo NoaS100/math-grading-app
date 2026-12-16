@@ -87,7 +87,7 @@ async function pageCanvas(pg) {
 
 /* ------------------------------------------------------------ asking Claude */
 const ERR = {
-  rate_limited: 'הגעת למגבלת השימוש של Claude לעכשיו. כל מה שנבדק נשמר. אפשר להמשיך מאוחר יותר (בדרך כלל אחרי כמה שעות) בלחיצה על „המשך בדיקה”.',
+  rate_limited: 'הגעת למגבלת השימוש של Claude לעכשיו. כל מה שנבדק נשמר. אפשר להמשיך מאוחר יותר (בדרך כלל אחרי כמה שעות).',
   not_granted: 'צריך לאשר ל־Claude לעבוד מהדף הזה. לחצי שוב ואשרי בחלון שנפתח.',
   invalid_json: 'Claude ענה, אבל לא בצורה שהדף מבין. אפשר לנסות שוב.',
   cancelled: 'נעצר.',
@@ -252,7 +252,26 @@ async function vSetup(eid) {
 }
 
 /* ------------------------------------------------------------ the grading run (lives across screens) */
-const R = { eid: null, running: false, ctl: null, now: '', paused: '', onChange: null };
+const R = { eid: null, running: false, ctl: null, now: '', paused: '', onChange: null, left: 0, resumeAt: 0, timer: null, tries: 0 };
+/* the usage limit: wait, then go on by itself (every 20 minutes, for up to 8 hours), while this window stays open */
+const RETRY_MIN = 20, RETRY_MAX = 24;
+function waitAndResume() {
+  clearTimeout(R.timer);
+  if (R.tries >= RETRY_MAX) { R.resumeAt = 0; R.paused = 'ניסיתי להמשיך לבד כל 20 דקות במשך 8 שעות, והמגבלה עוד לא נגמרה. אפשר ללחוץ על „המשך בדיקה” מאוחר יותר.'; keepAwake(false); tick(); return; }
+  R.tries++; R.resumeAt = Date.now() + RETRY_MIN * 60e3;
+  R.timer = setTimeout(() => { R.resumeAt = 0; if (!R.running && R.eid) run(R.eid, R.left, true); }, RETRY_MIN * 60e3);
+  keepAwake(true);
+}
+function cancelResume() { clearTimeout(R.timer); R.timer = null; R.resumeAt = 0; R.tries = 0; keepAwake(R.running); tick(); }
+/* ask the computer not to dim or sleep while grading or waiting; works while the window is in front */
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && navigator.wakeLock && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (R.running || R.resumeAt)) keepAwake(true); });
 const tick = () => R.onChange?.();
 async function activeRules() { return (await list(path('rules')).catch(() => [])).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text); }
 
@@ -307,9 +326,13 @@ async function gradeStudent(ex, rubric, stu, rules) {
   }
   await patch(sp, { status: 'review', gradedAt: Date.now(), skipped });
 }
-async function run(eid, limit) {
+async function run(eid, limit, auto) {
   if (R.running) return;
-  Object.assign(R, { eid, running: true, paused: '', now: 'מתחיל…', ctl: new AbortController() }); tick();
+  clearTimeout(R.timer); R.timer = null; R.resumeAt = 0;
+  if (!auto) R.tries = 0;
+  Object.assign(R, { eid, running: true, paused: '', now: auto ? 'ממשיך לבד אחרי ההפסקה…' : 'מתחיל…', ctl: new AbortController(), left: limit }); tick();
+  keepAwake(true);
+  let limited = false;
   try {
     const ex = await getDoc(path('exams', eid));
     const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
@@ -318,13 +341,14 @@ async function run(eid, limit) {
       const st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
       const next = st.find(s => s.status === 'running') || st.find(s => s.status === 'new');
       if (!next) break;
-      try { await gradeStudent(ex, rubric, next, rules); }
+      try { await gradeStudent(ex, rubric, next, rules); R.left = limit; R.tries = 0; }
       catch (e) {
         console.error(e);
         const sp = path('exams', eid, 'students', next.id);
         if (e?.code === 'rate_limited' || e?.code === 'cancelled' || e?.name === 'AbortError' || R.ctl.signal.aborted) {
           await patch(sp, { status: 'new' });               // what was graded stays; it continues from here
           R.paused = R.ctl.signal.aborted ? 'הבדיקה נעצרה. אפשר להמשיך מתי שתרצי.' : errText(e);
+          if (e?.code === 'rate_limited' && !R.ctl.signal.aborted) { limited = true; R.left = limit + 1; }   // this paper was not finished
           break;
         }
         await patch(sp, { status: 'error', error: errText(e) });
@@ -332,9 +356,13 @@ async function run(eid, limit) {
       }
       tick();
     }
-  } finally { R.running = false; R.now = ''; tick(); }
+  } finally {
+    R.running = false; R.now = '';
+    if (limited && R.autoOn !== false) waitAndResume(); else keepAwake(false);
+    tick();
+  }
 }
-function stop() { if (R.running) { R.running = false; R.ctl?.abort(); } }
+function stop() { if (R.running) { R.running = false; R.ctl?.abort(); } cancelResume(); }
 
 /* ------------------------------------------------------------ screen: one exam */
 const ST = {
@@ -371,11 +399,19 @@ async function vExam(eid) {
       const pilot = done === 0;
       if (pilot) kids.push(h('p', {}, 'נתחיל בשני מבחנים בלבד. תעברי עליהם ותתקני מה שצריך. ההערות שלך ייכנסו לבדיקה של כל השאר.'));
       else if (ok < Math.min(2, done)) kids.push(h('p', {}, 'כדאי קודם לעבור על המבחנים שנבדקו ולתקן, כדי ש־Claude ילמד מההערות שלך.'));
-      kids.push(h('div', { class: 'row' }, pilot
+      if (!(R.resumeAt && mine)) kids.push(h('div', { class: 'row' }, pilot
         ? h('button', { class: 'btn', onclick: () => run(eid, 2) }, 'בדיקת 2 מבחנים ראשונים')
-        : h('button', { class: 'btn' + (ok < Math.min(2, done) ? ' sec' : ''), onclick: () => run(eid, 1e9) }, R.paused && mine ? `המשך בדיקה (${left})` : `בדיקת כל השאר (${left})`)));
+        : h('button', { class: 'btn' + (ok < Math.min(2, done) ? ' sec' : ''), onclick: () => { R.autoOn = true; run(eid, 1e9); } }, R.paused && mine ? `המשך בדיקה (${left})` : `בדיקת כל השאר (${left})`)));
     } else kids.push(h('p', { class: 'ok' }, 'כל המבחנים נבדקו.'), h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים'));
-    if (R.paused && mine && !R.running) kids.push(h('div', { class: 'pause' }, R.paused));
+    if (R.paused && mine && !R.running) kids.push(h('div', { class: 'pause' }, R.resumeAt ? 'הגעת למגבלת השימוש של Claude לעכשיו. כל מה שנבדק נשמר.' : R.paused));
+    if (R.resumeAt && mine && !R.running) {
+      const hm = new Date(R.resumeAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+      kids.push(h('div', { class: 'wait' },
+        h('p', {}, h('b', {}, `אמשיך לבד בשעה ${hm}`), ', ואם המגבלה עוד לא נגמרה, אנסה שוב כל 20 דקות (עד 8 שעות).'),
+        h('p', { class: 'small' }, 'כדי שזה יעבוד: להשאיר את החלון הזה פתוח, ושהמחשב לא ייכנס לשינה (מחשב נייד: מחובר לחשמל, בלי לסגור את המכסה).'),
+        h('div', { class: 'row' }, h('button', { class: 'btn sec', onclick: () => run(eid, R.left || 1e9) }, 'לנסות עכשיו'),
+          h('button', { class: 'lnk', onclick: () => { R.autoOn = false; cancelResume(); } }, 'לא להמשיך לבד'))));
+    }
     set(progBox, kids);
   }
   async function upload(files) {
@@ -461,7 +497,7 @@ async function vPaper(eid, sid) {
   /* ---------------- state ---------------- */
   const results = stu.results || {};                       // a private copy (getDoc clones), safe to edit
   const pages = await Promise.all(stu.pages.map(pageCanvas));
-  const S = { sel: null, adding: false, undo: [], saveT: null, lay: {}, draft: {}, qdraft: {}, answers: {}, busy: {} };
+  const S = { sel: null, adding: false, undo: [], saveT: null, lay: {}, draft: {}, answers: {}, busy: {} };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
@@ -679,13 +715,17 @@ async function vPaper(eid, sid) {
     const pn = pnEls[n - 1], top = pn.scrollTop, kids = [];
     const rs = pagesFor(n);
     kids.push(h('div', { class: 'phead' }, h('b', {}, `דף ${n}`), rs.length ? ' · ' + rs.map(r => `שאלה ${r.q}`).join(', ') : drafts.has(n) ? ' · טיוטה, לא נבדק' : ' · אין כאן שאלה שנבדקה'));
-    for (const r of rs) if (S.answers[r.q] && r.firstPage === n) kids.push(S.answers[r.q]);
+    for (const r of rs) if (S.answers[r.q]?.page === n) kids.push(S.answers[r.q].el);   // Claude's answer, beside the page she asked from
     // decisions waiting for her, on the part that starts on this page
-    for (const r of rs) (r.pending || []).forEach(d => {
+    for (const r of rs) (r.pending || []).forEach((d, di) => {
       if (partPage(r, d.part) !== n) return;
+      const id = `d:${r.q}:${di}`;
       kids.push(h('div', { class: 'pend' + (d.chosen == null ? '' : ' done') }, h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${d.part}: `), d.text),
         h('div', { class: 'opts' }, (d.options || []).map((op, j) => h('button', { class: 'opt' + (d.chosen === j ? ' on' : ''),
-          onclick: () => { snapshot(); d.chosen = j; save(); changed(r.q); } }, op.label, h('small', { class: 'ltr' }, `${fmt(op.score)}%`))))));
+          onclick: () => { snapshot(); d.chosen = j; save(); changed(r.q); } }, op.label, h('small', { class: 'ltr' }, `${fmt(op.score)}%`)))),
+        // none of the options fits: tell Claude in her own words, and it decides this one her way
+        h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
+          askForm(id, 'למשל: הנימוק מלא, לא מורידים כאן כלום', (t, say) => sendFeedback(r.q, t, null, say, { index: di, decision: d })))));
     });
     // the marks on this page, top to bottom
     const ms = rs.flatMap(r => (r.marks || []).map((m, i) => ({ r, m, i, key: `${r.q}:${i}` }))).filter(x => x.m.page === n)
@@ -699,7 +739,7 @@ async function vPaper(eid, sid) {
         on ? editor(markOf(x.key)) : null));
     }
     // a comment on a whole question, beside its first page
-    for (const r of rs) if (r.firstPage === n) kids.push(h('details', { class: 'qfb', open: !!S.qdraft[r.q] },
+    for (const r of rs) if (r.firstPage === n) kids.push(h('details', { class: 'qfb', open: !!S.draft['q:' + r.q] },
       h('summary', {}, `הערה ל־Claude על שאלה ${r.q} כולה`),
       h('p', { class: 'small' }, 'Claude יבדוק את השאלה שוב לפי מה שכתבת, ויציע לשמור את זה ככלל.'),
       askForm('q:' + r.q, 'למשל: בסעיף ג על סקיצה בלי חישוב לא נותנים ניקוד חלקי', (t, say) => sendFeedback(r.q, t, null, say))));
@@ -709,7 +749,7 @@ async function vPaper(eid, sid) {
 
   /* ---------------- asking Claude about a question or one mark ---------------- */
   function askForm(id, placeholder, go_) {
-    const ta = h('textarea', { placeholder, value: S.draft[id] || '', oninput: e => { S.draft[id] = e.target.value; if (id.startsWith('q:')) S.qdraft[id.slice(2)] = !!e.target.value; } });
+    const ta = h('textarea', { placeholder, value: S.draft[id] || '', oninput: e => { S.draft[id] = e.target.value; } });
     const out = h('div');
     const btn = h('button', { class: 'btn blue', disabled: !!S.busy[id], onclick: async () => {
       const t = ta.value.trim(); if (!t || S.busy[id]) return;
@@ -722,7 +762,7 @@ async function vPaper(eid, sid) {
     } }, 'שליחה ל־Claude');
     return [ta, h('div', { class: 'row', style: 'margin-top:8px' }, btn), out];
   }
-  async function sendFeedback(q, comment, markIndex, onTick) {
+  async function sendFeedback(q, comment, markIndex, onTick, dec) {
     const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
     const pgs = (qmap?.pages || [...new Set(res.parts.map(p => p.page))]).filter(p => pages[p - 1]);
     if (!pgs.length) throw { code: 'no_pages', message: 'לא נמצאו הדפים של השאלה' };
@@ -734,24 +774,27 @@ async function vPaper(eid, sid) {
     const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
     const out = await ask(G.feedbackPrompt({ q, points: 100 / (track() === 'full' ? 5 : 3), rules: A.rules, rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
       sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
-      mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null }), used.map(v => v.blob), undefined, onTick);
+      mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
+      decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick);
     if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
     snapshot();
     const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
     const nr = G.toPage(out.result, used, pgs); G.snapAll(nr, n => pages[n - 1]);
     nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || []; results[q] = nr; S.sel = null; save();
-    stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, answer: out.answer || '', at: Date.now() }];
+    stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, decision: dec ? dec.decision.text : null, answer: out.answer || '', at: Date.now() }];
     patch(sp, { feedback: stu.feedback });
     const rule = out.rule;
-    S.answers[q] = h('div', { class: 'answer' }, h('b', {}, `Claude, על שאלה ${q}:`), h('div', { class: 'ans' }, out.answer || 'עודכן.'),
+    const at = dec ? partPage(res, dec.decision.part) : markIndex != null ? res.marks?.[markIndex]?.page : null;
+    const ansPage = pages[at - 1] ? at : res.firstPage;
+    S.answers[q] = { page: ansPage, el: h('div', { class: 'answer' }, h('b', {}, `Claude, על שאלה ${q}:`), h('div', { class: 'ans' }, out.answer || 'עודכן.'),
       rule?.text && rule.general !== false ? h('div', { class: 'msg' }, h('p', {}, 'לשמור את זה ככלל?'), h('p', {}, h('b', {}, rule.text)),
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: async ev => { await addRule(rule.text, `${ex.title}, ${stu.name}`); set(ev.target.closest('.msg'), '✓ נשמר ב„הכללים שלי”, לכל המבחנים מעכשיו.'); } }, 'כן, לכל המבחנים'),
           h('button', { class: 'btn sec', onclick: async ev => { ex.notes = [...(ex.notes || []), rule.text]; await patch(path('exams', eid), { notes: ex.notes }); set(ev.target.closest('.msg'), '✓ נשמר למבחן הזה בלבד.'); } }, 'רק למבחן הזה'),
           h('button', { class: 'lnk', onclick: ev => ev.target.closest('.msg').remove() }, 'רק לתלמיד הזה'))) : null,
-      h('button', { class: 'lnk', onclick: () => { delete S.answers[q]; drawPanel(res.firstPage); } }, 'סגירה'));
+      h('button', { class: 'lnk', onclick: () => { delete S.answers[q]; drawPanel(ansPage); } }, 'סגירה')) };
     oldPages.forEach(n => drawPage(n)); changed(q);
-    pnEls[res.firstPage - 1]?.scrollTo({ top: 0, behavior: 'smooth' });
+    drawPanel(ansPage); pnEls[ansPage - 1]?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function approve() {

@@ -306,6 +306,11 @@ ${JSON.stringify(args.previous)}
 ${args.mark ? `
 HER COMMENT IS ABOUT THIS MARK of the earlier result (marks[${args.mark.index}]):
 ${JSON.stringify(args.mark.mark)}
+` : ''}${args.decision ? `
+HER COMMENT ANSWERS THIS OPEN DECISION of the earlier result (pending[${args.decision.index}]):
+${JSON.stringify(args.decision.decision)}
+None of the options you offered was right. Decide it the way she says: set the scores and marks of that part
+accordingly, and REMOVE this item from "pending" (do not ask it again). Keep the other pending items.
 ` : ''}
 THE TEACHER'S COMMENT (she is the authority; apply it):
 <comment>
