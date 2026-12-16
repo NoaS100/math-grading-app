@@ -1,0 +1,777 @@
+/* בודקת: the app. Screens, saved data, and the grading run.
+ * Data lives in this teacher's private space (db: data/users/<her id>/app/...), page images in assets.
+ * Claude calls go through `sample`, on her own Claude plan. */
+(function () {
+'use strict';
+const G = window.Grader;
+if (window.pdfjsLib && globalThis.pdfjsWorker) pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+
+/* ------------------------------------------------------------ small helpers */
+const $ = id => document.getElementById(id);
+const main = $('main');
+function h(tag, attrs, ...kids) {             // build DOM; text always goes in as text, never as markup
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k === 'value' || (k in e && typeof v !== 'string')) e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+  return e;
+}
+const set = (el, ...kids) => { el.replaceChildren(...kids.flat(9).filter(k => k != null && k !== false)); return el; };
+let tt; const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3800); };
+const fmt = n => G.fmt(n);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const today = () => new Date().toISOString().slice(0, 10);
+const heDate = d => d ? d.split('-').reverse().join('.') : '';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const go = hash => { if (location.hash === '#' + hash) route(); else location.hash = hash; };
+/* a button that asks once more before doing something that cannot be undone */
+function sure(label, fn, cls = 'danger') {
+  let armed = false, t;
+  const b = h('button', { class: cls, onclick: async () => {
+    if (!armed) { armed = true; b.textContent = 'בטוח? לחצי שוב'; t = setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
+    clearTimeout(t); b.disabled = true; await fn();
+  } }, label);
+  return b;
+}
+
+/* ------------------------------------------------------------ platform */
+const A = { db: null, assets: null, sample: null, dl: null, uid: null, root: '', rules: '', lim: null, urls: new Map() };
+async function use(name) { try { return await window.claude.use(name); } catch { return null; } }
+async function connect() {
+  for (let i = 0; i < 100 && !window.claude?.use; i++) await sleep(100);
+  if (!window.claude?.use) return false;
+  const [db, user, assets, sample, dl] = await Promise.all(['db', 'user', 'assets', 'sample', 'downloads'].map(use));
+  Object.assign(A, { db, assets, sample, dl });
+  if (!db || !user) return false;
+  A.uid = await user.id();
+  A.root = `data/users/${A.uid}/app`;
+  if (sample) A.lim = await sample.limits().catch(() => null);
+  return true;
+}
+const path = (...s) => [A.root, ...s].join('/');
+async function getDoc(p) { const s = await A.db.doc(p).get(); return s.exists ? { ...s.data(), id: s.id || s.data().id || p.split('/').pop() } : null; }
+async function list(p) { const s = await A.db.collection(p).get(); return s.docs.map(d => ({ ...d.data(), id: d.id || d.data().id })); }
+const wq = {};
+function write(p, fn) {                       // one write at a time per document
+  const run = (wq[p] || Promise.resolve()).then(fn);
+  wq[p] = run.catch(e => { console.error(e); toast('השמירה לא הצליחה. כדאי לבדוק את החיבור לאינטרנט.'); });
+  return run;
+}
+const put = (p, data) => write(p, () => A.db.doc(p).set(data));
+const patch = (p, data) => write(p, () => A.db.doc(p).update(data));
+const del = p => write(p, () => A.db.doc(p).delete());
+const blobUrl = id => A.urls.get(id) || '/_blob/' + id;
+
+/* page images: load once, keep a few in memory */
+const pageCache = new Map();
+async function pageCanvas(pg) {
+  const key = pg.asset + ':' + (pg.rotate || 0);
+  if (pageCache.has(key)) { const c = pageCache.get(key); pageCache.delete(key); pageCache.set(key, c); return c; }
+  const img = new Image(); img.crossOrigin = 'anonymous'; img.src = blobUrl(pg.asset);
+  await img.decode();
+  let c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  if (pg.rotate) c = G.rotate(c, pg.rotate);
+  pageCache.set(key, c);
+  while (pageCache.size > 40) pageCache.delete(pageCache.keys().next().value);
+  return c;
+}
+
+/* ------------------------------------------------------------ asking Claude */
+const ERR = {
+  rate_limited: 'הגעת למגבלת השימוש של Claude לעכשיו. כל מה שנבדק נשמר. אפשר להמשיך מאוחר יותר (בדרך כלל אחרי כמה שעות) בלחיצה על „המשך בדיקה”.',
+  not_granted: 'צריך לאשר ל־Claude לעבוד מהדף הזה. לחצי שוב ואשרי בחלון שנפתח.',
+  invalid_json: 'Claude ענה, אבל לא בצורה שהדף מבין. אפשר לנסות שוב.',
+  cancelled: 'נעצר.',
+  image_rejected: 'Claude לא קיבל את התמונות של הדפים.',
+  prompt_too_large: 'הבקשה גדולה מדי בשביל Claude. אולי המחוון ארוך מאוד?',
+};
+const errText = e => ERR[e?.code] || 'משהו השתבש בחיבור ל־Claude. אפשר לנסות שוב.';
+async function ask(prompt, images, signal) {
+  if (!A.sample) throw { code: 'no_sample' };
+  const opts = { modelTier: 'complex', cache: false, signal };
+  if (images?.length) opts.images = images;
+  const v = await A.sample.json(prompt, opts);
+  if (!v || typeof v !== 'object') throw { code: 'invalid_json' };
+  return v;
+}
+const maxImages = () => Math.max(2, A.lim?.images?.maxCount || 20);
+
+/* ------------------------------------------------------------ routing */
+const views = { exams: vExams, new: vNew, setup: vSetup, exam: vExam, paper: vPaper, table: vTable, rules: vRules };
+let leave = null, leaveWide = false;
+async function route() {
+  if (leave) { try { leave(); } catch {} leave = null; }
+  if (leaveWide) { main.classList.remove('wide'); leaveWide = false; }
+  const [name, ...args] = (location.hash.slice(1) || 'exams').split('-');
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.n === (name === 'rules' ? 'rules' : 'exams')));
+  set(main, h('p', { class: 'empty' }, h('span', { class: 'spin' }), ' רגע, טוען…'));
+  window.scrollTo(0, 0);
+  if (!A.db) return;
+  try { await (views[name] || vExams)(...args); }
+  catch (e) { console.error(e); set(main, h('div', { class: 'msg err' }, 'משהו השתבש בטעינת המסך. אפשר לרענן את הדף.')); }
+}
+window.addEventListener('hashchange', route);
+
+/* ------------------------------------------------------------ screen: my exams */
+async function vExams() {
+  const exams = (await list(path('exams'))).sort((a, b) => (b.created || 0) - (a.created || 0));
+  const counts = await Promise.all(exams.map(e => list(path('exams', e.id, 'students')).catch(() => [])));
+  const cards = exams.map((e, i) => {
+    const st = counts[i], wait = st.filter(s => s.status === 'review').length, ok = st.filter(s => s.status === 'approved').length;
+    const [cls, text, btn, to] = e.status !== 'ready' ? ['s-draft', 'צריך לאשר איך Claude הבין את המחוון', 'להמשיך', 'setup-' + e.id]
+      : !st.length ? ['s-draft', 'עוד לא הועלו מבחנים', 'להעלות מבחנים', 'exam-' + e.id]
+      : wait ? ['s-wait', `${wait} מבחנים מחכים לך`, 'לעבור על המבחנים', 'exam-' + e.id]
+      : ok === st.length ? ['s-done', 'כל המבחנים אושרו', 'לטבלת הציונים', 'table-' + e.id]
+      : ['s-wait', `${ok} מתוך ${st.length} אושרו`, 'להמשיך', 'exam-' + e.id];
+    return h('div', { class: 'exam ' + cls },
+      h('h3', {}, e.title || 'מבחן'), h('div', { class: 'meta' }, [e.cls, heDate(e.date), st.length ? `${st.length} תלמידים` : ''].filter(Boolean).join(' · ')),
+      h('div', { class: 'status' }, h('span', { class: 'dot' }), text),
+      h('a', { class: 'btn', href: '#' + to }, btn));
+  });
+  set(main,
+    h('div', { class: 'top' },
+      h('div', {}, h('h1', {}, 'המבחנים שלך'), h('p', { class: 'lead' }, 'כל מבחן אומר לך מה השלב הבא. לחצי על הכפתור בכרטיס.')),
+      h('a', { class: 'btn', href: '#new' }, '+ מבחן חדש')),
+    cards.length ? h('div', { class: 'cards' }, cards)
+      : h('div', { class: 'box' }, h('h2', {}, 'עוד אין כאן מבחנים'), h('p', { class: 'lead' }, 'מתחילים ב„מבחן חדש”: מעלים את המחוון, Claude קורא אותו ומסביר איך הבין, ואחר כך מעלים את המבחנים הסרוקים.')),
+    h('p', { class: 'small', id: 'usage' }));
+  if (A.assets) A.assets.list().then(r => { const mb = (r?.usage?.bytes ?? r?.usage?.usedBytes); if (mb != null && $('usage')) $('usage').textContent = `נפח תמונות שמור: ${Math.round(mb / 1048576)} MB`; }).catch(() => {});
+}
+
+/* ------------------------------------------------------------ screen: new exam */
+function vNew() {
+  let file = null;
+  const msg = h('div', { class: 'msg' });
+  const fn = h('div', { class: 'fn' });
+  const drop = h('label', { class: 'drop' },
+    h('div', { class: 'big' }, 'המחוון'), h('div', {}, 'קובץ Word ‏(docx) עם הפתרון, החלוקה לסעיפים וההורדות'), fn,
+    h('input', { type: 'file', accept: '.docx,.txt,.md', onchange: e => { file = e.target.files[0]; fn.textContent = file ? '✓ ' + file.name : ''; drop.classList.toggle('has', !!file); go_.disabled = !file; } }));
+  const title = h('input', { id: 'exName', placeholder: 'למשל: מתכונת 1' });
+  const cls = h('input', { id: 'exClass', placeholder: 'למשל: יא5' });
+  const date = h('input', { id: 'exDate', type: 'date', value: today() });
+  const go_ = h('button', { class: 'btn', disabled: true, onclick: start }, 'Claude, תקרא את המחוון');
+  async function start() {
+    if (!A.sample) { set(msg, 'אין חיבור ל־Claude בתצוגה הזו.'); msg.className = 'msg err'; return; }
+    go_.disabled = true; msg.className = 'msg';
+    set(msg, h('span', { class: 'spin' }), ' Claude קורא את המחוון ובודק אותו. זה לוקח בערך דקה או שתיים. לא לסגור את החלון.');
+    try {
+      const text = /\.docx$/i.test(file.name) ? await G.docxText(file) : await file.text();
+      if (text.length < 200) throw { mine: 'לא מצאתי טקסט בקובץ. האם זה המחוון?' };
+      const u = await ask(G.understandPrompt({ rubricText: text, rules: A.rules }));
+      const id = newId();
+      await put(path('exams', id, 'files', 'rubric'), { text: text.slice(0, 240000) });
+      await put(path('exams', id), { id, title: title.value.trim() || u.title || 'מבחן', cls: cls.value.trim(), date: date.value, created: Date.now(), status: 'setup', understanding: u, notes: [] });
+      go('setup-' + id);
+    } catch (e) {
+      console.error(e); msg.className = 'msg err'; set(msg, e.mine || errText(e)); go_.disabled = false;
+    }
+  }
+  set(main,
+    h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ מבחן חדש'),
+    h('h1', {}, 'מבחן חדש'),
+    h('p', { class: 'lead' }, 'ממלאים שם וכיתה, ומעלים את המחוון. Claude יקרא אותו ויראה לך איך הבין, לפני שהוא בודק מבחן אחד.'),
+    h('div', { class: 'row', style: 'margin-top:22px;gap:18px' },
+      h('div', { class: 'field' }, h('label', { for: 'exName' }, 'שם המבחן'), title),
+      h('div', { class: 'field' }, h('label', { for: 'exClass' }, 'כיתה'), cls),
+      h('div', { class: 'field' }, h('label', { for: 'exDate' }, 'תאריך'), date)),
+    h('div', { class: 'drops' }, drop),
+    h('div', { class: 'row' }, go_), msg);
+}
+
+/* ------------------------------------------------------------ screen: what Claude understood */
+async function vSetup(eid) {
+  const ex = await getDoc(path('exams', eid));
+  if (!ex) return go('exams');
+  const u = ex.understanding || {};
+  const qs = u.questions || [];
+  const asks = (u.asks || []).map(a => ({ ...a, pick: 0, other: '' }));
+  const tracks = (u.tracks?.length ? u.tracks : [{ name: 'מבחן', questions: 3 }, { name: 'מתכונת', questions: 5 }]);
+  let track = ex.track || (tracks.find(t => t.questions === 3) ? 'exam' : 'full');
+  const fix = h('textarea', { placeholder: 'למשל: בשאלה 4 סעיף ב שווה 30% ולא 25%' });
+  const opt = (on, label, small, click) => h('button', { class: 'opt' + (on ? ' on' : ''), onclick: click }, label, small ? h('small', {}, small) : null);
+  const askBox = h('div');
+  const drawAsks = () => set(askBox, asks.map((a, i) => h('div', { class: 'ask' }, h('p', {}, a.text),
+    h('div', { class: 'opts' }, (a.options || []).map((o, j) => opt(a.pick === j, o, j === 0 ? 'ההצעה של Claude' : '', () => { a.pick = j; drawAsks(); })),
+      opt(a.pick === -1, 'תשובה אחרת', '', () => { a.pick = -1; drawAsks(); })),
+    a.pick === -1 ? h('input', { style: 'margin-top:10px;width:100%;min-height:44px', value: a.other, placeholder: 'כתבי כאן', oninput: e => a.other = e.target.value }) : null)));
+  drawAsks();
+  const trackBox = h('div');
+  const drawTrack = () => set(trackBox, h('div', { class: 'opts' },
+    opt(track === 'exam', '3 שאלות', 'מבחן: כל שאלה שווה ⅓ מהציון', () => { track = 'exam'; drawTrack(); }),
+    opt(track === 'full', '5 שאלות', 'מתכונת: כל שאלה שווה 20 נקודות', () => { track = 'full'; drawTrack(); })));
+  drawTrack();
+  const msg = h('div', { class: 'msg' });
+  async function done() {
+    const notes = asks.map(a => `${a.text} ← ${a.pick === -1 ? a.other : (a.options || [])[a.pick]}`).filter(t => !/← ?$/.test(t));
+    if (fix.value.trim()) notes.push('תיקון של המורה להבנת המחוון: ' + fix.value.trim());
+    await patch(path('exams', eid), { status: 'ready', track, setupNotes: notes });
+    go('exam-' + eid);
+  }
+  set(main,
+    h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', ex.title),
+    h('h1', {}, 'כך Claude הבין את המחוון'),
+    h('p', { class: 'lead' }, 'עברי על זה בקצרה. אם משהו לא נכון, כתבי למטה. Claude יבדוק לפי מה שתאשרי.'),
+    h('div', { class: 'grid2', style: 'margin-top:26px' },
+      h('div', {},
+        h('div', { class: 'box scroll' }, h('table', { class: 'stack' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'שאלה'), h('th', {}, 'נושא'), h('th', {}, 'סעיפים ומשקל'), h('th', {}, 'תשובות סופיות'))),
+          h('tbody', {}, qs.map(q => h('tr', {},
+            h('td', {}, h('b', {}, q.q), ' ', q.ok === false || (q.sum && Math.abs(q.sum - 100) > 0.5) ? h('span', { class: 'warn' }, '⚠') : h('span', { class: 'ok' }, '✓')),
+            h('td', {}, q.topic || '', q.note ? h('div', { class: 'small' }, q.note) : null),
+            h('td', {}, h('div', { class: 'parts' }, (q.parts || []).map(p => h('span', {}, `${p.part}: `, h('b', { class: 'ltr' }, fmt(p.weight) + '%'))))),
+            h('td', {}, h('span', { class: 'ltr' }, q.answers || ''))))))),
+        (u.checks || []).length ? h('div', { class: 'box' }, h('h3', {}, 'מה Claude בדק'), h('ul', {}, u.checks.map(c => h('li', {}, c)))) : null),
+      h('div', {},
+        h('div', { class: 'box' }, h('h3', {}, 'כמה שאלות כל תלמיד פותר?'), trackBox),
+        asks.length ? h('div', { class: 'box' }, h('h3', {}, 'שאלות של Claude אלייך'), askBox) : null,
+        h('div', { class: 'box' }, h('h3', {}, 'משהו לא נכון? (לא חובה)'), fix),
+        h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'btn', onclick: done }, 'הכל נכון, אפשר להתחיל')), msg)));
+}
+
+/* ------------------------------------------------------------ the grading run (lives across screens) */
+const R = { eid: null, running: false, ctl: null, now: '', paused: '', onChange: null };
+const tick = () => R.onChange?.();
+async function activeRules() { return (await list(path('rules')).catch(() => [])).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text); }
+
+async function mapPaper(stu, pages, ex) {
+  const n = maxImages(), out = { pages: [], questions: [], notes: '' };
+  for (let s = 0; s < pages.length; s += n) {
+    const nums = pages.slice(s, s + n).map((_, i) => s + i + 1);
+    const imgs = await Promise.all(nums.map(p => G.jpeg(pages[p - 1], G.MP, 0.8)));
+    const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [] }), imgs, R.ctl.signal);
+    out.pages.push(...(m.pages || []));
+    for (const q of m.questions || []) {
+      const have = out.questions.find(x => x.q === q.q);
+      if (have) have.pages.push(...q.pages.filter(p => !have.pages.includes(p))); else out.questions.push({ q: q.q, pages: [...q.pages] });
+    }
+    if (m.notes) out.notes += (out.notes ? ' ' : '') + m.notes;
+  }
+  return out;
+}
+async function gradeStudent(ex, rubric, stu, rules) {
+  const sp = path('exams', ex.id, 'students', stu.id);
+  await patch(sp, { status: 'running', error: '' });
+  let pages = await Promise.all(stu.pages.map(pageCanvas));
+  let map = stu.map;
+  if (!map) {
+    R.now = `${stu.name}: מזהה איזו שאלה בכל דף`; tick();
+    map = await mapPaper(stu, pages, ex);
+    const turned = stu.pages.map((p, i) => { const r = map.pages.find(x => x.page === i + 1)?.rotate || 0; return r ? { ...p, rotate: ((p.rotate || 0) + r) % 360 } : p; });
+    if (turned.some((p, i) => p !== stu.pages[i])) { stu.pages = turned; pages = await Promise.all(turned.map(pageCanvas)); }
+    await patch(sp, { map, pages: stu.pages });
+  }
+  const results = { ...(stu.results || {}) }, skipped = [];
+  const nq = ex.track === 'full' ? 5 : 3;
+  const qs = (map.questions || []).filter(q => q.pages?.length);
+  for (const [k, q] of qs.entries()) {
+    if (results[q.q]) continue;
+    const rub = G.rubricSection(rubric, q.q);
+    if (!rub.section) { skipped.push(q.q); continue; }
+    R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length})`; tick();
+    const pgs = q.pages.filter(p => pages[p - 1]);
+    const bands = pgs.length * 2 <= maxImages() ? 2 : 1;
+    const vs = [];
+    for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
+    const res = await ask(G.prompt({ q: q.q, points: 100 / nq, rules: A.rules, rubric: rub, views: vs.slice(0, maxImages()), studentLabel: 'תלמיד/ה', sessionRules: rules, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])] }), vs.slice(0, maxImages()).map(v => v.blob), R.ctl.signal);
+    if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
+    res.q = q.q; res.firstPage = pgs[0];
+    results[q.q] = res;
+    await patch(sp, { results });
+  }
+  await patch(sp, { status: 'review', gradedAt: Date.now(), skipped });
+}
+async function run(eid, limit) {
+  if (R.running) return;
+  Object.assign(R, { eid, running: true, paused: '', now: 'מתחיל…', ctl: new AbortController() }); tick();
+  try {
+    const ex = await getDoc(path('exams', eid));
+    const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+    const rules = await activeRules();
+    while (R.running && limit-- > 0) {
+      const st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+      const next = st.find(s => s.status === 'running') || st.find(s => s.status === 'new');
+      if (!next) break;
+      try { await gradeStudent(ex, rubric, next, rules); }
+      catch (e) {
+        console.error(e);
+        const sp = path('exams', eid, 'students', next.id);
+        if (e?.code === 'rate_limited' || e?.code === 'cancelled' || e?.name === 'AbortError' || R.ctl.signal.aborted) {
+          await patch(sp, { status: 'new' });               // what was graded stays; it continues from here
+          R.paused = R.ctl.signal.aborted ? 'הבדיקה נעצרה. אפשר להמשיך מתי שתרצי.' : errText(e);
+          break;
+        }
+        await patch(sp, { status: 'error', error: errText(e) });
+        if (e?.code === 'not_granted' || e?.code === 'no_sample') { R.paused = errText(e); break; }
+      }
+      tick();
+    }
+  } finally { R.running = false; R.now = ''; tick(); }
+}
+function stop() { if (R.running) { R.running = false; R.ctl?.abort(); } }
+
+/* ------------------------------------------------------------ screen: one exam */
+const ST = {
+  new: ['', 'עוד לא נבדק'], running: ['run', 'נבדק עכשיו…'], review: ['wait', 'מחכה לך'],
+  approved: ['done', 'אושר'], error: ['bad', 'לא הצליח'], uploading: ['run', 'עולה…'],
+};
+async function vExam(eid) {
+  const ex = await getDoc(path('exams', eid));
+  if (!ex) return go('exams');
+  if (ex.status !== 'ready') return go('setup-' + eid);
+  let st = [];
+  const listBox = h('div', { class: 'students' }), progBox = h('div', { class: 'prog' }), upMsg = h('div', { class: 'msg' });
+  const grade = s => { const g = G.grade(s.results, s.track || ex.track); return g.round; };
+  async function refresh() {
+    st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+    draw();
+  }
+  function draw() {
+    set(listBox, st.map(s => {
+      const [c, t] = ST[s.status] || ST.new, g = (s.status === 'review' || s.status === 'approved') ? grade(s) : null;
+      return h('button', { class: 'stu ' + c, onclick: () => go(`paper-${eid}-${s.id}`) }, h('span', {}, s.name), h('span', {}, t + (g != null ? ` · ${g}` : '')));
+    }));
+    const done = st.filter(s => s.status === 'review' || s.status === 'approved').length, ok = st.filter(s => s.status === 'approved').length;
+    const left = st.filter(s => s.status === 'new' || s.status === 'running').length;
+    const mine = R.eid === eid;
+    const kids = [h('h2', {}, 'בדיקה'),
+      h('div', {}, `${st.length} מבחנים · ${done} נבדקו · ${ok} אישרת`),
+      h('div', { class: 'track' }, h('i', { style: `width:${st.length ? done / st.length * 100 : 0}%` }))];
+    if (R.running && mine) kids.push(h('p', {}, h('span', { class: 'spin' }), ' ', R.now), h('button', { class: 'btn sec', onclick: stop }, 'עצירה'),
+      h('p', { class: 'small' }, 'אפשר לעבור על מבחנים שכבר נבדקו בזמן שהבדיקה רצה. אם סוגרים את החלון, הבדיקה נעצרת, ומה שנבדק נשמר.'));
+    else if (R.running) kids.push(h('p', {}, 'עכשיו נבדק מבחן אחר. אפשר להתחיל כאן כשהוא יסתיים.'));
+    else if (!st.length) kids.push(h('p', { class: 'small' }, 'קודם מעלים את המבחנים הסרוקים, למטה.'));
+    else if (left) {
+      const pilot = done === 0;
+      if (pilot) kids.push(h('p', {}, 'נתחיל בשני מבחנים בלבד. תעברי עליהם ותתקני מה שצריך. ההערות שלך ייכנסו לבדיקה של כל השאר.'));
+      else if (ok < Math.min(2, done)) kids.push(h('p', {}, 'כדאי קודם לעבור על המבחנים שנבדקו ולתקן, כדי ש־Claude ילמד מההערות שלך.'));
+      kids.push(h('div', { class: 'row' }, pilot
+        ? h('button', { class: 'btn', onclick: () => run(eid, 2) }, 'בדיקת 2 מבחנים ראשונים')
+        : h('button', { class: 'btn' + (ok < Math.min(2, done) ? ' sec' : ''), onclick: () => run(eid, 1e9) }, R.paused && mine ? `המשך בדיקה (${left})` : `בדיקת כל השאר (${left})`)));
+    } else kids.push(h('p', { class: 'ok' }, 'כל המבחנים נבדקו.'), h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים'));
+    if (R.paused && mine && !R.running) kids.push(h('div', { class: 'pause' }, R.paused));
+    set(progBox, kids);
+  }
+  async function upload(files) {
+    if (!A.assets) { upMsg.className = 'msg err'; set(upMsg, 'אין אפשרות לשמור קבצים בתצוגה הזו.'); return; }
+    const fs = [...files].filter(f => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png)$/i.test(f.name));
+    let order = st.reduce((m, s) => Math.max(m, s.order || 0), 0);
+    upMsg.className = 'msg';
+    for (const [k, f] of fs.entries()) {
+      const id = newId(), sp = path('exams', eid, 'students', id), pages = [];
+      const name = f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+      try {
+        const keep = async c => {
+          const blob = await G.jpeg(c, 4.2e6, 0.72);
+          const a = await A.assets.upload(blob);
+          A.urls.set(a.id, URL.createObjectURL(blob));
+          pages.push({ asset: a.id, w: c.width, h: c.height, rotate: 0 });
+        };
+        const say = (i, n) => set(upMsg, h('span', { class: 'spin' }), ` מעלה ${k + 1} מתוך ${fs.length}: ${name}, דף ${i}${n ? ' מתוך ' + n : ''}`);
+        if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) await G.pdfEach(f, async (c, i, n) => { say(i, n); await keep(c); });
+        else { say(1); await keep(await G.imagePage(f)); }
+        await put(sp, { id, name, order: ++order, created: Date.now(), status: 'new', pages, results: {} });
+      } catch (e) {
+        console.error(e);
+        upMsg.className = 'msg err'; set(upMsg, `לא הצלחתי להעלות את ${f.name}. ${e?.code === 'quota_exceeded' ? 'נגמר המקום לשמירת תמונות.' : 'אולי הקובץ פגום?'}`);
+        return refresh();
+      }
+      await refresh();
+    }
+    set(upMsg, `✓ הועלו ${fs.length} מבחנים.`);
+  }
+  const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); upload(e.dataTransfer.files); } },
+    h('div', { class: 'big' }, 'מבחנים סרוקים'), h('div', {}, 'קובץ PDF אחד לכל תלמיד. שם הקובץ יהיה שם התלמיד.'),
+    h('div', { class: 'small' }, 'אפשר לבחור כמה קבצים ביחד, או לגרור אותם לכאן.'),
+    h('input', { type: 'file', multiple: true, accept: '.pdf,image/*', onchange: e => upload(e.target.files) }));
+  set(main,
+    h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', ex.title),
+    h('div', { class: 'top' }, h('div', {}, h('h1', {}, ex.title), h('p', { class: 'lead' }, [ex.cls, heDate(ex.date), ex.track === 'full' ? '5 שאלות' : '3 שאלות'].filter(Boolean).join(' · '))),
+      h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#setup-' + eid }, 'המחוון'), h('a', { class: 'btn sec', href: '#table-' + eid }, 'טבלת ציונים'))),
+    progBox, h('div', { class: 'drops' }, drop), upMsg,
+    h('h2', { style: 'margin:26px 0 12px' }, 'התלמידים'), listBox,
+    h('div', { style: 'margin-top:40px' }, sure('מחיקת המבחן כולו (כולל הדפים הסרוקים)', async () => {
+      stop(); const all = await list(path('exams', eid, 'students'));
+      for (const s of all) { if (A.assets) for (const p of s.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(path('exams', eid, 'students', s.id)); }
+      await del(path('exams', eid, 'files', 'rubric')); await del(path('exams', eid)); go('exams');
+    })));
+  R.onChange = refresh; leave = () => { R.onChange = null; };
+  await refresh();
+}
+
+/* ------------------------------------------------------------ screen: one paper (review and fix) */
+async function vPaper(eid, sid) {
+  const ex = await getDoc(path('exams', eid));
+  const sp = path('exams', eid, 'students', sid);
+  let stu = await getDoc(sp);
+  if (!ex || !stu) return go('exam-' + eid);
+  const all = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const idx = all.findIndex(s => s.id === sid), prev = all[idx - 1], next = all[idx + 1];
+  const crumbs = h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ ', stu.name);
+  const nav = h('div', { class: 'row' },
+    prev ? h('a', { class: 'btn sec', href: `#paper-${eid}-${prev.id}` }, '→ הקודם') : null,
+    next ? h('a', { class: 'btn sec', href: `#paper-${eid}-${next.id}` }, 'הבא ←') : null);
+  const nameIn = h('input', { value: stu.name, style: 'font:700 28px Rubik,sans-serif;border:0;border-bottom:2px dashed var(--line);background:transparent;max-width:100%', 'aria-label': 'שם התלמיד',
+    onchange: e => { stu.name = e.target.value.trim() || stu.name; patch(sp, { name: stu.name }); } });
+
+  if (stu.status !== 'review' && stu.status !== 'approved') {
+    const [, t] = ST[stu.status] || ST.new;
+    set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
+      h('div', { class: 'box' }, h('h2', {}, t), stu.error ? h('p', {}, stu.error) : null,
+        h('p', { class: 'lead' }, stu.status === 'error' ? 'אפשר לנסות שוב: המבחן יחזור לתור הבדיקה.' : 'המבחן יופיע כאן כשהבדיקה שלו תסתיים.'),
+        h('div', { class: 'row' }, stu.status === 'error' ? h('button', { class: 'btn', onclick: async () => { await patch(sp, { status: 'new', error: '' }); go('exam-' + eid); } }, 'לנסות שוב') : null,
+          h('a', { class: 'btn sec', href: '#exam-' + eid }, 'חזרה למבחן'))),
+      pageThumbs(stu), dangerZone());
+    return;
+  }
+
+  /* --- state --- */
+  const S = { sel: null, adding: false, undo: [], canv: [], lay: [], saveT: null };
+  const results = stu.results || {};
+  const pages = await Promise.all(stu.pages.map(pageCanvas));
+  const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
+  const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
+  const pagesFor = n => qList().filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
+  const track = () => stu.track || ex.track;
+  const gradeNow = () => G.grade(results, track());
+  const header = () => { const g = gradeNow(); return { title: g.round != null ? `ציון: ${g.round}` : 'ציון: לבחירת המורה', lines: qList().map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%`) }; };
+  const firstUsed = () => { for (let i = 1; i <= pages.length; i++) if (pagesFor(i).length) return i; return 1; };
+  function snapshot() { S.undo.push(JSON.stringify(results)); if (S.undo.length > 40) S.undo.shift(); }
+  function save() {
+    clearTimeout(S.saveT);
+    S.saveT = setTimeout(() => patch(sp, { results, track: stu.track || null, status: stu.status }), 600);
+  }
+  const markOf = key => { if (!key) return null; const [q, i] = key.split(':'); const r = results[q]; return r ? { r, m: r.marks[+i], i: +i } : null; };
+
+  /* --- the pages --- */
+  const pgBox = h('div', { class: 'pgs' });
+  const pgEls = pages.map((_, i) => {
+    const el = h('div', { class: 'pg', 'data-n': i + 1 });
+    el.addEventListener('click', e => { if (S.adding && e.target.tagName === 'CANVAS') addAt(i + 1, e); });
+    return el;
+  });
+  set(pgBox, pgEls);
+  function drawPage(n, review = true, sel = S.sel) {
+    const first = n === firstUsed();
+    return G.render(pages[n - 1], n, pagesFor(n), { review, sel: review ? sel : null, draft: drafts.has(n), header: first ? header() : null });
+  }
+  function paint() {
+    pages.forEach((_, i) => {
+      const n = i + 1, { canvas, layout, units } = drawPage(n);
+      const el = pgEls[i];
+      S.lay[n] = { layout, units };
+      const hits = layout.map(L => {
+        const [x0, y0, x1, y1] = L.rect, W = units.W, H = units.H;
+        const m = markOf(L.key)?.m;
+        const b = h('button', { class: 'hit', title: m?.kind === 'deduct' ? 'הורדה: לחצי כדי לשנות' : 'לחצי כדי לשנות', 'aria-label': hitLabel(m),
+          style: `left:${(G.MARGIN + x0 - 8) / W * 100}%;top:${(y0 - 8) / H * 100}%;width:${(x1 - x0 + 16) / W * 100}%;height:${(y1 - y0 + 16) / H * 100}%` });
+        dragify(b, L.key, el, W);
+        return b;
+      });
+      set(el, canvas, h('span', { class: 'no' }, `דף ${n}${drafts.has(n) ? ' · טיוטה' : ''}`), hits);
+      el.classList.toggle('adding', S.adding);
+    });
+  }
+  const hitLabel = m => !m ? '' : m.kind === 'deduct' ? `הורדה של ${fmt(m.amount)}% בסעיף ${m.part}` : m.kind === 'ok' ? `סעיף ${m.part} נכון` : m.kind === 'unclear' ? 'כתב לא ברור' : 'הערה';
+  function dragify(b, key, el, W) {
+    let sx, sy, moved = false;
+    b.addEventListener('pointerdown', e => { if (S.adding) return; sx = e.clientX; sy = e.clientY; moved = false; b.setPointerCapture(e.pointerId); });
+    b.addEventListener('pointermove', e => {
+      if (sx == null) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true; b.style.transform = `translate(${dx}px,${dy}px)`; b.style.cursor = 'grabbing';
+    });
+    b.addEventListener('pointerup', e => {
+      if (sx == null) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+      if (!moved) { select(key); return; }
+      const k = W / el.getBoundingClientRect().width, o = markOf(key);
+      if (o?.m?.box) { snapshot(); const [x0, y0, x1, y1] = o.m.box; o.m.box = [x0 + dx * k, y0 + dy * k, x1 + dx * k, y1 + dy * k].map(Math.round); save(); }
+      S.sel = key; paint(); side();
+    });
+    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key); } });
+  }
+  function select(key) { S.sel = S.sel === key ? null : key; paint(); side(); if (S.sel) sideBox.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function addAt(n, e) {
+    const el = pgEls[n - 1], r = el.getBoundingClientRect(), { W, H } = S.lay[n].units;
+    const ux = (e.clientX - r.left) / r.width * W - G.MARGIN, uy = (e.clientY - r.top) / r.height * H;
+    if (ux < 0) { toast('לחצי על הכתב של התלמיד, לא על השוליים.'); return; }
+    // the part whose work starts closest above this spot
+    let best = null;
+    for (const res of qList()) for (const p of res.parts) if (p.page === n && p.y <= uy + 40 && (!best || p.y > best.p.y)) best = { res, p };
+    if (!best) { const res = qList().find(r => r.firstPage === n) || qList()[0]; if (res) best = { res, p: res.parts[0] }; }
+    if (!best) return;
+    snapshot();
+    best.res.marks.push({ kind: 'deduct', page: n, part: best.p.part, step: 0, amount: 0, box: [ux - 70, uy - 24, ux + 70, uy + 24].map(Math.round), fix: '', fixDir: 'ltr' });
+    S.adding = false; S.sel = `${best.res.q}:${best.res.marks.length - 1}`; save(); paint(); side(); tools();
+    toast('נוסף סימון. בחרי כמה להוריד.');
+  }
+
+  /* --- editing one mark --- */
+  const edBox = h('div');
+  function stepOf(r, m) { const p = r.parts.find(p => p.part === m.part); return p ? p.steps[m.step ?? 0] : null; }
+  function setAmount(o, v) {
+    const s = stepOf(o.r, o.m); snapshot();
+    if (s) s.score = Math.max(0, Math.min(+s.weight || 0, (+s.score || 0) + (+o.m.amount || 0) - v));
+    o.m.amount = v; save(); paint(); side();
+  }
+  function moveTo(o, part, step) {
+    const old = stepOf(o.r, o.m); snapshot();
+    if (o.m.kind === 'deduct' && old) old.score = Math.min(+old.weight || 0, (+old.score || 0) + (+o.m.amount || 0));
+    o.m.part = part; o.m.step = step;
+    const s = stepOf(o.r, o.m);
+    if (o.m.kind === 'deduct' && s) { const take = Math.min(+o.m.amount || 0, +s.score || 0); s.score = (+s.score || 0) - take; o.m.amount = take; }
+    save(); paint(); side();
+  }
+  function remove(o) {
+    snapshot();
+    if (o.m.kind === 'deduct') { const s = stepOf(o.r, o.m); if (s) s.score = Math.min(+s.weight || 0, (+s.score || 0) + (+o.m.amount || 0)); }
+    o.r.marks.splice(o.i, 1); S.sel = null; save(); paint(); side();
+  }
+  function editor() {
+    const o = markOf(S.sel);
+    if (!o?.m) return null;
+    const { r, m } = o, s = stepOf(r, m), kinds = { deduct: 'הורדה', ok: 'סעיף נכון', note: 'הערה בלי הורדה', unclear: 'כתב לא ברור' };
+    const kids = [h('h3', {}, `${kinds[m.kind] || 'סימון'} · שאלה ${r.q}, סעיף ${m.part}`)];
+    if (m.kind === 'deduct') {
+      const w = +s?.weight || 20, vals = [...new Set([1, 2, 3, 4, 5, 6, 8, 10, 15, 20, w].filter(v => v <= w))].sort((a, b) => a - b);
+      kids.push(h('label', {}, 'כמה להוריד?'), h('div', { class: 'chips' },
+        vals.map(v => h('button', { class: 'chip' + (+m.amount === v ? ' on' : ''), onclick: () => setAmount(o, v) }, `−${fmt(v)}%`)),
+        h('button', { class: 'chip' + (!+m.amount ? ' on' : ''), onclick: () => setAmount(o, 0) }, 'בלי הורדה')));
+      const opts = r.parts.flatMap(p => p.steps.map((st, j) => ({ v: `${p.part}|${j}`, t: `סעיף ${p.part}: ${st.name} (${fmt(st.weight)}%)` })));
+      kids.push(h('label', {}, 'על איזה שלב?'), h('select', { onchange: e => { const [p, j] = e.target.value.split('|'); moveTo(o, p, +j); } },
+        opts.map(x => h('option', { value: x.v, selected: x.v === `${m.part}|${m.step ?? 0}` }, x.t))));
+    }
+    if (m.kind === 'unclear') {
+      const u = (r.unclear || []).find(u => u.page === m.page && Math.abs((u.box?.[1] || 0) - m.box[1]) < 30);
+      if (u) kids.push(h('p', {}, `Claude קרא כאן: `, h('b', { class: 'ltr' }, u.read || '?'), u.ifOther ? h('div', { class: 'small' }, 'אם כתוב משהו אחר: ' + u.ifOther) : null),
+        h('p', { class: 'small' }, 'אם הקריאה לא נכונה, כתבי ל־Claude למטה מה כתוב באמת, והוא יבדוק שוב.'));
+    }
+    if (m.kind !== 'ok') kids.push(h('label', {}, 'מה כתוב ליד הסימון'), h('input', { value: m.fix || '', placeholder: 'למשל: x = 3', onchange: e => { snapshot(); m.fix = e.target.value; m.fixDir = /[\u0590-\u05FF]/.test(m.fix) ? 'rtl' : 'ltr'; save(); paint(); } }));
+    if (s) kids.push(h('label', {}, 'ההסבר לתלמיד בשוליים'), h('textarea', { value: s.why || '', onchange: e => { snapshot(); s.why = e.target.value; save(); paint(); } }));
+    kids.push(h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn sec', onclick: () => remove(o) }, 'מחיקת הסימון'), h('button', { class: 'lnk', onclick: () => select(null) }, 'סגירה')));
+    return h('div', { class: 'box ed' }, kids);
+  }
+
+  /* --- the side panel --- */
+  const sideBox = h('div', { class: 'side' });
+  function side() {
+    const g = gradeNow(), qs = qList();
+    const pend = qs.flatMap(r => (r.pending || []).map((d, i) => ({ r, d, i })));
+    const open = pend.filter(x => x.d.chosen == null).length;
+    const want = track() === 'full' ? 5 : 3;
+    const kids = [];
+    kids.push(h('div', { class: 'box' },
+      h('div', { class: 'grade' }, h('strong', {}, g.round ?? '?'), h('span', {}, 'מתוך 100')),
+      h('div', { class: 'qs' }, qs.map(r => h('div', {}, 'שאלה ' + r.q, h('b', { class: 'ltr' }, fmt(G.score(r).pct) + '%')))),
+      g.n !== want ? h('div', { class: 'msg warn' }, `נמצאו ${g.n} שאלות ולא ${want}. איך לחשב?`,
+        h('div', { class: 'opts', style: 'margin-top:8px' },
+          h('button', { class: 'opt' + (track() === 'exam' ? ' on' : ''), onclick: () => { stu.track = 'exam'; save(); paint(); side(); } }, `כל שאלה ⅓: ${g.both.exam}`),
+          h('button', { class: 'opt' + (track() === 'full' ? ' on' : ''), onclick: () => { stu.track = 'full'; save(); paint(); side(); } }, `כל שאלה 20: ${g.both.full}`))) : null,
+      stu.skipped?.length ? h('p', { class: 'small' }, `שאלות שלא נמצאו במחוון ולא נבדקו: ${stu.skipped.join(', ')}`) : null,
+      stu.map?.notes ? h('p', { class: 'small' }, stu.map.notes) : null));
+    const ed = editor(); set(edBox, ed); kids.push(edBox);
+    if (!ed) kids.push(h('p', { class: 'small' }, 'לחצי על סימון בדף כדי לשנות אותו או לגרור אותו. הדגשה צהובה בשוליים = החלטה שמחכה לך.'));
+    if (pend.length) kids.push(h('div', { class: 'pend' }, h('h3', {}, open ? `${open} החלטות מחכות לך` : 'ההחלטות שלך'),
+      pend.map(({ r, d }) => h('div', { class: 'it' }, h('p', {}, `שאלה ${r.q}, סעיף ${d.part}: `, d.text),
+        h('div', { class: 'opts' }, (d.options || []).map((op, j) => h('button', { class: 'opt' + (d.chosen === j ? ' on' : ''), onclick: () => { snapshot(); d.chosen = j; save(); paint(); side(); } },
+          op.label, h('small', { class: 'ltr' }, `${fmt(op.score)}%`))))))));
+    kids.push(fbBox);
+    const approved = stu.status === 'approved';
+    kids.push(h('div', { class: 'box' },
+      approved ? h('p', { class: 'ok' }, '✓ אישרת את המבחן הזה') : null,
+      !approved ? h('button', { class: 'btn', disabled: open > 0 || g.round == null, onclick: approve }, '✓ אישור המבחן') : h('button', { class: 'btn sec', onclick: async () => { stu.status = 'review'; await patch(sp, { status: 'review' }); side(); } }, 'ביטול האישור'),
+      open ? h('p', { class: 'small' }, 'אפשר לאשר אחרי שמחליטים בכל ההחלטות הצהובות.') : null,
+      h('div', { class: 'row', style: 'margin-top:14px' },
+        h('button', { class: 'btn sec', onclick: () => download(false) }, 'הורדת המבחן המתוקן'),
+        h('button', { class: 'lnk', onclick: () => download(true) }, 'עותק עם ההדגשות שלי'))));
+    kids.push(dangerZone());
+    set(sideBox, kids);
+  }
+  async function approve() {
+    clearTimeout(S.saveT); stu.status = 'approved';
+    await patch(sp, { results, track: stu.track || null, status: 'approved', approvedAt: Date.now() });
+    const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const nx = fresh.find(s => s.status === 'review' && s.id !== sid);
+    toast('המבחן אושר ✓');
+    if (nx) go(`paper-${eid}-${nx.id}`); else go('exam-' + eid);
+  }
+
+  /* --- the teacher's comment to Claude --- */
+  function feedbackBox() {
+    const qs = qList();
+    const qSel = h('select', {}, qs.map(r => h('option', { value: r.q }, 'שאלה ' + r.q)));
+    const ta = h('textarea', { placeholder: 'למשל: בסעיף ג על סקיצה בלי חישוב לא נותנים ניקוד חלקי' });
+    const out = h('div');
+    const btn = h('button', { class: 'btn blue', onclick: async () => {
+      const q = +qSel.value, comment = ta.value.trim(); if (!comment) return;
+      btn.disabled = true; set(out, h('p', {}, h('span', { class: 'spin' }), ' Claude בודק שוב את השאלה לפי ההערה שלך…'));
+      try {
+        const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
+        const pgs = qmap?.pages || [...new Set(res.parts.map(p => p.page))];
+        const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
+        for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
+        const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+        const out_ = await ask(G.feedbackPrompt({ q, points: 100 / (track() === 'full' ? 5 : 3), rules: A.rules, rubric: G.rubricSection(rubric, q), views: vs.slice(0, maxImages()), studentLabel: 'תלמיד/ה', sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], previous: res, comment }), vs.slice(0, maxImages()).map(v => v.blob));
+        if (!Array.isArray(out_.result?.parts)) throw { code: 'invalid_json' };
+        snapshot(); out_.result.q = q; out_.result.firstPage = res.firstPage; results[q] = out_.result; save(); paint();
+        stu.feedback = [...(stu.feedback || []), { q, comment, answer: out_.answer || '', at: Date.now() }];
+        patch(sp, { feedback: stu.feedback });
+        const rule = out_.rule;
+        set(out, h('div', { class: 'ans' }, out_.answer || 'עודכן.'),
+          rule?.text ? h('div', { class: 'msg' }, h('p', {}, 'לשמור את זה ככלל לכל המבחנים הבאים?'), h('p', {}, h('b', {}, rule.text)),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn', onclick: async ev => { await addRule(rule.text, `${ex.title}, ${stu.name}`); set(ev.target.parentNode.parentNode, '✓ נשמר ב„הכללים שלי”.'); } }, 'כן, לכל המבחנים'),
+              h('button', { class: 'btn sec', onclick: async ev => { ex.notes = [...(ex.notes || []), rule.text]; await patch(path('exams', eid), { notes: ex.notes }); set(ev.target.parentNode.parentNode, '✓ נשמר למבחן הזה בלבד.'); } }, 'רק למבחן הזה'),
+              h('button', { class: 'lnk', onclick: ev => ev.target.parentNode.parentNode.remove() }, 'רק לתלמיד הזה'))) : null);
+        ta.value = ''; side();
+      } catch (e) { console.error(e); set(out, h('div', { class: 'msg err' }, errText(e))); }
+      btn.disabled = false;
+    } }, 'שליחה ל־Claude');
+    return h('div', { class: 'box ed' }, h('h3', {}, 'הערה ל־Claude על הבדיקה'),
+      h('p', { class: 'small' }, 'כותבים במילים פשוטות מה לא נכון. Claude יתקן את השאלה הזו, ויציע לשמור את זה ככלל.'),
+      qs.length > 1 ? qSel : null, ta, h('div', { class: 'row', style: 'margin-top:10px' }, btn), out);
+  }
+
+  async function download(review) {
+    toast('מכין את הקובץ…');
+    const canv = pages.map((_, i) => drawPage(i + 1, review, null).canvas);
+    const g = gradeNow();
+    const sum = G.summary(qList(), { student: stu.name, cls: ex.cls, exam: ex.title, finalLine: g.round != null ? [`ציון סופי: ${g.round}`] : [] });
+    const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${stu.name}`);
+    await saveFile(`${stu.name} - ${ex.title}${review ? ' (עותק שלי)' : ''}.pdf`, new Blob([bytes], { type: 'application/pdf' }));
+  }
+
+  function tools() {
+    set(toolBox,
+      h('button', { class: 'btn sec', disabled: !S.undo.length, onclick: () => { const j = S.undo.pop(); if (!j) return; const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o); S.sel = null; save(); paint(); side(); tools(); } }, '↶ ביטול'),
+      h('button', { class: 'btn ' + (S.adding ? 'blue' : 'sec'), onclick: () => { S.adding = !S.adding; paint(); tools(); } }, S.adding ? 'לחצי על המקום בדף…' : '+ הוספת הורדה'),
+      h('span', { class: 'hint' }, S.adding ? 'לחצי על הכתב שבו הטעות.' : 'לחצי על סימון כדי לשנות. אפשר לגרור אותו.'));
+  }
+  const toolBox = h('div', { class: 'tools' });
+  S.undo.push = function (...a) { const r = Array.prototype.push.apply(this, a); queueMicrotask(tools); return r; };
+
+  function dangerZone() {
+    return h('details', { style: 'margin-top:8px' }, h('summary', { class: 'small' }, 'עוד אפשרויות'),
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        sure('בדיקה מחדש מההתחלה', async () => { const { id, name, order, created, pages } = stu; await put(sp, { id, name, order, created, pages: pages.map(p => ({ ...p, rotate: 0 })), status: 'new', results: {} }); go('exam-' + eid); }),
+        sure('מחיקת התלמיד', async () => { if (A.assets) for (const p of stu.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(sp); go('exam-' + eid); })));
+  }
+
+  const fbBox = feedbackBox();
+  main.classList.add('wide'); leaveWide = true;
+  set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
+    h('div', { class: 'rv' }, h('div', {}, toolBox, pgBox), sideBox));
+  tools(); paint(); side();
+  leave = () => { if (S.saveT) { clearTimeout(S.saveT); patch(sp, { results, track: stu.track || null, status: stu.status }); } };
+}
+function pageThumbs(stu) {
+  const box = h('div', { class: 'pgs', style: 'margin-top:22px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))' });
+  (stu.pages || []).forEach(p => { const img = h('img', { src: blobUrl(p.asset), alt: 'דף', style: `width:100%;border-radius:6px;box-shadow:0 2px 8px #0002;transform:rotate(${p.rotate || 0}deg)` }); box.append(img); });
+  return box;
+}
+
+async function saveFile(filename, blob) {
+  if (A.dl) { try { await A.dl.save({ filename, data: blob }); return; } catch (e) { console.error(e); } }
+  const a = h('a', { href: URL.createObjectURL(blob), download: filename }); document.body.append(a); a.click(); a.remove();
+}
+
+/* ------------------------------------------------------------ screen: grades table */
+async function vTable(eid) {
+  const ex = await getDoc(path('exams', eid));
+  if (!ex) return go('exams');
+  const st = (await list(path('exams', eid, 'students'))).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  const qn = [...new Set(st.flatMap(s => Object.keys(s.results || {}).map(Number)))].sort((a, b) => a - b);
+  const g = s => (s.status === 'review' || s.status === 'approved') ? G.grade(s.results, s.track || ex.track).round : null;
+  const out = h('div');
+  function copy(text, what) {
+    const ta = h('textarea', { class: 'copy', readonly: true }, text);
+    navigator.clipboard?.writeText(text).then(() => toast(`✓ ${what} הועתקו. עכשיו מדביקים במשוב.`), () => {
+      set(out, h('p', {}, 'סמני את הטקסט והעתיקי (Ctrl+C):'), ta); ta.select();
+    });
+    if (!navigator.clipboard) { set(out, h('p', {}, 'סמני את הטקסט והעתיקי (Ctrl+C):'), ta); ta.select(); }
+  }
+  const zipBtn = h('button', { class: 'btn sec', onclick: async () => {
+    const ok = st.filter(s => s.status === 'approved'); if (!ok.length) { toast('עוד אין מבחנים מאושרים.'); return; }
+    zipBtn.disabled = true; const zip = new JSZip();
+    for (const [k, s] of ok.entries()) {
+      zipBtn.textContent = `מכין ${k + 1} מתוך ${ok.length}…`;
+      const pages = await Promise.all(s.pages.map(pageCanvas));
+      const rs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q);
+      const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
+      const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
+      let first = 1; for (let i = 1; i <= pages.length; i++) if (on(i).length) { first = i; break; }
+      const gr = G.grade(s.results, s.track || ex.track);
+      const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%`) };
+      const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null }).canvas);
+      const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`] });
+      zip.file(`${s.name}.pdf`, await G.pdf([...canv, ...sum], `${ex.title} ${s.name}`));
+      canv.forEach(c => c.width = 0);
+    }
+    zipBtn.textContent = 'מכין קובץ…';
+    await saveFile(`${ex.title} - מבחנים מתוקנים.zip`, await zip.generateAsync({ type: 'blob' }));
+    zipBtn.disabled = false; zipBtn.textContent = 'הורדת כל המבחנים המאושרים (ZIP)';
+  } }, 'הורדת כל המבחנים המאושרים (ZIP)');
+  const notAll = st.some(s => s.status !== 'approved');
+  set(main,
+    h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ טבלת ציונים'),
+    h('h1', {}, 'טבלת ציונים'),
+    h('p', { class: 'lead' }, 'הציון מעוגל כלפי מעלה. התלמידים מסודרים לפי א״ב, כמו במשוב.'),
+    notAll ? h('div', { class: 'msg warn' }, 'יש מבחנים שעוד לא אישרת. הציון שלהם עלול להשתנות.') : null,
+    h('div', { class: 'box scroll', style: 'margin-top:20px' }, h('table', { class: 'stack' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'שם'), qn.map(q => h('th', {}, 'שאלה ' + q)), h('th', {}, 'ציון'), h('th', {}, 'מצב'))),
+      h('tbody', {}, st.map(s => h('tr', {},
+        h('td', {}, h('a', { href: `#paper-${eid}-${s.id}` }, s.name)),
+        qn.map(q => h('td', { class: 'ltr' }, s.results?.[q]?.parts ? fmt(G.score(s.results[q]).pct) + '%' : '')),
+        h('td', {}, h('b', {}, g(s) ?? '')), h('td', {}, (ST[s.status] || ST.new)[1])))))),
+    h('div', { class: 'row', style: 'margin-top:20px' },
+      h('button', { class: 'btn', onclick: () => copy(st.map(s => g(s) ?? '').join('\n'), 'הציונים') }, 'העתקת עמודת הציונים'),
+      h('button', { class: 'btn sec', onclick: () => copy(st.map(s => `${s.name}\t${g(s) ?? ''}`).join('\n'), 'השמות והציונים') }, 'העתקת שמות וציונים'),
+      zipBtn),
+    h('p', { class: 'small' }, 'במשוב: פותחים את הזנת הציונים של המבחן, לוחצים על התא של התלמיד הראשון ומדביקים (Ctrl+V). כדאי לוודא שהסדר זהה.'),
+    out);
+}
+
+/* ------------------------------------------------------------ screen: my rules */
+async function addRule(text, from) { const id = newId(); await put(path('rules', id), { id, text, from: from || '', on: true, created: Date.now() }); }
+async function vRules() {
+  const box = h('div', { class: 'rules' });
+  async function draw() {
+    const rs = (await list(path('rules'))).sort((a, b) => (a.created || 0) - (b.created || 0));
+    set(box, rs.length ? rs.map(r => h('div', { class: 'rule', style: r.on === false ? 'opacity:.55' : '' },
+      h('p', {}, r.text), h('div', { class: 'why' }, r.from ? 'נוסף מתוך: ' + r.from : ''),
+      h('div', { class: 'row', style: 'grid-row:1/3;grid-column:2' },
+        h('button', { class: 'btn sec', onclick: async () => { await patch(path('rules', r.id), { on: r.on === false }); draw(); } }, r.on === false ? 'להפעיל' : 'להשבית'),
+        sure('מחיקה', async () => { await del(path('rules', r.id)); draw(); }))))
+      : h('p', { class: 'empty' }, 'עוד אין כללים משלך. כשתכתבי ל־Claude הערה על בדיקה, הוא יציע לשמור אותה כאן.'));
+  }
+  const ta = h('textarea', { placeholder: 'למשל: על חוסר ביחידות מידה לא מורידים נקודות' });
+  set(main,
+    h('h1', {}, 'הכללים שלי'),
+    h('p', { class: 'lead' }, 'Claude בודק לפי הכללים מהסקיל שלך, ועוד הכללים שכאן. כלל חדש חל על מבחנים שייבדקו מעכשיו.'),
+    h('div', { style: 'margin-top:24px' }, box),
+    h('div', { class: 'box', style: 'margin-top:22px' }, h('h3', {}, 'כלל חדש'), ta,
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: async () => { if (!ta.value.trim()) return; await addRule(ta.value.trim(), 'נכתב ידנית'); ta.value = ''; draw(); } }, 'הוספה'))),
+    h('details', { style: 'margin-top:26px' }, h('summary', {}, 'הכללים הבסיסיים (מהסקיל שלך)'), h('pre', { class: 'rules' }, A.rules)));
+  await draw();
+}
+
+/* ------------------------------------------------------------ start */
+(async () => {
+  fetch('rules.md').then(r => r.text()).then(t => A.rules = t).catch(() => {});
+  try { await document.fonts.load('700 20px Assistant'); } catch {}
+  const ok = await connect();
+  if (!ok) { set(main, h('div', { class: 'msg err' }, 'צריך לפתוח את הדף מתוך Claude, כשאת מחוברת לחשבון שלך.')); return; }
+  if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
+  window.addEventListener('beforeunload', e => { if (R.running) { e.preventDefault(); e.returnValue = ''; } });
+  route();
+})();
+window.__A = A; window.__R = R;
+})();
