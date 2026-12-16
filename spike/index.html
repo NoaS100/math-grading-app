@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בודקת: ניסיון בדיקה אמיתית</title>
+<meta name="claude:search" content="A test page for grading one question of a scanned Hebrew math exam with Claude. The teacher uploads the student's scanned PDF and the rubric, picks a question and its pages, and gets the paper back with red marks, margin notes and a feedback page to download as PDF.">
+<script type="application/json" id="claude-artifacts-manifest">{"capabilities":{"sample":{"images":true},"downloads":true}}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@700&family=Assistant:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121722);--ink:light-dark(#18202e,#e9edf4);--mute:light-dark(#5b6576,#a3adbd);--line:light-dark(#e3e7ee,#2a3343);--card:light-dark(#f5f7fa,#1a2130);--band:light-dark(#16233b,#0c1220);--red:light-dark(#cf2328,#ff5a5f);--blue:light-dark(#1f5fbf,#6ea6ff);--green:light-dark(#17844a,#4cd18a);--yel:light-dark(#fff1a8,#4a4210)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Assistant,Arial,sans-serif}
+h1,h2{font-family:Rubik,Assistant,sans-serif;line-height:1.1;margin:0}h1{font-size:clamp(28px,4vw,40px)}h2{font-size:22px;margin-bottom:10px}
+header{background:var(--band);color:#f3f6fb}header div{max-width:1100px;margin:0 auto;padding:16px 20px;font:700 22px Rubik,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 80px;display:grid;gap:18px}
+.lead{color:var(--mute);margin:8px 0 0;max-width:65ch}
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.step.off{opacity:.5;pointer-events:none}
+.num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:700;margin-inline-end:8px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+label.file,.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:12px;border:2px solid var(--line);background:var(--bg);font-weight:700;cursor:pointer;color:inherit;font-size:17px}
+label.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.btn.main{background:var(--red);border-color:transparent;color:#fff}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.ok{color:var(--green);font-weight:700}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.th{display:grid;gap:4px;justify-items:center;font-size:14px}
+.th canvas{width:110px;border:3px solid var(--line);border-radius:6px;cursor:pointer;background:#fff}
+.th.on canvas{border-color:var(--blue)}
+.th button{font-size:13px;min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:inherit;cursor:pointer;padding:0 8px}
+input[type=number],textarea{font:inherit;color:inherit;background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:8px 10px;min-height:48px}
+input[type=number]{width:90px}
+textarea{width:100%;min-height:120px;font-size:14px;direction:ltr}
+.status{padding:14px 16px;border-radius:12px;background:var(--bg);border:1px solid var(--line);margin-top:12px;white-space:pre-wrap}
+.status.err{border-color:var(--red);color:var(--red)}
+.pend{background:var(--yel);border-radius:12px;padding:14px;margin-top:12px;color:light-dark(#3a3000,#fff6c8)}
+.pend button{min-height:44px;border-radius:10px;border:2px solid #0002;background:#fffc;color:#18202e;padding:6px 12px;margin:6px 0 0 8px;cursor:pointer;font:inherit}
+.pend button.on{border-color:var(--blue);background:#fff}
+.pages img{width:100%;border:1px solid var(--line);border-radius:6px;margin-top:14px;background:#fff}
+details{margin-top:8px}summary{cursor:pointer;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:start;vertical-align:top}
+.mute{color:var(--mute);font-size:15px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><div>בודקת · ניסיון בדיקה אמיתית</div></header>
+<main>
+<div>
+  <h1>בדיקה של שאלה אחת, על החשבון של Claude שלך</h1>
+  <p class="lead">זה ניסיון: Claude בודק שאלה אחת ממבחן אמיתי לפי הכללים שלך והמחוון, ומחזיר את הדף עם הסימונים. הקבצים נשארים אצלך בדפדפן, ונשלחות רק תמונות הדפים של השאלה.</p>
+</div>
+
+<section class="step" id="s1">
+  <h2><span class="num">1</span>המבחן הסרוק של התלמיד</h2>
+  <div class="row"><label class="file">בחירת קובץ PDF<input type="file" id="paper" accept=".pdf,image/*" multiple></label><span id="paperInfo" class="mute"></span></div>
+  <div class="thumbs" id="thumbs"></div>
+  <p class="mute" id="thumbHint" hidden>לחצי על הדפים של השאלה שבודקים (הם יסומנו בכחול). דף הפוך? לחצי "סובב".</p>
+</section>
+
+<section class="step" id="s2">
+  <h2><span class="num">2</span>המחוון</h2>
+  <div class="row"><label class="file">בחירת קובץ Word של המחוון<input type="file" id="rubric" accept=".docx"></label><span id="rubricInfo" class="mute"></span></div>
+</section>
+
+<section class="step off" id="s3">
+  <h2><span class="num">3</span>איזו שאלה לבדוק?</h2>
+  <div class="row">
+    <label>שאלה מספר <input type="number" id="qn" min="1" max="12" value="2"></label>
+    <label>שווה <input type="number" id="pts" min="1" max="100" step="0.01" value="33.33"> נקודות</label>
+  </div>
+  <div class="row" style="margin-top:14px"><button class="btn main" id="go" disabled>בדוק את השאלה</button><button class="btn" id="stop" hidden>עצור</button></div>
+  <div class="status" id="status" hidden></div>
+</section>
+
+<section class="step off" id="s4">
+  <h2><span class="num">4</span>התוצאה</h2>
+  <div id="sumLine"></div>
+  <div id="pending"></div>
+  <div class="row" style="margin-top:12px"><button class="btn main" id="dl">הורדת PDF</button><button class="btn" id="dlReview">עותק לבדיקת המורה (עם צהוב)</button></div>
+  <details><summary>מה Claude קרא בכל שלב</summary><div id="reads"></div></details>
+  <div class="pages" id="pages"></div>
+</section>
+
+<details class="step"><summary>למפתחים: הדבקת תוצאה מוכנה (JSON)</summary>
+  <p class="mute">אפשר להדביק כאן תוצאה כדי לראות איך היא מצוירת, בלי לשאול את Claude.</p>
+  <textarea id="paste" aria-label="JSON"></textarea>
+  <div class="row" style="margin-top:8px"><button class="btn" id="usePaste">צייר את התוצאה</button></div>
+</details>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="engine.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const S = { pages: [], rot: [], sel: new Set(), rubric: '', result: null, dec: {}, info: null };
+let rules = '';
+fetch('rules.md').then(r => r.text()).then(t => rules = t).catch(() => {});
+if (window.pdfjsLib && globalThis.pdfjsWorker) pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+const say = (t, err) => { const s = $('status'); s.hidden = false; s.textContent = t; s.classList.toggle('err', !!err); };
+const ready = () => { const ok = S.pages.length && S.rubric && S.sel.size; $('s3').classList.toggle('off', !(S.pages.length && S.rubric)); $('go').disabled = !ok; };
+const page = i => S.rot[i] ? Grader.rotate(S.pages[i], S.rot[i]) : S.pages[i];
+
+$('paper').onchange = async e => {
+  const files = [...e.target.files]; if (!files.length) return;
+  $('paperInfo').textContent = 'טוען…'; S.pages = []; S.rot = []; S.sel.clear();
+  try {
+    for (const f of files) {
+      if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) S.pages.push(...await Grader.pdfPages(f, (i, n) => $('paperInfo').textContent = `טוען דף ${i} מתוך ${n}…`));
+      else S.pages.push(await Grader.imagePage(f));
+    }
+    S.rot = S.pages.map(() => 0); $('paperInfo').textContent = `${S.pages.length} דפים`; drawThumbs(); $('thumbHint').hidden = false;
+  } catch (err) { $('paperInfo').textContent = 'לא הצלחתי לפתוח את הקובץ: ' + (err.message || err); }
+  ready();
+};
+function drawThumbs() {
+  $('thumbs').replaceChildren(...S.pages.map((_, i) => {
+    const p = page(i), d = document.createElement('div'); d.className = 'th' + (S.sel.has(i) ? ' on' : '');
+    const c = document.createElement('canvas'); c.width = 220; c.height = Math.round(220 * p.height / p.width); c.getContext('2d').drawImage(p, 0, 0, c.width, c.height);
+    c.onclick = () => { S.sel.has(i) ? S.sel.delete(i) : S.sel.add(i); drawThumbs(); ready(); };
+    c.setAttribute('aria-label', `דף ${i + 1}`);
+    const t = document.createElement('span'); t.textContent = `דף ${i + 1}`;
+    const b = document.createElement('button'); b.textContent = 'סובב'; b.onclick = () => { S.rot[i] = (S.rot[i] + 90) % 360; drawThumbs(); };
+    d.append(c, t, b); return d;
+  }));
+}
+$('rubric').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { S.rubric = await Grader.docxText(f); $('rubricInfo').innerHTML = '<span class="ok">✓</span> '; $('rubricInfo').append(`${f.name} (${S.rubric.length.toLocaleString()} תווים)`); }
+  catch (err) { $('rubricInfo').textContent = 'לא הצלחתי לקרוא את הקובץ: ' + (err.message || err); }
+  ready();
+};
+
+let ctl;
+$('stop').onclick = () => ctl?.abort();
+$('go').onclick = async () => {
+  const sample = await window.claude?.use?.('sample');
+  if (!sample) { say('אין חיבור ל־Claude בתצוגה הזו. צריך לפתוח את הדף מתוך Claude.', 1); return; }
+  const lim = await sample.limits().catch(() => null);
+  const q = +$('qn').value, pts = +$('pts').value, sel = [...S.sel].sort((a, b) => a - b);
+  const views = [];
+  for (const i of sel) for (const v of await Grader.views(page(i), 2)) views.push({ ...v, page: i + 1 });
+  if (!lim?.images) { say('בתצוגה הזו אי אפשר לשלוח תמונות ל־Claude.', 1); return; }
+  if (views.length > lim.images.maxCount) { say(`יותר מדי תמונות (${views.length}); אפשר עד ${lim.images.maxCount}. בחרי פחות דפים.`, 1); return; }
+  const rub = Grader.rubricSection(S.rubric, q);
+  if (!rub.section) { say(`לא מצאתי במחוון את "שאלה ${q} –".`, 1); return; }
+  const prompt = Grader.prompt({ q, points: pts, rules, rubric: rub, views, studentLabel: 'התלמיד/ה' });
+  ctl = new AbortController(); $('go').disabled = true; $('stop').hidden = false;
+  const t0 = Date.now(); let tick = setInterval(() => say(`Claude בודק… ${Math.round((Date.now() - t0) / 1000)} שניות.\nנשלחו ${views.length} תמונות ו־${Math.round(prompt.length / 1000)} אלף תווים.`), 1000);
+  try {
+    const res = await sample.json(prompt, { images: views.map(v => v.blob), modelTier: 'complex', signal: ctl.signal, cache: false });
+    clearInterval(tick);
+    if (!res || !Array.isArray(res.parts)) throw { code: 'invalid_json', message: 'no parts' };
+    res.firstPage = sel[0] + 1; res._sec = Math.round((Date.now() - t0) / 1000); res._images = views.length; res._chars = prompt.length;
+    say(`סיימתי אחרי ${res._sec} שניות.`);
+    show(res);
+  } catch (e) {
+    clearInterval(tick);
+    const m = { rate_limited: 'הגעת למגבלת השימוש של Claude לעכשיו. אפשר לנסות שוב מאוחר יותר.', not_granted: 'לא ניתן אישור לשימוש ב־Claude מהדף הזה.', invalid_json: 'Claude ענה, אבל לא בפורמט הנכון. אפשר לנסות שוב.', cancelled: 'נעצר.', image_rejected: 'Claude לא קיבל את התמונות.', prompt_too_large: 'הבקשה גדולה מדי.' }[e.code];
+    say((m || 'משהו השתבש. אפשר לנסות שוב.') + `\n(${e.code || ''} ${e.message || ''})`, 1);
+    if (e.text) { $('paste').value = e.text; }
+  } finally { $('go').disabled = false; $('stop').hidden = true; ready(); }
+};
+
+async function show(res) {
+  await document.fonts.ready; try { await document.fonts.load('700 20px Assistant'); } catch {}
+  S.result = res; S.dec = {}; $('s4').classList.remove('off'); draw();
+  $('s4').scrollIntoView({ behavior: 'smooth' });
+}
+function draw() {
+  const res = S.result, sc = Grader.score(res, S.dec);
+  $('sumLine').innerHTML = ''; const h = document.createElement('h2'); h.textContent = `שאלה ${res.q}: ${Math.round(sc.pct * 100) / 100}%`; $('sumLine').append(h);
+  const f = document.createElement('p'); f.className = 'mute'; f.textContent = res.found || ''; $('sumLine').append(f);
+  if (res._sec) { const m = document.createElement('p'); m.className = 'mute'; m.textContent = `זמן: ${res._sec} שניות · ${res._images} תמונות.`; $('sumLine').append(m); }
+  $('pending').replaceChildren(...(res.pending || []).map((d, i) => {
+    const box = document.createElement('div'); box.className = 'pend';
+    const p = document.createElement('div'); p.textContent = '⏳ ממתין להחלטתך: ' + d.text; box.append(p);
+    d.options.forEach((o, j) => { const b = document.createElement('button'); b.textContent = o.label; b.className = (S.dec[i] ?? 0) === j ? 'on' : ''; b.onclick = () => { S.dec[i] = j; draw(); }; box.append(b); });
+    return box;
+  }), ...(res.unclear || []).map(u => { const b = document.createElement('div'); b.className = 'pend'; b.textContent = `❓ לא קראתי בוודאות (דף ${u.page}): "${u.read}". ${u.ifOther || ''}`; return b; }));
+  const t = document.createElement('table'); t.innerHTML = '<tr><th>סעיף</th><th>שלב</th><th>ציון</th><th>מה Claude קרא</th></tr>';
+  for (const p of sc.parts) for (const s of p.steps) { const r = t.insertRow(); [p.part, s.name, `${s.score}/${s.weight}`, s.read || ''].forEach(v => { const c = r.insertCell(); c.textContent = v; }); r.cells[3].dir = 'ltr'; }
+  $('reads').replaceChildren(t);
+  const pages = [...new Set([...(res.parts || []).map(p => p.page), ...(res.marks || []).map(m => m.page)])].sort((a, b) => a - b);
+  S.canv = pages.map(n => Grader.render(page(n - 1), n, res, { decisions: S.dec }));
+  S.canvReview = null;
+  $('pages').replaceChildren(...S.canv.map(c => { const im = document.createElement('img'); im.src = c.toDataURL('image/jpeg', .8); im.alt = 'דף מסומן'; return im; }));
+}
+async function download(review) {
+  const res = S.result, pages = [...new Set([...(res.parts || []).map(p => p.page), ...(res.marks || []).map(m => m.page)])].sort((a, b) => a - b);
+  const canv = pages.map(n => Grader.render(page(n - 1), n, res, { decisions: S.dec, review }));
+  const sum = Grader.summary([res], { student: 'תלמיד/ה', cls: '', exam: `שאלה ${res.q}`, points: +$('pts').value, subtitle: 'ניסיון: נבדקה שאלה אחת. אחוזים מתוך 100% לשאלה.' }, { decisions: S.dec });
+  const bytes = await Grader.pdf([...canv, ...sum], `שאלה ${res.q}`);
+  const name = `שאלה${res.q}_${review ? 'לבדיקת המורה' : 'בדוק'}.pdf`;
+  const dl = await window.claude?.use?.('downloads');
+  if (dl) { try { await dl.save({ filename: name, data: new Blob([bytes], { type: 'application/pdf' }) }); } catch (e) { say('ההורדה לא הושלמה.', 1); } }
+  else { window.__lastPdf = bytes; say('ההורדה לא זמינה בתצוגה הזו.', 1); }
+}
+$('dl').onclick = () => download(false);
+$('dlReview').onclick = () => download(true);
+$('usePaste').onclick = () => {
+  try { const r = JSON.parse($('paste').value); if (!r.firstPage) r.firstPage = Math.min(...r.parts.map(p => p.page)); show(r); }
+  catch (e) { say('ה־JSON לא תקין: ' + e.message, 1); $('s4').classList.remove('off'); }
+};
+window.__S = S; window.__show = show;
+}
+</script>
+</body>
+</html>
