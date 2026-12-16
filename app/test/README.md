@@ -14,6 +14,7 @@ serve/
   rubric.docx                             (a rubric)
   s1.pdf                                  (a scanned paper)
   q2.json                                 (one graded question in the result format)
+  SKILL.md                                (link to skill/SKILL.md, for the skill-update step)
 ```
 
 ```bash

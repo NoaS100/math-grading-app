@@ -44,6 +44,32 @@ The flow, as she sees it:
 Without Claude the app files can also be opened from a local server, but nothing works except loading:
 it needs the Claude runtime for saving and grading. `app/test/README.md` shows how to run it with a stand-in.
 
+### Setting it up on the teacher's computer
+
+1. **Share both links with her** (app and guide), from each one's Share menu. Your copy stays the one you
+   update: every change reaches her through the same link.
+2. **On her computer**, in the Claude desktop app, signed in to **her** account, open the app link. Check
+   that there is no yellow "no connection to Claude" bar, and that **המבחנים שלי** is empty (her space is
+   separate from yours). Bookmark it.
+3. **Bring in her current rules.** Her skill (`math-exam-grading`) is where the rules live, and she may have
+   added rules since this repo's copy. Get her latest SKILL.md: if chats grading without the app ended
+   without saving, open each one and ask Claude for the complete updated skill file ("Updating this
+   skill"), then save it to the skill in Settings. In the app: **הכללים שלי → עדכון מקובץ הסקיל** →
+   choose that SKILL.md (or the skill's .zip). The app shows how many rules it found and which are new.
+4. **Allow Claude** the first time it asks (on the first rubric).
+
+Keeping it in step afterwards:
+- **Rules learned in the app → the skill:** **הכללים שלי → העתקת הכללים שלי, להכנסה לסקיל**, paste in a
+  new chat, save the file Claude returns to the skill, then load it back with **עדכון מקובץ הסקיל** and
+  answer **כן, להשבית כאן** (the rules are now in the skill, so they are not counted twice).
+- **Rules learned in a chat → the app:** save the updated skill, then **עדכון מקובץ הסקיל**.
+- **A new rubric:** a new exam (**+ מבחן חדש**). A changed rubric for an exam already started: the exam's
+  **המחוון** screen → **החלפת קובץ המחוון**. Papers already graded keep their grade until regraded.
+- **Papers graded in a chat** stay there (their PDFs are what she returns). To finish a class in the app,
+  make the exam in the app and upload only the papers not yet graded; the app's average then covers those.
+- Send `skill/SKILL.md` here when it changes, so the app's built-in copy (`app/rules.md`, Part A) can be
+  refreshed too. It is only the fallback for someone who never loaded a skill file.
+
 ### Trying it now, on real papers
 
 Use your own account first, so the teacher gets something already checked. It uses your Claude plan's usage.

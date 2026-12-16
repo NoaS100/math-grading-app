@@ -207,10 +207,15 @@ async function vSetup(eid) {
   if (!ex) return go('exams');
   const u = ex.understanding || {};
   const qs = u.questions || [];
-  const asks = (u.asks || []).map(a => ({ ...a, pick: 0, other: '' }));
+  // her earlier answers and corrections come back when she opens this screen again
+  const prev = ex.setupNotes || [];
+  const asks = (u.asks || []).map(a => {
+    const n = prev.find(t => t.startsWith(a.text + ' ← ')), v = n ? n.slice(a.text.length + 3) : null, j = v == null ? 0 : (a.options || []).indexOf(v);
+    return { ...a, pick: v == null ? 0 : j, other: v != null && j === -1 ? v : '' };
+  });
   const tracks = (u.tracks?.length ? u.tracks : [{ name: 'מבחן', questions: 3 }, { name: 'מתכונת', questions: 5 }]);
   let track = ex.track || (tracks.find(t => t.questions === 3) ? 'exam' : 'full');
-  const fix = h('textarea', { placeholder: 'למשל: בשאלה 4 סעיף ב שווה 30% ולא 25%' });
+  const fix = h('textarea', { placeholder: 'למשל: בשאלה 4 סעיף ב שווה 30% ולא 25%', value: prev.filter(t => t.startsWith('תיקון של המורה להבנת המחוון: ')).map(t => t.slice(29)).join('\n') });
   const opt = (on, label, small, click) => h('button', { class: 'opt' + (on ? ' on' : ''), onclick: click }, label, small ? h('small', {}, small) : null);
   const askBox = h('div');
   const drawAsks = () => set(askBox, asks.map((a, i) => h('div', { class: 'ask' }, h('p', {}, a.text),
@@ -224,6 +229,25 @@ async function vSetup(eid) {
     opt(track === 'full', '5 שאלות', 'מתכונת: כל שאלה שווה 20 נקודות', () => { track = 'full'; drawTrack(); })));
   drawTrack();
   const msg = h('div', { class: 'msg' });
+  const repMsg = h('div');
+  const repIn = h('input', { type: 'file', accept: '.docx,.txt,.md', style: 'display:none', onchange: async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (!A.sample) { set(repMsg, h('div', { class: 'msg err' }, 'אין חיבור ל־Claude בתצוגה הזו.')); return; }
+    const say = t => set(repMsg, h('div', { class: 'msg' }, h('span', { class: 'spin' }), ' Claude קורא את המחוון החדש. זה לוקח דקה או שתיים. לא לסגור את החלון.', h('div', { class: 'small' }, t || '')));
+    say();
+    try {
+      const text = /\.docx$/i.test(f.name) ? await G.docxText(f) : await f.text();
+      if (text.length < 200) throw { mine: 'לא מצאתי טקסט בקובץ. האם זה המחוון?' };
+      const nu = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText: '', examImages: 0 }), [], undefined, n => say(`עברו ${secs(n)}`));
+      await put(path('exams', eid, 'files', 'rubric'), { text: text.slice(0, 240000) });
+      const keep = (ex.setupNotes || []).filter(t => t.startsWith('תיקון של המורה להבנת המחוון: '));   // her corrections stay; she sees them and can delete them
+      await patch(path('exams', eid), { understanding: nu, status: 'setup', setupNotes: keep, rubricName: f.name, rubricAt: Date.now() });
+      route();
+    } catch (err) { console.error(err); set(repMsg, h('div', { class: 'msg err' }, err.mine || errText(err))); }
+  } });
+  const replaceBox = h('div', { class: 'box', style: 'margin-top:18px' }, h('h3', {}, 'המחוון השתנה?'),
+    h('p', { class: 'small' }, 'בוחרים את קובץ המחוון החדש, ו־Claude קורא אותו מחדש. מבחנים שכבר נבדקו לא משתנים. כדי לבדוק אחד מהם לפי המחוון החדש: במסך התלמיד, עוד אפשרויות ← בדיקה מחדש מההתחלה.'),
+    h('button', { class: 'btn sec', onclick: () => repIn.click() }, 'החלפת קובץ המחוון'), repIn, repMsg);
   async function done() {
     const notes = asks.map(a => `${a.text} ← ${a.pick === -1 ? a.other : (a.options || [])[a.pick]}`).filter(t => !/← ?$/.test(t));
     if (fix.value.trim()) notes.push('תיקון של המורה להבנת המחוון: ' + fix.value.trim());
@@ -248,7 +272,7 @@ async function vSetup(eid) {
         h('div', { class: 'box' }, h('h3', {}, 'כמה שאלות כל תלמיד פותר, בדרך כלל?'), trackBox, h('p', { class: 'small' }, 'תלמיד שענה על 3 שאלות מקבל ⅓ לכל שאלה, ותלמיד שענה על 5 מקבל 20 לכל שאלה, בלי קשר לבחירה כאן. אם מספר השאלות לא ברור, תתבקשי לבחור.')),
         asks.length ? h('div', { class: 'box' }, h('h3', {}, 'שאלות של Claude אלייך'), askBox) : null,
         h('div', { class: 'box' }, h('h3', {}, 'משהו לא נכון? (לא חובה)'), fix),
-        h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'btn', onclick: done }, 'הכל נכון, אפשר להתחיל')), msg)));
+        h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'btn', onclick: done }, 'הכל נכון, אפשר להתחיל')), msg, replaceBox)));
 }
 
 /* ------------------------------------------------------------ the grading run (lives across screens) */
@@ -881,6 +905,11 @@ async function vTable(eid) {
     zipBtn.disabled = false; zipBtn.textContent = 'הורדת כל המבחנים המאושרים (ZIP)';
   } }, 'הורדת כל המבחנים המאושרים (ZIP)');
   const notAll = st.some(s => s.status !== 'approved');
+  const graded = st.filter(s => g(s) != null);
+  const avg = xs => xs.length ? fmt(Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10) : '';
+  const avgRow = () => h('tfoot', {}, h('tr', { class: 'avg' }, h('td', { 'data-l': '' }, h('b', {}, 'ממוצע הכיתה')),
+    qn.map(q => { const xs = graded.filter(s => s.results?.[q]?.parts).map(s => G.score(s.results[q]).pct); return h('td', { class: 'ltr', 'data-l': 'שאלה ' + q }, xs.length ? avg(xs) + '%' : ''); }),
+    h('td', { 'data-l': 'ציון' }, h('b', {}, avg(graded.map(g)))), h('td', {}, '')));
   set(main,
     h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ טבלת ציונים'),
     h('h1', {}, 'טבלת ציונים'),
@@ -891,7 +920,9 @@ async function vTable(eid) {
       h('tbody', {}, st.map(s => h('tr', {},
         h('td', {}, h('a', { href: `#paper-${eid}-${s.id}` }, s.name)),
         qn.map(q => h('td', { class: 'ltr' }, s.results?.[q]?.parts ? fmt(G.score(s.results[q]).pct) + '%' : '')),
-        h('td', {}, h('b', {}, g(s) ?? '')), h('td', {}, (ST[s.status] || ST.new)[1])))))),
+        h('td', {}, h('b', {}, g(s) ?? '')), h('td', {}, (ST[s.status] || ST.new)[1])))),
+      avgRow())),
+    h('p', { class: 'small' }, `הממוצע מחושב מ־${graded.length} מבחנים שנבדקו${graded.length < st.length ? ` (מתוך ${st.length})` : ''}, לפי הציונים המעוגלים.`),
     h('div', { class: 'row', style: 'margin-top:20px' },
       h('button', { class: 'btn', onclick: () => copy(st.map(s => g(s) ?? '').join('\n'), 'הציונים') }, 'העתקת עמודת הציונים'),
       h('button', { class: 'btn sec', onclick: () => copy(st.map(s => `${s.name}\t${g(s) ?? ''}`).join('\n'), 'השמות והציונים') }, 'העתקת שמות וציונים'),
@@ -902,6 +933,26 @@ async function vTable(eid) {
 
 /* ------------------------------------------------------------ screen: my rules */
 async function addRule(text, from) { const id = newId(); await put(path('rules', id), { id, text, from: from || '', on: true, created: Date.now() }); }
+/* her skill file → its Part A (the grading rules). Takes SKILL.md, or the skill's .zip / .skill */
+async function skillRules(file) {
+  let text = '';
+  if (/\.(zip|skill)$/i.test(file.name)) {
+    const zip = await JSZip.loadAsync(file);
+    const md = Object.values(zip.files).find(f => /(^|\/)SKILL\.md$/i.test(f.name));
+    const ref = Object.values(zip.files).find(f => /grading-rules\.md$/i.test(f.name));
+    text = md ? await md.async('string') : '';
+    if (!/^# Part A/m.test(text) && ref) return await ref.async('string');
+  } else text = await file.text();
+  const m = text.match(/^# Part A[\s\S]*?(?=^# Part [B-Z]\b|(?![\s\S]))/m);
+  if (m && m[0].length > 2000) return m[0].trim() + '\n';
+  throw { message: 'לא מצאתי בקובץ את הכללים (החלק „Part A”). צריך לבחור את קובץ הסקיל math-exam-grading: SKILL.md, או קובץ ה־zip שלו.' };
+}
+const ruleTitles = t => (t || '').split('\n').filter(l => /^### /.test(l)).map(l => l.slice(4).trim());
+function copyText(text, okMsg, out) {
+  const show = () => { const ta = h('textarea', { class: 'copy', readonly: true }, text); set(out, h('p', {}, 'סמני את הטקסט והעתיקי (Ctrl+C):'), ta); ta.select(); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast(okMsg), show); else show();
+}
+
 async function vRules() {
   const box = h('div', { class: 'rules' });
   async function draw() {
@@ -914,22 +965,53 @@ async function vRules() {
       : h('p', { class: 'empty' }, 'עוד אין כללים משלך. כשתכתבי ל־Claude הערה על בדיקה, הוא יציע לשמור אותה כאן.'));
   }
   const ta = h('textarea', { placeholder: 'למשל: על חוסר ביחידות מידה לא מורידים נקודות' });
+  /* the skill ⇄ the app: the skill file is where the rules live; the app reads them from it */
+  const skillOut = h('div'), copyOut = h('div');
+  const since = A.skill ? `עודכנו מהקובץ ${A.skill.name} ב־${new Date(A.skill.at).toLocaleDateString('he-IL')} · ${ruleTitles(A.rules).length} כללים` : `הגרסה שהגיעה עם בודקת · ${ruleTitles(A.rules).length} כללים`;
+  const skillIn = h('input', { type: 'file', accept: '.md,.zip,.skill,.txt', style: 'display:none', onchange: async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const text = await skillRules(f), before = new Set(ruleTitles(A.rules)), now = ruleTitles(text), added = now.filter(t => !before.has(t));
+      const doc = { text, name: f.name, at: Date.now() };
+      await put(path('settings', 'skill'), doc); A.skill = doc; A.rules = text;
+      const mine = (await list(path('rules'))).filter(r => r.on !== false);
+      set(skillOut, h('div', { class: 'msg' }, h('p', {}, h('b', {}, `✓ הכללים עודכנו מהסקיל: ${now.length} כללים.`), ' מבחנים שייבדקו מעכשיו ייבדקו לפיהם.'),
+        added.length ? h('div', {}, h('p', {}, 'כללים חדשים:'), h('ul', {}, added.map(t => h('li', {}, t)))) : h('p', { class: 'small' }, 'אין כותרות כללים חדשות. ייתכן ששונו כללים קיימים.'),
+        mine.length ? h('div', { class: 'ask' }, h('p', {}, mine.length === 1 ? 'יש כאן כלל אחד שהוספת בבודקת. הוא כבר נכנס לסקיל הזה?' : `יש כאן ${mine.length} כללים שהוספת בבודקת. הם כבר נכנסו לסקיל הזה?`),
+          h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async ev => { for (const r of mine) await patch(path('rules', r.id), { on: false, inSkill: true }); set(ev.target.closest('.ask'), '✓ הושבתו כאן, כי הם כבר בסקיל. אפשר להפעיל אותם שוב מתי שרוצים.'); draw(); } }, 'כן, להשבית כאן'),
+            h('button', { class: 'lnk', onclick: ev => ev.target.closest('.ask').remove() }, 'לא, להשאיר'))) : null));
+      vRulesBase.textContent = text; vRulesSince.textContent = `עודכנו מהקובץ ${f.name} עכשיו · ${now.length} כללים`;
+    } catch (err) { console.error(err); set(skillOut, h('div', { class: 'msg err' }, err?.message || 'לא הצלחתי לקרוא את הקובץ.')); }
+  } });
+  const vRulesBase = h('pre', { class: 'rules' }, A.rules), vRulesSince = h('p', { class: 'small' }, since);
+  const toSkill = async () => {
+    const mine = (await list(path('rules'))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0));
+    if (!mine.length) { toast('אין כללים פעילים להעביר.'); return; }
+    copyText(`אלה כללי בדיקה שקבעתי באפליקציה בודקת. תוסיף אותם לחלק A של הסקיל math-exam-grading, כל אחד במקום המתאים עם הסיבה והמקרה, לפי ההוראות בסעיף "Updating this skill". אחר כך תן לי את קובץ הסקיל המעודכן כולו, כדי שאשמור אותו.\n\n`
+      + mine.map((r, i) => `${i + 1}. ${r.text}${r.from ? ` (מתוך: ${r.from})` : ''}`).join('\n'), '✓ הועתק. עכשיו מדביקים בשיחה חדשה עם Claude.', copyOut);
+  };
   set(main,
     h('h1', {}, 'הכללים שלי'),
     h('p', { class: 'lead' }, 'Claude בודק לפי הכללים מהסקיל שלך, ועוד הכללים שכאן. כלל חדש חל על מבחנים שייבדקו מעכשיו.'),
     h('div', { style: 'margin-top:24px' }, box),
     h('div', { class: 'box', style: 'margin-top:22px' }, h('h3', {}, 'כלל חדש'), ta,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: async () => { if (!ta.value.trim()) return; await addRule(ta.value.trim(), 'נכתב ידנית'); ta.value = ''; draw(); } }, 'הוספה'))),
-    h('details', { style: 'margin-top:26px' }, h('summary', {}, 'הכללים הבסיסיים (מהסקיל שלך)'), h('pre', { class: 'rules' }, A.rules)));
+    h('div', { class: 'box', style: 'margin-top:22px' }, h('h3', {}, 'הכללים מהסקיל'), vRulesSince,
+      h('p', {}, 'כשהסקיל מתעדכן (למשל אחרי בדיקה בשיחה עם Claude), בוחרים כאן את קובץ הסקיל, ובודקת לוקחת ממנו את הכללים.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => skillIn.click() }, 'עדכון מקובץ הסקיל'), skillIn,
+        h('button', { class: 'btn sec', onclick: toSkill }, 'העתקת הכללים שלי, להכנסה לסקיל')),
+      skillOut, copyOut,
+      h('details', { style: 'margin-top:16px' }, h('summary', {}, 'להציג את כל הכללים מהסקיל'), vRulesBase)));
   await draw();
 }
 
 /* ------------------------------------------------------------ start */
 (async () => {
-  fetch('rules.md').then(r => r.text()).then(t => A.rules = t).catch(() => {});
+  fetch('rules.md').then(r => r.text()).then(t => { A.bundled = t; if (!A.skill) A.rules = t; }).catch(() => {});
   try { await document.fonts.load('700 20px Assistant'); } catch {}
   const ok = await connect();
   if (!ok) { set(main, h('div', { class: 'msg err' }, 'צריך לפתוח את הדף מתוך Claude, כשאת מחוברת לחשבון שלך.')); return; }
+  try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) { A.skill = sk; A.rules = sk.text; } } catch {}
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
   window.addEventListener('beforeunload', e => { if (R.running) { e.preventDefault(); e.returnValue = ''; } });
   route();
