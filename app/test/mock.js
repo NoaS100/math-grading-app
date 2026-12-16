@@ -2,7 +2,8 @@
 (() => {
   const store = new Map(), blobs = new Map();
   window.__store = store; window.__calls = []; window.__dl = []; window.__rl = 0;
-  const snap = (p) => { const d = store.get(p); return { exists: !!d, id: p.split('/').pop(), data: () => Object.freeze(structuredClone(d)) }; };
+  const freeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };   // the platform freezes snapshots all the way down
+  const snap = (p) => { const d = store.get(p); return { exists: !!d, id: p.split('/').pop(), data: () => freeze(structuredClone(d)) }; };
   const segs = p => p.split('/').length;
   const deep = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = v; return a; };
   const db = {
