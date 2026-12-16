@@ -46,10 +46,23 @@
         return { result: prev, answer: 'הורדתי את הניקוד בסעיף הראשון (לפני: מלא, אחרי: 0).', rule: { text: 'על סקיצה בלי חישוב לא נותנים ניקוד חלקי.', general: true } };
       }
       const q = +prompt.match(/TASK: grade question (\d+)/)[1];
-      const pages = [...new Set([...prompt.matchAll(/image \d+: page (\d+)/g)].map(m => +m[1]))];
+      // the images as the prompt lists them: size and page; each page = a top and a bottom part (53% of the page each)
+      const imgs = [...prompt.matchAll(/image (\d+): (\d+)×(\d+) px, page (\d+), (top|bottom)/g)].map(m => ({ i: +m[1], w: +m[2], h: +m[3], page: +m[4], top: m[5] === 'top' }));
+      const pages = [...new Set(imgs.map(v => v.page))];
       const mapP = p => pages[Math.min(p, pages.length) - 1];
       base.q = q;
-      for (const x of [...base.parts, ...base.marks, ...(base.pageNotes || []), ...(base.unclear || []), base.total]) if (x?.page) x.page = mapP(x.page);
+      // q2.json is in page units; answer in pixels of the images, the way Claude is asked to
+      const toPx = (page, y) => { const c = imgs.filter(v => v.page === page); const Hu = c[0].h / c[0].w * 1000 / 0.53;
+        const v = c.length > 1 && y > Hu * 0.5 ? c[1] : c[0], y0 = v.top ? 0 : Hu * 0.47, k = v.w / 1000;
+        return { v, y: (y - y0) * k, k }; };
+      for (const x of [...base.parts, ...base.marks, ...(base.pageNotes || []), ...(base.unclear || []), base.total]) {
+        if (!x?.page) continue;
+        const page = mapP(x.page), cy = x.box ? (x.box[1] + x.box[3]) / 2 : x.y, t = toPx(page, cy), y0 = cy - t.y / t.k;
+        if (x.box) x.box = [x.box[0] * t.k, (x.box[1] - y0) * t.k, x.box[2] * t.k, (x.box[3] - y0) * t.k].map(Math.round);
+        if (x.y != null) x.y = Math.round(t.y);
+        x.img = t.v.i; delete x.page;
+      }
+      window.__lastGrade = base;
       return base;
     },
   };

@@ -92,15 +92,18 @@ const ERR = {
   image_rejected: 'Claude לא קיבל את התמונות של הדפים.',
   prompt_too_large: 'הבקשה גדולה מדי בשביל Claude. אולי המחוון ארוך מאוד?',
 };
-const errText = e => ERR[e?.code] || 'משהו השתבש בחיבור ל־Claude. אפשר לנסות שוב.';
-async function ask(prompt, images, signal) {
+const errText = e => ERR[e?.code] || `משהו השתבש בחיבור ל־Claude. אפשר לנסות שוב. (פרטים: ${[e?.code, e?.reason, e?.message].filter(Boolean).join(' · ').slice(0, 160) || 'אין'})`;
+async function ask(prompt, images, signal, onTick) {
   if (!A.sample) throw { code: 'no_sample' };
   const opts = { modelTier: 'complex', cache: false, signal };
   if (images?.length) opts.images = images;
-  const v = await A.sample.json(prompt, opts);
+  const t0 = Date.now(), iv = onTick ? setInterval(() => onTick(Math.round((Date.now() - t0) / 1000)), 1000) : null;
+  let v;
+  try { v = await A.sample.json(prompt, opts); } finally { clearInterval(iv); }
   if (!v || typeof v !== 'object') throw { code: 'invalid_json' };
   return v;
 }
+const secs = n => n < 60 ? `${n} שניות` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} דקות`;
 const maxImages = () => Math.max(2, A.lim?.images?.maxCount || 20);
 
 /* ------------------------------------------------------------ routing */
@@ -147,8 +150,12 @@ async function vExams() {
 
 /* ------------------------------------------------------------ screen: new exam */
 function vNew() {
-  let file = null;
+  let file = null, examFile = null;
   const msg = h('div', { class: 'msg' });
+  const fn2 = h('div', { class: 'fn' });
+  const drop2 = h('label', { class: 'drop' },
+    h('div', { class: 'big' }, 'השאלון'), h('div', {}, 'לא חובה: קובץ PDF או Word של המבחן עצמו, כמו שהתלמידים קיבלו'), fn2,
+    h('input', { type: 'file', accept: '.pdf,.docx,image/*', onchange: e => { examFile = e.target.files[0]; fn2.textContent = examFile ? '✓ ' + examFile.name : ''; drop2.classList.toggle('has', !!examFile); } }));
   const fn = h('div', { class: 'fn' });
   const drop = h('label', { class: 'drop' },
     h('div', { class: 'big' }, 'המחוון'), h('div', {}, 'קובץ Word ‏(docx) עם הפתרון, החלוקה לסעיפים וההורדות'), fn,
@@ -160,11 +167,18 @@ function vNew() {
   async function start() {
     if (!A.sample) { set(msg, 'אין חיבור ל־Claude בתצוגה הזו.'); msg.className = 'msg err'; return; }
     go_.disabled = true; msg.className = 'msg';
-    set(msg, h('span', { class: 'spin' }), ' Claude קורא את המחוון ובודק אותו. זה לוקח בערך דקה או שתיים. לא לסגור את החלון.');
+    const say = t => set(msg, h('span', { class: 'spin' }), ' Claude קורא את ' + (examFile ? 'המחוון והשאלון' : 'המחוון') + ' ובודק אותם. זה לוקח בערך דקה או שתיים. לא לסגור את החלון.', h('div', { class: 'small' }, t || ''));
+    say();
     try {
       const text = /\.docx$/i.test(file.name) ? await G.docxText(file) : await file.text();
       if (text.length < 200) throw { mine: 'לא מצאתי טקסט בקובץ. האם זה המחוון?' };
-      const u = await ask(G.understandPrompt({ rubricText: text, rules: A.rules }));
+      let examText = '', imgs = [];
+      if (examFile) {
+        if (/\.docx$/i.test(examFile.name)) examText = await G.docxText(examFile);
+        else if (/pdf/i.test(examFile.type) || /\.pdf$/i.test(examFile.name)) await G.pdfEach(examFile, async c => { if (imgs.length < maxImages()) imgs.push(await G.claudeJpeg(c)); });
+        else imgs.push(await G.claudeJpeg(await G.imagePage(examFile)));
+      }
+      const u = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText, examImages: imgs.length }), imgs, undefined, n => say(`עברו ${secs(n)}`));
       const id = newId();
       await put(path('exams', id, 'files', 'rubric'), { text: text.slice(0, 240000) });
       await put(path('exams', id), { id, title: title.value.trim() || u.title || 'מבחן', cls: cls.value.trim(), date: date.value, created: Date.now(), status: 'setup', understanding: u, notes: [] });
@@ -176,12 +190,12 @@ function vNew() {
   set(main,
     h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ מבחן חדש'),
     h('h1', {}, 'מבחן חדש'),
-    h('p', { class: 'lead' }, 'ממלאים שם וכיתה, ומעלים את המחוון. Claude יקרא אותו ויראה לך איך הבין, לפני שהוא בודק מבחן אחד.'),
+    h('p', { class: 'lead' }, 'ממלאים שם וכיתה, ומעלים את המחוון. אם יש, מעלים גם את השאלון: כך Claude יודע בדיוק מה נשאל. Claude יקרא ויראה לך איך הבין, לפני שהוא בודק מבחן אחד.'),
     h('div', { class: 'row', style: 'margin-top:22px;gap:18px' },
       h('div', { class: 'field' }, h('label', { for: 'exName' }, 'שם המבחן'), title),
       h('div', { class: 'field' }, h('label', { for: 'exClass' }, 'כיתה'), cls),
       h('div', { class: 'field' }, h('label', { for: 'exDate' }, 'תאריך'), date)),
-    h('div', { class: 'drops' }, drop),
+    h('div', { class: 'drops' }, drop, drop2),
     h('div', { class: 'row' }, go_), msg);
 }
 
@@ -224,12 +238,12 @@ async function vSetup(eid) {
           h('thead', {}, h('tr', {}, h('th', {}, 'שאלה'), h('th', {}, 'נושא'), h('th', {}, 'סעיפים ומשקל'), h('th', {}, 'תשובות סופיות'))),
           h('tbody', {}, qs.map(q => h('tr', {},
             h('td', {}, h('b', {}, q.q), ' ', q.ok === false || (q.sum && Math.abs(q.sum - 100) > 0.5) ? h('span', { class: 'warn' }, '⚠') : h('span', { class: 'ok' }, '✓')),
-            h('td', {}, q.topic || '', q.note ? h('div', { class: 'small' }, q.note) : null),
+            h('td', {}, q.topic || '', q.statement ? h('details', {}, h('summary', { class: 'small' }, 'השאלה'), h('div', { class: 'small' }, q.statement)) : null, q.note ? h('div', { class: 'small warn' }, q.note) : null),
             h('td', {}, h('div', { class: 'parts' }, (q.parts || []).map(p => h('span', {}, `${p.part}: `, h('b', { class: 'ltr' }, fmt(p.weight) + '%'))))),
             h('td', {}, h('span', { class: 'ltr' }, q.answers || ''))))))),
         (u.checks || []).length ? h('div', { class: 'box' }, h('h3', {}, 'מה Claude בדק'), h('ul', {}, u.checks.map(c => h('li', {}, c)))) : null),
       h('div', {},
-        h('div', { class: 'box' }, h('h3', {}, 'כמה שאלות כל תלמיד פותר?'), trackBox),
+        h('div', { class: 'box' }, h('h3', {}, 'כמה שאלות כל תלמיד פותר, בדרך כלל?'), trackBox, h('p', { class: 'small' }, 'תלמיד שענה על 3 שאלות מקבל ⅓ לכל שאלה, ותלמיד שענה על 5 מקבל 20 לכל שאלה, בלי קשר לבחירה כאן. אם מספר השאלות לא ברור, תתבקשי לבחור.')),
         asks.length ? h('div', { class: 'box' }, h('h3', {}, 'שאלות של Claude אלייך'), askBox) : null,
         h('div', { class: 'box' }, h('h3', {}, 'משהו לא נכון? (לא חובה)'), fix),
         h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'btn', onclick: done }, 'הכל נכון, אפשר להתחיל')), msg)));
@@ -244,7 +258,7 @@ async function mapPaper(stu, pages, ex) {
   const n = maxImages(), out = { pages: [], questions: [], notes: '' };
   for (let s = 0; s < pages.length; s += n) {
     const nums = pages.slice(s, s + n).map((_, i) => s + i + 1);
-    const imgs = await Promise.all(nums.map(p => G.jpeg(pages[p - 1], G.MP, 0.8)));
+    const imgs = await Promise.all(nums.map(p => G.claudeJpeg(pages[p - 1])));
     const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [] }), imgs, R.ctl.signal);
     out.pages.push(...(m.pages || []));
     for (const q of m.questions || []) {
@@ -279,8 +293,12 @@ async function gradeStudent(ex, rubric, stu, rules) {
     const bands = pgs.length * 2 <= maxImages() ? 2 : 1;
     const vs = [];
     for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
-    const res = await ask(G.prompt({ q: q.q, points: 100 / nq, rules: A.rules, rubric: rub, views: vs.slice(0, maxImages()), studentLabel: 'תלמיד/ה', sessionRules: rules, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])] }), vs.slice(0, maxImages()).map(v => v.blob), R.ctl.signal);
+    const used = vs.slice(0, maxImages());
+    const statement = (ex.understanding?.questions || []).find(x => x.q === q.q)?.statement;
+    const res = await ask(G.prompt({ q: q.q, points: 100 / nq, rules: A.rules, rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
+      n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); });
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
+    G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
     res.q = q.q; res.firstPage = pgs[0];
     results[q.q] = res;
     await patch(sp, { results });
@@ -327,7 +345,7 @@ async function vExam(eid) {
   if (ex.status !== 'ready') return go('setup-' + eid);
   let st = [];
   const listBox = h('div', { class: 'students' }), progBox = h('div', { class: 'prog' }), upMsg = h('div', { class: 'msg' });
-  const grade = s => { const g = G.grade(s.results, s.track || ex.track); return g.round; };
+  const grade = s => G.grade(s.results, s.track, ex.track).round;
   async function refresh() {
     st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
     draw();
@@ -343,7 +361,7 @@ async function vExam(eid) {
     const kids = [h('h2', {}, 'בדיקה'),
       h('div', {}, `${st.length} מבחנים · ${done} נבדקו · ${ok} אישרת`),
       h('div', { class: 'track' }, h('i', { style: `width:${st.length ? done / st.length * 100 : 0}%` }))];
-    if (R.running && mine) kids.push(h('p', {}, h('span', { class: 'spin' }), ' ', R.now), h('button', { class: 'btn sec', onclick: stop }, 'עצירה'),
+    if (R.running && mine) kids.push(h('p', {}, h('span', { class: 'spin' }), ' ', h('span', { id: 'nowLine' }, R.now)), h('button', { class: 'btn sec', onclick: stop }, 'עצירה'),
       h('p', { class: 'small' }, 'אפשר לעבור על מבחנים שכבר נבדקו בזמן שהבדיקה רצה. אם סוגרים את החלון, הבדיקה נעצרת, ומה שנבדק נשמר.'));
     else if (R.running) kids.push(h('p', {}, 'עכשיו נבדק מבחן אחר. אפשר להתחיל כאן כשהוא יסתיים.'));
     else if (!st.length) kids.push(h('p', { class: 'small' }, 'קודם מעלים את המבחנים הסרוקים, למטה.'));
@@ -401,7 +419,8 @@ async function vExam(eid) {
       for (const s of all) { if (A.assets) for (const p of s.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(path('exams', eid, 'students', s.id)); }
       await del(path('exams', eid, 'files', 'rubric')); await del(path('exams', eid)); go('exams');
     })));
-  R.onChange = refresh; leave = () => { R.onChange = null; };
+  R.onChange = refresh; R.onNow = () => { const e = $('nowLine'); if (e) e.textContent = R.now; };
+  leave = () => { R.onChange = null; R.onNow = null; };
   await refresh();
 }
 
@@ -438,8 +457,8 @@ async function vPaper(eid, sid) {
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const pagesFor = n => qList().filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
-  const track = () => stu.track || ex.track;
-  const gradeNow = () => G.grade(results, track());
+  const gradeNow = () => G.grade(results, stu.track, ex.track);
+  const track = () => gradeNow().track || ex.track;
   const header = () => { const g = gradeNow(); return { title: g.round != null ? `ציון: ${g.round}` : 'ציון: לבחירת המורה', lines: qList().map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%`) }; };
   const firstUsed = () => { for (let i = 1; i <= pages.length; i++) if (pagesFor(i).length) return i; return 1; };
   function snapshot() { S.undo.push(JSON.stringify(results)); if (S.undo.length > 40) S.undo.shift(); }
@@ -469,7 +488,7 @@ async function vPaper(eid, sid) {
       const hits = layout.map(L => {
         const [x0, y0, x1, y1] = L.rect, W = units.W, H = units.H;
         const m = markOf(L.key)?.m;
-        const b = h('button', { class: 'hit', title: m?.kind === 'deduct' ? 'הורדה: לחצי כדי לשנות' : 'לחצי כדי לשנות', 'aria-label': hitLabel(m),
+        const b = h('button', { class: 'hit', 'data-key': L.key, title: m?.kind === 'deduct' ? 'הורדה: לחצי כדי לשנות' : 'לחצי כדי לשנות', 'aria-label': hitLabel(m),
           style: `left:${(G.MARGIN + x0 - 8) / W * 100}%;top:${(y0 - 8) / H * 100}%;width:${(x1 - x0 + 16) / W * 100}%;height:${(y1 - y0 + 16) / H * 100}%` });
         dragify(b, L.key, el, W);
         return b;
@@ -557,6 +576,8 @@ async function vPaper(eid, sid) {
     if (m.kind !== 'ok') kids.push(h('label', {}, 'מה כתוב ליד הסימון'), h('input', { value: m.fix || '', placeholder: 'למשל: x = 3', onchange: e => { snapshot(); m.fix = e.target.value; m.fixDir = /[\u0590-\u05FF]/.test(m.fix) ? 'rtl' : 'ltr'; save(); paint(); } }));
     if (s) kids.push(h('label', {}, 'ההסבר לתלמיד בשוליים'), h('textarea', { value: s.why || '', onchange: e => { snapshot(); s.why = e.target.value; save(); paint(); } }));
     kids.push(h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn sec', onclick: () => remove(o) }, 'מחיקת הסימון'), h('button', { class: 'lnk', onclick: () => select(null) }, 'סגירה')));
+    kids.push(h('label', { style: 'margin-top:18px' }, 'תגובה ל־Claude על הסימון הזה'),
+      askForm(m.kind === 'unclear' ? 'למשל: כתוב שם 2.5 ולא 25' : 'למשל: כאן לא מורידים, הטעות נגררת מסעיף א', (t, say) => sendFeedback(r.q, t, o.i, say)));
     return h('div', { class: 'box ed' }, kids);
   }
 
@@ -566,23 +587,25 @@ async function vPaper(eid, sid) {
     const g = gradeNow(), qs = qList();
     const pend = qs.flatMap(r => (r.pending || []).map((d, i) => ({ r, d, i })));
     const open = pend.filter(x => x.d.chosen == null).length;
-    const want = track() === 'full' ? 5 : 3;
     const kids = [];
     kids.push(h('div', { class: 'box' },
       h('div', { class: 'grade' }, h('strong', {}, g.round ?? '?'), h('span', {}, 'מתוך 100')),
       h('div', { class: 'qs' }, qs.map(r => h('div', {}, 'שאלה ' + r.q, h('b', { class: 'ltr' }, fmt(G.score(r).pct) + '%')))),
-      g.n !== want ? h('div', { class: 'msg warn' }, `נמצאו ${g.n} שאלות ולא ${want}. איך לחשב?`,
+      h('div', { class: g.ask ? 'msg warn' : 'small', style: 'margin-top:10px' },
+        g.ask ? `נמצאו ${g.n} שאלות. איך לחשב את הציון?` : `ענה/תה על ${g.n} שאלות, אז ${g.track === 'full' ? 'כל שאלה שווה 20' : 'כל שאלה שווה ⅓'}. לשנות:`,
         h('div', { class: 'opts', style: 'margin-top:8px' },
-          h('button', { class: 'opt' + (track() === 'exam' ? ' on' : ''), onclick: () => { stu.track = 'exam'; save(); paint(); side(); } }, `כל שאלה ⅓: ${g.both.exam}`),
-          h('button', { class: 'opt' + (track() === 'full' ? ' on' : ''), onclick: () => { stu.track = 'full'; save(); paint(); side(); } }, `כל שאלה 20: ${g.both.full}`))) : null,
+          h('button', { class: 'opt' + (g.track === 'exam' ? ' on' : ''), onclick: () => { stu.track = 'exam'; save(); paint(); side(); } }, `3 שאלות (כל שאלה ⅓): ${g.both.exam}`),
+          h('button', { class: 'opt' + (g.track === 'full' ? ' on' : ''), onclick: () => { stu.track = 'full'; save(); paint(); side(); } }, `5 שאלות (כל שאלה 20): ${g.both.full}`))),
       stu.skipped?.length ? h('p', { class: 'small' }, `שאלות שלא נמצאו במחוון ולא נבדקו: ${stu.skipped.join(', ')}`) : null,
       stu.map?.notes ? h('p', { class: 'small' }, stu.map.notes) : null));
+    kids.push(ansBox);
     const ed = editor(); set(edBox, ed); kids.push(edBox);
     if (!ed) kids.push(h('p', { class: 'small' }, 'לחצי על סימון בדף כדי לשנות אותו או לגרור אותו. הדגשה צהובה בשוליים = החלטה שמחכה לך.'));
     if (pend.length) kids.push(h('div', { class: 'pend' }, h('h3', {}, open ? `${open} החלטות מחכות לך` : 'ההחלטות שלך'),
       pend.map(({ r, d }) => h('div', { class: 'it' }, h('p', {}, `שאלה ${r.q}, סעיף ${d.part}: `, d.text),
         h('div', { class: 'opts' }, (d.options || []).map((op, j) => h('button', { class: 'opt' + (d.chosen === j ? ' on' : ''), onclick: () => { snapshot(); d.chosen = j; save(); paint(); side(); } },
           op.label, h('small', { class: 'ltr' }, `${fmt(op.score)}%`))))))));
+    const ml = marksList(); if (ml) kids.push(ml);
     kids.push(fbBox);
     const approved = stu.status === 'approved';
     kids.push(h('div', { class: 'box' },
@@ -604,40 +627,70 @@ async function vPaper(eid, sid) {
     if (nx) go(`paper-${eid}-${nx.id}`); else go('exam-' + eid);
   }
 
-  /* --- the teacher's comment to Claude --- */
+  /* --- the teacher's comment to Claude: on a question, or on one mark --- */
+  const ansBox = h('div');
+  async function sendFeedback(q, comment, markIndex, onTick) {
+    const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
+    const pgs = (qmap?.pages || [...new Set(res.parts.map(p => p.page))]).filter(p => pages[p - 1]);
+    if (!pgs.length) throw { code: 'no_pages', message: 'לא נמצאו הדפים של השאלה' };
+    const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
+    for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
+    const used = vs.slice(0, maxImages());
+    const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+    const previous = G.toPixels(res, used);
+    const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
+    const out = await ask(G.feedbackPrompt({ q, points: 100 / (track() === 'full' ? 5 : 3), rules: A.rules, rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
+      sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
+      mark: markIndex != null ? { index: markIndex, mark: previous.marks[markIndex] } : null }), used.map(v => v.blob), undefined, onTick);
+    if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
+    snapshot();
+    const nr = G.toPage(out.result, used, pgs); G.snapAll(nr, n => pages[n - 1]);
+    nr.q = q; nr.firstPage = res.firstPage; results[q] = nr; S.sel = null; save(); paint();
+    stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, answer: out.answer || '', at: Date.now() }];
+    patch(sp, { feedback: stu.feedback });
+    const rule = out.rule;
+    set(ansBox, h('div', { class: 'box' }, h('h3', {}, `Claude, על שאלה ${q}:`), h('div', { class: 'ans' }, out.answer || 'עודכן.'),
+      rule?.text && rule.general !== false ? h('div', { class: 'msg' }, h('p', {}, 'לשמור את זה ככלל?'), h('p', {}, h('b', {}, rule.text)),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: async ev => { await addRule(rule.text, `${ex.title}, ${stu.name}`); set(ev.target.closest('.msg'), '✓ נשמר ב„הכללים שלי”, לכל המבחנים מעכשיו.'); } }, 'כן, לכל המבחנים'),
+          h('button', { class: 'btn sec', onclick: async ev => { ex.notes = [...(ex.notes || []), rule.text]; await patch(path('exams', eid), { notes: ex.notes }); set(ev.target.closest('.msg'), '✓ נשמר למבחן הזה בלבד.'); } }, 'רק למבחן הזה'),
+          h('button', { class: 'lnk', onclick: ev => ev.target.closest('.msg').remove() }, 'רק לתלמיד הזה'))) : null,
+      h('button', { class: 'lnk', style: 'margin-top:8px', onclick: () => set(ansBox) }, 'סגירה')));
+    side(); sideBox.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  /* a small form: text box + send, with seconds counting while Claude works */
+  function askForm(placeholder, go) {
+    const ta = h('textarea', { placeholder }), out = h('div');
+    const btn = h('button', { class: 'btn blue', onclick: async () => {
+      const t = ta.value.trim(); if (!t) return;
+      btn.disabled = true;
+      const say = n => set(out, h('p', {}, h('span', { class: 'spin' }), ` Claude בודק שוב לפי מה שכתבת… ${n ? secs(n) : ''}`));
+      say(0);
+      try { await go(t, say); ta.value = ''; set(out); }
+      catch (e) { console.error(e); set(out, h('div', { class: 'msg err' }, errText(e))); }
+      btn.disabled = false;
+    } }, 'שליחה ל־Claude');
+    return [ta, h('div', { class: 'row', style: 'margin-top:10px' }, btn), out];
+  }
   function feedbackBox() {
     const qs = qList();
     const qSel = h('select', {}, qs.map(r => h('option', { value: r.q }, 'שאלה ' + r.q)));
-    const ta = h('textarea', { placeholder: 'למשל: בסעיף ג על סקיצה בלי חישוב לא נותנים ניקוד חלקי' });
-    const out = h('div');
-    const btn = h('button', { class: 'btn blue', onclick: async () => {
-      const q = +qSel.value, comment = ta.value.trim(); if (!comment) return;
-      btn.disabled = true; set(out, h('p', {}, h('span', { class: 'spin' }), ' Claude בודק שוב את השאלה לפי ההערה שלך…'));
-      try {
-        const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
-        const pgs = qmap?.pages || [...new Set(res.parts.map(p => p.page))];
-        const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
-        for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
-        const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
-        const out_ = await ask(G.feedbackPrompt({ q, points: 100 / (track() === 'full' ? 5 : 3), rules: A.rules, rubric: G.rubricSection(rubric, q), views: vs.slice(0, maxImages()), studentLabel: 'תלמיד/ה', sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], previous: res, comment }), vs.slice(0, maxImages()).map(v => v.blob));
-        if (!Array.isArray(out_.result?.parts)) throw { code: 'invalid_json' };
-        snapshot(); out_.result.q = q; out_.result.firstPage = res.firstPage; results[q] = out_.result; save(); paint();
-        stu.feedback = [...(stu.feedback || []), { q, comment, answer: out_.answer || '', at: Date.now() }];
-        patch(sp, { feedback: stu.feedback });
-        const rule = out_.rule;
-        set(out, h('div', { class: 'ans' }, out_.answer || 'עודכן.'),
-          rule?.text ? h('div', { class: 'msg' }, h('p', {}, 'לשמור את זה ככלל לכל המבחנים הבאים?'), h('p', {}, h('b', {}, rule.text)),
-            h('div', { class: 'row' },
-              h('button', { class: 'btn', onclick: async ev => { await addRule(rule.text, `${ex.title}, ${stu.name}`); set(ev.target.parentNode.parentNode, '✓ נשמר ב„הכללים שלי”.'); } }, 'כן, לכל המבחנים'),
-              h('button', { class: 'btn sec', onclick: async ev => { ex.notes = [...(ex.notes || []), rule.text]; await patch(path('exams', eid), { notes: ex.notes }); set(ev.target.parentNode.parentNode, '✓ נשמר למבחן הזה בלבד.'); } }, 'רק למבחן הזה'),
-              h('button', { class: 'lnk', onclick: ev => ev.target.parentNode.parentNode.remove() }, 'רק לתלמיד הזה'))) : null);
-        ta.value = ''; side();
-      } catch (e) { console.error(e); set(out, h('div', { class: 'msg err' }, errText(e))); }
-      btn.disabled = false;
-    } }, 'שליחה ל־Claude');
-    return h('div', { class: 'box ed' }, h('h3', {}, 'הערה ל־Claude על הבדיקה'),
-      h('p', { class: 'small' }, 'כותבים במילים פשוטות מה לא נכון. Claude יתקן את השאלה הזו, ויציע לשמור את זה ככלל.'),
-      qs.length > 1 ? qSel : null, ta, h('div', { class: 'row', style: 'margin-top:10px' }, btn), out);
+    return h('div', { class: 'box ed' }, h('h3', {}, 'הערה ל־Claude על שאלה שלמה'),
+      h('p', { class: 'small' }, 'על סימון אחד: לוחצים עליו בדף, ושם כותבים. כאן: הערה על שאלה שלמה. Claude יתקן, ויציע לשמור את זה ככלל.'),
+      qs.length > 1 ? qSel : null,
+      askForm('למשל: בסעיף ג על סקיצה בלי חישוב לא נותנים ניקוד חלקי', (t, say) => sendFeedback(+qSel.value, t, null, say)));
+  }
+
+  /* --- every mark, as a list to pick from --- */
+  function marksList() {
+    const items = qList().flatMap(r => (r.marks || []).map((m, i) => ({ r, m, key: `${r.q}:${i}` }))).filter(x => x.m.kind !== 'ok');
+    if (!items.length) return null;
+    const label = ({ r, m }) => `שאלה ${r.q} · ${m.part} · ${m.kind === 'deduct' ? `−${fmt(m.amount)}%` : m.kind === 'unclear' ? 'לא ברור' : 'הערה'}${m.fix ? ' · ' + m.fix : ''}`;
+    return h('details', { class: 'box', open: S.listOpen, ontoggle: e => S.listOpen = e.target.open },
+      h('summary', {}, `כל הסימונים (${items.length})`),
+      h('div', { style: 'display:grid;gap:6px;margin-top:10px' }, items.map(x => h('button', {
+        class: 'opt' + (S.sel === x.key ? ' on' : ''), style: x.m.kind === 'deduct' ? 'border-inline-start:4px solid var(--red)' : x.m.kind === 'unclear' ? 'border-inline-start:4px solid var(--orange)' : '',
+        onclick: () => { S.sel = x.key; paint(); side(); pgEls[x.m.page - 1]?.querySelectorAll('.hit').forEach(b => { if (b.dataset.key === x.key) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); } }, label(x)))));
   }
 
   async function download(review) {
@@ -689,7 +742,7 @@ async function vTable(eid) {
   if (!ex) return go('exams');
   const st = (await list(path('exams', eid, 'students'))).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   const qn = [...new Set(st.flatMap(s => Object.keys(s.results || {}).map(Number)))].sort((a, b) => a - b);
-  const g = s => (s.status === 'review' || s.status === 'approved') ? G.grade(s.results, s.track || ex.track).round : null;
+  const g = s => (s.status === 'review' || s.status === 'approved') ? G.grade(s.results, s.track, ex.track).round : null;
   const out = h('div');
   function copy(text, what) {
     const ta = h('textarea', { class: 'copy', readonly: true }, text);
@@ -708,7 +761,7 @@ async function vTable(eid) {
       const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
       const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
       let first = 1; for (let i = 1; i <= pages.length; i++) if (on(i).length) { first = i; break; }
-      const gr = G.grade(s.results, s.track || ex.track);
+      const gr = G.grade(s.results, s.track, ex.track);
       const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%`) };
       const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null }).canvas);
       const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`] });

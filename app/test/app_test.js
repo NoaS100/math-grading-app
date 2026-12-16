@@ -45,7 +45,20 @@ const step = m => console.log('▶', m);
   console.log('grade after adding −2%', await p.textContent('.grade strong'));
   step('decide pending'); const pend = await p.$$('.pend .opt'); console.log('pending options', pend.length); for (let i = 0; i < 9; i++) { const its = await p.$$('.pend .it'); if (i >= its.length) break; await (await its[i].$('.opt')).click(); await p.waitForTimeout(150); }
   await shot('6-edited');
-  step('feedback to Claude'); await p.fill('.side textarea >> nth=-1', 'בסעיף הראשון אין ניקוד'); await p.click('text=שליחה ל־Claude');
+  step('positions: pixels back to page units');
+  console.log(await p.evaluate(async () => {
+    const orig = await (await fetch('q2.json')).json();
+    const doc = [...window.__store.entries()].find(([k, v]) => k.includes('/students/') && v.results?.[2])[1];
+    const got = doc.results[2].marks.filter(m => m.box0), d = got.map((m, i) => Math.max(...m.box0.map((n, j) => Math.abs(n - orig.marks[i].box[j]))));
+    const moved = got.map(m => Math.max(...m.box.map((n, j) => Math.abs(n - m.box0[j])))); // includes the one the test dragged
+    return `pixel round trip: worst ${Math.max(...d)} units off (of 1000); pages ${[...new Set(got.map(m => m.page))]}; snapping moved ${moved.filter(x => x > 0).length}/${moved.length} boxes, most ${Math.max(...moved)} units`;
+  }));
+  step('reply on one mark'); await p.click('.side summary >> text=/כל הסימונים/'); await p.click('.side details .opt >> nth=0');
+  await p.waitForSelector('text=תגובה ל־Claude על הסימון הזה'); await p.fill('.side .ed textarea >> nth=1', 'כאן לא מורידים');
+  await p.locator('text=שליחה ל־Claude').first().click(); await p.waitForSelector('text=Claude, על שאלה', { timeout: 20000 });
+  console.log('mark reply sent; prompt names the mark:', await p.evaluate(() => window.__calls.at(-1).prompt.includes('HER COMMENT IS ABOUT THIS MARK')));
+  await p.click('.side .lnk >> text=סגירה');
+  step('feedback to Claude'); await p.fill('.side textarea >> nth=-1', 'בסעיף הראשון אין ניקוד'); await p.locator('text=שליחה ל־Claude').last().click();
   await p.waitForSelector('text=לשמור את זה ככלל', { timeout: 20000 }); await p.click('text=כן, לכל המבחנים'); await p.waitForSelector('text=נשמר ב„הכללים שלי”');
   console.log('grade after feedback', await p.textContent('.grade strong'));
   step('download'); await p.click('text=הורדת המבחן המתוקן'); await p.waitForFunction(() => window.__dl.length >= 1, null, { timeout: 60000 });

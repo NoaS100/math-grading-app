@@ -1,6 +1,6 @@
 /* Grading engine spike: everything that runs in the teacher's browser.
  *  - pages:   scanned PDF → page canvases (pdf.js)
- *  - views:   page → bands of ≤1.2 MP JPEGs with a labelled grid, the images Claude sees
+ *  - views:   page → top/bottom parts sized exactly as Claude sees them; Claude answers in their pixels
  *  - docx:    rubric .docx → plain text, equations kept as linear text
  *  - prompt:  instructions + rules + rubric + the JSON shape Claude must return
  *  - render:  page + result → annotated page (margin notes, marks, totals)
@@ -52,6 +52,9 @@ G.jpeg = function (c, maxPx = 4e6, q = 0.75) {
   return new Promise(r => d.toBlob(r, 'image/jpeg', q));
 };
 G.MP = MP;
+/* a whole page as Claude will see it, for finding which question is on it */
+G.claudeJpeg = function (c, q = 0.8) { const [w, h] = G.fitClaude(c.width, c.height); const d = document.createElement('canvas'); d.width = w; d.height = h;
+  const x = d.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h); return new Promise(r => d.toBlob(r, 'image/jpeg', q)); };
 G.imagePage = async function (file) {
   const bmp = await createImageBitmap(file);
   const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
@@ -69,27 +72,23 @@ G.views = async function (page, bands = 2, overlap = 0.06) {
   const W = page.width, H = page.height, u = W / 1000, Hu = H / u, step = Hu / bands, out = [];
   for (let b = 0; b < bands; b++) {
     const y0 = Math.max(0, b * step - overlap * Hu / 2), y1 = Math.min(Hu, (b + 1) * step + overlap * Hu / 2);
-    const sw = W, sh = (y1 - y0) * u, s = Math.min(1, Math.sqrt(MP / (sw * sh)));
-    const c = document.createElement('canvas'); c.width = Math.round(sw * s); c.height = Math.round(sh * s);
+    const sw = W, sh = (y1 - y0) * u, [cw, ch] = G.fitClaude(sw, sh);
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
     const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
-    x.drawImage(page, 0, y0 * u, sw, sh, 0, 0, c.width, c.height);
-    const k = c.width / 1000;
-    x.font = `${Math.round(13 * k / 1.2)}px ${FONT}`; x.textBaseline = 'top';
-    for (let gx = 0; gx <= 1000; gx += 50) {
-      x.strokeStyle = gx % 100 ? 'rgba(255,0,160,.25)' : 'rgba(255,0,160,.45)';
-      x.beginPath(); x.moveTo(gx * k, 0); x.lineTo(gx * k, c.height); x.stroke();
-      if (gx % 100 === 0) { x.fillStyle = '#c00078'; x.fillText(gx, gx * k + 2, 2); x.fillText(gx, gx * k + 2, c.height - 18); }
-    }
-    for (let gy = Math.ceil(y0 / 50) * 50; gy <= y1; gy += 50) {
-      const py = (gy - y0) * k;
-      x.strokeStyle = gy % 100 ? 'rgba(255,0,160,.25)' : 'rgba(255,0,160,.45)';
-      x.beginPath(); x.moveTo(0, py); x.lineTo(c.width, py); x.stroke();
-      if (gy % 100 === 0) { x.fillStyle = '#c00078'; x.fillText(gy, 2, py + 1); x.fillText(gy, c.width - 44, py + 1); }
-    }
+    x.drawImage(page, 0, y0 * u, sw, sh, 0, 0, cw, ch);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
-    out.push({ blob, y0: Math.round(y0), y1: Math.round(y1), canvas: c });
+    out.push({ blob, y0, y1, w: cw, h: ch, canvas: c });
   }
   return out;
+};
+/* The size Claude looks at: long side ≤ 1568 px and ⌈w/28⌉·⌈h/28⌉ ≤ 1568 visual tokens (Anthropic's
+ * vision-coordinates guide). Sending exactly that size means the pixel coordinates Claude returns are ours. */
+G.fitClaude = function (w, h, maxEdge = 1568, maxTok = 1500) {
+  const ok = (a, b) => Math.max(a, b) <= maxEdge && Math.ceil(a / 28) * Math.ceil(b / 28) <= maxTok;
+  if (ok(w, h)) return [Math.round(w), Math.round(h)];
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; ok(w * m, h * m) ? lo = m : hi = m; }
+  return [Math.floor(w * lo), Math.floor(h * lo)];
 };
 
 /* ------------------------------------------------------------ docx → text (keeps equations) */
@@ -158,7 +157,7 @@ ${examNotes.map(r => `- ${r}`).join('\n')}
 ` : ''}`;
 
 /* 1. Read the rubric once, before any paper: what Claude understood, what it asks the teacher. */
-G.understandPrompt = function ({ rubricText, rules }) {
+G.understandPrompt = function ({ rubricText, rules, examText, examImages = 0 }) {
   return `You help a high school math teacher in Israel grade exams. Before any paper is graded, read her rubric
 (מחוון) for this exam and tell her, in Hebrew, how you understood it, so she can confirm.
 
@@ -171,20 +170,29 @@ THE RUBRIC (Word document as text; equations as linear text, a fraction is (a)/(
 <rubric>
 ${rubricText}
 </rubric>
-
+${examText ? `
+THE EXAM ITSELF (שאלון), as text:
+<exam>
+${examText.slice(0, 60000)}
+</exam>
+` : ''}${examImages ? `
+THE EXAM ITSELF (שאלון): the ${examImages} attached images are its pages, in order.
+` : ''}
 Do this:
 1. List every question: number, topic, the final answers, and the parts with their weights (percent of the
    question). Check that each question's weights add up to 100. Check the final answers where you can
    (substitute, recompute): a slip in the rubric would spread to every paper.
-2. Note what is missing or unclear (a question without weights, a proof without an internal split, an
-   answer you could not verify).
-3. Ask the teacher at most 4 short questions that change how papers are graded, each with 2-3 options and
+2. For each question write "statement": the question as given, short, in Hebrew with math in plain text
+   (the givens, and what each part asks)${examText || examImages ? ', taken from the exam' : ', as far as the rubric shows it'}.
+3. Note what is missing or unclear (a question without weights, a proof without an internal split, an
+   answer you could not verify${examText || examImages ? ', a difference between the exam and the rubric' : ''}).
+4. Ask the teacher at most 4 short questions that change how papers are graded, each with 2-3 options and
    your recommendation first. Skip anything the rubric or her rules already decide.
-4. How many questions does a student answer (e.g. exam = 3 questions, מתכונת = 5)? Read it from the rubric.
+5. How many questions does a student answer (e.g. exam = 3 questions, מתכונת = 5)? Read it from the rubric.
 
 REPLY WITH ONLY ONE JSON OBJECT:
 {"title":"short Hebrew name of the exam",
- "questions":[{"q":2,"topic":"סדרות","answers":"m = ±√12 ; a₁ = 1/27 ; …","parts":[{"part":"א(1)","weight":15}],"sum":100,"ok":true,"note":""}],
+ "questions":[{"q":2,"topic":"סדרות","statement":"נתונה סדרה הנדסית … א(1) הוכיחו … ב. מצאו …","answers":"m = ±√12 ; a₁ = 1/27 ; …","parts":[{"part":"א(1)","weight":15}],"sum":100,"ok":true,"note":""}],
  "checks":["Hebrew: one line per thing you checked or found"],
  "asks":[{"text":"Hebrew question","options":["ההצעה שלי: …","…"]}],
  "tracks":[{"name":"מבחן","questions":3},{"name":"מתכונת","questions":5}]}`;
@@ -208,17 +216,19 @@ In "questions", list each answered question's pages in READING order (follow "ה
 };
 
 /* 3. Grade one question. */
-G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes }) {
-  const imgs = views.map((v, i) => `image ${i + 1}: page ${v.page}, page units y ${v.y0}–${v.y1}`).join('\n');
+G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement }) {
+  const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, page ${v.page}, ${v.y0 < 1 ? 'top' : 'bottom'} part of the page`).join('\n');
   return `You grade one question of a scanned Hebrew high school math exam for a teacher in Israel.
 Grade exactly as the teacher's rules and the rubric say. Write every text for the student in Hebrew,
 gender-neutral, short, at eye level.
 
-THE IMAGES are bands of the student's scanned pages, in order:
+THE IMAGES are parts of the student's scanned pages, in order (each page is split into a top and a bottom
+part that overlap a little, so the same line may appear twice: use one of them):
 ${imgs}
-Each band has a magenta grid in PAGE UNITS: x runs 0..1000 across the page width, y in the same unit
-down the page (the labels on the edges). Give every position in page units, read from the grid labels,
-never from pixel positions. Bands overlap a little; the same writing may appear twice: use one of them.
+POSITIONS: every position you give names an image by its number ("img") and gives PIXEL coordinates in
+that image: x from its left edge, y from its top edge, in pixels of the image as listed above. A box is
+[x1, y1, x2, y2] = top-left and bottom-right corners, tight around the written expression it is about.
+Never give page numbers and never use any other unit; the app works out the page from "img".
 
 THE TEACHER'S RULES (general, from her grading skill; Part A applies, the drawing scripts do not):
 <rules>
@@ -234,42 +244,44 @@ ${rubric.section}
 
 ${rubric.log ? 'יומן החלטות:\n' + rubric.log : ''}
 </rubric>
-
+${statement ? `
+QUESTION ${q} AS GIVEN IN THE EXAM:
+${statement}
+` : ''}
 TASK: grade question ${q} of this paper (${studentLabel}). The question is worth ${fmt(points)} points of the exam;
 all scores are percent OF THIS QUESTION (its rubric weights add up to 100).
-1. Find the question's work on the pages. Work crossed out or on a page marked "לא להגשה" is not graded.
-   Follow arrows and "המשך" notes to work that continues elsewhere.
+1. Find the question's work in the images. Work crossed out or on a page marked "לא להגשה" is not graded.
+   Other questions may share these pages: mark only question ${q}.
 2. Read every line. For each rubric step: full weight, a deduction from the rubric or the rules, or 0.
    A carried error (טעות נגררת) costs only where it started.
 3. Never present a guess as a reading: a word or number you cannot read with certainty that matters for
-   the grade goes into "unclear" and is marked on the page (kind "unclear").
+   the grade goes into "unclear" and is marked (kind "unclear").
 4. A borderline case that no rule decides: choose the closest rule, and add it to "pending" with the score
    under each option (the option you applied first), so the teacher decides.
 
 REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
 {
  "q": ${q},
- "found": "short Hebrew: where the question's work is (pages, columns), what was skipped and why",
- "parts": [ {"part":"א(1)", "page":1, "y":300,
+ "found": "short Hebrew: where the question's work is, what was skipped and why",
+ "parts": [ {"part":"א(1)", "img":1, "y":310,
     "steps":[{"name":"short Hebrew name of the rubric step","weight":6,"score":6,
               "read":"what the student wrote for this step, as you read it (math in plain text)",
               "why":"Hebrew, for the student: the verdict and why; the correct answer if wrong"}]} ],
  "marks": [
-   {"kind":"ok","page":1,"part":"א(1)","pct":15,"box":[x0,y0,x1,y1]},
-   {"kind":"deduct","page":2,"part":"ג","step":0,"amount":6,"box":[x0,y0,x1,y1],"fix":"the correct form","fixDir":"ltr"},
-   {"kind":"note","page":2,"part":"ד","box":[x0,y0,x1,y1],"fix":"short Hebrew note","fixDir":"rtl"},
-   {"kind":"unclear","page":1,"part":"ב","box":[x0,y0,x1,y1],"fix":"? פוענח כ: …","fixDir":"rtl"} ],
- "pageNotes": [ {"page":1,"y":880,"text":"Hebrew note for the margin that belongs to no step"} ],
- "total": {"page":2,"box":[x0,y0,x1,y1]},
+   {"kind":"ok","img":1,"part":"א(1)","pct":15,"box":[x1,y1,x2,y2]},
+   {"kind":"deduct","img":2,"part":"ג","step":0,"amount":6,"box":[x1,y1,x2,y2],"fix":"the correct form","fixDir":"ltr"},
+   {"kind":"note","img":2,"part":"ד","box":[x1,y1,x2,y2],"fix":"short Hebrew note","fixDir":"rtl"},
+   {"kind":"unclear","img":1,"part":"ב","box":[x1,y1,x2,y2],"fix":"? פוענח כ: …","fixDir":"rtl"} ],
+ "pageNotes": [ {"img":1,"y":640,"text":"Hebrew note for the margin that belongs to no step"} ],
+ "total": {"img":2,"box":[x1,y1,x2,y2]},
  "pending": [ {"text":"Hebrew: the decision the teacher must make","part":"ג","step":0,
                "options":[{"label":"Hebrew","score":4},{"label":"Hebrew","score":0}]} ],
- "unclear": [ {"page":1,"box":[x0,y0,x1,y1],"read":"your best reading","sure":"low|medium","ifOther":"Hebrew: the score change"} ],
+ "unclear": [ {"img":1,"box":[x1,y1,x2,y2],"read":"your best reading","sure":"low|medium","ifOther":"Hebrew: the score change"} ],
  "tips": ["שאלה ${q}, סעיף …: a point to strengthen, with a short example from this paper"]
 }
 Rules for the JSON:
 - "parts": one entry per part, in rubric order, with ALL rubric steps of that part (weights exactly as in
-  the rubric). "page" and "y" = where that part's work starts.
-- "box": tight around the written expression the mark refers to (not its neighbours), in page units.
+  the rubric). "img" and "y" = where that part's work starts (pixels).
 - "ok": one per part that earns marks, box = the line that earns them (its final answer); "pct" = what the
   part earned.
 - "deduct": one per deduction; "step" = index of the step inside its part; "amount" = percent deducted (the
@@ -287,23 +299,107 @@ G.feedbackPrompt = function (args) {
   const base = G.prompt(args);
   return `${base}
 
-THIS QUESTION WAS ALREADY GRADED. Your earlier result:
+THIS QUESTION WAS ALREADY GRADED. Your earlier result (positions in the same img + pixel form):
 <result>
 ${JSON.stringify(args.previous)}
 </result>
-
-THE TEACHER'S COMMENT ON IT (she is the authority; apply it):
+${args.mark ? `
+HER COMMENT IS ABOUT THIS MARK of the earlier result (marks[${args.mark.index}]):
+${JSON.stringify(args.mark.mark)}
+` : ''}
+THE TEACHER'S COMMENT (she is the authority; apply it):
 <comment>
 ${args.comment}
 </comment>
 
-Apply the comment to this paper and grade the question again. Keep everything she did not ask to change.
+Apply the comment to this paper and grade the question again. Keep everything she did not ask to change,
+including the positions of marks she did not mention.
 If she asks a question rather than asking for a change, answer it in "answer" and return the result unchanged.
 REPLY WITH ONLY ONE JSON OBJECT:
-{"result": { …the full result, same shape as above… },
+{"result": { …the full result, same shape and same img + pixel positions as above… },
  "answer": "Hebrew, 1-3 sentences: what you changed (before → after), or the answer to her question",
  "rule": {"text":"Hebrew: her comment as a general grading rule, with the deduction and how it is shown", "general": true}}
-"general" is false only when she said this is a one-time decision for this paper.`;
+"general" is false when the comment is about this paper only (a reading, a position, this student's work).`;
+};
+
+/* ------------------------------------------------------------ positions: Claude's pixels ⇄ page units
+ * Claude answers in pixels of each image it saw ("img"); the app keeps page numbers and page units
+ * (x 0..1000 across the page, y the same unit down). views[i] = {page, y0, y1, w, h}. */
+G.toPage = function (res, views, pagesAllowed) {
+  const V = i => views[Math.max(0, Math.min(views.length - 1, (+i || 1) - 1))];
+  const pt = (v, x, y) => [x / v.w * 1000, v.y0 + y / v.h * (v.y1 - v.y0)];
+  const box = (v, b) => { if (!Array.isArray(b) || b.length < 4) return null;
+    const [a0, a1] = pt(v, Math.min(b[0], b[2]), Math.min(b[1], b[3])), [c0, c1] = pt(v, Math.max(b[0], b[2]), Math.max(b[1], b[3]));
+    return [a0, a1, c0, c1].map(n => Math.round(Math.max(0, n))); };
+  const fix = o => {
+    if (!o || typeof o !== 'object') return;
+    if (o.img != null) {                         // the pixel form
+      const v = V(o.img); o.page = v.page;
+      if (o.box) o.box = box(v, o.box);
+      if (o.y != null) o.y = Math.round(pt(v, 0, +o.y)[1]);
+      delete o.img;
+    } else if (pagesAllowed?.length && !pagesAllowed.includes(o.page)) {
+      // a page number Claude counted from 1 inside this question → the real page
+      o.page = pagesAllowed[Math.min(pagesAllowed.length, Math.max(1, +o.page || 1)) - 1];
+    }
+  };
+  [...(res.parts || []), ...(res.marks || []), ...(res.pageNotes || []), ...(res.unclear || []), res.total].forEach(fix);
+  return res;
+};
+G.toPixels = function (res, views) {
+  const out = JSON.parse(JSON.stringify(res));
+  const pick = (page, y) => { let best = 0, d = 1e9;
+    views.forEach((v, i) => { if (v.page !== page) return; const c = (v.y0 + v.y1) / 2, dd = Math.abs(c - y); if (dd < d) { d = dd; best = i; } });
+    return best; };
+  const px = (v, x, y) => [Math.round(x / 1000 * v.w), Math.round((y - v.y0) / (v.y1 - v.y0) * v.h)];
+  const fix = o => {
+    if (!o || typeof o !== 'object' || o.page == null) return;
+    const y = o.box ? (o.box[1] + o.box[3]) / 2 : (+o.y || 0), i = pick(o.page, y), v = views[i];
+    if (o.box) { const [a, b] = px(v, o.box[0], o.box[1]), [c, d] = px(v, o.box[2], o.box[3]); o.box = [a, b, c, d]; }
+    if (o.y != null) o.y = px(v, 0, +o.y)[1];
+    o.img = i + 1; delete o.page; delete o.box0;
+  };
+  [...(out.parts || []), ...(out.marks || []), ...(out.pageNotes || []), ...(out.unclear || []), out.total].forEach(fix);
+  delete out.firstPage;
+  return out;
+};
+/* Snap a box to the line of writing it is about: Claude's boxes are often a little off in y. Only moves
+ * the box when a clear line of ink overlaps it; keeps the original in box0. */
+G.snap = function (page, box) {
+  if (!Array.isArray(box)) return box;
+  const k = 500 / 1000, w = 500, h = Math.round(page.height * w / page.width);
+  let S = STRICT.get(page);
+  if (!S) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(page, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; S = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      S[i] = (Math.min(r, g, b) < 120) || (b - r > 70 && r < 140) || (r - g > 90 && g < 120) ? 1 : 0; }
+    STRICT.set(page, S);
+  }
+  const [x0, y0, x1, y1] = box, bh = y1 - y0;
+  const cx0 = Math.max(0, Math.floor((x0 - 20) * k)), cx1 = Math.min(w - 1, Math.ceil((x1 + 20) * k));
+  const ry0 = Math.max(0, Math.floor((y0 - bh - 30) * k)), ry1 = Math.min(h - 1, Math.ceil((y1 + bh + 30) * k));
+  const row = [];
+  for (let y = ry0; y <= ry1; y++) { let n = 0; for (let x = cx0; x <= cx1; x++) n += S[y * w + x]; row.push(n); }
+  const th = Math.max(2, (cx1 - cx0) * 0.03), bands = [];
+  let cur = null;
+  row.forEach((n, i) => { if (n >= th) { if (cur && i - cur[1] <= 3) cur[1] = i; else { cur = [i, i]; bands.push(cur); } } });
+  if (!bands.length) return box;
+  const U = i => (ry0 + i) / k;
+  const scored = bands.map(([a, b]) => { const t0 = U(a), t1 = U(b + 1); const ov = Math.max(0, Math.min(t1, y1) - Math.max(t0, y0));
+    return { t0, t1, ov, d: Math.abs((t0 + t1) / 2 - (y0 + y1) / 2) }; });
+  scored.sort((a, b) => b.ov - a.ov || a.d - b.d);
+  const best = scored[0];
+  if (!best.ov && best.d > bh) return box;               // nothing close: leave it
+  const nh = best.t1 - best.t0;
+  if (nh < bh * 0.35 || nh > Math.max(bh * 2.2, 90)) return box;
+  return [x0, Math.round(best.t0 - 4), x1, Math.round(best.t1 + 4)];
+};
+const STRICT = new WeakMap();
+G.snapAll = function (res, pageOf) {
+  for (const m of res.marks || []) { const pg = pageOf(m.page); if (pg && m.box) { m.box0 = m.box; m.box = G.snap(pg, m.box); } }
+  return res;
 };
 
 /* ------------------------------------------------------------ scoring */
@@ -318,15 +414,18 @@ G.score = function (res) {
   for (const p of parts) { p.got = p.steps.reduce((a, s) => a + (+s.score || 0), 0); p.max = p.steps.reduce((a, s) => a + (+s.weight || 0), 0); pct += p.got; }
   return { parts, pct: Math.max(0, Math.min(100, pct)) };
 };
-/* the paper's grade: exam track = 3 questions × 100/3, מתכונת = 5 × 20 */
-G.grade = function (results, track) {
+/* the paper's grade: exam = 3 questions × 100/3, מתכונת = 5 × 20. Each student may choose either:
+ * a choice made for this student wins; else 3 or 5 answered questions decide; else the exam's default,
+ * and "ask" tells the teacher to choose. */
+G.grade = function (results, track, fallback) {
   const qs = Object.values(results || {}).filter(r => r && r.parts);
   const pcts = qs.map(r => G.score(r).pct), n = pcts.length;
   const by = k => pcts.reduce((a, p) => a + p * (100 / k) / 100, 0);
-  const t = track || (n === 3 ? 'exam' : n === 5 ? 'full' : null);
+  const t = track || (n === 3 ? 'exam' : n === 5 ? 'full' : fallback || null);
   const exact = t === 'exam' ? by(3) : t === 'full' ? by(5) : null;
-  return { n, track: t, exact, round: exact == null ? null : Math.ceil(exact - 1e-9),
-    both: { exam: Math.ceil(by(3) - 1e-9), full: Math.ceil(by(5) - 1e-9) } };
+  return { n, track: t, exact, round: exact == null ? null : Math.min(100, Math.ceil(exact - 1e-9)),
+    ask: !track && n !== 3 && n !== 5,
+    both: { exam: Math.min(100, Math.ceil(by(3) - 1e-9)), full: Math.min(100, Math.ceil(by(5) - 1e-9)) } };
 };
 G.fmt = n => fmt(n);
 /* ------------------------------------------------------------ ink map, for placing labels */
