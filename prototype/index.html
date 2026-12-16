@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בודקת: אב־טיפוס</title>
+<meta name="claude:search" content="A clickable Hebrew prototype of an exam grading app for a math teacher. The teacher uploads an exam, its solution and rubric, reviews papers that Claude graded, clicks red marks on a scanned page to change deductions, decides pending items and copies grades to the school system. Looks like a red pen on graph paper, right to left.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600;700&family=Caveat:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121722);--ink:light-dark(#18202e,#e9edf4);--mute:light-dark(#5b6576,#a3adbd);
+--line:light-dark(#e3e7ee,#2a3343);--card:light-dark(#f5f7fa,#1a2130);
+--band:light-dark(#16233b,#0c1220);--bandink:#f3f6fb;
+--red:light-dark(#cf2328,#ff5a5f);--blue:light-dark(#1f5fbf,#6ea6ff);--green:light-dark(#17844a,#4cd18a);
+--yel:light-dark(#fff1a8,#4a4210);--orange:light-dark(#e07a10,#ffaa4d);
+--paper:#fffefb;--grid:#d9e6f5;--pencil:#2a3550}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Assistant,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Rubik,Assistant,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4.4vw,46px)}h2{font-size:24px}h3{font-size:19px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--band);color:var(--bandink)}
+header .wrap{display:flex;align-items:center;gap:20px;min-height:64px;flex-wrap:wrap}
+.logo{font:700 24px Rubik,sans-serif;display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+.logo b{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--red);color:#fff;font-size:18px}
+nav{display:flex;gap:6px;margin-inline-start:auto}
+nav a{color:inherit;text-decoration:none;padding:10px 14px;border-radius:10px;opacity:.85}
+nav a.on,nav a:hover{background:#ffffff1f;opacity:1}
+.proto{background:var(--yel);color:light-dark(#4b3d00,#fff3b0);font-size:14px;text-align:center;padding:6px 12px}
+main.wrap{padding-top:36px;padding-bottom:80px}
+section[data-v]{display:none}section[data-v].on{display:block}
+.crumbs{color:var(--mute);font-size:15px;margin-bottom:8px}
+.crumbs a{color:inherit}
+.lead{color:var(--mute);font-size:18px;max-width:62ch;margin:10px 0 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:12px;border:2px solid transparent;background:var(--red);color:#fff;font-weight:700;font-size:18px;text-decoration:none}
+.btn:hover{filter:brightness(1.07)}
+.btn.sec{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.blue{background:var(--blue)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.top{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap;margin-bottom:28px}
+/* exams */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.exam{background:var(--card);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:10px;border:1px solid var(--line)}
+.exam .meta{color:var(--mute);font-size:15px}
+.status{font-weight:700;display:flex;gap:8px;align-items:center}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--mute)}
+.s-wait .dot{background:var(--red)}.s-done .dot{background:var(--green)}.s-draft .dot{background:var(--orange)}
+.exam .btn{margin-top:auto;align-self:start}
+/* new */
+.drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin:26px 0}
+.drop{position:relative;border:3px dashed var(--line);border-radius:18px;padding:30px 20px;text-align:center;min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--card)}
+.drop.has{border-style:solid;border-color:var(--green)}
+.drop .big{font:700 26px Rubik,sans-serif}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop .fn{font-weight:700;color:var(--green);word-break:break-all}
+.field{display:grid;gap:6px;max-width:420px}
+.field input,.field select,textarea{min-height:48px;border:2px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);font-size:17px}
+/* understand */
+.grid2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:start;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+.math{direction:ltr;unicode-bidi:isolate;font-family:Caveat,cursive;font-size:22px}
+.box{background:var(--card);border-radius:16px;padding:22px;border:1px solid var(--line)}
+.box+.box{margin-top:18px}
+.ok{color:var(--green);font-weight:700}.warn{color:var(--orange);font-weight:700}
+.bars{display:grid;gap:8px;margin-top:10px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:15px}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--blue)}
+.ask{border:2px solid var(--line);border-radius:14px;padding:18px;margin-top:14px}
+.ask p{margin:0 0 12px;font-weight:600}
+.opts{display:flex;gap:10px;flex-wrap:wrap}
+.opt{min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid var(--line);background:var(--bg);text-align:start}
+.opt small{display:block;color:var(--mute);font-size:13px}
+.opt.on{border-color:var(--blue);background:light-dark(#e8f0fc,#1b2c4a)}
+/* papers */
+.prog{background:var(--card);border-radius:16px;padding:22px;border:1px solid var(--line);margin-bottom:22px}
+.track{height:16px;border-radius:8px;background:var(--line);overflow:hidden;margin:14px 0 8px}
+.track i{display:block;height:100%;background:var(--blue);transition:width .3s}
+.pause{background:var(--yel);border-radius:12px;padding:14px 16px;margin-top:14px}
+.students{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.stu{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:start;min-height:56px}
+.stu span:last-child{font-size:14px;color:var(--mute);text-align:end}
+.stu.wait{border:2px solid var(--red)}.stu.wait span:last-child{color:var(--red);font-weight:700}
+.stu.done span:last-child{color:var(--green);font-weight:700}
+/* review */
+.rv{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+@media(max-width:1000px){.rv{grid-template-columns:1fr}}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.tools .hint{color:var(--mute);font-size:15px}
+.sheet{position:relative;container-type:inline-size;aspect-ratio:1000/1300;background:var(--paper);color:var(--pencil);border-radius:6px;box-shadow:0 2px 14px #0002;overflow:hidden;
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:4cqw 4cqw;user-select:none}
+.sheet.adding{cursor:crosshair}
+.sheet::before{content:"";position:absolute;top:0;bottom:0;left:27.2cqw;border-left:2px solid #f2a7a7}
+.sheet>*{position:absolute}
+.hw{font:500 3.7cqw/1 Caveat,cursive;direction:ltr;white-space:nowrap}
+.hwh{font:600 3cqw/1 Assistant,sans-serif;direction:rtl;white-space:nowrap}
+.mk{border:.25cqw solid var(--red);border-radius:1.2cqw;cursor:pointer;background:transparent;padding:0;touch-action:none}
+.mk.note{border-style:solid}.mk.unclear{border-color:#e07a10;background:#ffb34722}
+.mk.sel{box-shadow:0 0 0 .5cqw #1f5fbf66}
+.lab{font:700 2.8cqw/1 Assistant,sans-serif;color:#cf2328;white-space:nowrap;cursor:pointer;direction:ltr}
+.fix{font:700 3.3cqw/1 Caveat,cursive;color:#cf2328;white-space:nowrap;cursor:pointer;direction:ltr}
+.fix.he{font:700 2.4cqw/1.1 Assistant,sans-serif;direction:rtl}
+.unq{color:#e07a10}
+.chk{font:700 2.8cqw/1 Assistant,sans-serif;white-space:nowrap;direction:ltr}
+.chk.full{color:#17844a}.chk.part{color:#cf2328}
+.mn{left:1.2cqw;width:24.6cqw;font:1.75cqw/1.3 Assistant,sans-serif;color:#cf2328;cursor:pointer}
+.mn b{display:block;font-size:1.9cqw}
+.mn.hl{background:#fff1a8}
+.tot{border:.35cqw solid #1f5fbf;color:#1f5fbf;border-radius:50%;font:700 3.2cqw/1 Assistant,sans-serif;display:grid;place-items:center;width:15cqw;height:8cqw;direction:ltr}
+.gbox{border:.3cqw solid #1f5fbf;color:#1f5fbf;font:700 3.4cqw/1 Assistant,sans-serif;padding:1cqw 2cqw;direction:ltr;border-radius:.6cqw}
+.side{display:grid;gap:16px;position:sticky;top:16px}
+@media(max-width:1000px){.side{position:static}}
+.grade{display:flex;align-items:baseline;gap:12px}
+.grade strong{font:700 52px/1 Rubik,sans-serif;color:var(--blue)}
+.qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;text-align:center}
+.qs div{background:var(--bg);border-radius:10px;padding:8px;border:1px solid var(--line)}
+.qs b{display:block;font-size:20px}
+.pend{background:var(--yel);border-radius:16px;padding:18px;color:light-dark(#3a3000,#fff6c8)}
+.pend h3{margin-bottom:10px}
+.pend .it{padding:12px 0;border-top:1px solid #00000022}
+.pend .it:first-of-type{border-top:0}
+.pend .opt{background:#ffffffcc;color:#18202e;border-color:#0000001f}
+.pend .opt.on{border-color:var(--blue);background:#fff}
+.pend .opt small{color:#4a5260}
+.ed label{display:block;font-weight:600;margin:12px 0 6px}
+.ed input,.ed select,.ed textarea{width:100%;min-height:48px;border:2px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg)}
+.ed textarea{min-height:90px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:44px;min-width:56px;padding:6px 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);font-weight:700;direction:ltr}
+.chip.on{border-color:var(--red);color:var(--red)}
+.empty{color:var(--mute)}
+.cb{display:flex;gap:10px;align-items:start;margin-top:14px;font-weight:600}
+.cb input{width:22px;height:22px;margin-top:3px;flex:none}
+/* rules */
+.rules{display:grid;gap:12px}
+.rule{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.rule p{margin:0}
+.rule .why{color:var(--mute);font-size:15px;grid-column:1}
+.rule .amt{font:700 20px Rubik,sans-serif;color:var(--red);grid-row:1/3;grid-column:2;align-self:center;direction:ltr}
+.rule.p{background:var(--yel);border-color:transparent;color:light-dark(#3a3000,#fff6c8)}
+.rule.p .why{color:inherit;opacity:.8}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:20px;background:var(--line);margin-inline-end:8px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--band);color:#fff;padding:14px 22px;border-radius:12px;font-weight:600;box-shadow:0 6px 24px #0004;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:9}
+.toast.on{opacity:1}
+.scroll{overflow-x:auto}
+.sample{color:var(--mute);font-size:14px;margin-top:10px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="proto">אב־טיפוס לניסיון: כל הנתונים לדוגמה, ו־Claude עוד לא מחובר. אפשר ללחוץ על הכל.</div>
+<header><div class="wrap">
+  <a class="logo" href="#exams"><b>✓</b>בודקת</a>
+  <nav><a href="#exams" data-n="exams">המבחנים שלי</a><a href="#rules" data-n="rules">הכללים שלי</a></nav>
+</div></header>
+
+<main class="wrap">
+
+<!-- ================= exams ================= -->
+<section data-v="exams">
+  <div class="top">
+    <div><h1>שלום, הנה המבחנים שלך</h1><p class="lead">כל מבחן אומר לך מה השלב הבא. לחצי על הכפתור בכרטיס.</p></div>
+    <a class="btn" href="#new">+ מבחן חדש</a>
+  </div>
+  <div class="cards" id="examCards"></div>
+  <p class="sample">מבחנים לדוגמה</p>
+</section>
+
+<!-- ================= new ================= -->
+<section data-v="new">
+  <div class="crumbs"><a href="#exams">המבחנים שלי</a> ‹ מבחן חדש</div>
+  <h1>מבחן חדש</h1>
+  <p class="lead">גררי לכאן שלושה קבצים: השאלון, הפתרון המלא והמחוון. אפשר PDF או תמונות.</p>
+  <div class="row" style="margin-top:22px;gap:18px">
+    <div class="field"><label for="exName">שם המבחן</label><input id="exName" value="מתכונת 1 · שאלון 571"></div>
+    <div class="field"><label for="exClass">כיתה</label><input id="exClass" value="י״א 3"></div>
+  </div>
+  <div class="drops" id="drops"></div>
+  <div class="row">
+    <button class="btn" id="goUnderstand" disabled>בדוק שהבנת את המבחן</button>
+    <button class="btn sec" id="demoFiles">המשך עם קבצים לדוגמה</button>
+  </div>
+  <p class="sample">אחרי הלחיצה Claude פותר את כל השאלות בעצמו, בודק את הפתרון שלך ומסדר את המחוון. זה לוקח כמה דקות.</p>
+</section>
+
+<!-- ================= understand ================= -->
+<section data-v="understand">
+  <div class="crumbs"><a href="#exams">המבחנים שלי</a> ‹ מתכונת 1 · שאלון 571 ‹ אישור הבנה</div>
+  <div class="top"><div><h1>ככה הבנתי את המבחן</h1><p class="lead">פתרתי את כל השאלות בעצמי והשוויתי לפתרון שלך. בדקי שזה נכון, וענִי על שתי שאלות לפני שמתחילים.</p></div></div>
+  <div class="grid2">
+    <div>
+      <div class="box">
+        <h2>התשובות</h2>
+        <div class="scroll"><table class="stack"><thead><tr><th>שאלה</th><th>נושא</th><th>ניקוד</th><th>תשובות סופיות</th></tr></thead><tbody id="ansRows"></tbody></table></div>
+      </div>
+      <div class="box">
+        <h2>מה בדקתי בפתרון שלך</h2>
+        <p><span class="ok">✓</span> כל התשובות הסופיות נכונות. בדקתי בהצבה.</p>
+        <p><span class="warn">!</span> בשאלה 2ב התשובה הסופית לא מוקפת במסגרת. זה לא משנה את הבדיקה.</p>
+      </div>
+      <div class="box">
+        <h2>המחוון כמו שהבנתי אותו</h2>
+        <p class="sample" style="margin-top:4px">באחוזים מתוך כל שאלה. כל שאלה מסתכמת ל־100%.</p>
+        <div id="rubric"></div>
+      </div>
+    </div>
+    <div>
+      <div class="box">
+        <h2>שאלות אלייך</h2>
+        <div id="openQs"></div>
+      </div>
+      <div class="box">
+        <p style="margin-top:0">הכל נכון? אפשר להעלות את מבחני התלמידים.</p>
+        <a class="btn" href="#papers" id="confirmUnd">הכל נכון, אפשר להתחיל</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= papers ================= -->
+<section data-v="papers">
+  <div class="crumbs"><a href="#exams">המבחנים שלי</a> ‹ מתכונת 1 · שאלון 571 ‹ מבחני התלמידים</div>
+  <div class="top">
+    <div><h1>מבחני התלמידים</h1><p class="lead">קובץ PDF אחד לכל תלמיד. אפשר לגרור את כולם ביחד.</p></div>
+    <label class="btn sec" style="position:relative">+ הוספת מבחנים<input type="file" multiple accept=".pdf,image/*" style="position:absolute;inset:0;opacity:0" id="addPapers"></label>
+  </div>
+  <div class="prog" id="prog"></div>
+  <div class="students" id="students"></div>
+  <p class="sample">שמות לדוגמה</p>
+</section>
+
+<!-- ================= review ================= -->
+<section data-v="review">
+  <div class="crumbs"><a href="#exams">המבחנים שלי</a> ‹ <a href="#papers">מתכונת 1 · שאלון 571</a> ‹ <span id="rvName"></span></div>
+  <div class="top" style="margin-bottom:16px">
+    <div><h1 id="rvTitle"></h1><p class="lead">לחצי על כל סימון אדום כדי לשנות אותו. אפשר גם לגרור אותו למקום אחר.</p></div>
+  </div>
+  <div class="rv">
+    <div>
+      <div class="tools">
+        <button class="btn sec" id="addMode">+ הוספת הורדה</button>
+        <button class="btn sec" id="undo">↶ ביטול פעולה</button>
+        <span class="hint" id="addHint" hidden>לחצי על המקום בדף שבו להוסיף הורדה</span>
+      </div>
+      <div class="sheet" id="sheet" role="img" aria-label="דף המבחן הסרוק, עמוד 1"></div>
+      <p class="sample">עמוד 1 מתוך 4 (שאלה 1). דף לדוגמה.</p>
+    </div>
+    <aside class="side">
+      <div class="box">
+        <div class="grade"><strong id="gFinal"></strong><span>מתוך 100</span></div>
+        <div class="qs" id="gQs"></div>
+      </div>
+      <div class="pend" id="pend"></div>
+      <div class="box ed" id="editor"></div>
+      <div class="box">
+        <h3>הערה חופשית ל־Claude</h3>
+        <p class="sample" style="margin-top:4px">למשל: "על סקיצה בלי שמות צירים לא מורידים, רק הערה."</p>
+        <textarea id="fb" style="width:100%" aria-label="הערה חופשית"></textarea>
+        <div class="row" style="margin-top:10px"><button class="btn sec" id="sendFb">שליחה</button></div>
+      </div>
+      <div class="row"><button class="btn" id="approve">אישרתי, למבחן הבא</button><button class="btn sec" id="dlPdf">הורדת PDF</button></div>
+    </aside>
+  </div>
+</section>
+
+<!-- ================= table ================= -->
+<section data-v="table">
+  <div class="crumbs"><a href="#exams">המבחנים שלי</a> ‹ מתכונת 1 · שאלון 571 ‹ טבלת הכיתה</div>
+  <div class="top">
+    <div><h1>טבלת הכיתה</h1><p class="lead" id="tblLead"></p></div>
+    <div class="row"><button class="btn" id="copyMashov">העתקת הציונים למשוב</button><button class="btn sec" id="dlAll">הורדת כל הקבצים</button></div>
+  </div>
+  <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>שם</th><th>שאלה 1</th><th>שאלה 2</th><th>שאלה 3</th><th>ציון</th><th>מצב</th></tr></thead><tbody id="tblRows"></tbody></table></div>
+  <p class="sample">הציונים מועתקים בסדר של רשימת הכיתה, להדבקה בעמודה אחת במשוב. שמות לדוגמה.</p>
+</section>
+
+<!-- ================= rules ================= -->
+<section data-v="rules">
+  <div class="top">
+    <div><h1>הכללים שלי</h1><p class="lead">לפי הכללים האלה Claude בודק. כל הערה שלך שהופכת לכלל נשמרת כאן לבד, עם התאריך והמקרה שבגללו נוצרה.</p></div>
+    <button class="btn sec" id="addRule">+ כלל חדש</button>
+  </div>
+  <div class="rules" id="rules"></div>
+</section>
+
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ISO=/[A-Za-z0-9√∫(−][A-Za-z0-9√∫=<>≤≥·½⅓()+\-−′.,/ ₀-₉ₙ₊%]*[A-Za-z0-9)½⅓₀-₉ₙ₊′%]|[A-Za-z0-9½⅓]/g;
+const hes=v=>{const s=String(v);let o='',i=0;for(const m of s.matchAll(ISO)){o+=esc(s.slice(i,m.index))+'<bdi dir="ltr">'+esc(m[0])+'</bdi>';i=m.index+m[0].length}return o+esc(s.slice(i))};
+const fmt=n=>(Math.round(n*10)/10).toString().replace('-','−');
+let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)};
+
+/* ---------- data ---------- */
+const exams=[
+ {t:'מתכונת 1 · שאלון 571',c:'י״א 3',d:'16.12.26',s:'wait',st:'ממתין לך: 2 מבחני ניסיון',b:'לבדיקת מבחני הניסיון',h:'#papers'},
+ {t:'בוחן סדרות',c:'י״א 3',d:'עוד לא נקבע',s:'draft',st:'חסר מחוון',b:'להשלים את הקבצים',h:'#new'},
+ {t:'מבחן בגאומטריה',c:'י׳ 2',d:'26.10.26',s:'done',st:'הסתיים: 27 תלמידים, ממוצע 81',b:'לטבלת הכיתה',h:'#table'}];
+const drops=[{k:'q',n:'שאלון',d:'השאלות של המבחן'},{k:'s',n:'פתרון',d:'הפתרון המלא שלך'},{k:'r',n:'מחוון',d:'כמה שווה כל שלב'}];
+const answers=[
+ ['1','חשבון דיפרנציאלי','33⅓','x ≥ 4 ; min (14/3, −1.09) ; max (4, 0) ; 4 ≤ x ≤ 6'],
+ ['2','סדרות','33⅓','q = 3 ; a₁ = 1/3'],
+ ['3','גאומטריה: הוכחה','33⅓','AR = 2·MK']];
+const steps={
+ dom:{q:1,n:'סעיף א: תחום הגדרה',w:20},der:{q:1,n:'סעיף א: נגזרת',w:20},
+ ext:{q:1,n:'סעיף ב: נקודות קיצון',w:25},sk:{q:1,n:'סעיף ג: סקיצה',w:20},ineq:{q:1,n:'סעיף ד: אי־שוויון',w:15}};
+const rubricQ=[['שאלה 1',Object.values(steps).map(s=>[s.n.replace(/^סעיף /,''),s.w])],
+ ['שאלה 2',[['א: מנה',30],['ב: איבר ראשון',30],['ג: סכום',40]]],
+ ['שאלה 3',[['א: הוכחת מקבילית',40],['ב: מעוין',30],['ג: AR = 2·MK',30]]]];
+const openQs=[
+ {id:'o1',q:'שאלה 1ג (סקיצה): אם התלמיד לא סימן בגרף את נקודת הקצה (4, 0), מה עושים?',o:[['רק הערה, בלי הורדה','ההצעה שלי, כמו בכלל הקיים'],['0 לסעיף','כמו כל טעות אחרת בסקיצה']]},
+ {id:'o2',q:'שאלה 3א שווה 40% ואין בה חלוקה פנימית במחוון. איך לחלק?',o:[['5% על כל נימוק חסר','ההצעה שלי, לפי הכללים שלך'],['אני אכתוב חלוקה','תופיע תיבה לכתיבה']]}];
+const names=['אביגיל ל.','איתי מ.','בר ש.','גל א.','דניאל ר.','הדר כ.','יונתן פ.','יעל ב.','לביא ג.','מאיה ד.','נועם ח.','נוי ט.','עדי צ.','עומר ק.','רוני ז.','שירה נ.','תמר י.','אלה ס.','אורי ע.','רז ו.','טל ה.','מיכל ש.','עידו ר.','אדם ל.','ליה מ.','שקד ב.','אריאל פ.','הילה ג.'];
+const seed=i=>{const a=[[88,90,95],[70,85,78],[95,100,92.5],[60,55,72.5]][i%4];return a.map((v,j)=>Math.min(100,v-((i*7+j*3)%4)*5))};
+const ruleList=[
+ {t:'סקיצה',r:'כל טעות בסקיצה, גרף חסר, או סתירה לסעיפים קודמים: 0 לסעיף.',a:'0',w:'נקבע ב־22.10.26, מבחן חשבון דיפרנציאלי י״א'},
+ {t:'תחום הגדרה',r:'חסר רק השוויון בנקודת הקצה: חצי מהשלב.',a:'½',w:'נקבע ב־22.10.26'},
+ {t:'קיצון',r:'נקודת קיצון בקצה התחום בלי לציין את הסוג שלה.',a:'−5%',w:'נקבע ב־22.10.26'},
+ {t:'אינטגרל',r:'אינטגרל שלא נכתב אף פעם עם ∫ ועם dx: פעם אחת בשאלה.',a:'−5%',w:'נקבע ב־22.10.26'},
+ {t:'טעות נגררת',r:'שיטה נכונה על תוצאה שגויה מסעיף קודם: לא מורידים שוב.',a:'0',w:'נקבע ב־22.10.26'},
+ {t:'הוכחות',r:'נימוק שגוי או חסר: 5%, ואף פעם לא יותר על נימוק אחד.',a:'−5%',w:'נקבע ב־26.10.26, מבחן י׳ 5 יח״ל'},
+ {t:'הוכחות',r:'חסרה מילת מפתח בנימוק נכון, למשל "במשולש".',a:'−2.5%',w:'נקבע ב־26.10.26'},
+ {t:'כתב יד',r:'מקום שלא הצלחתי לקרוא בוודאות: מסמן בכתום ושואל אותך. לא מוריד בלי לשאול.',a:'?',w:'ההנחיה הקבועה שלך'},
+ {t:'סדרות',r:'הראה שהמנה קבועה, למשל bₙ₊₁/bₙ = 3: זו הוכחה מלאה. לא צריך משפט סיכום.',a:'0',w:'נקבע ב־16.12.26, מתכונת 1'}];
+const pendRules=[{t:'הוכחות',r:'שיטה נכונה אבל המסקנה הסופית הפוכה, למשל AR = ½MK במקום AR = 2·MK: חצי מהסעיף.',a:'½',w:'מחכה לאישור שלך. חלופה: 0 לסעיף.'}];
+
+/* ---------- the paper (page 1 = question 1) ---------- */
+const ink=[ // x,y in page units 1000x1300; LTR math
+ {x:330,y:110,t:'x − 4 > 0'},{x:520,y:110,t:'⇒'},{x:575,y:110,t:'x > 4'},
+ {x:330,y:190,t:'f′(x) = √(x−4) + (x−6) / 2√(x−4)'},
+ {x:345,y:262,t:'= (3x − 14) / 2√(x−4)'},
+ {x:330,y:340,t:'f′(x) = 0   ⇒   x = 14/3'},
+ {x:330,y:430,t:'min (14/3 ,'},{x:500,y:430,t:'−1.09 )'},
+ {x:330,y:505,t:'(4 , 0)'},
+ {x:330,y:900,t:'f(x) ≤ 0'},{x:480,y:900,t:'⇒'},{x:535,y:900,t:'4 < x ≤ 6'}];
+const parts=[['שאלה 1',30],['א.',110],['ב.',430],['ג.',590],['ד.',900]];
+const initMarks=()=>[
+ {id:'m1',k:'ded',s:'dom',x:565,y:100,w:120,h:58,a:10,fix:'x ≥ 4',fx:705,fy:112,n:'חסר השוויון: גם ב־x=4 השורש מוגדר.'},
+ {id:'m2',k:'ded',s:'ext',x:320,y:495,w:130,h:58,a:5,fix:'מקסימום קצה',fx:470,fy:510,he:1,lx:660,ly:512,n:'נקודת קצה של התחום: צריך לכתוב את הסוג שלה.'},
+ {id:'m3',k:'note',s:'sk',x:335,y:592,w:420,h:250,a:0,fix:'חסרים שמות הצירים x ו־y',fx:470,fy:850,he:1,n:'הגרף נכון. רק לכתוב x ו־y על הצירים.'},
+ {id:'m4',k:'note',s:'ineq',x:528,y:890,w:160,h:58,a:0,fix:'4 ≤ x ≤ 6',fx:705,fy:902,n:'טעות נגררת מסעיף א, לא יורד ניקוד. ב־x=4 מתקיים f(4)=0.'},
+ {id:'m5',k:'unclear',s:'ext',x:493,y:420,w:120,h:58,a:0,fix:'−1.09 / −1.03 ?',fx:630,fy:432,n:'לא הצלחתי לקרוא בוודאות. ממתין להחלטתך.'}];
+const okPos={dom:[850,112],der:[850,262],ext:[850,432],sk:[850,700],ineq:[850,902]};
+const noteY={dom:100,der:200,ext:400,sk:600,ineq:890};
+
+/* ---------- state ---------- */
+let S={files:{},open:{o1:0,o2:0},marks:initMarks(),dec:{d1:null,d2:null},sel:null,batch:2,paused:false,approved:{},extraRules:[]};
+let hist=[];const push=()=>{hist.push(JSON.stringify(S.marks));if(hist.length>60)hist.shift()};
+
+const pendItems=[
+ {id:'d1',t:'שאלה 1ב: לא הצלחתי לקרוא בוודאות את ערך המינימום (מסומן בכתום).',o:[['קראתי −1.09, וזה נכון',0],['זה −1.03, טעות חישוב',5]]},
+ {id:'d2',t:'שאלה 3ג: שיטה נכונה, אבל המסקנה הפוכה: AR = ½MK במקום AR = 2·MK. חצי מהסעיף או 0?',o:[['חצי מהסעיף',0],['0 לסעיף',15]]}];
+function scores(m=S.marks,dec=S.dec){
+ const st={};for(const k in steps)st[k]=steps[k].w;
+ for(const x of m)if(x.k==='ded')st[x.s]=Math.max(0,st[x.s]-x.a);
+ if(dec.d1===1)st.ext=Math.max(0,st.ext-5);
+ const q1=Object.values(st).reduce((a,b)=>a+b,0);
+ const q2=85,q3=dec.d2===1?77.5:92.5;
+ const fin=(q1+q2+q3)/3;return{st,q:[q1,q2,q3],fin,round:Math.ceil(fin-1e-9)};}
+
+/* ---------- router ---------- */
+const views=[...document.querySelectorAll('section[data-v]')].map(s=>s.dataset.v);
+function route(){const v=views.includes(location.hash.slice(1))?location.hash.slice(1):'exams';
+ document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));
+ ({exams:rExams,new:rNew,understand:rUnd,papers:rPapers,review:rReview,table:rTable,rules:rRules})[v]();window.scrollTo(0,0);}
+addEventListener('hashchange',route);
+
+/* ---------- screens ---------- */
+function rExams(){$('examCards').innerHTML=exams.map(e=>`<article class="exam"><h3>${esc(e.t)}</h3><div class="meta">${esc(e.c)} · ${esc(e.d)}</div><div class="status s-${e.s}"><span class="dot"></span>${esc(e.st)}</div><a class="btn ${e.s==='wait'?'':'sec'}" href="${e.h}">${esc(e.b)}</a></article>`).join('')}
+
+function rNew(){$('drops').innerHTML=drops.map(d=>{const f=S.files[d.k];return`<label class="drop ${f?'has':''}"><span class="big">${f?'✓ ':''}${d.n}</span><span>${d.d}</span>${f?`<span class="fn">${esc(f)}</span>`:'<span class="sample">גררי קובץ לכאן או לחצי לבחירה</span>'}<input type="file" accept=".pdf,image/*" data-k="${d.k}" aria-label="${d.n}"></label>`}).join('');
+ $('goUnderstand').disabled=drops.some(d=>!S.files[d.k]);}
+$('drops').addEventListener('change',e=>{const f=e.target.files?.[0];if(f){S.files[e.target.dataset.k]=f.name;rNew()}});
+$('demoFiles').onclick=()=>{S.files={q:'שאלון_571.pdf',s:'פתרון_571.pdf',r:'מחוון_571.pdf'};rNew();toast('נטענו קבצים לדוגמה')};
+$('goUnderstand').onclick=()=>{toast('בגרסה האמיתית: Claude עובד על זה כמה דקות, ואפשר לסגור את החלון');location.hash='understand'};
+
+function rUnd(){
+ $('ansRows').innerHTML=answers.map(a=>`<tr><td>${a[0]}</td><td>${esc(a[1])}</td><td>${hes(a[2])}</td><td><span class="math">${esc(a[3])}</span></td></tr>`).join('');
+ $('rubric').innerHTML=rubricQ.map(([q,r])=>`<h3 style="margin-top:16px">${q}</h3><div class="bars">${r.map(([n,w])=>`<div class="bar"><span>${hes(n)}</span><i style="width:${w}%"></i><b>${w}%</b></div>`).join('')}</div>`).join('');
+ $('openQs').innerHTML=openQs.map(o=>`<div class="ask"><p>${hes(o.q)}</p><div class="opts">${o.o.map((x,i)=>`<button class="opt ${S.open[o.id]===i?'on':''}" data-o="${o.id}" data-i="${i}">${esc(x[0])}<small>${esc(x[1])}</small></button>`).join('')}</div></div>`).join('');}
+$('openQs').addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(b){S.open[b.dataset.o]=+b.dataset.i;rUnd()}});
+
+function studentState(i){if(i<2)return S.approved[i]?'done':'wait';return i<S.batch?'done':'queued'}
+function rPapers(){
+ const done=Math.min(S.batch,names.length),n=names.length,pilotOk=S.approved[0]&&S.approved[1];
+ let h;
+ if(S.batch<=2&&!pilotOk)h=`<h2>שלב הניסיון: בדקתי 2 מבחנים</h2><p style="margin:8px 0 0">עברי עליהם ותקני מה שצריך. אחרי שתאשרי את שניהם אבדוק את ${n-2} הנותרים לפי ההערות שלך.</p><div class="row" style="margin-top:14px"><a class="btn" href="#review">לבדיקת המבחן הראשון</a></div>`;
+ else if(S.batch<=2)h=`<h2>מבחני הניסיון אושרו</h2><p style="margin:8px 0 0">אפשר לבדוק את ${n-2} המבחנים הנותרים. זה רץ לבד, ואפשר לסגור את החלון בינתיים.</p><div class="row" style="margin-top:14px"><button class="btn" id="startBatch">בדוק את כל השאר</button></div>`;
+ else h=`<h2>${done<n?`בודק… ${done} מתוך ${n}`:`סיימתי: ${n} מתוך ${n}`}</h2><div class="track"><i style="width:${done/n*100}%"></i></div>${S.paused?`<div class="pause"><b>הגעת למגבלת השימוש של Claude לעכשיו.</b> אמשיך לבד בשעה 14:00. אפשר לסגור את החלון.<div class="row" style="margin-top:10px"><button class="btn sec" id="resume">המשך עכשיו (הדמיה)</button></div></div>`:''}${done>=n?`<div class="row" style="margin-top:12px"><a class="btn" href="#table">לטבלת הכיתה</a></div>`:''}`;
+ $('prog').innerHTML=h;
+ $('students').innerHTML=names.map((nm,i)=>{const s=studentState(i);const g=i===0?scores().round:Math.ceil(seed(i).reduce((a,b)=>a+b)/3);
+  const lab={wait:'ממתין לך',done:`נבדק · ${g}`,queued:'בתור'}[s];
+  return`<button class="stu ${s}" data-i="${i}"><span>${esc(nm)}</span><span>${lab}</span></button>`}).join('');
+ $('startBatch')&&($('startBatch').onclick=runBatch);$('resume')&&($('resume').onclick=()=>{S.paused=false;runBatch()});}
+let timer;function runBatch(){if(S.batch<3)S.batch=2;clearInterval(timer);timer=setInterval(()=>{if(S.batch===18&&!S.resumed){S.paused=true;S.resumed=true;clearInterval(timer);rPapers();return}S.batch++;if(S.batch>=names.length){S.batch=names.length;clearInterval(timer)}rPapers()},260)}
+$('students').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const i=+b.dataset.i;
+ if(i===0||i===1){S.cur=i;location.hash='review'}else if(studentState(i)==='done'){S.cur=0;toast('באב־טיפוס יש רק דף אחד לדוגמה');location.hash='review'}else toast('המבחן הזה עוד בתור')});
+$('addPapers').onchange=e=>toast(`נוספו ${e.target.files.length} קבצים (הדמיה)`);
+
+/* ---------- review ---------- */
+const P=(x,y)=>`left:${x/10}cqw;top:${y/10}cqw;`;
+function rReview(){const i=S.cur||0;$('rvName').textContent=names[i];$('rvTitle').textContent=`${names[i]}, י״א 3`;drawSheet();drawSide()}
+function drawSheet(){
+ const sc=scores(),m=S.marks;let h='';
+ h+=parts.map(([t,y])=>`<span class="hwh" style="right:2.5cqw;${P(0,y).replace(/left:[^;]*;/,'')}">${t}</span>`).join('');
+ h+=ink.map(l=>`<span class="hw" style="${P(l.x,l.y)}">${esc(l.t)}</span>`).join('');
+ h+=`<svg style="${P(335,592)}width:42cqw;height:25cqw" viewBox="0 0 420 250" fill="none" stroke="#2a3550" stroke-width="3" stroke-linecap="round"><path d="M20 20V240M10 120H410"/><path d="M40 120C60 150 80 170 110 168S170 140 200 120S300 60 400 30"/><circle cx="110" cy="168" r="4" fill="#2a3550"/></svg>`;
+ h+=`<span class="gbox" style="${P(300,20)}">ציון: ${sc.round}/100</span>`;
+ for(const k in steps){const s=sc.st[k],w=steps[k].w,[x,y]=okPos[k];h+=`<span class="chk ${s===w?'full':'part'}" style="${P(x,y)}">${s===w?'✓ ':''}${fmt(s)}%</span>`}
+ for(const x of m){const sel=S.sel===x.id?' sel':'';
+  h+=`<button class="mk ${x.k}${sel}" data-m="${x.id}" aria-label="סימון: ${esc(x.n)}" style="${P(x.x,x.y)}width:${x.w/10}cqw;height:${x.h/10}cqw"></button>`;
+  h+=`<span class="fix ${x.he?'he':''} ${x.k==='unclear'?'unq':''}" data-m="${x.id}" style="${P(x.fx,x.fy)}">${x.he?hes(x.fix):esc(x.fix)}</span>`;
+  if(x.k==='ded')h+=`<span class="lab" data-m="${x.id}" style="${P(x.lx??x.x+x.w-20,x.ly??x.y-32)}">−${fmt(x.a)}%</span>`;}
+ for(const k in steps){const ms=m.filter(x=>x.s===k&&x.k!=='unclear');const s=sc.st[k],w=steps[k].w;
+  const body=ms.map(x=>x.n).join(' ');const pend=k==='ext'&&S.dec.d1===null;
+  if(s===w&&!body&&!pend)continue;
+  h+=`<div class="mn ${pend?'hl':''}" data-ms="${k}" style="${P(0,noteY[k])}"><b>${hes(steps[k].n+': '+fmt(s)+'% מתוך '+w+'%')}</b>${hes(body)}${pend?' יש קטע שלא קראתי בוודאות.':''}</div>`;}
+ h+=`<div class="mn" style="${P(0,30)}"><b style="font-size:2.4cqw">שאלה 1: ${fmt(sc.q[0])}%</b></div>`;
+ h+=`<span class="tot" style="${P(760,1050)}">${fmt(sc.q[0])}%</span>`;
+ $('sheet').innerHTML=h;}
+function drawSide(){
+ const sc=scores();$('gFinal').textContent=sc.round;
+ $('gQs').innerHTML=sc.q.map((v,i)=>`<div>שאלה ${i+1}<b>${fmt(v)}%</b></div>`).join('');
+ const open=pendItems.filter(p=>S.dec[p.id]===null).length;
+ $('pend').innerHTML=`<h3>ממתין להחלטתך${open?` (${open})`:': הכל הוחלט ✓'}</h3>`+pendItems.map(p=>`<div class="it"><p style="margin:0 0 8px">${hes(p.t)}</p><div class="opts">${p.o.map((o,i)=>{const d={...S.dec,[p.id]:i};return`<button class="opt ${S.dec[p.id]===i?'on':''}" data-d="${p.id}" data-i="${i}">${esc(o[0])}<small>הציון יהיה ${scores(S.marks,d).round}</small></button>`}).join('')}</div></div>`).join('');
+ const x=S.marks.find(m=>m.id===S.sel);
+ if(!x){$('editor').innerHTML=`<h3>עריכת סימון</h3><p class="empty" style="margin-bottom:0">לחצי על סימון אדום בדף כדי לשנות כמה יורד, לתקן את ההערה או למחוק אותו.</p>`;return}
+ const amts=[0,2.5,5,10,15,20];
+ $('editor').innerHTML=`<h3>עריכת סימון</h3>
+ <label for="eStep">שייך ל־</label><select id="eStep">${Object.entries(steps).map(([k,s])=>`<option value="${k}" ${k===x.s?'selected':''}>${s.n} (${s.w}%)</option>`).join('')}</select>
+ <label>כמה יורד</label><div class="chips">${amts.map(a=>`<button class="chip ${(x.k==='ded'?x.a:0)===a?'on':''}" data-a="${a}">${a?'−'+fmt(a)+'%':'בלי הורדה'}</button>`).join('')}</div>
+ <label for="eFix">התיקון שנכתב בדף</label><input id="eFix" value="${esc(x.fix)}">
+ <label for="eNote">ההסבר בשוליים</label><textarea id="eNote">${esc(x.n)}</textarea>
+ <label class="cb"><input type="checkbox" id="eRule"><span>להפוך את זה לכלל לכל המבחנים<br><small class="sample">אבדוק מחדש גם את המבחנים שכבר נבדקו ואראה לך מה השתנה</small></span></label>
+ <div class="row" style="margin-top:14px"><button class="btn sec" id="eDel">מחיקת הסימון</button><button class="btn sec" id="eDone">סיום</button></div>`;}
+// sheet interaction: select, drag, add
+let drag=null;
+$('sheet').addEventListener('pointerdown',e=>{
+ const sh=$('sheet'),r=sh.getBoundingClientRect(),u=1000/r.width,px=(e.clientX-r.left)*u,py=(e.clientY-r.top)*u;
+ if(sh.classList.contains('adding')){push();const ys=Object.entries(noteY).sort((a,b)=>Math.abs(a[1]-py)-Math.abs(b[1]-py));
+  const id='n'+Date.now();S.marks.push({id,k:'ded',s:ys[0][0],x:px-60,y:py-29,w:120,h:58,a:5,fix:'',fx:px+70,fy:py-17,n:''});
+  S.sel=id;sh.classList.remove('adding');$('addHint').hidden=true;drawSheet();drawSide();$('eNote')?.focus();return}
+ const t=e.target.closest('[data-m]');if(!t){if(S.sel){S.sel=null;drawSheet();drawSide()}return}
+ const x=S.marks.find(m=>m.id===t.dataset.m);drag={x,sx:px,sy:py,ox:x.x,oy:x.y,ofx:x.fx,ofy:x.fy,moved:false,u};
+ S.sel=x.id;drawSheet();drawSide();sh.setPointerCapture(e.pointerId);});
+$('sheet').addEventListener('pointermove',e=>{if(!drag)return;const r=$('sheet').getBoundingClientRect(),px=(e.clientX-r.left)*drag.u,py=(e.clientY-r.top)*drag.u,dx=px-drag.sx,dy=py-drag.sy;
+ if(!drag.moved&&Math.hypot(dx,dy)<8)return;if(!drag.moved){push();drag.moved=true}
+ const x=drag.x;x.x=drag.ox+dx;x.y=drag.oy+dy;x.fx=drag.ofx+dx;x.fy=drag.ofy+dy;drawSheet();});
+addEventListener('pointerup',()=>{drag=null});
+$('sheet').addEventListener('click',e=>{const n=e.target.closest('[data-ms]');if(n){const x=S.marks.find(m=>m.s===n.dataset.ms&&m.k!=='unclear');if(x){S.sel=x.id;drawSheet();drawSide()}}});
+$('editor').addEventListener('click',e=>{const x=S.marks.find(m=>m.id===S.sel);if(!x)return;
+ const c=e.target.closest('[data-a]');if(c){push();const a=+c.dataset.a;if(a){x.k='ded';x.a=a}else{x.k=x.k==='unclear'?'unclear':'note';x.a=0}drawSheet();drawSide()}
+ if(e.target.id==='eDel'){push();S.marks=S.marks.filter(m=>m!==x);S.sel=null;drawSheet();drawSide();toast('הסימון נמחק. אפשר לבטל עם ↶')}
+ if(e.target.id==='eDone'){if($('eRule').checked){S.extraRules.push({t:'מהבדיקה שלך',r:x.n||x.fix,a:x.k==='ded'?'−'+fmt(x.a)+'%':'0',w:'נוצר עכשיו מהמבחן של '+names[S.cur||0]});toast('נשמר ככלל. אבדוק מחדש את המבחן השני ואראה לך מה השתנה')}S.sel=null;drawSheet();drawSide()}});
+$('editor').addEventListener('focusin',e=>{if(e.target.matches('input:not([type=checkbox]),textarea'))push()});
+$('editor').addEventListener('input',e=>{const x=S.marks.find(m=>m.id===S.sel);if(!x)return;if(e.target.id==='eFix')x.fix=e.target.value;if(e.target.id==='eNote')x.n=e.target.value;drawSheet()});
+$('editor').addEventListener('change',e=>{const x=S.marks.find(m=>m.id===S.sel);if(x&&e.target.id==='eStep'){push();x.s=e.target.value;drawSheet();drawSide()}});
+$('pend').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!b)return;S.dec[b.dataset.d]=+b.dataset.i;
+ if(b.dataset.d==='d1'){S.marks=S.marks.filter(m=>m.id!=='m5')}drawSheet();drawSide()});
+$('addMode').onclick=()=>{$('sheet').classList.add('adding');$('addHint').hidden=false};
+$('undo').onclick=()=>{const p=hist.pop();if(!p){toast('אין מה לבטל');return}S.marks=JSON.parse(p);S.sel=null;drawSheet();drawSide()};
+$('sendFb').onclick=()=>{if(!$('fb').value.trim()){toast('כתבי קודם הערה');return}toast('בגרסה האמיתית: Claude יעדכן את המבחן וישאל אם להפוך את זה לכלל');$('fb').value=''};
+$('dlPdf').onclick=()=>toast('בגרסה האמיתית: יורד PDF נקי לתלמיד, בלי הסימונים הצהובים');
+$('approve').onclick=()=>{const open=pendItems.filter(p=>S.dec[p.id]===null).length;if(open){toast(`נשארו ${open} החלטות בצהוב`);return}
+ const i=S.cur||0;S.approved[i]=true;if(!S.approved[1-i]){S.cur=1-i;toast('אושר. הנה מבחן הניסיון השני');rReview()}else location.hash='papers'};
+
+/* ---------- table & rules ---------- */
+function rTable(){const sc=scores();
+ const rows=names.map((nm,i)=>{const q=i===0?sc.q:seed(i);const g=i===0?sc.round:Math.ceil(q.reduce((a,b)=>a+b)/3);const s=studentState(i);
+  return{nm,q,g,s}});
+ const done=rows.filter(r=>r.s!=='queued');$('tblLead').textContent=`נבדקו ${done.length} מתוך ${rows.length}. ממוצע ${done.length?Math.round(done.reduce((a,r)=>a+r.g,0)/done.length):'-'}.`;
+ $('tblRows').innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.nm)}</td>${r.s==='queued'?'<td></td><td></td><td></td><td></td>':r.q.map(v=>`<td>${fmt(v)}%</td>`).join('')+`<td><b>${r.g}</b></td>`}<td>${{wait:'ממתין לך',done:'נבדק',queued:'בתור'}[r.s]}</td></tr>`).join('');
+ $('copyMashov').onclick=async()=>{const txt=rows.map(r=>r.s==='queued'?'':r.g).join('\n');try{await navigator.clipboard.writeText(txt);toast('הועתק. במשוב: לחצי על התא של התלמיד הראשון ו־Ctrl+V')}catch{toast('ההעתקה נחסמה בתצוגה הזו')}};
+ $('dlAll').onclick=()=>toast('בגרסה האמיתית: קובץ ZIP עם PDF לכל תלמיד');}
+function rRules(){const card=(r,p)=>`<div class="rule ${p?'p':''}"><p><span class="tag">${esc(r.t)}</span>${hes(r.r)}</p><span class="amt">${esc(r.a)}</span><p class="why">${esc(r.w)}</p>${p?`<div class="opts" style="grid-column:1/-1;margin-top:6px"><button class="opt" data-pr="1">כן, זה הכלל</button><button class="opt" data-pr="0">לא, 0 לסעיף</button></div>`:''}</div>`;
+ $('rules').innerHTML=`<h2>ממתין לאישור שלך</h2>`+(pendRules.length?pendRules.map(r=>card(r,1)).join(''):'<p class="empty">אין כרגע</p>')+`<h2 style="margin-top:22px">הכללים שלך (${ruleList.length+S.extraRules.length})</h2>`+[...S.extraRules,...ruleList].map(r=>card(r)).join('');}
+$('rules').addEventListener('click',e=>{const b=e.target.closest('[data-pr]');if(!b)return;const r=pendRules.shift();if(b.dataset.pr==='1'){r.w='אושר עכשיו';ruleList.unshift(r)}else{ruleList.unshift({...r,r:'שיטה נכונה אבל המסקנה הסופית הפוכה: 0 לסעיף.',a:'0',w:'אושר עכשיו'})}toast('נשמר');rRules()});
+$('addRule').onclick=()=>toast('בגרסה האמיתית: כותבים כלל במילים, ו־Claude מנסח אותו ושואל לאן הוא שייך');
+
+/* ---------- keep state across reloads ---------- */
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({...S,sel:null}));
+const start=d=>{if(d&&d.marks)Object.assign(S,d);route()};
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>
