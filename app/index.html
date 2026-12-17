@@ -16,6 +16,8 @@
 --yel:light-dark(#fff1a8,#4a4210);--orange:light-dark(#e07a10,#ffaa4d);
 --paper:#fffefb;--grid:#d9e6f5;--pencil:#2a3550}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* her own choice in the app wins over the theme Claude sets on the page */
+:root[data-mytheme=light]{color-scheme:light!important}:root[data-mytheme=dark]{color-scheme:dark!important}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Assistant,"Segoe UI",Arial,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Rubik,Assistant,sans-serif;line-height:1.1;margin:0}
@@ -220,9 +222,9 @@ header .wrap{position:relative;z-index:1}
 .hello{font:700 20px Assistant,sans-serif;color:var(--mute);margin:0 0 6px}
 .hello .wave{display:inline-block;transform-origin:70% 70%;animation:wave 2.4s ease-in-out 1}
 @keyframes wave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(14deg)}20%,40%{transform:rotate(-8deg)}}
-.track{position:relative;overflow:visible}.track i{border-radius:8px;background:linear-gradient(90deg,var(--blue),light-dark(#5b8fe0,#9bc2ff))}
-.track i::after{content:"✏️";position:absolute;margin-top:-6px;margin-inline-start:-4px;font-size:18px}
-.track i[style*="width:0"]::after{display:none}
+.track{position:relative;overflow:visible}.track i{position:relative;border-radius:8px;background:linear-gradient(90deg,var(--blue),light-dark(#5b8fe0,#9bc2ff))}
+.track i::after{content:"✏️";position:absolute;inset-inline-end:-12px;top:50%;transform:translateY(-58%);font-size:20px;line-height:1;filter:drop-shadow(0 1px 1px #0003)}
+.track i.zero::after,.track i.full::after{display:none}
 .emptyart{display:block;margin:4px auto 14px;width:150px;height:auto}
 .party{background:light-dark(#eaf8ef,#123221);border:1px solid light-dark(#bfe6cc,#24563a);border-radius:16px;padding:16px 18px;display:flex;gap:14px;align-items:center}
 .party .stamp{font:700 34px Caveat,cursive;color:var(--red);border:3px solid var(--red);border-radius:50%;width:64px;height:64px;display:grid;place-items:center;transform:rotate(-12deg);flex:none}
@@ -244,12 +246,12 @@ details summary{cursor:pointer;font-weight:600}
 </head>
 <body>
 <script>/* the theme she chose, before the page paints (no flash) */
-try { const t = localStorage.getItem('bodeket-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+try { const t = localStorage.getItem('bodeket-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.mytheme = t; } catch {}
 </script>
 <header><div class="wrap">
   <a class="logo" href="#exams"><b>✓</b>בודקת</a>
   <nav><a href="#exams" data-n="exams">המבחנים שלי</a><a href="#rules" data-n="rules">הכללים שלי</a></nav>
-  <button class="themebtn" id="themeBtn" type="button" title="בהיר / כהה"><span class="ti" aria-hidden="true">◐</span><span class="tl">לפי המחשב</span></button>
+  <button class="themebtn" id="themeBtn" type="button" title="בהיר / כהה"><span class="ti" aria-hidden="true">◐</span><span class="tl">כמו ב־Claude</span></button>
 </div></header>
 <div class="bar2" id="bar"></div>
 <main class="wrap" id="main"><p class="empty"><span class="spin"></span> רגע, טוען…</p></main>

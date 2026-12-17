@@ -25,6 +25,7 @@ function h(tag, attrs, ...kids) {             // build DOM; text always goes in 
 const set = (el, ...kids) => { el.replaceChildren(...kids.flat(9).filter(k => k != null && k !== false)); return el; };
 let tt; const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3800); };
 const fmt = n => G.fmt(n);
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), KEY = MAC ? '⌘' : 'Ctrl+';
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const today = () => new Date().toISOString().slice(0, 10);
 const heDate = d => d ? d.split('-').reverse().join('.') : '';
@@ -587,14 +588,14 @@ async function vExam(eid) {
     set(listBox, st.map(s => {
       const [c, t] = ST[s.status] || ST.new, g = (s.status === 'review' || s.status === 'approved') ? grade(s) : null;
       const nf = (s.findings || []).filter(f => f.state === 'open').length;
-      return h('button', { class: 'stu ' + c, onclick: () => go(`paper-${eid}-${s.id}`) }, h('span', {}, s.name), h('span', {}, t + (g != null ? ` · ${g}` : '') + (nf ? ` · ${nf} לבדיקה חוזרת` : '')));
+      return h('button', { class: 'stu ' + c, onclick: () => go(`paper-${eid}-${s.id}`) }, h('span', {}, s.name), h('span', {}, t + (g != null ? ` · ${g}` : '') + (nf ? ` · ${nf === 1 ? 'דבר אחד' : nf + ' דברים'} לבדיקה חוזרת` : '')));
     }));
     const done = st.filter(s => s.status === 'review' || s.status === 'approved').length, ok = st.filter(s => s.status === 'approved').length;
     const left = st.filter(s => s.status === 'new' || s.status === 'running').length;
     const mine = R.eid === eid;
     const kids = [h('h2', {}, 'בדיקה'),
       h('div', {}, `${st.length} מבחנים · ${done} נבדקו · ${ok} אישרת`),
-      h('div', { class: 'track' }, h('i', { style: `width:${st.length ? done / st.length * 100 : 0}%` }))];
+      h('div', { class: 'track' }, (() => { const pc = st.length ? done / st.length * 100 : 0; return h('i', { class: pc <= 0 ? 'zero' : pc >= 100 ? 'full' : '', style: `width:${pc}%` }); })())];
     if (R.running && mine) kids.push(h('p', {}, h('span', { class: 'spin' }), ' ', h('span', { id: 'nowLine' }, R.now)), h('button', { class: 'btn sec', onclick: stop }, 'עצירה'),
       h('p', { class: 'small' }, 'אפשר לעבור על מבחנים שכבר נבדקו בזמן שהבדיקה רצה. אם סוגרים את החלון, הבדיקה נעצרת, ומה שנבדק נשמר.'));
     else if (R.running) kids.push(h('p', {}, 'עכשיו נבדק מבחן אחר. אפשר להתחיל כאן כשהוא יסתיים.'));
@@ -622,7 +623,7 @@ async function vExam(eid) {
         h('p', {}, 'Claude ', h('b', {}, 'לא משנה שום ציון לבד'), '. כשהוא מוצא משהו, הוא משאיר לך הודעה כתומה ליד הדף במבחן, ואת מחליטה: לתקן או להשאיר. מבחן שיש בו הודעה כזו יחזור לרשימה כ„מחכה לך”.'),
         unfinished ? h('div', { class: 'pause' }, `${names[ck.mode] || 'הבדיקה החוזרת'} נעצרה באמצע. `, h('button', { class: 'lnk', onclick: () => runCheck(eid, ck.mode, ck.who, true) }, 'להמשיך מאיפה שנעצרה')) : null,
         ck?.finished && !ck.running ? h('p', { class: 'ok' }, ck.found ? `✓ ${names[ck.mode]} הסתיימה (${new Date(ck.finished).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}), ונמצאו ${ck.found} דברים לבדוק.` : `✓ ${names[ck.mode]} הסתיימה, ולא נמצא שום דבר חריג.`) : null,
-        openN ? h('p', {}, h('b', {}, `מחכים לך ${openN} דברים לבדוק, אצל ${flagged.length} תלמידים. `), h('a', { href: `#paper-${eid}-${flagged[0].id}` }, 'להתחיל מהתלמיד הראשון ←')) : null,
+        openN ? h('p', {}, h('b', {}, `${openN === 1 ? 'מחכה לך דבר אחד לבדוק' : `מחכים לך ${openN} דברים לבדוק`}, ${flagged.length === 1 ? 'אצל תלמיד אחד' : `אצל ${flagged.length} תלמידים`}. `), h('a', { href: `#paper-${eid}-${flagged[0].id}` }, flagged.length === 1 ? 'לפתוח את המבחן ←' : 'להתחיל מהתלמיד הראשון ←')) : null,
         h('div', { class: 'step2' },
           h('h4', {}, 'שלב 1: להשוות בין המבחנים'),
           h('p', { class: 'small' }, 'Claude בודק שעל אותה טעות כל התלמידים קיבלו אותה הורדה. למשל: אם תלמיד אחד קיבל ‎−5%‎ ותלמיד אחר ‎−3%‎ על אותה טעות בדיוק. ', h('b', {}, 'זה לוקח כמה דקות, ולא מבזבז הרבה מהמנוי.')),
@@ -631,7 +632,7 @@ async function vExam(eid) {
           h('h4', {}, 'שלב 2: לקרוא שוב את המבחנים (לא חובה)'),
           h('p', { class: 'small' }, 'Claude קורא שוב את מה שהתלמידים כתבו, ומחפש טעויות שפספס בפעם הראשונה. ', h('b', {}, 'זה לוקח הרבה זמן ומשתמש בהרבה מהמנוי'), ', כמו הבדיקה הראשונה. כדאי להשאיר את זה לערב או ללילה: אם המנוי נגמר באמצע, Claude ממשיך לבד כשהוא מתחדש.'),
           h('div', { class: 'row' },
-            flagged.length ? h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'flagged') }, `לקרוא שוב רק את ${flagged.length} המבחנים שנמצא בהם משהו`) : null,
+            flagged.length ? h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'flagged') }, flagged.length === 1 ? 'לקרוא שוב רק את המבחן שנמצא בו משהו' : `לקרוא שוב רק את ${flagged.length} המבחנים שנמצא בהם משהו`) : null,
             h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'all') }, `לקרוא שוב את כל ${gradedN} המבחנים`)))));
     }
     if (R.paused && mine && !R.running) kids.push(h('div', { class: 'pause' }, R.resumeAt ? 'הגעת למגבלת השימוש של Claude לעכשיו. כל מה שנבדק נשמר.' : R.paused));
@@ -781,7 +782,7 @@ async function vPaper(eid, sid) {
   }
   function drawTools() {
     set(toolBox,
-      h('button', { class: 'btn sec', disabled: !S.undo.length, title: 'Ctrl+Z', onclick: undo }, '↶ ביטול'),
+      h('button', { class: 'btn sec', disabled: !S.undo.length, title: KEY + 'Z', onclick: undo }, '↶ ביטול'),
       h('button', { class: 'btn ' + (S.adding ? 'blue' : 'sec'), onclick: () => { S.adding = !S.adding; pgEls.forEach(el => el.classList.toggle('adding', S.adding)); drawTools(); } }, S.adding ? 'לחצי על הטעות בדף…' : '+ הוספת הורדה'));
   }
   function undo() {
@@ -1096,7 +1097,7 @@ async function vPaper(eid, sid) {
   set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
     notes.length ? h('p', { class: 'small' }, notes.join(' · ')) : null,
     bar, h('div', { class: 'rows' }, pgRows),
-    h('p', { class: 'small', style: 'margin-top:18px' }, 'קיצורים: Delete מוחק את הסימון שנבחר, Ctrl+Z מבטל, Esc סוגר.'), dangerZone());
+    h('p', { class: 'small', style: 'margin-top:18px' }, `קיצורים: ${MAC ? 'Delete (⌫)' : 'Delete'} מוחק את הסימון שנבחר, ${KEY}Z מבטל, Esc סוגר.`), dangerZone());
   drawTools(); drawBar();
   for (let n = 1; n <= pages.length; n++) drawPage(n);
   drawBar();
@@ -1124,9 +1125,9 @@ async function vTable(eid) {
   function copy(text, what) {
     const ta = h('textarea', { class: 'copy', readonly: true }, text);
     navigator.clipboard?.writeText(text).then(() => toast(`✓ ${what} הועתקו. עכשיו מדביקים במשוב.`), () => {
-      set(out, h('p', {}, 'סמני את הטקסט והעתיקי (Ctrl+C):'), ta); ta.select();
+      set(out, h('p', {}, `סמני את הטקסט והעתיקי (${KEY}C):`), ta); ta.select();
     });
-    if (!navigator.clipboard) { set(out, h('p', {}, 'סמני את הטקסט והעתיקי (Ctrl+C):'), ta); ta.select(); }
+    if (!navigator.clipboard) { set(out, h('p', {}, `סמני את הטקסט והעתיקי (${KEY}C):`), ta); ta.select(); }
   }
   const zipBtn = h('button', { class: 'btn sec', onclick: async () => {
     const ok = st.filter(s => s.status === 'approved'); if (!ok.length) { toast('עוד אין מבחנים מאושרים.'); return; }
@@ -1172,7 +1173,7 @@ async function vTable(eid) {
       h('button', { class: 'btn', onclick: () => copy(st.map(s => g(s) ?? '').join('\n'), 'הציונים') }, 'העתקת עמודת הציונים'),
       h('button', { class: 'btn sec', onclick: () => copy(st.map(s => `${s.name}\t${g(s) ?? ''}`).join('\n'), 'השמות והציונים') }, 'העתקת שמות וציונים'),
       zipBtn),
-    h('p', { class: 'small' }, 'במשוב: פותחים את הזנת הציונים של המבחן, לוחצים על התא של התלמיד הראשון ומדביקים (Ctrl+V). כדאי לוודא שהסדר זהה.'),
+    h('p', { class: 'small' }, `במשוב: פותחים את הזנת הציונים של המבחן, לוחצים על התא של התלמיד הראשון ומדביקים (${KEY}V). כדאי לוודא שהסדר זהה.`),
     out);
 }
 
@@ -1194,7 +1195,7 @@ async function skillRules(file) {
 }
 const ruleTitles = t => (t || '').split('\n').filter(l => /^### /.test(l)).map(l => l.slice(4).trim());
 function copyText(text, okMsg, out) {
-  const show = () => { const ta = h('textarea', { class: 'copy', readonly: true }, text); set(out, h('p', {}, 'סמני את הטקסט והעתיקי (Ctrl+C):'), ta); ta.select(); };
+  const show = () => { const ta = h('textarea', { class: 'copy', readonly: true }, text); set(out, h('p', {}, `סמני את הטקסט והעתיקי (${KEY}C):`), ta); ta.select(); };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast(okMsg), show); else show();
 }
 
@@ -1261,14 +1262,14 @@ function emptyArt() {
   return svg;
 }
 /* ------------------------------------------------------------ light / dark */
-const THEMES = [['', '◐', 'לפי המחשב'], ['light', '☀', 'בהיר'], ['dark', '☾', 'כהה']];
+const THEMES = [['', '◐', 'כמו ב־Claude'], ['light', '☀', 'בהיר'], ['dark', '☾', 'כהה']];
 function showTheme() {
-  const t = document.documentElement.dataset.theme || '', [, icon, label] = THEMES.find(x => x[0] === t) || THEMES[0];
+  const t = document.documentElement.dataset.mytheme || '', [, icon, label] = THEMES.find(x => x[0] === t) || THEMES[0];
   const b = $('themeBtn'); if (!b) return;
   b.querySelector('.ti').textContent = icon; b.querySelector('.tl').textContent = label; b.setAttribute('aria-label', 'מצב תצוגה: ' + label + '. לחיצה מחליפה');
 }
 function setTheme(t, keep = true) {
-  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  if (t) document.documentElement.dataset.mytheme = t; else delete document.documentElement.dataset.mytheme;
   try { t ? localStorage.setItem('bodeket-theme', t) : localStorage.removeItem('bodeket-theme'); } catch {}
   if (keep && A.db) put(path('settings', 'ui'), { theme: t }).catch(() => {});
   showTheme();
@@ -1288,9 +1289,9 @@ const hello = () => { const hr = new Date().getHours(); return hr < 5 ? ['ליל
   try { await document.fonts.load('700 20px Assistant'); } catch {}
   const ok = await connect();
   if (!ok) { set(main, h('div', { class: 'msg err' }, 'צריך לפתוח את הדף מתוך Claude, כשאת מחוברת לחשבון שלך.')); return; }
-  $('themeBtn')?.addEventListener('click', () => { const t = document.documentElement.dataset.theme || ''; setTheme(THEMES[(THEMES.findIndex(x => x[0] === t) + 1) % THEMES.length][0]); });
+  $('themeBtn')?.addEventListener('click', () => { const t = document.documentElement.dataset.mytheme || ''; setTheme(THEMES[(THEMES.findIndex(x => x[0] === t) + 1) % THEMES.length][0]); });
   showTheme();
-  try { const ui = await getDoc(path('settings', 'ui')); if (ui && ui.theme !== undefined && (ui.theme || '') !== (document.documentElement.dataset.theme || '')) setTheme(ui.theme || '', false); } catch {}
+  try { const ui = await getDoc(path('settings', 'ui')); if (ui && ui.theme !== undefined && (ui.theme || '') !== (document.documentElement.dataset.mytheme || '')) setTheme(ui.theme || '', false); } catch {}
   try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) { A.skill = sk; A.rules = sk.text; } } catch {}
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
   window.addEventListener('beforeunload', e => { if (R.running) { e.preventDefault(); e.returnValue = ''; } });

@@ -161,6 +161,21 @@ const step = m => console.log('▶', m);
   await p.click('text=כן, להשבית כאן'); await p.waitForTimeout(500); console.log('my rules after:', await p.$$eval('.rule button.btn', bs => bs.map(b => b.textContent).join(',')));
   await shot('11-skill');
   console.log('saved skill:', await p.evaluate(() => { const d = [...window.__store.entries()].find(([k]) => k.endsWith('/settings/skill'))?.[1]; return d ? d.name + ' ' + d.text.length + ' chars, starts ' + d.text.slice(0, 30) : 'NONE'; }));
+  step('tour of every screen, as Claude shows it (its own dark mark on the page), in both themes');
+  const ids = await p.evaluate(() => { const ks = [...window.__store.keys()]; const st = ks.find(k => /\/students\/[^/]+$/.test(k)).split('/'); return { eid: st[st.indexOf('exams') + 1], sid: st.at(-1) }; });
+  const screens = [['home', 'exams'], ['exam', `exam-${ids.eid}`], ['paper', `paper-${ids.eid}-${ids.sid}`], ['table', `table-${ids.eid}`], ['setup', `setup-${ids.eid}`], ['rules', 'rules'], ['new', 'new']];
+  for (const [mine, label] of [['light', 'L'], ['dark', 'D']]) {
+    await p.evaluate(m => { document.documentElement.dataset.theme = m === 'light' ? 'dark' : 'light'; }, mine);   // Claude's theme is the other one
+    while ((await p.evaluate(() => document.documentElement.dataset.mytheme || '')) !== mine) await p.click('#themeBtn');
+    const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    console.log(`theme ${mine} over Claude's ${mine === 'light' ? 'dark' : 'light'}: body ${bg}`);
+    for (const [n, hash] of screens) {
+      await p.evaluate(hh => { location.hash = hh; }, hash); await p.waitForTimeout(n === 'paper' ? 2500 : 900);
+      await p.screenshot({ path: OUT + `T-${label}-${n}.png`, fullPage: n !== 'paper' });
+    }
+  }
+  await p.setViewportSize({ width: 720, height: 900 }); await p.evaluate(hh => { location.hash = hh; }, `exam-${ids.eid}`); await p.waitForTimeout(900); await p.screenshot({ path: OUT + 'T-720-exam.png', fullPage: true });
+  await p.evaluate(hh => { location.hash = hh; }, `paper-${ids.eid}-${ids.sid}`); await p.waitForTimeout(2500); await p.screenshot({ path: OUT + 'T-720-paper.png' });
   console.log(errs.join('\n') || 'no errors so far');
   await b.close();
 })().catch(e => { console.error('FAILED', e.message); process.exit(1); });
