@@ -28,7 +28,7 @@
   const sample = {
     limits: async () => ({ images: { maxCount: 20 } }),
     json: async (prompt, opts = {}) => {
-      window.__calls.push({ kind: /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : 'grade', len: prompt.length, images: opts.images?.length || 0, prompt });
+      window.__calls.push({ kind: /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : 'grade', len: prompt.length, images: opts.images?.length || 0, prompt });
       await new Promise(r => setTimeout(r, 150));
       if (opts.signal?.aborted) throw { code: 'cancelled' };
       if (window.__rl && window.__calls.length === window.__rl) throw { code: 'rate_limited', reason: 'usage_limit' };
@@ -39,6 +39,21 @@
         return { pages: n.map(p => ({ page: p, questions: [qs[(p - 1) % 6]], draft: p === 6, rotate: 0, note: '' })),
           questions: [{ q: 2, pages: [1, 2] }, { q: 4, pages: [3] }, { q: 6, pages: [5, 4] }].map(q => ({ ...q, pages: q.pages.filter(p => n.includes(p)) })).filter(q => q.pages.length),
           notes: 'דף 5 בא לפני דף 4. דף 6 מסומן „לא להגשה”.' };
+      }
+      if (/final consistency check/.test(prompt)) {     // the comparison: one inconsistent deduction on the second paper, one note on the first
+        const q = +prompt.match(/HOW QUESTION (\d+) WAS GRADED/)[1];
+        const papers = [...prompt.matchAll(/^(S\d+)(?: \(approved by the teacher\))?: (\{.*\})$/gm)].map(m => ({ label: m[1], r: JSON.parse(m[2]) }));
+        const out = [];
+        const p2 = papers[1], di = p2?.r.marks.find(m => m.kind === 'deduct');
+        if (di) out.push({ paper: p2.label, q, part: di.part, kind: 'inconsistent', what: `על אותה טעות הורדו כאן ${di.amount}%, ובשאר המבחנים 2%.`, why: 'בשני מבחנים אחרים אותה טעות קיבלה 2%.', change: { type: 'amount', mark: di.i, amount: 2 }, sure: 'high' });
+        if (papers[0]) out.push({ paper: papers[0].label, q, part: papers[0].r.parts[0].part, kind: 'rule', what: 'כדאי להסתכל: הנימוק קצר מהרגיל.', why: 'לא בטוח שזה מלא.', change: null, sure: 'medium' });
+        return { findings: out };
+      }
+      if (/THIS IS A SECOND LOOK/.test(prompt)) {       // the second read: one missed error, placed in the first image
+        const q = +prompt.match(/TASK: grade question (\d+)/)[1];
+        const prev = JSON.parse(prompt.split('<result>\n')[1].split('\n</result>')[0]);
+        const part = prev.parts.at(-1).part;
+        return { findings: [{ q, part, kind: 'missed', what: 'שגיאת סימן בשורה השנייה שלא סומנה.', why: 'לפי הכלל, טעות חישוב: מורידים 3%.', change: { type: 'add', step: 0, amount: 3, fix: 'x = −2', img: 1, box: [120, 140, 330, 190] }, sure: 'high' }] };
       }
       const base = structuredClone(await q2);
       if (/ALREADY GRADED/.test(prompt)) {

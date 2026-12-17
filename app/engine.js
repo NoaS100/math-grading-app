@@ -327,6 +327,89 @@ REPLY WITH ONLY ONE JSON OBJECT:
 "general" is false when the comment is about this paper only (a reading, a position, this student's work).`;
 };
 
+/* ------------------------------------------------------------ the second look, after the whole class is graded
+ * 1. compare: how one question was graded across the class (text only, cheap): inconsistencies, decisions
+ *    not applied to everyone, rules not used.  2. reread: one paper again, knowing how the class was graded.
+ * Both answer with "findings": things for the teacher to look at, each with a concrete change she can accept. */
+G.compact = function (res) {
+  return {
+    found: res.found || '',
+    parts: (res.parts || []).map(p => ({ part: p.part, steps: (p.steps || []).map(s => ({ name: s.name, weight: s.weight, score: s.score, read: s.read, why: s.why })) })),
+    marks: (res.marks || []).map((m, i) => ({ i, kind: m.kind, part: m.part, step: m.step ?? 0, ...(m.kind === 'deduct' ? { amount: m.amount } : {}), ...(m.fix ? { fix: m.fix } : {}), ...(m.edited ? { byTeacher: true } : {}) })),
+    pending: (res.pending || []).map(d => ({ part: d.part, text: d.text, decided: d.chosen == null ? 'open' : d.options?.[d.chosen]?.label })),
+  };
+};
+const FINDINGS = (where) => `REPLY WITH ONLY ONE JSON OBJECT:
+{"findings": [
+  {${where}"q": 2, "part": "ג", "kind": "inconsistent|missed|misread|wrong_credit|rule",
+   "what": "Hebrew, one sentence, for the teacher: what looks wrong on this paper",
+   "why": "Hebrew, one sentence: compared to what (other papers, her decision, which rule)",
+   "change": {"type":"amount","mark":3,"amount":5} | {"type":"remove","mark":3} |
+             {"type":"add","step":0,"amount":5,"fix":"the correct form"${where ? '' : ',"img":1,"box":[x1,y1,x2,y2]'}} |
+             {"type":"score","step":1,"score":4} | null,
+   "sure": "high|medium"} ]}
+- "mark" is the index "i" of a mark in that paper's result. "amount" for type amount is the NEW deduction.
+- "score" sets a step's score directly (credit given that is not deserved, or denied that is).
+- change null = only worth a look, you do not suggest a change.
+- No findings: {"findings": []}. Report only what would change the grade or what the teacher must see;
+  do not report style, and do not repeat what she already decided.`;
+G.comparePrompt = function ({ q, rules, rubric, sessionRules, examNotes, statement, students, teacher }) {
+  return `You help a math teacher in Israel do a final consistency check on one question of an exam, after the
+whole class was graded (by you, and reviewed by her). You see no images: only how each paper was graded.
+
+THE TEACHER'S RULES:
+<rules>
+${rules}
+</rules>
+${extra({ sessionRules, examNotes })}
+THE RUBRIC FOR QUESTION ${q}:
+<rubric>
+${rubric.head}
+
+${rubric.section}
+
+${rubric.log ? 'יומן החלטות:\n' + rubric.log : ''}
+</rubric>
+${statement ? `QUESTION ${q}:\n${statement}\n` : ''}
+${teacher?.length ? `WHAT THE TEACHER SAID WHILE REVIEWING (her word is final):\n${teacher.map(t => '- ' + t).join('\n')}\n` : ''}
+HOW QUESTION ${q} WAS GRADED ON EACH PAPER ("byTeacher": a mark the teacher set herself: it is right by
+definition and sets the standard; "decided": her answer to a decision):
+<papers>
+${students.map(s => `${s.label}${s.approved ? ' (approved by the teacher)' : ''}: ${JSON.stringify(s.result)}`).join('\n')}
+</papers>
+
+TASK: find papers where question ${q} was graded differently from the others or from the rules:
+- the same error (same "read", same step) with a different deduction, or a deduction on one paper and none on another;
+- a decision the teacher made on one paper that was not applied to a similar case on another;
+- a rule from her rules or the rubric that fits a case but was not applied;
+- a step's "read" that does not support its score (full credit for a wrong answer, or 0 for a right one).
+Prefer the teacher's own marks and decisions as the standard. Name the paper by its label.
+
+${FINDINGS('"paper":"S3", ')}`;
+};
+G.rereadPrompt = function (args) {
+  const base = G.prompt(args);
+  return `${base}
+
+THIS IS A SECOND LOOK. The question was already graded (and maybe reviewed by the teacher). The result so far,
+in the same img + pixel form ("edited": a mark the teacher set herself, which is right by definition):
+<result>
+${JSON.stringify(args.previous)}
+</result>
+HOW THE REST OF THE CLASS WAS GRADED ON THIS QUESTION (the standard to be consistent with):
+<class>
+${args.classNotes || '(no other papers)'}
+</class>
+
+TASK NOW: do NOT grade again from scratch. Read the work again, line by line, and look only for what the first
+grading missed: an error with no deduction, handwriting read wrongly, a deduction that does not match the work
+or is inconsistent with the class, credit for a wrong step or no credit for a right one.
+Ignore the JSON shape asked above, and
+
+${FINDINGS('')}
+For type "add", "img" and "box" (pixels) mark the error in the images.`;
+};
+
 /* ------------------------------------------------------------ positions: Claude's pixels ⇄ page units
  * Claude answers in pixels of each image it saw ("img"); the app keeps page numbers and page units
  * (x 0..1000 across the page, y the same unit down). views[i] = {page, y0, y1, w, h}. */

@@ -283,7 +283,7 @@ function waitAndResume() {
   clearTimeout(R.timer);
   if (R.tries >= RETRY_MAX) { R.resumeAt = 0; R.paused = 'ניסיתי להמשיך לבד כל 20 דקות במשך 8 שעות, והמגבלה עוד לא נגמרה. אפשר ללחוץ על „המשך בדיקה” מאוחר יותר.'; keepAwake(false); tick(); return; }
   R.tries++; R.resumeAt = Date.now() + RETRY_MIN * 60e3;
-  R.timer = setTimeout(() => { R.resumeAt = 0; if (!R.running && R.eid) run(R.eid, R.left, true); }, RETRY_MIN * 60e3);
+  R.timer = setTimeout(() => { R.resumeAt = 0; if (!R.running && R.eid) (R.again || (() => run(R.eid, R.left, true)))(); }, RETRY_MIN * 60e3);
   keepAwake(true);
 }
 function cancelResume() { clearTimeout(R.timer); R.timer = null; R.resumeAt = 0; R.tries = 0; keepAwake(R.running); tick(); }
@@ -354,7 +354,8 @@ async function run(eid, limit, auto) {
   if (R.running) return;
   clearTimeout(R.timer); R.timer = null; R.resumeAt = 0;
   if (!auto) R.tries = 0;
-  Object.assign(R, { eid, running: true, paused: '', now: auto ? 'ממשיך לבד אחרי ההפסקה…' : 'מתחיל…', ctl: new AbortController(), left: limit }); tick();
+  Object.assign(R, { eid, running: true, paused: '', now: auto ? 'ממשיך לבד אחרי ההפסקה…' : 'מתחיל…', ctl: new AbortController(), left: limit, job: 'grade' }); tick();
+  R.again = () => run(eid, R.left, true);
   keepAwake(true);
   let limited = false;
   try {
@@ -386,6 +387,166 @@ async function run(eid, limit, auto) {
     tick();
   }
 }
+/* ------------------------------------------------------------ the second look at the whole class
+ * Findings live on each student (stu.findings) and show beside the page in the review screen, like the
+ * yellow decisions. A paper with an open finding goes back to "מחכה לך". */
+const stepOfR = (r, m) => r.parts?.find(p => p.part === m.part)?.steps?.[m.step ?? 0] || null;
+const markFp = m => m && { part: m.part, step: m.step ?? 0, kind: m.kind, amount: m.amount ?? null, fix: m.fix || '' };
+const findMark = (r, fp) => fp ? (r.marks || []).findIndex(m => m.part === fp.part && (m.step ?? 0) === fp.step && m.kind === fp.kind && (m.amount ?? null) === fp.amount && (m.fix || '') === fp.fix) : -1;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function changeText(f) {
+  const c = f.change; if (!c) return '';
+  if (c.type === 'amount') return c.from != null ? `להוריד ${fmt(c.amount)}% במקום ${fmt(c.from)}%` : `להוריד ${fmt(c.amount)}%`;
+  if (c.type === 'remove') return c.from ? `לבטל את ההורדה של ${fmt(c.from)}%` : 'למחוק את הסימון';
+  if (c.type === 'add') return `להוסיף הורדה של ${fmt(c.amount)}%${c.fix ? ` (${c.fix})` : ''}`;
+  if (c.type === 'score') return `לתת לשלב ${fmt(c.score)}% במקום ${fmt(c.from ?? 0)}%`;
+  return '';
+}
+/* the change a finding suggests, applied to one result. false = the paper changed since: she decides by hand */
+function applyFinding(r, f) {
+  const c = f.change; if (!c) return false;
+  if (c.type === 'amount' || c.type === 'remove') {
+    const i = findMark(r, c.fp); if (i < 0) return false;
+    const m = r.marks[i], s = stepOfR(r, m);
+    if (c.type === 'amount') {
+      if (s) s.score = clamp((+s.score || 0) + (+m.amount || 0) - (+c.amount || 0), 0, +s.weight || 0);
+      m.amount = +c.amount || 0;
+    } else {
+      if (m.kind === 'deduct' && s) s.score = Math.min(+s.weight || 0, (+s.score || 0) + (+m.amount || 0));
+      r.marks.splice(i, 1);
+    }
+    return true;
+  }
+  const p = r.parts?.find(x => x.part === f.part), s = p?.steps?.[c.step ?? 0]; if (!s) return false;
+  if (c.type === 'score') { s.score = clamp(+c.score || 0, 0, +s.weight || 0); return true; }
+  if (c.type === 'add') {
+    const take = Math.min(+c.amount || 0, +s.score || 0); s.score = (+s.score || 0) - take;
+    const y = c.box ? null : (p.y ?? 300);
+    r.marks = r.marks || [];
+    r.marks.push({ kind: 'deduct', page: c.page || p.page || r.firstPage, part: f.part, step: c.step ?? 0, amount: take, fix: c.fix || '', fixDir: 'ltr',
+      box: c.box || [520, y - 22, 760, y + 22], fromCheck: true });
+    return true;
+  }
+  return false;
+}
+/* her own words while reviewing, for the comparison */
+const teacherWords = sts => sts.flatMap(s => (s.feedback || []).map(f => f.comment)).filter(Boolean).slice(-40);
+async function viewsFor(stu, pages, q, res) {
+  const qmap = (stu.map?.questions || []).find(x => x.q === q);
+  const pgs = (qmap?.pages || [...new Set((res?.parts || []).map(p => p.page))]).filter(p => pages[p - 1]);
+  const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
+  for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
+  return { pgs, used: vs.slice(0, maxImages()) };
+}
+function classNotes(sts, q, except) {
+  const lines = [];
+  for (const s of sts) if (s.id !== except) for (const m of s.results?.[q]?.marks || []) {
+    if (m.kind !== 'deduct' && !m.edited) continue;
+    const st = stepOfR(s.results[q], m);
+    lines.push(`part ${m.part}${st?.name ? ' (' + st.name + ')' : ''}: ${m.kind === 'deduct' ? '−' + fmt(m.amount) + '%' : m.kind}${m.fix ? ' · ' + m.fix : ''}${st?.read ? ' · student wrote: ' + String(st.read).slice(0, 80) : ''}${m.edited ? ' · SET BY THE TEACHER' : ''}`);
+  }
+  for (const s of sts) if (s.id !== except) for (const d of s.results?.[q]?.pending || []) if (d.chosen != null) lines.push(`part ${d.part}: decision "${d.text}" → the teacher chose "${d.options?.[d.chosen]?.label}"`);
+  return [...new Set(lines)].slice(0, 120).join('\n');
+}
+async function addFindings(eid, sid, list_, source) {
+  const sp = path('exams', eid, 'students', sid), stu = await getDoc(sp); if (!stu) return 0;
+  const old = (stu.findings || []);
+  const fresh = list_.filter(f => !old.some(o => o.state === 'open' && o.q === f.q && o.part === f.part && o.what === f.what))
+    .map(f => ({ id: newId(), source, state: 'open', at: Date.now(), ...f }));
+  if (!fresh.length) return 0;
+  await patch(sp, { findings: [...old, ...fresh], status: stu.status === 'approved' ? 'review' : stu.status, reopened: stu.status === 'approved' ? true : !!stu.reopened });
+  return fresh.length;
+}
+/* mode: 'compare' (all questions, text only) or 'reread' (each paper again; who = 'flagged' | 'all') */
+async function runCheck(eid, mode, who, auto) {
+  if (R.running) return;
+  clearTimeout(R.timer); R.timer = null; R.resumeAt = 0; if (!auto) R.tries = 0;
+  Object.assign(R, { eid, running: true, paused: '', now: auto ? 'ממשיך לבד אחרי ההפסקה…' : 'מתחיל…', ctl: new AbortController(), job: mode });
+  R.again = () => runCheck(eid, mode, who, true);
+  tick(); keepAwake(true);
+  let limited = false;
+  const ex = await getDoc(path('exams', eid));
+  const runId = auto && ex.check?.mode === mode && ex.check?.running ? ex.check.id : newId();
+  const prog = auto && ex.check?.id === runId ? ex.check : { id: runId, mode, who, running: true, done: [], found: 0, started: Date.now() };
+  const save_ = () => patch(path('exams', eid), { check: prog });
+  try {
+    const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+    const rules = await activeRules(), notes = [...(ex.setupNotes || []), ...(ex.notes || [])];
+    let sts = (await list(path('exams', eid, 'students'))).filter(s => s.results && (s.status === 'review' || s.status === 'approved')).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const qs = [...new Set(sts.flatMap(s => Object.keys(s.results).map(Number)))].sort((a, b) => a - b);
+    const statementOf = q => (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
+    if (!auto) {   // a new run replaces the open findings of the same kind
+      for (const s of sts) if ((s.findings || []).some(f => f.state === 'open' && f.source === mode)) await patch(path('exams', eid, 'students', s.id), { findings: s.findings.filter(f => !(f.state === 'open' && f.source === mode)) });
+      sts = (await list(path('exams', eid, 'students'))).filter(s => s.results && (s.status === 'review' || s.status === 'approved')).sort((a, b) => (a.order || 0) - (b.order || 0));
+      await save_();
+    }
+    if (mode === 'compare') {
+      for (const [k, q] of qs.entries()) {
+        if (!R.running) break;
+        if (prog.done.includes(q)) continue;
+        const have = sts.filter(s => s.results[q]?.parts);
+        const label = new Map(have.map((s, i) => [`S${i + 1}`, s]));
+        for (let b = 0; b < have.length; b += 25) {            // a big class goes in parts
+          R.now = `משווה את שאלה ${q} בין ${have.length} תלמידים (${k + 1} מתוך ${qs.length})`; tick();
+          const batch = [...label.entries()].slice(b, b + 25);
+          const out = await ask(G.comparePrompt({ q, rules: A.rules, rubric: G.rubricSection(rubric, q), sessionRules: rules, examNotes: notes, statement: statementOf(q), teacher: teacherWords(sts),
+            students: batch.map(([l, s]) => ({ label: l, approved: s.status === 'approved', result: G.compact(s.results[q]) })) }), [], R.ctl.signal,
+            n => { R.now = `משווה את שאלה ${q} בין ${have.length} תלמידים (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); });
+          const by = new Map();
+          for (const f of out?.findings || []) {
+            const s = label.get(String(f.paper || '').trim()); if (!s || !f.what) continue;
+            const r = s.results[q], c = f.change && typeof f.change === 'object' ? { ...f.change } : null;
+            if (c && (c.type === 'amount' || c.type === 'remove')) { const m = r.marks?.[+c.mark]; if (!m) continue; c.fp = markFp(m); c.from = m.kind === 'deduct' ? m.amount : null; c.page = m.page; }
+            if (c && (c.type === 'score' || c.type === 'add')) { const st = r.parts?.find(p => p.part === f.part)?.steps?.[c.step ?? 0]; if (!st) continue; c.from = st.score; }
+            const item = { q, part: f.part || '', kind: f.kind || '', what: f.what, why: f.why || '', sure: f.sure || '', change: c };
+            by.set(s.id, [...(by.get(s.id) || []), item]);
+          }
+          for (const [sid, fs] of by) prog.found += await addFindings(eid, sid, fs, 'compare');
+        }
+        prog.done.push(q); await save_();
+      }
+    } else {
+      const targets = who === 'all' ? sts : sts.filter(s => (s.findings || []).some(f => f.state === 'open'));
+      for (const [k, s0] of targets.entries()) {
+        if (!R.running) break;
+        const s = await getDoc(path('exams', eid, 'students', s0.id)); if (!s?.results) continue;
+        let pages = null;
+        for (const q of Object.keys(s.results).map(Number).sort((a, b) => a - b)) {
+          const key = `${s.id}:${q}`; if (prog.done.includes(key) || !R.running) continue;
+          const res = s.results[q]; if (!res?.parts) continue;
+          R.now = `קורא שוב: ${s.name}, שאלה ${q} (${k + 1} מתוך ${targets.length})`; tick();
+          pages = pages || await Promise.all(s.pages.map(pageCanvas));
+          const { pgs, used } = await viewsFor(s, pages, q, res); if (!used.length) { prog.done.push(key); continue; }
+          const previous = G.toPixels(res, used);
+          const out = await ask(G.rereadPrompt({ q, points: 100 / (G.grade(s.results, s.track, ex.track).track === 'full' ? 5 : 3), rules: A.rules, rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
+            sessionRules: rules, examNotes: notes, statement: statementOf(q), previous, classNotes: classNotes(sts, q, s.id) }), used.map(v => v.blob), R.ctl.signal,
+            n => { R.now = `קורא שוב: ${s.name}, שאלה ${q} (${k + 1} מתוך ${targets.length}) · ${secs(n)}`; R.onNow?.(); });
+          const items = [];
+          for (const f of out?.findings || []) {
+            if (!f?.what) continue;
+            const c = f.change && typeof f.change === 'object' ? { ...f.change } : null;
+            if (c && (c.type === 'amount' || c.type === 'remove')) { const m = res.marks?.[+c.mark]; if (!m) continue; c.fp = markFp(m); c.from = m.kind === 'deduct' ? m.amount : null; c.page = m.page; }
+            if (c && c.type === 'add') { const fake = { marks: [{ img: c.img, box: c.box }] }; if (c.img != null) { G.toPage(fake, used, pgs); c.page = fake.marks[0].page; c.box = fake.marks[0].box; } delete c.img; }
+            if (c && (c.type === 'score' || c.type === 'add')) { const st = res.parts?.find(p => p.part === f.part)?.steps?.[c.step ?? 0]; if (!st) continue; c.from = st.score; }
+            items.push({ q, part: f.part || '', kind: f.kind || '', what: f.what, why: f.why || '', sure: f.sure || '', change: c });
+          }
+          prog.found += await addFindings(eid, s.id, items, 'reread');
+          prog.done.push(key); await save_();
+        }
+      }
+    }
+    if (R.running) { prog.running = false; prog.finished = Date.now(); await save_(); }
+  } catch (e) {
+    console.error(e);
+    if (e?.code === 'rate_limited' && !R.ctl.signal.aborted) { limited = true; R.paused = errText(e); }
+    else if (R.ctl.signal.aborted || e?.name === 'AbortError') R.paused = 'הבדיקה החוזרת נעצרה. אפשר להמשיך מתי שתרצי.';
+    else R.paused = 'הבדיקה החוזרת לא הצליחה: ' + errText(e);
+  } finally {
+    R.running = false; R.now = '';
+    if (limited && R.autoOn !== false) waitAndResume(); else keepAwake(false);
+    tick();
+  }
+}
 function stop() { if (R.running) { R.running = false; R.ctl?.abort(); } cancelResume(); }
 
 /* ------------------------------------------------------------ screen: one exam */
@@ -402,12 +563,14 @@ async function vExam(eid) {
   const grade = s => G.grade(s.results, s.track, ex.track).round;
   async function refresh() {
     st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+    Object.assign(ex, await getDoc(path('exams', eid)) || {});
     draw();
   }
   function draw() {
     set(listBox, st.map(s => {
       const [c, t] = ST[s.status] || ST.new, g = (s.status === 'review' || s.status === 'approved') ? grade(s) : null;
-      return h('button', { class: 'stu ' + c, onclick: () => go(`paper-${eid}-${s.id}`) }, h('span', {}, s.name), h('span', {}, t + (g != null ? ` · ${g}` : '')));
+      const nf = (s.findings || []).filter(f => f.state === 'open').length;
+      return h('button', { class: 'stu ' + c, onclick: () => go(`paper-${eid}-${s.id}`) }, h('span', {}, s.name), h('span', {}, t + (g != null ? ` · ${g}` : '') + (nf ? ` · ${nf} לבדיקה חוזרת` : '')));
     }));
     const done = st.filter(s => s.status === 'review' || s.status === 'approved').length, ok = st.filter(s => s.status === 'approved').length;
     const left = st.filter(s => s.status === 'new' || s.status === 'running').length;
@@ -427,13 +590,35 @@ async function vExam(eid) {
         ? h('button', { class: 'btn', onclick: () => run(eid, 2) }, 'בדיקת 2 מבחנים ראשונים')
         : h('button', { class: 'btn' + (ok < Math.min(2, done) ? ' sec' : ''), onclick: () => { R.autoOn = true; run(eid, 1e9); } }, R.paused && mine ? `המשך בדיקה (${left})` : `בדיקת כל השאר (${left})`)));
     } else kids.push(h('p', { class: 'ok' }, 'כל המבחנים נבדקו.'), h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים'));
+    // the second look, once the class is graded
+    const gradedN = st.filter(s => s.results && (s.status === 'review' || s.status === 'approved')).length;
+    if (!left && gradedN >= 2 && !(R.running && mine)) {
+      const flagged = st.filter(s => (s.findings || []).some(f => f.state === 'open'));
+      const openN = flagged.reduce((a, s) => a + s.findings.filter(f => f.state === 'open').length, 0);
+      const ck = ex.check, names = { compare: 'ההשוואה', reread: 'הקריאה החוזרת' };
+      const unfinished = ck?.running && (!R.running);
+      kids.push(h('div', { class: 'recheck' },
+        h('h3', {}, 'בדיקה חוזרת לכל הכיתה'),
+        h('p', { class: 'small' }, 'Claude עובר שוב על כל הכיתה ומחפש מקרים חריגים ודברים שהתפספסו. מה שהוא מוצא מופיע במבחן עצמו, ליד הדף, ואת מחליטה אם לתקן. מבחן שנמצא בו משהו חוזר ל„מחכה לך”.'),
+        unfinished ? h('div', { class: 'pause' }, `${names[ck.mode] || 'הבדיקה החוזרת'} לא הסתיימה. `, h('button', { class: 'lnk', onclick: () => runCheck(eid, ck.mode, ck.who, true) }, 'להמשיך מאיפה שנעצרה')) : null,
+        ck?.finished && !ck.running ? h('p', {}, `${names[ck.mode]} האחרונה (${new Date(ck.finished).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}) מצאה ${ck.found ? ck.found + ' דברים לבדוק' : 'שהכל עקבי'}.`) : null,
+        openN ? h('p', {}, h('b', {}, `${openN} דברים לבדוק אצל ${flagged.length} תלמידים. `), h('a', { href: `#paper-${eid}-${flagged[0].id}` }, 'לתלמיד הראשון')) : null,
+        h('div', { class: 'step2' },
+          h('button', { class: 'btn blue', onclick: () => runCheck(eid, 'compare') }, '1. השוואה בין כל התלמידים'),
+          h('p', { class: 'small' }, 'מהיר וחסכוני: Claude לא קורא שוב את הדפים. הוא משווה איך נבדקה כל שאלה אצל כולם: אותה טעות עם הורדה שונה, החלטה שלך שלא הוחלה על כולם, כלל שלא הופעל.')),
+        h('div', { class: 'step2' },
+          h('div', { class: 'row' },
+            flagged.length ? h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'flagged') }, `2. קריאה חוזרת: רק ${flagged.length} התלמידים שנמצא אצלם משהו`) : null,
+            h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'all') }, `${flagged.length ? '' : '2. '}קריאה חוזרת של כל ${gradedN} התלמידים`)),
+          h('p', { class: 'small' }, 'Claude קורא שוב כל שאלה, עם מה שלמד מכל הכיתה, ומחפש מה שהתפספס: טעות בלי הורדה, כתב שנקרא לא נכון, ניקוד שלא מתאים. לכל הכיתה זה לוקח זמן ומשתמש מהמנוי בערך כמו הבדיקה הראשונה. אם המגבלה נגמרת באמצע, זה ממשיך לבד.'))));
+    }
     if (R.paused && mine && !R.running) kids.push(h('div', { class: 'pause' }, R.resumeAt ? 'הגעת למגבלת השימוש של Claude לעכשיו. כל מה שנבדק נשמר.' : R.paused));
     if (R.resumeAt && mine && !R.running) {
       const hm = new Date(R.resumeAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
-      kids.push(h('div', { class: 'wait' },
+      kids.push(h('div', { class: 'autowait' },
         h('p', {}, h('b', {}, `אמשיך לבד בשעה ${hm}`), ', ואם המגבלה עוד לא נגמרה, אנסה שוב כל 20 דקות (עד 8 שעות).'),
         h('p', { class: 'small' }, 'כדי שזה יעבוד: להשאיר את החלון הזה פתוח, ושהמחשב לא ייכנס לשינה (מחשב נייד: מחובר לחשמל, בלי לסגור את המכסה).'),
-        h('div', { class: 'row' }, h('button', { class: 'btn sec', onclick: () => run(eid, R.left || 1e9) }, 'לנסות עכשיו'),
+        h('div', { class: 'row' }, h('button', { class: 'btn sec', onclick: () => R.again ? R.again() : run(eid, R.left || 1e9) }, 'לנסות עכשיו'),
           h('button', { class: 'lnk', onclick: () => { R.autoOn = false; cancelResume(); } }, 'לא להמשיך לבד'))));
     }
     set(progBox, kids);
@@ -535,9 +720,9 @@ async function vPaper(eid, sid) {
   const partPage = (r, part) => r.parts.find(p => p.part === part)?.page || r.firstPage;
   const kinds = { deduct: 'הורדה', ok: 'סעיף נכון', note: 'הערה בלי הורדה', unclear: 'כתב לא ברור' };
 
-  function snapshot() { S.undo.push(JSON.stringify({ results, track: stu.track || null })); if (S.undo.length > 50) S.undo.shift(); }
+  function snapshot() { S.undo.push(JSON.stringify({ results, track: stu.track || null, findings: stu.findings || [] })); if (S.undo.length > 50) S.undo.shift(); }
   function save() { clearTimeout(S.saveT); S.saveT = setTimeout(flush, 500); }
-  function flush() { clearTimeout(S.saveT); S.saveT = null; return patch(sp, { results, track: stu.track || null, status: stu.status }); }
+  function flush() { clearTimeout(S.saveT); S.saveT = null; return patch(sp, { results, track: stu.track || null, status: stu.status, findings: stu.findings || [] }); }
   /* after a change to question q (or everything): redraw only the pages it touches, the first page (the grade) and the bar */
   function changed(q, alsoPage) {
     const want = new Set([firstUsed()]);
@@ -551,7 +736,7 @@ async function vPaper(eid, sid) {
   const toolBox = h('div', { class: 'row tools' });
   function drawBar() {
     const g = gradeNow(), qs = qList();
-    const open = qs.reduce((a, r) => a + (r.pending || []).filter(d => d.chosen == null).length, 0);
+    const open = qs.reduce((a, r) => a + (r.pending || []).filter(d => d.chosen == null).length, 0) + (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
     const approved = stu.status === 'approved';
     set(bar,
       h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
@@ -579,7 +764,7 @@ async function vPaper(eid, sid) {
   }
   function undo() {
     const j = S.undo.pop(); if (!j) return;
-    const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null;
+    const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null; stu.findings = o.findings || [];
     S.sel = null; save(); changed(null);
   }
 
@@ -682,7 +867,7 @@ async function vPaper(eid, sid) {
     if (!best) return;
     snapshot();
     best.res.marks = best.res.marks || [];
-    best.res.marks.push({ kind: 'deduct', page: n, part: best.p.part, step: 0, amount: 0, box: [ux - 70, uy - 24, ux + 70, uy + 24].map(Math.round), fix: '', fixDir: 'ltr' });
+    best.res.marks.push({ kind: 'deduct', edited: true, page: n, part: best.p.part, step: 0, amount: 0, box: [ux - 70, uy - 24, ux + 70, uy + 24].map(Math.round), fix: '', fixDir: 'ltr' });
     S.adding = false; S.sel = `${best.res.q}:${best.res.marks.length - 1}`; save(); drawPage(n); drawTools();
     toast('נוסף סימון. בחרי בצד כמה להוריד.');
   }
@@ -691,7 +876,7 @@ async function vPaper(eid, sid) {
   function setAmount(o, v) {
     const s = stepOf(o.r, o.m); snapshot();
     if (s) s.score = Math.max(0, Math.min(+s.weight || 0, (+s.score || 0) + (+o.m.amount || 0) - v));
-    o.m.amount = v; save(); changed(o.r.q);
+    o.m.amount = v; o.m.edited = true; save(); changed(o.r.q);
   }
   function moveTo(o, part, step) {
     const old = stepOf(o.r, o.m); snapshot();
@@ -751,6 +936,30 @@ async function vPaper(eid, sid) {
         h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
           askForm(id, 'למשל: הנימוק מלא, לא מורידים כאן כלום', (t, say) => sendFeedback(r.q, t, null, say, { index: di, decision: d })))));
     });
+    // the second look: things Claude found when it went over the whole class again
+    for (const f of stu.findings || []) {
+      const r = results[f.q]; if (!r) continue;
+      const fp = f.change?.page || (f.change?.fp ? r.marks?.[findMark(r, f.change.fp)]?.page : null) || partPage(r, f.part);
+      if (fp !== n && !(n === firstUsed() && !pages[fp - 1])) continue;
+      const id = 'f:' + f.id, open = f.state === 'open', proposal = changeText(f);
+      const close = (state, ok = true) => { snapshot(); f.state = state; save(); changed(f.q); if (ok) drawBar(); };
+      kids.push(h('div', { class: 'pend find' + (open ? '' : ' done') },
+        h('p', {}, h('b', {}, `בדיקה חוזרת · שאלה ${f.q}${f.part ? ', סעיף ' + f.part : ''}: `), f.what),
+        f.why ? h('p', { class: 'small' }, f.why) : null,
+        open ? h('div', { class: 'opts' },
+          proposal ? h('button', { class: 'opt', onclick: () => {
+            snapshot();
+            if (!applyFinding(r, f)) { S.undo.pop(); toast('המבחן השתנה מאז שזה נמצא. אפשר לתקן ביד, ואז „להשאיר כמו שהיה”.'); return; }
+            f.state = 'fixed'; save(); changed(f.q); drawBar(); toast('תוקן. אפשר לבטל עם ↶');
+          } }, 'לתקן: ' + proposal) : null,
+          h('button', { class: 'opt', onclick: () => close('kept') }, proposal ? 'להשאיר כמו שהיה' : 'ראיתי, בסדר'))
+          : h('p', { class: 'small' }, f.state === 'fixed' ? '✓ תוקן' : f.state === 'other' ? '✓ נשלח ל־Claude' : '✓ נשאר כמו שהיה'),
+        open ? h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
+          askForm(id, 'למשל: כאן כן מורידים, אבל רק 3%', async (t, say) => {
+            await sendFeedback(f.q, `בבדיקה החוזרת נמצא בסעיף ${f.part}: ${f.what} ${f.why ? '(' + f.why + ')' : ''}${proposal ? ' ההצעה: ' + proposal + '.' : ''}\nהתשובה שלי: ${t}`, null, say);
+            f.state = 'other'; save(); changed(f.q); drawBar();
+          })) : null));
+    }
     // the marks on this page, top to bottom
     const ms = rs.flatMap(r => (r.marks || []).map((m, i) => ({ r, m, i, key: `${r.q}:${i}` }))).filter(x => x.m.page === n)
       .sort((a, b) => (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0));
