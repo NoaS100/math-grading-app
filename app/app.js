@@ -582,12 +582,14 @@ async function vExam(eid) {
   if (!ex) return go('exams');
   if (ex.status !== 'ready') return go('setup-' + eid);
   let st = [];
+  const fixesBox = h('div');
   const missBox = h('div'), listBox = h('div', { class: 'students' }), progBox = h('div', { class: 'prog' }), upMsg = h('div', { class: 'msg' });
   const grade = s => G.grade(s.results, s.track, ex.track).round;
   async function refresh() {
     st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
     Object.assign(ex, await getDoc(path('exams', eid)) || {});
     draw();
+    if (!fixesBox.contains(document.activeElement)) set(fixesBox, rubricFixes(ex, eid, st, refresh));
     const people = await list(path('people')).catch(() => []), has = new Set(st.map(s => s.pid));
     const miss = ex.units ? people.filter(p => p.active !== false && p.units === ex.units && !has.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'he')) : [];
     set(missBox, !ex.units ? h('div', { class: 'msg warn', style: 'margin-top:14px' }, 'לאיזו רמה השאלון הזה? כך בודקת יודעת אילו תלמידים צריכים להיות כאן. ',
@@ -733,6 +735,7 @@ async function vExam(eid) {
       h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#setup-' + eid }, 'המחוון'), h('a', { class: 'btn sec', href: '#table-' + eid }, 'טבלת ציונים'))),
     progBox, h('div', { class: 'drops' }, drop), upMsg,
     h('h2', { style: 'margin:26px 0 12px' }, 'התלמידים'), listBox, missBox,
+    fixesBox,
     h('div', { style: 'margin-top:40px' }, sure('מחיקת המבחן כולו (כולל הדפים הסרוקים)', async () => {
       stop(); const all = await list(path('exams', eid, 'students'));
       for (const s of all) { if (A.assets) for (const p of s.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(path('exams', eid, 'students', s.id)); }
@@ -741,6 +744,94 @@ async function vExam(eid) {
   R.onChange = refresh; R.onNow = () => { const e = $('nowLine'); if (e) e.textContent = R.now; };
   leave = () => { R.onChange = null; R.onNow = null; };
   await refresh();
+}
+
+/* ------------------------------------------------------------ a correction to this exam's rubric */
+// Not a rule for every exam (that goes to "my rules"): a wrong weight, an answer that is also right, a clarification.
+// It is kept with the exam, every paper graded from now on follows it, and she can apply it to papers already graded.
+const pageHeightOf = s => n => { const pg = s.pages?.[n - 1]; if (!pg?.w) return 1414; const r = (pg.rotate || 0) % 180 ? pg.w / pg.h : pg.h / pg.w; return 1000 * r; };
+function rubricFixes(ex, eid, st, refresh) {
+  const again = () => { document.activeElement?.blur?.(); refresh(); };
+  const qs = (ex.understanding?.questions || []).map(x => x.q);
+  const notes = ex.notes || [];
+  const graded = q => st.filter(s => (s.status === 'review' || s.status === 'approved') && (q == null ? Object.values(s.results || {}).some(r => r?.parts) : s.results?.[q]?.parts));
+  const run = ex.fixRun;
+  const out = h('div');
+  const qSel = h('select', { id: 'fixQ', 'aria-label': 'על איזו שאלה' }, h('option', { value: '' }, 'כל המבחן'), qs.map(q => h('option', { value: q }, 'שאלה ' + q)));
+  const ta = h('textarea', { id: 'fixText', 'aria-label': 'התיקון', placeholder: 'למשל: בשאלה 4 סעיף ב שווה 30% ולא 25%. או: בשאלה 2ג גם התשובה 81 נכונה.' });
+  async function save() {
+    const text = ta.value.trim(); if (!text) { ta.focus(); return; }
+    const q = qSel.value ? +qSel.value : null, line = (q ? `שאלה ${q}: ` : '') + text;
+    ex.notes = [...notes, line]; await patch(path('exams', eid), { notes: ex.notes });
+    const n = graded(q).length;
+    if (!n) { toast('✓ נשמר. כל מבחן שייבדק מעכשיו ייבדק לפי התיקון.'); again(); return; }
+    set(out, h('div', { class: 'msg' }, h('p', {}, '✓ נשמר. כל מבחן שייבדק מעכשיו ייבדק לפי התיקון.'),
+      h('p', {}, h('b', {}, `${n === 1 ? 'מבחן אחד כבר נבדק' : n + ' מבחנים כבר נבדקו'}. לתקן גם ${n === 1 ? 'אותו' : 'אותם'}?`)),
+      h('p', { class: 'small' }, 'Claude עובר על איך שכל מבחן נבדק (בלי לקרוא שוב את הדפים) ומתקן רק את מה שהתיקון משנה. זה מהיר ולוקח מעט מהמנוי. אחר כך תראי מה השתנה אצל כל תלמיד, ואפשר להחזיר.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => apply(line, q) }, 'כן, לתקן גם אותם'),
+        h('button', { class: 'btn sec', onclick: again }, 'לא, רק מבחנים שייבדקו מעכשיו'))));
+  }
+  async function apply(text, q, resume) {
+    if (R.running && R.eid === eid) { toast('אפשר לתקן מבחנים שכבר נבדקו אחרי שהבדיקה נעצרת או מסתיימת.'); return; }
+    if (!A.sample) { toast('אין חיבור ל־Claude בתצוגה הזו.'); return; }
+    const r = resume || { text, q, todo: graded(q).flatMap(s => (q ? [q] : Object.keys(s.results || {}).map(Number).filter(k => s.results[k]?.parts)).map(k => [s.id, k])), log: [], at: Date.now() };
+    r.total = r.total || r.todo.length;
+    ex.fixRun = r; await patch(path('exams', eid), { fixRun: r });
+    const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+    const rules = await activeRules(), examNotes = [...(ex.setupNotes || []), ...(ex.notes || [])];
+    while (r.todo.length) {
+      const [sid, k] = r.todo[0], sp = path('exams', eid, 'students', sid), s = await getDoc(sp);
+      const res = s?.results?.[k];
+      set(out, h('p', {}, h('span', { class: 'spin' }), ` מתקן ${r.total - r.todo.length + 1} מתוך ${r.total}: ${s?.name || ''}, שאלה ${k}…`));
+      if (res?.parts) {
+        let o;
+        try {
+          o = await ask(G.fixPrompt({ q: k, rules: G.rulesFor(A.rules, topicOf(ex, k)), rubric: G.rubricSection(rubric, k), sessionRules: rules, examNotes,
+            statement: (ex.understanding?.questions || []).find(x => x.q === k)?.statement, previous: res, correction: r.text }), []);
+        } catch (e) {
+          console.error(e); await patch(path('exams', eid), { fixRun: r });
+          set(out, h('div', { class: 'msg warn' }, e?.code === 'rate_limited' ? 'הגעת למגבלת השימוש של Claude לעכשיו. מה שתוקן נשמר. אפשר להמשיך מאוחר יותר.' : errText(e),
+            h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => apply(null, null, r) }, 'להמשיך לתקן'))));
+          return;
+        }
+        if (o?.changed && Array.isArray(o.result?.parts)) {
+          const nr = o.result; nr.q = k; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
+          G.tidy(nr, pageHeightOf(s));
+          const from = G.score(res).pct, to = G.score(nr).pct, gFrom = G.grade(s.results, s.track, ex.track).round;
+          s.results[k] = nr; const gTo = G.grade(s.results, s.track, ex.track).round;
+          await patch(sp, { results: s.results, fixUndo: { ...(s.fixUndo || {}), [r.at + '-' + k]: res } });
+          r.log.push({ sid, name: s.name, q: k, from, to, gFrom, gTo, why: String(o.answer || ''), key: r.at + '-' + k });
+        } else if (o?.look) r.log.push({ sid, name: s.name, q: k, look: true, why: String(o.answer || '') });
+      }
+      r.todo.shift(); await patch(path('exams', eid), { fixRun: r });
+    }
+    ex.fixRun = r; again();
+  }
+  async function putBack(e) {
+    const sp = path('exams', eid, 'students', e.sid), s = await getDoc(sp), old = s?.fixUndo?.[e.key];
+    if (!old) return;
+    s.results[e.q] = old; const u = { ...s.fixUndo }; delete u[e.key];
+    await patch(sp, { results: s.results, fixUndo: u });
+    e.back = true; await patch(path('exams', eid), { fixRun: run }); again();
+  }
+  const changed = run ? run.log.filter(e => !e.look) : [], looks = run ? run.log.filter(e => e.look) : [];
+  return h('details', { class: 'box fixes', style: 'margin-top:28px', open: !!run },
+    h('summary', {}, h('b', {}, 'תיקון או הבהרה במחוון'), notes.length ? h('span', { class: 'small' }, ` · ${notes.length === 1 ? 'תיקון אחד' : notes.length + ' תיקונים'}`) : null),
+    h('p', { class: 'small' }, 'משהו במחוון של המבחן הזה לא נכון או לא ברור? למשל ניקוד של סעיף, עוד תשובה שנכונה, או דרך פתרון שמקבלת ניקוד מלא. זה חל רק על המבחן הזה. כלל לכל המבחנים מוסיפים ב„הכללים שלי”.'),
+    notes.length ? h('ul', { class: 'fixlist' }, notes.map((n, i) => h('li', {}, n, ' ', sure('מחיקה', async () => { ex.notes = notes.filter((_, j) => j !== i); await patch(path('exams', eid), { notes: ex.notes }); again(); })))) : null,
+    h('div', { class: 'row', style: 'align-items:flex-start;margin-top:10px' }, h('div', { class: 'field' }, h('label', { for: 'fixQ' }, 'על איזו שאלה'), qSel), h('div', { class: 'field', style: 'flex:1' }, h('label', { for: 'fixText' }, 'התיקון'), ta)),
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: save }, 'שמירת התיקון')),
+    out,
+    run && run.todo?.length && !(R.running && R.eid === eid) ? h('div', { class: 'msg warn' }, `התיקון „${run.text}” הוחל על ${run.total - run.todo.length} מתוך ${run.total}. `,
+      h('button', { class: 'btn', onclick: () => apply(null, null, run) }, 'להמשיך לתקן')) : null,
+    run && !run.todo?.length ? h('div', { class: 'fixdone' }, h('h3', {}, `התיקון „${run.text}”`),
+      changed.length ? h('ul', {}, changed.map(e => h('li', {}, h('a', { href: `#paper-${eid}-${e.sid}` }, e.name), `, שאלה ${e.q}: `, e.from === e.to ? `${fmt(e.to)}%, הציון לא השתנה` : h('b', { class: 'ltr' }, `${fmt(e.from)}% → ${fmt(e.to)}%`),
+        e.gFrom !== e.gTo ? ` (ציון ${e.gFrom} → ${e.gTo})` : '', e.why ? h('div', { class: 'small' }, e.why) : null,
+        e.back ? h('span', { class: 'small' }, ' · הוחזר כמו שהיה') : h('button', { class: 'lnk', onclick: () => putBack(e) }, 'להחזיר כמו שהיה'))))
+        : h('p', {}, 'לא היה צריך לשנות אף מבחן.'),
+      looks.length ? h('div', { class: 'msg warn' }, h('p', {}, 'כאן Claude צריך לראות את הדף כדי להחליט. פתחי את המבחן וכתבי הערה ל־Claude על השאלה:'),
+        h('ul', {}, looks.map(e => h('li', {}, h('a', { href: `#paper-${eid}-${e.sid}` }, e.name), `, שאלה ${e.q}`, e.why ? ': ' + e.why : '')))) : null,
+      h('button', { class: 'lnk', onclick: async () => { await patch(path('exams', eid), { fixRun: null }); again(); } }, 'לסגור את הסיכום')) : null);
 }
 
 /* ------------------------------------------------------------ screen: one paper (review and fix) */

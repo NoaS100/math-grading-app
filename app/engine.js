@@ -400,6 +400,52 @@ const FINDINGS = (where) => `REPLY WITH ONLY ONE JSON OBJECT:
 - change null = only worth a look, you do not suggest a change.
 - No findings: {"findings": []}. Report only what would change the grade or what the teacher must see;
   do not report style, and do not repeat what she already decided.`;
+/* 5. A correction to the rubric, applied to a paper that was already graded. No images: only how it was graded. */
+G.fixPrompt = function ({ q, rules, rubric, sessionRules, examNotes, statement, previous, correction }) {
+  return `You help a math teacher in Israel. Question ${q} of this student's paper was already graded (by you, and
+reviewed by her). She has now corrected or clarified the rubric (מחוון) of this exam. Apply her correction to this
+paper. You see no images: only how the paper was graded.
+
+THE TEACHER'S RULES:
+<rules>
+${rules}
+</rules>
+${extra({ sessionRules, examNotes })}
+THE RUBRIC FOR QUESTION ${q}:
+<rubric>
+${rubric.head}
+
+${rubric.section}
+</rubric>
+${statement ? `
+QUESTION ${q} AS GIVEN IN THE EXAM:
+${statement}
+` : ''}
+HER CORRECTION TO THE RUBRIC (she is the authority; it wins over the rubric above):
+<correction>
+${correction}
+</correction>
+
+HOW THE PAPER WAS GRADED (positions are "page" + "box" in page units; keep them exactly):
+<result>
+${JSON.stringify(previous)}
+</result>
+
+TASK:
+- If the correction does not concern this paper (another question, another part, a case this student does not
+  have), return the result unchanged and "changed": false.
+- Otherwise change only what the correction requires: step weights, step scores, deduction amounts, the texts for
+  the student ("fix", "why", margin notes, tips). Everything else stays exactly as it is, including every mark's
+  "page" and "box". A deduction that no longer applies: remove its mark. A new deduction: copy "page" and "box"
+  from the closest existing mark of the same part.
+- If you would need to see the paper to apply it (what the student actually wrote is not in the result), return
+  the result unchanged with "look": true.
+- Texts for the student stay in Hebrew, gender-neutral, short.
+REPLY WITH ONLY ONE JSON OBJECT:
+{"result": { …the full result, same shape as above… }, "changed": true, "look": false,
+ "answer": "Hebrew, one short sentence: what changed on this paper (before → after), or why nothing changed"}`;
+};
+
 G.comparePrompt = function ({ q, rules, rubric, sessionRules, examNotes, statement, students, teacher }) {
   return `You help a math teacher in Israel do a final consistency check on one question of an exam, after the
 whole class was graded (by you, and reviewed by her). You see no images: only how each paper was graded.

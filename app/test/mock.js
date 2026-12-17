@@ -28,11 +28,22 @@
   const sample = {
     limits: async () => ({ images: { maxCount: 20 } }),
     json: async (prompt, opts = {}) => {
-      window.__calls.push({ kind: /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : /keeps going wrong/.test(prompt) ? 'summary' : /EXAM SUMMARY DATA/.test(prompt) ? 'exam-summary' : /SUGGEST RULES/.test(prompt) ? 'suggest' : 'grade', len: prompt.length, images: opts.images?.length || 0, prompt });
+      window.__calls.push({ kind: /HER CORRECTION TO THE RUBRIC/.test(prompt) ? 'fix' : /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : /keeps going wrong/.test(prompt) ? 'summary' : /EXAM SUMMARY DATA/.test(prompt) ? 'exam-summary' : /SUGGEST RULES/.test(prompt) ? 'suggest' : 'grade', len: prompt.length, images: opts.images?.length || 0, prompt });
       await new Promise(r => setTimeout(r, 150));
       if (opts.signal?.aborted) throw { code: 'cancelled' };
       if (window.__rl && window.__calls.length === window.__rl) throw { code: 'rate_limited', reason: 'usage_limit' };
       if (/EXAM SUMMARY DATA/.test(prompt)) return { common: [{ q: 2, part: 'ג', text: 'סכמו את כל 2n האיברים במקום רק את האי־זוגיים.', count: 3 }, { q: 4, part: 'ד', text: 'שכחו את התנאי |q| < 1.', count: 2 }], lessons: ['לפני שמציבים בנוסחת סכום, לבדוק כמה איברים באמת יש.', 'בסדרה מתכנסת תמיד לכתוב את התנאי |q| < 1.', 'לבדוק את התשובה הסופית: סכום של חיוביים לא יוצא שלילי.'], next: ['לתרגל שוב סכום של איברים במקומות זוגיים ואי־זוגיים.', 'להוסיף תרגיל על תנאי התכנסות.'] };
+      if (/HER CORRECTION TO THE RUBRIC/.test(prompt)) {   // question 4: the first step that lost points gets them back; 2: needs the page; others: nothing
+        const q = +prompt.match(/Question (\d+) of this student/)[1];
+        const r = JSON.parse(prompt.match(/<result>\n([\s\S]*?)\n<\/result>/)[1]);
+        if (q === 2) return { result: r, changed: false, look: true, answer: 'צריך לראות מה התלמיד כתב בסעיף ג.' };
+        if (q !== 4) return { result: r, changed: false, look: false, answer: 'התיקון לא נוגע לשאלה הזו.' };
+        for (const p of r.parts) { const j = p.steps.findIndex(st => +st.score < +st.weight); if (j < 0) continue;
+          const was = p.steps[j].score; p.steps[j].score = p.steps[j].weight;
+          r.marks = (r.marks || []).filter(m => !(m.kind === 'deduct' && m.part === p.part && (m.step ?? 0) === j));
+          return { result: r, changed: true, look: false, answer: `סעיף ${p.part}: ${was}% → ${p.steps[j].weight}% לפי התיקון.` }; }
+        return { result: r, changed: false, look: false, answer: 'לא הורד כאן כלום.' };
+      }
       if (/SUGGEST RULES FROM HER CORRECTIONS/.test(prompt)) return { rules: [{ text: 'על טעות נגררת מסעיף קודם לא מורידים שוב.', why: 'כתבת את זה בהערה על שאלה 2, ובחרת כך בהחלטה.', count: 2 }, { text: 'על סקיצה בלי חישוב לא נותנים ניקוד חלקי.', why: 'כבר קיים', count: 1 }] };
       if (/keeps going wrong/.test(prompt)) return { lines: ['בטריגונומטריה מתבלבל בין סינוס לקוסינוס.', 'בסדרות שוכח לבדוק את התשובה הסופית.', 'שיפור: הנימוקים בגאומטריה מלאים יותר.'] };
       if (/Before any paper/.test(prompt)) return structuredClone(UNDERSTAND);
