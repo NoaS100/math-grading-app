@@ -265,6 +265,8 @@ G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRul
   return `You grade one question of a scanned Hebrew high school math exam for a teacher in Israel.
 Grade exactly as the teacher's rules and the rubric say. Write every text for the student in Hebrew,
 gender-neutral, short, at eye level.
+Never write the student's name, even if it appears on the paper: texts for the student speak to the student
+("you"), and texts for the teacher (decisions, unclear readings) say "התלמיד/ה" or nothing.
 
 THE IMAGES are parts of the student's scanned pages, in order (each page is split into a top and a bottom
 part that overlap a little, so the same line may appear twice: use one of them):
@@ -363,6 +365,9 @@ ${args.comment}
 
 Apply the comment to this paper and grade the question again. Keep everything she did not ask to change,
 including the positions of marks she did not mention.
+Pending items that have "chosen" are decisions SHE made: they are final. Keep them exactly (same part, step, options,
+"chosen"), and do not change that step's score yourself. Never set "chosen" on any other item.
+In "answer" do not give the question's total percent (the app shows it); say what changed, part by part.
 EVERY mark you return needs "img" and "box" (pixels). A mark you change (for example an "unclear" mark that
 becomes a "note" or a "deduct") keeps the "img" and "box" of the mark it replaces. When her comment resolves a
 reading, write what changed for the student on the paper: a "note" or "deduct" mark at that place, with "fix".
@@ -628,6 +633,54 @@ G.tidy = function (res, heightOf) {
   return changed;
 };
 
+/* A decision she made changes the step's score (G.score). The deduction marks on that step must say the same:
+ * their amounts are set to what the chosen option deducts (proportionally, if there are several), a mark whose
+ * deduction becomes 0 turns into a note, and with no mark at all a new one is added. Choosing again, or
+ * undeciding, starts from the amounts Claude gave. */
+G.applyDecision = function (res, d) {
+  const p = (res.parts || []).find(x => x.part === d.part), st = p?.steps?.[d.step ?? 0];
+  if (!st) return;
+  const step = d.step ?? 0;
+  res.marks = (res.marks || []).filter(m => !(m.fromDecision && m.part === d.part && (m.step ?? 0) === step));
+  const ms = res.marks.filter(m => m.part === d.part && (m.step ?? 0) === step && (m.kind === 'deduct' || m.kind0 === 'deduct'));
+  for (const m of ms) if (m.amount0 == null) { m.amount0 = m.kind === 'deduct' ? +m.amount || 0 : 0; m.kind0 = m.kind; }
+  const o = d.chosen == null ? null : d.options?.[d.chosen];
+  if (!o) { for (const m of ms) { m.kind = m.kind0; m.amount = m.amount0; } return; }
+  const target = Math.max(0, Math.round(((+st.weight || 0) - (+o.score || 0)) * 2) / 2);
+  if (!ms.length) {
+    if (target > 0) res.marks.push({ kind: 'deduct', part: d.part, step, amount: target, fix: '', why: o.label || '', fromDecision: true,
+      page: res.marks.find(m => m.part === d.part)?.page, box: res.marks.find(m => m.part === d.part)?.box?.slice() });
+    return;
+  }
+  const sum0 = ms.reduce((a, m) => a + m.amount0, 0);
+  let left = target;
+  ms.forEach((m, i) => {
+    const a = i === ms.length - 1 ? left : Math.min(left, sum0 > 0 ? Math.round(m.amount0 * target / sum0 * 2) / 2 : (i === 0 ? target : 0));
+    left -= a; m.amount = Math.max(0, a); m.kind = m.amount > 0 ? 'deduct' : 'note';
+  });
+};
+/* After Claude answers again (her comment, a reread), her own decisions stay hers: Claude may not choose for her,
+ * and what she chose is kept even if Claude dropped or rewrote that question. "except" = the one she just
+ * answered in her own words, which Claude settles. */
+G.keepHerDecisions = function (before, after, except) {
+  const mine = (before.pending || []).filter(d => d.chosen != null && (d.by === 'her' || d.by == null));   // older papers have no "by": what was chosen there was hers
+  after.pending = (after.pending || []).map(d => { const c = { ...d }; delete c.chosen; delete c.by; return c; });
+  for (const d of mine) {
+    if (except && d.part === except.part && d.text === except.text) continue;
+    const same = after.pending.find(x => x.part === d.part && (x.step ?? 0) === (d.step ?? 0));
+    if (same) Object.assign(same, { text: d.text, options: d.options, chosen: d.chosen, by: 'her', step: d.step });
+    else after.pending.push({ ...d });
+  }
+  for (const d of after.pending) if (d.chosen != null) G.applyDecision(after, d);
+  return after;
+};
+/* what a decision's option gives the whole part, to show beside the option */
+G.partWith = function (res, d, j) {
+  const sc = G.score({ ...res, pending: (res.pending || []).map(x => x === d ? { ...x, chosen: j } : x) });
+  const p = sc.parts.find(x => x.part === d.part);
+  return p ? { got: p.got, max: p.max } : null;
+};
+
 /* ------------------------------------------------------------ scoring */
 G.score = function (res) {
   const parts = (res.parts || []).map(p => ({ ...p, steps: (p.steps || []).map(s => ({ ...s })) }));
@@ -655,7 +708,8 @@ G.grade = function (results, track, fallback) {
 };
 G.fmt = n => fmt(n);
 /* ------------------------------------------------------------ ink map, for placing labels */
-const INK = new WeakMap();              // the ink of a page never changes: compute it once
+const INK = new WeakMap();
+const LAB = new Map();                  // where each label was put, so it stays there              // the ink of a page never changes: compute it once
 function inkMap(page) {
   const hit = INK.get(page); if (hit) return { ...hit, taken: [] };
   const w = 500, h = Math.round(page.height * w / page.width);          // 2 page units per cell
@@ -724,7 +778,11 @@ G.render = function (page, pageNo, ress, opts = {}) {
     const w = tw(text, size, o.bold) + 10, h = size * 1.35;
     const [a, b, cc, d] = near, cy = (b + d) / 2 - h / 2;
     const prefs = [[cc + 14, cy], [a - w - 14, cy], [a, d + 10], [a, b - h - 10]];
-    const r = place(M, w, h, prefs, boxes);
+    // a label keeps its place while its mark stays where it is: editing another mark must not move it
+    const ck = o.ck ? `${pageNo}|${o.ck}|${near.map(Math.round).join(',')}` : null, was = ck && LAB.get(ck);
+    let r;
+    if (was && Math.abs(was.w - w) < 0.5 && was.h === h && !M.taken.some(t => t[0] < was.r[2] && was.r[0] < t[2] && t[1] < was.r[3] && was.r[1] < t[3])) { r = was.r; M.taken.push(r); }
+    else { r = place(M, w, h, was ? [[was.r[0], was.r[1]], ...prefs] : prefs, boxes); if (ck) LAB.set(ck, { r, w, h }); }
     if (o.bg !== false) { const [p0, p1] = P(r[0], r[1]); x.fillStyle = 'rgba(255,255,255,.88)'; x.fillRect(p0, p1, (r[2] - r[0]) * U, (r[3] - r[1]) * U); }
     x.font = font(size, o.bold); x.fillStyle = col; x.textBaseline = 'middle';
     x.direction = o.dir === 'rtl' ? 'rtl' : 'ltr'; x.textAlign = o.dir === 'rtl' ? 'right' : 'left';
@@ -737,13 +795,13 @@ G.render = function (page, pageNo, ress, opts = {}) {
 
   for (const { m, key, got } of all) {
     const rs = [];
-    if (m.kind === 'ok') { if (got === 0) continue; rs.push(label(`✓ ${fmt(got ?? m.pct)}%`, 30, GREEN, m.box, { bold: 1, bg: false })); }
+    if (m.kind === 'ok') { if (got === 0) continue; rs.push(label(`✓ ${fmt(got ?? m.pct)}%`, 30, GREEN, m.box, { bold: 1, bg: false, ck: 'ok' })); }
     else {
       const col = m.kind === 'unclear' ? ORANGE : RED;
       rect(m.box, col); rs.push(m.box);
       let fr = null;
-      if (m.fix) { fr = label(m.fix, m.fixDir === 'rtl' ? 21 : 25, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl' }); rs.push(fr); }
-      if (m.kind === 'deduct') rs.push(label(`−${fmt(m.amount)}%`, 27, RED, join([m.box, fr]), { bold: 1, bg: false, ring: 1 }));
+      if (m.fix) { fr = label(m.fix, m.fixDir === 'rtl' ? 21 : 25, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl', ck: 'fix' }); rs.push(fr); }
+      if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`−${fmt(m.amount)}%`, 27, RED, m.box, { bold: 1, bg: false, ring: 1, ck: 'amt' }));   // no circle until she chooses an amount
     }
     const r = join(rs); layout.push({ key, rect: r });
     if (opts.sel === key) { const [p0, p1] = P(r[0] - 12, r[1] - 12); x.strokeStyle = 'rgba(31,95,191,.85)'; x.lineWidth = 3 * U; x.setLineDash([8 * U, 6 * U]); x.strokeRect(p0, p1, (r[2] - r[0] + 24) * U, (r[3] - r[1] + 24) * U); x.setLineDash([]); }

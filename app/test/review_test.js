@@ -199,7 +199,13 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       const pend = await p.$$('.pend:not(.find)');
       const approve = () => p.$eval('.rvbar .btn:not(.sec)', b => ({ dis: b.disabled, t: b.textContent })).catch(() => null);
       if (pend.length) {
-        const a0 = await approve(); if (a0 && !a0.dis) bad(tag, 'approve is enabled while a decision is open');
+        const a0 = await approve();
+        if (a0 && !/^עוד /.test(a0.t)) bad(tag, `with a decision open the button says "${a0.t}"`);
+        if (a0 && !a0.dis) {   // it leads to the next decision, and does not approve
+          await p.click('.rvbar .btn:not(.sec)'); await W(900);
+          if (await p.$('.rvbar .ok')) bad(tag, 'the paper was approved with a decision open');
+          if (!(await p.$('.pend.blink'))) bad(tag, 'the button did not lead to the open decision');
+        }
         for (let j = 0; j < 8 && await p.$('.pend:not(.find):not(.done) .opts .opt'); j++) { await p.click('.pend:not(.find):not(.done) .opts .opt >> nth=0'); await W(150); }
         await check(tag + ' · decided', sid);
         if (await p.$('.donerow .lnk')) { await p.click('.donerow .lnk >> nth=0'); await W(100); if ((await p.$$('.pend:not(.find) .opts .opt')).length > 1) { await p.click('.pend:not(.find) .opts .opt >> nth=1'); await W(150); } }

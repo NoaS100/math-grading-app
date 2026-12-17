@@ -139,8 +139,9 @@ const step = m => console.log('▶', m);
   console.log('added from reread: marks', marks0, '→', await p.$$eval('.pg .hit', x => x.length), '| grade', g0r, '→', await gradeOf());
   await shot('13-finding');
   for (let i = 0; i < 10; i++) { const o = await p.$('.pend.find:not(.done) .opt >> text=/להשאיר|ראיתי/'); if (!o) break; await o.click(); await p.waitForTimeout(250); }
-  console.log('approve after all:', await p.textContent('.rvbar .btn:not(.sec)'));
-  await p.click('text=✓ אישור המבחן'); await p.waitForSelector('text=המבחן אושר'); await p.waitForTimeout(1200);
+  // she had approved this paper: a finding of the second look does not take her approval away
+  console.log('still approved after the second look:', !!(await p.$('.rvbar .ok')), '| open things left:', await p.$$eval('.pend:not(.done)', x => x.length));
+  await p.waitForTimeout(800);
   await p.click('.crumbs a >> nth=1'); await p.waitForSelector('.stu'); console.log('statuses', await p.$$eval('.stu', bs => bs.map(b => b.textContent).join(' | ')));
   step('table'); await p.click('text=טבלת ציונים'); await p.waitForSelector('table'); await shot('9-table'); console.log('average row:', await p.textContent('tfoot'), '|', await p.textContent('table + p, .box.scroll + p'));
   await p.click('text=העתקת עמודת הציונים'); await p.waitForTimeout(500);
