@@ -618,7 +618,7 @@ async function vExam(eid) {
       if (!(R.resumeAt && mine)) kids.push(h('div', { class: 'row' }, pilot
         ? h('button', { class: 'btn', onclick: () => run(eid, 2) }, 'בדיקת 2 מבחנים ראשונים')
         : h('button', { class: 'btn' + (ok < Math.min(2, done) ? ' sec' : ''), onclick: () => { R.autoOn = true; run(eid, 1e9); } }, R.paused && mine ? `המשך בדיקה (${left})` : `בדיקת כל השאר (${left})`)));
-    } else kids.push(ok === st.length
+    } else { if (ok === st.length && st.length && !ex.learned) learnFrom(ex); } if (!R.running && !left && st.length) kids.push(ok === st.length
       ? h('div', { class: 'party' }, h('span', { class: 'stamp', 'aria-hidden': 'true' }, 'A+'), h('div', {}, h('b', {}, 'כל המבחנים אושרו. כל הכבוד! 🎉'), h('div', { class: 'small' }, 'אפשר להעתיק את הציונים למשוב ולהוריד את המבחנים המתוקנים.')))
       : h('p', { class: 'ok' }, 'כל המבחנים נבדקו.'), h('div', { class: 'row', style: 'margin-top:12px' }, h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים')));
     // the second look, once the class is graded
@@ -1151,7 +1151,7 @@ async function vPaper(eid, sid) {
       h('div', { class: 'row' }, putBack),
       rule?.text && rule.general !== false ? h('div', { class: 'msg' }, h('p', {}, 'לשמור את זה ככלל?'), h('p', {}, h('b', {}, rule.text)),
         h('div', { class: 'row' },
-          h('button', { class: 'btn', onclick: async ev => { await addRule(rule.text, `${ex.title}, ${stu.name}`); set(ev.target.closest('.msg'), '✓ נשמר ב„הכללים שלי”, לכל המבחנים מעכשיו.'); } }, 'כן, לכל המבחנים'),
+          h('button', { class: 'btn', onclick: async ev => { await addRule(rule.text, ex.title); set(ev.target.closest('.msg'), '✓ נשמר ב„הכללים שלי”, לכל המבחנים מעכשיו.'); } }, 'כן, לכל המבחנים'),
           h('button', { class: 'btn sec', onclick: async ev => { ex.notes = [...(ex.notes || []), rule.text]; await patch(path('exams', eid), { notes: ex.notes }); set(ev.target.closest('.msg'), '✓ נשמר למבחן הזה בלבד.'); } }, 'רק למבחן הזה'),
           h('button', { class: 'lnk', onclick: ev => ev.target.closest('.msg').remove() }, 'רק לתלמיד הזה'))) : null,
       h('button', { class: 'lnk', onclick: () => { delete S.answers[q]; drawPanel(ansPage); } }, 'סגירה')) };
@@ -1260,9 +1260,105 @@ async function vTable(eid) {
   const avgRow = () => h('tfoot', {}, h('tr', { class: 'avg' }, h('td', { 'data-l': '' }, h('b', {}, 'ממוצע')), byHome ? h('td', {}, '') : null,
     qn.map(q => { const xs = graded.filter(s => s.results?.[q]?.parts).map(s => G.score(s.results[q]).pct); return h('td', { class: 'ltr', 'data-l': 'שאלה ' + q }, xs.length ? avg(xs) + '%' : ''); }),
     h('td', { 'data-l': 'ציון' }, h('b', {}, avg(graded.map(g)))), h('td', {}, '')));
+  /* ---------------- what the class did: question choice, weak parts, mistakes many made, lessons ---------------- */
+  const insightsBox = h('div', { class: 'insights' });
+  {
+    const und = ex.understanding?.questions || [];
+    const topic = q => und.find(x => String(x.q) === String(q))?.topic || '';
+    const allQ = [...new Set([...und.map(x => +x.q), ...qn])].filter(q => !isNaN(q)).sort((a, b) => a - b);
+    const N = graded.length;
+    const answered = q => graded.filter(s => s.results?.[q]?.parts);
+    const pctOf = (s, q) => G.score(s.results[q]).pct;
+    const bar = (v, max, low) => h('div', { class: 'tbar' }, h('i', { style: `width:${max ? Math.max(2, v / max * 100) : 0}%`, class: low ? 'low' : '' }));
+    // 1. which questions they chose
+    const choice = allQ.map(q => { const a = answered(q); return { q, n: a.length, avg: a.length ? Math.round(a.reduce((x, s) => x + pctOf(s, q), 0) / a.length) : null }; });
+    // 2. parts: was there a choice inside a question, and which parts were weak
+    const partRows = [], choiceParts = [];
+    for (const q of allQ) {
+      const a = answered(q); if (!a.length) continue;
+      const names = [...new Set(a.flatMap(s => s.results[q].parts.map(p => p.part)))];
+      const per = names.map(part => {
+        const did = a.filter(s => { const r = s.results[q], p = r.parts.find(x => x.part === part); if (!p) return false;
+          const got = G.score(r).parts.find(x => x.part === part)?.got || 0; return got > 0 || (r.marks || []).some(m => m.part === part && m.kind !== 'ok'); });
+        const sc = a.filter(s => s.results[q].parts.some(x => x.part === part)).map(s => { const pp = G.score(s.results[q]).parts.find(x => x.part === part); return pp && pp.max ? pp.got / pp.max * 100 : 0; });
+        return { q, part, did: did.length, of: a.length, avg: sc.length ? Math.round(sc.reduce((x, y) => x + y, 0) / sc.length) : 0, n: sc.length };
+      });
+      // a choice between parts looks like two parts that each only some answered, adding up to about everyone
+      const part_ = per.filter(x => x.did < x.of * 0.85);
+      if (part_.some((x, i) => part_.slice(i + 1).some(y => x.did + y.did >= x.of * 0.8 && x.did + y.did <= x.of * 1.2))) choiceParts.push({ q, per });
+      partRows.push(...per.filter(x => x.n >= Math.min(3, N)));
+    }
+    const weak = partRows.sort((a, b) => a.avg - b.avg).slice(0, 6);
+    // 3. the same step lost by many students
+    const lostMap = new Map();
+    for (const s of graded) for (const q of qn) { const r = s.results?.[q]; if (!r?.parts) continue;
+      for (const p of r.parts) p.steps.forEach((stp, j) => { if (!(+stp.score < +stp.weight)) return;
+        const k = `${q}|${p.part}|${j}`, o = lostMap.get(k) || { q, part: p.part, step: stp.name || `שלב ${j + 1}`, n: 0, lost: 0, why: [] };
+        o.n++; o.lost += (+stp.weight - +stp.score); if (stp.why && o.why.length < 6 && !o.why.includes(stp.why)) o.why.push(stp.why); lostMap.set(k, o); }); }
+    const common = [...lostMap.values()].filter(o => o.n >= 2 && o.n >= N * 0.25).sort((a, b) => b.n - a.n || b.lost - a.lost).slice(0, 8);
+    const sumOut = h('div');
+    const drawSum = () => {
+      const I = ex.insights;
+      if (!I) { set(sumOut, h('p', { class: 'small' }, 'Claude יכול לקרוא את כל ההורדות במבחן (בלי השמות ובלי הדפים עצמם) ולכתוב: אילו טעויות חזרו, מה כדאי להגיד לתלמידים, ומה אפשר לשפר להבא. זה מהיר ולוקח מעט מהמנוי.'),
+        h('button', { class: 'btn blue', disabled: N < 2, onclick: summarize }, N < 2 ? 'אחרי שיהיו לפחות 2 מבחנים בדוקים' : 'לסכם את המבחן עם Claude')); return; }
+      const lessons = (I.lessons || []).join('\n');
+      set(sumOut,
+        I.common?.length ? h('div', {}, h('h4', {}, 'טעויות שחזרו אצל הרבה תלמידים'), h('ul', {}, I.common.map(c => h('li', {}, c.q ? h('b', {}, `שאלה ${c.q}${c.part ? ', סעיף ' + c.part : ''}: `) : null, c.text, c.count ? h('span', { class: 'small' }, ` (${c.count === 1 ? 'תלמיד אחד' : c.count + ' תלמידים'})`) : null)))) : null,
+        I.lessons?.length ? h('div', {}, h('h4', {}, 'מה להגיד לתלמידים על המבחן'), h('ul', {}, I.lessons.map(l => h('li', {}, l))),
+          h('button', { class: 'btn sec mini', onclick: () => copyText(`מה כדאי לקחת מהמבחן ${ex.title}:\n` + (I.lessons || []).map(l => '• ' + l).join('\n'), '✓ הועתק. אפשר להדביק בהודעה לתלמידים.', sumOut) }, 'העתקה, לשלוח לתלמידים')) : null,
+        I.next?.length ? h('div', {}, h('h4', {}, 'מה אפשר לשפר להבא'), h('ul', {}, I.next.map(l => h('li', {}, l)))) : null,
+        h('p', { class: 'small' }, `נכתב ב־${new Date(I.at).toLocaleDateString('he-IL')}, מתוך ${I.n === 1 ? 'מבחן אחד' : I.n + ' מבחנים'}. `, h('button', { class: 'lnk', onclick: summarize }, 'לכתוב שוב'), lessons ? '' : ''));
+    };
+    async function summarize() {
+      if (!A.sample) { toast('אין חיבור ל־Claude בתצוגה הזו.'); return; }
+      set(sumOut, h('p', {}, h('span', { class: 'spin' }), ' Claude קורא את ההורדות של כל הכיתה…'));
+      const data = {
+        exam: ex.title, papers: N,
+        questions: choice.map(c => ({ q: c.q, topic: topic(c.q), answeredBy: c.n, average: c.avg })),
+        lostPoints: [...lostMap.values()].sort((a, b) => b.n - a.n).slice(0, 40).map(o => ({ q: o.q, part: o.part, step: o.step, students: o.n, avgLost: Math.round(o.lost / o.n * 10) / 10, why: o.why })),
+        fixes: graded.flatMap(s => qn.flatMap(q => (s.results?.[q]?.marks || []).filter(m => m.kind === 'deduct' && m.fix).map(m => `${q}${m.part}: ${m.fix}`))).slice(0, 150),
+      };
+      try {
+        const out = await ask(`You help a high-school math teacher in Israel look back at one exam her class took.
+Below is what the grading found, for the whole class, with no student names: which questions were chosen, where points were lost, why, and the corrections written on the papers.
+Write in Hebrew, short and concrete (topic, kind of mistake), and only from the data:
+- "common": up to 6 mistakes that many students made: {"q": question number, "part": part or "", "text": the mistake, "count": how many students};
+- "lessons": 3 to 6 short lines to tell the students about this exam (what to remember, what to check next time), addressed to the students, warm and clear;
+- "next": 2 to 5 short lines for the teacher: what to practise again in class, or what to change next time.
+Answer only JSON: {"common": [...], "lessons": [...], "next": [...]}
+
+EXAM SUMMARY DATA:
+${JSON.stringify(data)}`);
+        const clean = a => (Array.isArray(a) ? a : []).slice(0, 8);
+        ex.insights = { common: clean(out.common).map(c => ({ q: c.q ?? '', part: c.part || '', text: String(c.text || ''), count: +c.count || 0 })).filter(c => c.text),
+          lessons: clean(out.lessons).map(String).filter(Boolean), next: clean(out.next).map(String).filter(Boolean), at: Date.now(), n: N };
+        await patch(path('exams', eid), { insights: ex.insights });
+      } catch (e) { console.error(e); set(sumOut, h('div', { class: 'msg err' }, errText(e)), h('button', { class: 'btn sec', onclick: summarize }, 'לנסות שוב')); return; }
+      drawSum();
+    }
+    drawSum();
+    set(insightsBox, N ? [
+      h('h2', {}, 'סיכום המבחן'),
+      h('div', { class: 'cols2' },
+        h('div', { class: 'box' }, h('h3', {}, 'אילו שאלות בחרו'),
+          h('div', { class: 'topics' }, choice.map(c => h('div', { class: 'topic' }, h('span', {}, `שאלה ${c.q}`, topic(c.q) ? h('span', { class: 'small' }, ' · ' + topic(c.q)) : null),
+            bar(c.n, N), h('b', {}, `${c.n}`), h('span', { class: 'small' }, c.avg != null ? `ממוצע ${c.avg}%` : 'אף אחד')))),
+          h('p', { class: 'small' }, `מתוך ${N} מבחנים שנבדקו. הפס = כמה תלמידים ענו על השאלה.`),
+          choiceParts.length ? [h('h4', {}, 'בחירה בין סעיפים'), choiceParts.map(cp => h('p', {}, h('b', {}, `שאלה ${cp.q}: `), cp.per.map(x => `סעיף ${x.part}: ${x.did}`).join(' · ')))] : null),
+        h('div', { class: 'box' }, h('h3', {}, 'הסעיפים החלשים'),
+          weak.length ? h('div', { class: 'topics' }, weak.map(w => h('div', { class: 'topic' }, h('span', {}, `שאלה ${w.q}, סעיף ${w.part}`), bar(w.avg, 100, w.avg < 60), h('b', {}, w.avg + '%'), h('span', { class: 'small' }, w.n === 1 ? 'תלמיד אחד' : `${w.n} תלמידים`))))
+            : h('p', { class: 'small' }, 'עוד אין מספיק מבחנים.'),
+          h('p', { class: 'small' }, 'הממוצע בכל סעיף, מכל מי שענה עליו. החלשים למעלה.'))),
+      common.length ? h('div', { class: 'box', style: 'margin-top:16px' }, h('h3', {}, 'איפה הרבה תלמידים איבדו נקודות'),
+        h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, h('th', {}, 'שאלה'), h('th', {}, 'שלב'), h('th', {}, 'תלמידים'), h('th', {}, 'הורדה ממוצעת'))),
+          h('tbody', {}, common.map(o => h('tr', {}, h('td', {}, `${o.q}${o.part ? ' · ' + o.part : ''}`), h('td', { 'data-l': 'שלב' }, o.step, o.why[0] ? h('div', { class: 'small' }, o.why[0].length > 120 ? o.why[0].slice(0, 117) + '…' : o.why[0]) : null),
+            h('td', { 'data-l': 'תלמידים' }, `${o.n} מתוך ${N}`), h('td', { 'data-l': 'הורדה ממוצעת', class: 'ltr' }, `−${fmt(Math.round(o.lost / o.n * 10) / 10)}%`)))))) : null,
+      h('div', { class: 'box', style: 'margin-top:16px' }, h('h3', {}, 'טעויות נפוצות, לקחים לתלמידים ומה לשפר'), sumOut),
+    ] : null);
+  }
   set(main,
     h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ טבלת ציונים'),
-    h('h1', {}, 'טבלת ציונים'),
+    h('h1', {}, 'טבלת ציונים וסיכום'),
     h('p', { class: 'lead' }, 'הציון מעוגל כלפי מעלה. בחרי את הסדר שבו התלמידים מופיעים במשוב, כדי שההדבקה תתאים.'),
     h('div', { class: 'seg', role: 'group', 'aria-label': 'סדר התלמידים' }, h('span', {}, 'סדר: '),
       h('button', { class: byHome ? '' : 'on', 'aria-pressed': String(!byHome), onclick: () => setOrder('abc') }, 'כל הקבוצה לפי א״ב'),
@@ -1282,7 +1378,7 @@ async function vTable(eid) {
       h('button', { class: 'btn sec', onclick: () => copy(st.map(s => `${s.name}\t${g(s) ?? ''}`).join('\n'), 'השמות והציונים') }, 'העתקת שמות וציונים'),
       zipBtn),
     h('p', { class: 'small' }, `במשוב: פותחים את הזנת הציונים של המבחן, לוחצים על התא של התלמיד הראשון ומדביקים (${KEY}V). כדאי לוודא שהסדר זהה.`),
-    out);
+    out, insightsBox);
 }
 
 /* ------------------------------------------------------------ students (people) across exams */
@@ -1529,21 +1625,127 @@ function copyText(text, okMsg, out) {
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast(okMsg), show); else show();
 }
 
-async function vRules() {
-  const box = h('div', { class: 'rules' });
-  async function draw() {
-    const rs = (await list(path('rules'))).sort((a, b) => (a.created || 0) - (b.created || 0));
-    set(box, rs.length ? rs.map(r => h('div', { class: 'rule', style: r.on === false ? 'opacity:.55' : '' },
-      h('p', {}, r.text), h('div', { class: 'why' }, r.from ? 'נוסף מתוך: ' + r.from : ''),
-      h('div', { class: 'row', style: 'grid-row:1/3;grid-column:2' },
-        h('button', { class: 'btn sec', onclick: async () => { await patch(path('rules', r.id), { on: r.on === false }); draw(); } }, r.on === false ? 'להפעיל' : 'להשבית'),
-        sure('מחיקה', async () => { await del(path('rules', r.id)); draw(); }))))
-      : h('p', { class: 'empty' }, 'עוד אין כללים משלך. כשתכתבי ל־Claude הערה על בדיקה, הוא יציע לשמור אותה כאן.'));
+/* ---------------- rules Claude suggests from how she corrected the grading ---------------- */
+// What she did by hand (comments to Claude, decisions, marks she changed) often hides a rule she would want
+// every time. After an exam is fully approved Claude looks at that, once, and suggests rules; she decides.
+async function correctionsOf(eids) {
+  const out = [];
+  for (const ex of await list(path('exams')).catch(() => [])) {
+    if (eids && !eids.includes(ex.id)) continue;
+    for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) {
+      for (const f of s.feedback || []) out.push({ type: 'comment', q: f.q, her: f.comment, decision: f.decision || undefined, claude: (f.answer || '').slice(0, 200) });
+      for (const r of Object.values(s.results || {})) {
+        if (!r?.parts) continue;
+        for (const d of r.pending || []) if (d.chosen != null) out.push({ type: 'decision', q: r.q, part: d.part, question: d.text, chose: d.options?.[d.chosen]?.label });
+        for (const m of r.marks || []) if (m.edited) out.push({ type: 'changed mark', q: r.q, part: m.part, kind: m.kind, amount: m.amount, fix: m.fix || undefined,
+          step: r.parts.find(p => p.part === m.part)?.steps?.[m.step ?? 0]?.name });
+      }
+    }
   }
-  const ta = h('textarea', { placeholder: 'למשל: על חוסר ביחידות מידה לא מורידים נקודות' });
-  /* the skill ⇄ the app: the skill file is where the rules live; the app reads them from it */
-  const skillOut = h('div'), copyOut = h('div');
-  const since = A.skill ? `עודכנו מהקובץ ${A.skill.name} ב־${new Date(A.skill.at).toLocaleDateString('he-IL')} · ${ruleTitles(A.rules).length} כללים` : `הגרסה שהגיעה עם בודקת · ${ruleTitles(A.rules).length} כללים`;
+  return out.slice(-160);
+}
+async function suggestRules(eids, quiet) {
+  if (!A.sample) throw { code: 'no_sample' };
+  const data = await correctionsOf(eids);
+  if (!data.length) return 0;
+  const sg = (await getDoc(path('settings', 'suggest'))) || { items: [], dismissed: [] };
+  const mine = (await list(path('rules')).catch(() => [])).map(r => r.text);
+  const out = await ask(`You help a high-school math teacher in Israel keep her grading rules up to date.
+Below are the corrections she made by hand while reviewing exams Claude graded: her comments to Claude, the decisions she chose, and marks she changed.
+Find GENERAL rules hiding in them: something she would want applied the same way on every paper (how much to deduct for a kind of mistake, when to give partial credit, what not to deduct for).
+- Only rules supported by what she did; prefer rules she applied more than once.
+- Not rules already covered by her current rules below, and not ones she already turned down.
+- Write each rule as one clear Hebrew sentence she could have written herself, plus a short Hebrew "why" that says which corrections it comes from.
+- If nothing general is there, return an empty list. At most 5.
+Answer only JSON: {"rules": [{"text": "...", "why": "...", "count": how many corrections support it}]}
+
+HER CURRENT RULES (from the skill, titles only):
+${ruleTitles(A.rules).join('\n')}
+HER RULES IN THE APP:
+${mine.join('\n') || '(none)'}
+SHE ALREADY TURNED DOWN:
+${(sg.dismissed || []).join('\n') || '(none)'}
+
+SUGGEST RULES FROM HER CORRECTIONS:
+${JSON.stringify(data)}`);
+  const have = new Set([...(sg.items || []).map(x => x.text), ...mine, ...(sg.dismissed || [])]);
+  const add = (out?.rules || []).filter(x => x?.text && !have.has(x.text)).slice(0, 5)
+    .map(x => ({ id: newId(), text: String(x.text), why: String(x.why || ''), count: +x.count || 0, from: eids?.length === 1 ? eids[0] : '', at: Date.now() }));
+  sg.items = [...(sg.items || []), ...add];
+  await put(path('settings', 'suggest'), sg);
+  ruleBadge();
+  return add.length;
+}
+async function ruleBadge() {
+  const n = ((await getDoc(path('settings', 'suggest')).catch(() => null))?.items || []).length;
+  const a = document.querySelector('nav a[data-n="rules"]'); if (!a) return;
+  a.querySelector('.badge')?.remove();
+  if (n) a.append(h('span', { class: 'badge', title: n === 1 ? 'הצעה אחת לכלל חדש' : `${n} הצעות לכללים חדשים` }, String(n)));
+}
+// once an exam is fully approved, look for rules in it (in the background, once per exam)
+async function learnFrom(ex) {
+  if (ex.learned || !A.sample || R.running) return;
+  ex.learned = true; await patch(path('exams', ex.id), { learned: true });
+  try { const n = await suggestRules([ex.id], true); if (n) toast(n === 1 ? 'מהבדיקה הזו Claude הציע כלל חדש. הוא מחכה לך ב„הכללים שלי”.' : `מהבדיקה הזו Claude הציע ${n} כללים חדשים. הם מחכים לך ב„הכללים שלי”.`); }
+  catch (e) { console.error(e); await patch(path('exams', ex.id), { learned: false }); }
+}
+
+async function vRules() {
+  const listBox = h('div', { class: 'rules' }), sugBox = h('div'), msg = h('div');
+  const mineAll = async () => (await list(path('rules'))).sort((a, b) => (a.created || 0) - (b.created || 0));
+  async function draw() {
+    const rs = await mineAll();
+    set(listBox, rs.length ? rs.map(r => {
+      const off = r.on === false;
+      const txt = h('p', {}, r.text);
+      const edit = () => {
+        const ta = h('textarea', { 'aria-label': 'עריכת הכלל', rows: 3 }, r.text);
+        set(card, ta, h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: async () => { const t = ta.value.trim(); if (t) await patch(path('rules', r.id), { text: t }); draw(); } }, 'שמירה'),
+          h('button', { class: 'lnk', onclick: draw }, 'ביטול')));
+        ta.focus();
+      };
+      const card = h('div', { class: 'rule' + (off ? ' off' : '') },
+        txt,
+        h('div', { class: 'why' }, [r.from ? 'מתוך: ' + r.from : '', off ? (r.inSkill ? 'מושבת כאן כי הוא כבר בסקיל' : 'מושבת: Claude לא משתמש בו') : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'row racts' },
+          h('label', { class: 'switch', title: off ? 'להפעיל' : 'להשבית' }, h('input', { type: 'checkbox', checked: !off, 'aria-label': 'הכלל פעיל', onchange: async e => { await patch(path('rules', r.id), { on: e.target.checked }); draw(); } }), h('span', {}, off ? 'מושבת' : 'פעיל')),
+          h('button', { class: 'lnk', onclick: edit }, 'עריכה'),
+          sure('מחיקה', async () => { await del(path('rules', r.id)); draw(); })));
+      return card;
+    }) : h('p', { class: 'empty' }, 'עוד אין כאן כללים משלך. הם נוספים כשאת כותבת כאן כלל, כשאת מאשרת הצעה של Claude, או כשאת עונה „כן, לכל המבחנים” אחרי הערה על מבחן.'));
+    await drawSug();
+    drawSync(rs);
+  }
+  async function drawSug() {
+    const sg = (await getDoc(path('settings', 'suggest'))) || { items: [], dismissed: [] };
+    const items = sg.items || [];
+    const decide = async (it, keep, text) => {
+      if (keep) await addRule(text || it.text, 'הצעה של Claude מהבדיקות');
+      const s2 = (await getDoc(path('settings', 'suggest'))) || { items: [], dismissed: [] };
+      s2.items = (s2.items || []).filter(x => x.id !== it.id);
+      if (!keep) s2.dismissed = [...(s2.dismissed || []), it.text].slice(-80);
+      await put(path('settings', 'suggest'), s2); ruleBadge(); toast(keep ? '✓ נוסף לכללים שלך' : 'ההצעה הוסרה'); draw();
+    };
+    set(sugBox, h('div', { class: 'box sug' },
+      h('h3', {}, 'Claude למד מהתיקונים שלך'),
+      h('p', { class: 'small' }, 'אחרי שכל המבחנים במבחן מסוים אושרו, Claude עובר על מה שתיקנת ביד ומציע כללים, כדי שבפעם הבאה יבדוק כך מההתחלה. שום כלל לא נוסף בלי שתאשרי.'),
+      items.length ? items.map(it => {
+        const ta = h('textarea', { rows: 2, 'aria-label': 'נוסח הכלל' }, it.text);
+        return h('div', { class: 'sitem' }, ta, it.why ? h('p', { class: 'small' }, 'למה: ' + it.why) : null,
+          h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => decide(it, true, ta.value.trim()) }, 'להוסיף לכללים שלי'),
+            h('button', { class: 'btn sec', onclick: () => decide(it, false) }, 'לא צריך')));
+      }) : h('p', {}, 'אין עכשיו הצעות חדשות.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn sec', onclick: async ev => {
+        const b = ev.currentTarget; b.disabled = true; set(msg, h('p', {}, h('span', { class: 'spin' }), ' Claude עובר על התיקונים שלך בכל המבחנים…'));
+        try { const n = await suggestRules(null); set(msg, h('p', { class: 'ok' }, n ? (n === 1 ? '✓ נמצאה הצעה אחת.' : `✓ נמצאו ${n} הצעות.`) : 'לא נמצאו כללים חדשים. אפשר לנסות שוב אחרי עוד בדיקות.')); }
+        catch (e) { console.error(e); set(msg, h('div', { class: 'msg err' }, errText(e))); }
+        b.disabled = false; drawSug();
+      } }, 'לחפש עכשיו בכל המבחנים')), msg));
+  }
+
+  /* the skill ⇄ the app */
+  const syncBox = h('div'), skillOut = h('div'), copyOut = h('div');
   const skillIn = h('input', { type: 'file', accept: '.md,.zip,.skill,.txt', style: 'display:none', onchange: async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
@@ -1556,28 +1758,39 @@ async function vRules() {
         mine.length ? h('div', { class: 'ask' }, h('p', {}, mine.length === 1 ? 'יש כאן כלל אחד שהוספת בבודקת. הוא כבר נכנס לסקיל הזה?' : `יש כאן ${mine.length} כללים שהוספת בבודקת. הם כבר נכנסו לסקיל הזה?`),
           h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async ev => { for (const r of mine) await patch(path('rules', r.id), { on: false, inSkill: true }); set(ev.target.closest('.ask'), '✓ הושבתו כאן, כי הם כבר בסקיל. אפשר להפעיל אותם שוב מתי שרוצים.'); draw(); } }, 'כן, להשבית כאן'),
             h('button', { class: 'lnk', onclick: ev => ev.target.closest('.ask').remove() }, 'לא, להשאיר'))) : null));
-      vRulesBase.textContent = text; vRulesSince.textContent = `עודכנו מהקובץ ${f.name} עכשיו · ${now.length} כללים`;
+      draw();
     } catch (err) { console.error(err); set(skillOut, h('div', { class: 'msg err' }, err?.message || 'לא הצלחתי לקרוא את הקובץ.')); }
   } });
-  const vRulesBase = h('pre', { class: 'rules' }, A.rules), vRulesSince = h('p', { class: 'small' }, since);
   const toSkill = async () => {
     const mine = (await list(path('rules'))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0));
     if (!mine.length) { toast('אין כללים פעילים להעביר.'); return; }
     copyText(`אלה כללי בדיקה שקבעתי באפליקציה בודקת. תוסיף אותם לחלק A של הסקיל math-exam-grading, כל אחד במקום המתאים עם הסיבה והמקרה, לפי ההוראות בסעיף "Updating this skill". אחר כך תן לי את קובץ הסקיל המעודכן כולו, כדי שאשמור אותו.\n\n`
-      + mine.map((r, i) => `${i + 1}. ${r.text}${r.from ? ` (מתוך: ${r.from})` : ''}`).join('\n'), '✓ הועתק. עכשיו מדביקים בשיחה חדשה עם Claude.', copyOut);
+      + mine.map((r, i) => `${i + 1}. ${r.text}`).join('\n'), '✓ הועתק. עכשיו מדביקים בשיחה חדשה עם Claude.', copyOut);
   };
+  function drawSync(rs) {
+    const active = rs.filter(r => r.on !== false).length;
+    const since = A.skill ? `עודכנו מהקובץ ${A.skill.name} ב־${new Date(A.skill.at).toLocaleDateString('he-IL')}` : 'הגרסה שהגיעה עם בודקת';
+    set(syncBox, h('details', { class: 'box sync', open: !!skillOut.childNodes.length || !!copyOut.childNodes.length },
+      h('summary', {}, h('b', {}, 'הסקיל ובודקת'), h('span', { class: 'small' }, ` · ${ruleTitles(A.rules).length} כללים מהסקיל · ${since}`)),
+      h('p', {}, 'הסקיל הוא הקובץ שבו Claude שומר את כללי הבדיקה שלך, גם כשבודקים בשיחה רגילה. כדי ששני המקומות יהיו זהים:'),
+      h('div', { class: 'syncsteps' },
+        h('div', {}, h('h4', {}, 'הסקיל השתנה? (למשל אחרי בדיקה בשיחה עם Claude)'), h('p', { class: 'small' }, 'בוחרים את קובץ הסקיל המעודכן, ובודקת לוקחת ממנו את הכללים.'),
+          h('button', { class: 'btn', onclick: () => skillIn.click() }, 'לבחור את קובץ הסקיל'), skillIn, skillOut),
+        h('div', {}, h('h4', {}, `להעביר את הכללים שכאן אל הסקיל${active ? ` (${active})` : ''}`),
+          h('ol', { class: 'small' }, h('li', {}, 'לוחצים על הכפתור. ההוראות והכללים מועתקים.'), h('li', {}, 'פותחים שיחה חדשה עם Claude, מדביקים ושולחים.'), h('li', {}, 'שומרים את קובץ הסקיל ש־Claude מחזיר, ובוחרים אותו כאן משמאל.')),
+          h('button', { class: 'btn sec', disabled: !active, onclick: toSkill }, 'העתקת הכללים שלי'), copyOut)),
+      h('details', { style: 'margin-top:16px' }, h('summary', {}, 'להציג את כל הכללים מהסקיל'), h('pre', { class: 'rules' }, A.rules))));
+  }
+  const ta = h('textarea', { id: 'newRule', rows: 3, placeholder: 'למשל: על חוסר ביחידות מידה לא מורידים נקודות' });
   set(main,
     h('h1', {}, 'הכללים שלי'),
-    h('p', { class: 'lead' }, 'Claude בודק לפי הכללים מהסקיל שלך, ועוד הכללים שכאן. כלל חדש חל על מבחנים שייבדקו מעכשיו.'),
-    h('div', { style: 'margin-top:24px' }, box),
-    h('div', { class: 'box', style: 'margin-top:22px' }, h('h3', {}, 'כלל חדש'), ta,
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: async () => { if (!ta.value.trim()) return; await addRule(ta.value.trim(), 'נכתב ידנית'); ta.value = ''; draw(); } }, 'הוספה'))),
-    h('div', { class: 'box', style: 'margin-top:22px' }, h('h3', {}, 'הכללים מהסקיל'), vRulesSince,
-      h('p', {}, 'כשהסקיל מתעדכן (למשל אחרי בדיקה בשיחה עם Claude), בוחרים כאן את קובץ הסקיל, ובודקת לוקחת ממנו את הכללים.'),
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => skillIn.click() }, 'עדכון מקובץ הסקיל'), skillIn,
-        h('button', { class: 'btn sec', onclick: toSkill }, 'העתקת הכללים שלי, להכנסה לסקיל')),
-      skillOut, copyOut,
-      h('details', { style: 'margin-top:16px' }, h('summary', {}, 'להציג את כל הכללים מהסקיל'), vRulesBase)));
+    h('p', { class: 'lead' }, 'Claude בודק לפי הכללים שבסקיל שלך, ועוד לפי הכללים שכאן. כלל חל על מבחנים שייבדקו מעכשיו. מבחנים שכבר נבדקו לא משתנים.'),
+    sugBox,
+    h('div', { class: 'box', style: 'margin-top:18px' }, h('h3', {}, 'להוסיף כלל במילים שלך'),
+      h('p', { class: 'small' }, 'כותבים כמו שהיית מסבירה למורה אחרת. אפשר לכתוב גם מתי זה חל, למשל: „בשאלות חדו״א, על שכחת תחום הגדרה מורידים 2%”.'),
+      ta, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: async () => { if (!ta.value.trim()) { ta.focus(); return; } await addRule(ta.value.trim(), 'נכתב ידנית'); ta.value = ''; toast('✓ נוסף'); draw(); } }, 'הוספה'))),
+    h('h2', { style: 'margin:28px 0 12px' }, 'הכללים שהוספת'), listBox,
+    h('div', { style: 'margin-top:28px' }, syncBox));
   await draw();
 }
 
@@ -1622,6 +1835,7 @@ const hello = () => { const hr = new Date().getHours(); return hr < 5 ? ['ליל
   $('themeBtn')?.addEventListener('click', () => { const t = document.documentElement.dataset.mytheme || ''; setTheme(THEMES[(THEMES.findIndex(x => x[0] === t) + 1) % THEMES.length][0]); });
   showTheme();
   try { A.lastUnits = (await getDoc(path('settings', 'units')))?.last || ''; } catch {}
+  ruleBadge();
   try { const ui = await getDoc(path('settings', 'ui')); if (ui && ui.theme !== undefined && (ui.theme || '') !== (document.documentElement.dataset.mytheme || '')) setTheme(ui.theme || '', false); } catch {}
   try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) { A.skill = sk; A.rules = sk.text; } } catch {}
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
