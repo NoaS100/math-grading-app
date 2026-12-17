@@ -1729,7 +1729,7 @@ async function vRules() {
     };
     set(sugBox, h('div', { class: 'box sug' },
       h('h3', {}, 'Claude למד מהתיקונים שלך'),
-      h('p', { class: 'small' }, 'אחרי שכל המבחנים במבחן מסוים אושרו, Claude עובר על מה שתיקנת ביד ומציע כללים, כדי שבפעם הבאה יבדוק כך מההתחלה. שום כלל לא נוסף בלי שתאשרי.'),
+      h('p', { class: 'small' }, 'כשמסיימים לאשר את כל התלמידים של מבחן (למשל כל הכיתה במתכונת 571), Claude עובר על מה שתיקנת ביד, על ההחלטות ועל ההערות שכתבת לו, ומציע כללים, כדי שבפעם הבאה יבדוק כך מההתחלה. שום כלל לא נוסף בלי שתאשרי.'),
       items.length ? items.map(it => {
         const ta = h('textarea', { rows: 2, 'aria-label': 'נוסח הכלל' }, it.text);
         return h('div', { class: 'sitem' }, ta, it.why ? h('p', { class: 'small' }, 'למה: ' + it.why) : null,
