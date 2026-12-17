@@ -72,6 +72,7 @@ const del = p => write(p, () => A.db.doc(p).delete());
 const blobUrl = id => A.urls.get(id) || '/_blob/' + id;
 
 /* page images: load once, keep a few in memory */
+const pageH = c => c ? 1000 * c.height / c.width : null;     // a page's height in page units
 const pageCache = new Map();
 async function pageCanvas(pg) {
   const key = pg.asset + ':' + (pg.rotate || 0);
@@ -349,6 +350,7 @@ async function gradeStudent(ex, rubric, stu, rules) {
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
     G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
     res.q = q.q; res.firstPage = pgs[0];
+    G.tidy(res, n => pageH(pages[n - 1]));
     results[q.q] = res;
     await patch(sp, { results });
   }
@@ -777,6 +779,8 @@ async function vPaper(eid, sid) {
   /* ---------------- state ---------------- */
   const results = stu.results || {};                       // a private copy (getDoc clones), safe to edit
   const pages = await Promise.all(stu.pages.map(pageCanvas));
+  // papers graded before G.tidy existed (or by an odd answer): put every mark on its real step and on its page
+  if (Object.values(results).map(r => G.tidy(r, n => pageH(pages[n - 1]))).some(Boolean)) patch(sp, { results });
   const S = { sel: null, adding: false, undo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {} };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
@@ -870,6 +874,9 @@ async function vPaper(eid, sid) {
     el.classList.toggle('adding', S.adding);
     drawPanel(n);
   }
+  // keep a moved box whole and on its page
+  const keepOn = (b, n) => { const w = b[2] - b[0], hh = b[3] - b[1], H = S.lay[n]?.H || 1414;
+    const x0 = Math.max(0, Math.min(b[0], 1000 - w)), y0 = Math.max(0, Math.min(b[1], H - hh)); return [x0, y0, x0 + w, y0 + hh].map(Math.round); };
   const toUnits = (n, dxPx) => S.lay[n].W / pgEls[n - 1].getBoundingClientRect().width * dxPx;
 
   /* drag a mark (its whole label group) to move it; a click selects it */
@@ -885,7 +892,7 @@ async function vPaper(eid, sid) {
       if (!st) return; const { moved } = st, dx = e.clientX - st.x, dy = e.clientY - st.y; st = null;
       if (!moved) { select(key); return; }
       const o = markOf(key);
-      if (o?.m?.box) { snapshot(); const k = toUnits(n, 1); o.m.box = o.m.box.map((v, j) => Math.round(v + (j % 2 ? dy : dx) * k)); save(); }
+      if (o?.m?.box) { snapshot(); const k = toUnits(n, 1); o.m.box = keepOn(o.m.box.map((v, j) => v + (j % 2 ? dy : dx) * k), n); save(); }
       S.sel = key; drawPage(n); drawBar();
     });
     b.addEventListener('pointercancel', () => { st = null; b.style.transform = ''; });
@@ -906,10 +913,11 @@ async function vPaper(eid, sid) {
     });
     const calc = e => {
       const dx = (e.clientX - st.x) * st.k, dy = (e.clientY - st.y) * st.k, b = [...st.box];
-      if (st.c === 'move') { b[0] += dx; b[2] += dx; b[1] += dy; b[3] += dy; }
-      else { if (st.c.includes('w')) b[0] += dx; if (st.c.includes('e')) b[2] += dx; if (st.c.includes('n')) b[1] += dy; if (st.c.includes('s')) b[3] += dy; }
-      const nb = [Math.min(b[0], b[2] - 12), Math.min(b[1], b[3] - 8), Math.max(b[2], b[0] + 12), Math.max(b[3], b[1] + 8)];
-      return nb.map(Math.round);
+      if (st.c === 'move') { b[0] += dx; b[2] += dx; b[1] += dy; b[3] += dy; return keepOn(b, n); }
+      if (st.c.includes('w')) b[0] = Math.min(b[0] + dx, b[2] - 12); if (st.c.includes('e')) b[2] = Math.max(b[2] + dx, b[0] + 12);
+      if (st.c.includes('n')) b[1] = Math.min(b[1] + dy, b[3] - 8); if (st.c.includes('s')) b[3] = Math.max(b[3] + dy, b[1] + 8);
+      const H = S.lay[n].H;
+      return [Math.max(0, b[0]), Math.max(0, b[1]), Math.min(1000, b[2]), Math.min(H, b[3])].map(Math.round);
     };
     bx.addEventListener('pointermove', e => { if (!st) return; const b = calc(e); bx.style.cssText = pct(b[0] - 7, b[1] - 7, b[2] + 7, b[3] + 7); });
     bx.addEventListener('pointerup', e => {
@@ -938,7 +946,8 @@ async function vPaper(eid, sid) {
     if (!best) return;
     snapshot();
     best.res.marks = best.res.marks || [];
-    best.res.marks.push({ kind: 'deduct', edited: true, page: n, part: best.p.part, step: 0, amount: 0, box: [ux - 70, uy - 24, ux + 70, uy + 24].map(Math.round), fix: '', fixDir: 'ltr' });
+    const stepIx = best.p.steps.reduce((bi, st, j, a) => (+st.score || 0) > (+a[bi].score || 0) ? j : bi, 0);   // the step that still has points
+    best.res.marks.push({ kind: 'deduct', edited: true, page: n, part: best.p.part, step: stepIx, amount: 0, box: [ux - 70, uy - 24, ux + 70, uy + 24].map(Math.round), fix: '', fixDir: 'ltr' });
     S.adding = false; S.sel = `${best.res.q}:${best.res.marks.length - 1}`; save(); drawPage(n); drawTools();
     toast('נוסף סימון. בחרי בצד כמה להוריד.');
   }
@@ -946,8 +955,13 @@ async function vPaper(eid, sid) {
   /* ---------------- editing a mark ---------------- */
   function setAmount(o, v) {
     const s = stepOf(o.r, o.m); snapshot();
-    if (s) s.score = Math.max(0, Math.min(+s.weight || 0, (+s.score || 0) + (+o.m.amount || 0) - v));
-    o.m.amount = v; o.m.edited = true; save(); changed(o.r.q);
+    let take = v;
+    if (s) {                                   // a step cannot lose more than it has: the mark says what was really taken
+      const has = Math.min(+s.weight || 0, (+s.score || 0) + (+o.m.amount || 0));
+      take = Math.min(v, has); s.score = has - take;
+      if (take < v) toast(take ? `בשלב הזה נשארו רק ${fmt(take)}%, אז הורדו ${fmt(take)}%. אפשר לבחור שלב אחר ב„על איזה שלב?”.` : 'בשלב הזה כבר אין נקודות להוריד. בחרי שלב אחר ב„על איזה שלב?”.');
+    }
+    o.m.amount = take; o.m.edited = true; save(); changed(o.r.q);
   }
   function moveTo(o, part, step) {
     const old = stepOf(o.r, o.m); snapshot();
@@ -971,17 +985,20 @@ async function vPaper(eid, sid) {
         vals.map(v => h('button', { class: 'chip' + (+m.amount === v ? ' on' : ''), onclick: () => setAmount(o, v) }, `−${fmt(v)}%`)),
         h('button', { class: 'chip' + (!+m.amount ? ' on' : ''), onclick: () => setAmount(o, 0) }, 'בלי הורדה')));
       const opts = r.parts.flatMap(p => p.steps.map((st, j) => ({ v: `${p.part}|${j}`, t: `סעיף ${p.part}: ${st.name} (${fmt(st.weight)}%)` })));
-      kids.push(h('label', {}, 'על איזה שלב?'), h('select', { onchange: e => { const [p, j] = e.target.value.split('|'); moveTo(o, p, +j); } },
+      kids.push(h('label', {}, 'על איזה שלב?'), h('select', { 'aria-label': 'על איזה שלב?', onchange: e => { const [p, j] = e.target.value.split('|'); moveTo(o, p, +j); } },
         opts.map(x => h('option', { value: x.v, selected: x.v === `${m.part}|${m.step ?? 0}` }, x.t))));
     }
     if (m.kind === 'unclear') {
       const u = (r.unclear || []).find(u => u.page === m.page && Math.abs((u.box?.[1] || 0) - (m.box?.[1] || 0)) < 40);
       if (u) kids.push(h('p', {}, 'Claude קרא כאן: ', h('b', { class: 'ltr' }, u.read || '?'), u.ifOther ? h('div', { class: 'small' }, 'אם כתוב משהו אחר: ' + u.ifOther) : null));
+      kids.push(h('div', { class: 'row' },
+        h('button', { class: 'btn sec', onclick: () => { snapshot(); r.unclear = (r.unclear || []).filter(x => x !== u); r.marks.splice(o.i, 1); S.sel = null; save(); changed(r.q, m.page); toast('✓ הסימון הוסר. הניקוד לא השתנה.'); } }, u ? 'Claude קרא נכון' : 'הכתב בסדר, להסיר את הסימון')),
+        h('p', { class: 'small' }, 'כתוב שם משהו אחר? כתבי למטה, ב„תגובה ל־Claude”, מה כתוב באמת. Claude יבדוק שוב לפי זה.'));
     }
-    if (m.kind !== 'ok') kids.push(h('label', {}, 'מה כתוב ליד הסימון'), h('input', { value: m.fix || '', placeholder: 'למשל: x = 3',
-      onchange: e => { snapshot(); m.fix = e.target.value; m.fixDir = /[\u0590-\u05FF]/.test(m.fix) ? 'rtl' : 'ltr'; save(); drawPage(m.page); } }));
-    if (s) kids.push(h('label', {}, 'ההסבר לתלמיד בשוליים'), h('textarea', { value: s.why || '',
-      onchange: e => { snapshot(); s.why = e.target.value; save(); changed(r.q); } }));
+    if (m.kind !== 'ok') kids.push(h('label', {}, 'מה כתוב ליד הסימון'), h('input', { 'data-f': 'fix', 'aria-label': 'מה כתוב ליד הסימון', value: m.fix || '', placeholder: 'למשל: x = 3',
+      onchange: e => { snapshot(); m.fix = e.target.value; m.fixDir = /[\u0590-\u05FF]/.test(m.fix) ? 'rtl' : 'ltr'; save(); setTimeout(() => drawPage(m.page)); } }));
+    if (s) kids.push(h('label', {}, 'ההסבר לתלמיד בשוליים'), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד בשוליים', value: s.why || '',
+      onchange: e => { snapshot(); s.why = e.target.value; save(); setTimeout(() => changed(r.q)); } }));
     kids.push(h('div', { class: 'row', style: 'margin-top:12px' },
       h('button', { class: 'btn sec', onclick: () => remove(o) }, 'מחיקת הסימון'),
       h('button', { class: 'lnk', onclick: () => select(null) }, 'סגירה')));
@@ -1055,18 +1072,33 @@ async function vPaper(eid, sid) {
           h('span', { class: 'amt ltr' }, label(x)), h('span', {}, `שאלה ${x.r.q} · ${x.m.part}${x.m.fix ? ' · ' : ''}`, x.m.fix ? h('span', { class: x.m.fixDir === 'rtl' ? '' : 'ltr' }, x.m.fix) : null)),
         on ? editor(markOf(x.key)) : null));
     }
+    // the points of every step, to change by hand (with or without a mark on the page)
+    for (const r of rs) if (r.firstPage === n) {
+      const sc = G.score(r), byDecision = new Set((r.pending || []).map(d => `${d.part}|${d.step}`));
+      kids.push(h('details', { class: 'steps', open: !!S.openSteps?.[r.q], ontoggle: e => { S.openSteps = { ...S.openSteps, [r.q]: e.target.open }; } },
+        h('summary', {}, `הניקוד בשאלה ${r.q}, שלב אחרי שלב`),
+        r.parts.map(pt => h('div', { class: 'spart' }, h('b', {}, `סעיף ${pt.part}`), h('span', { class: 'small ltr' }, ` ${fmt(sc.parts.find(x => x.part === pt.part)?.got ?? 0)}% מתוך ${fmt(pt.steps.reduce((a, x) => a + (+x.weight || 0), 0))}%`),
+          pt.steps.map((st, j) => h('label', { class: 'sstep' }, h('span', {}, st.name || `שלב ${j + 1}`),
+            byDecision.has(`${pt.part}|${j}`) ? h('span', { class: 'small' }, 'לפי ההחלטה הצהובה')
+              : h('span', { class: 'snum' }, h('input', { type: 'number', min: 0, max: +st.weight || 0, step: 0.5, value: +st.score || 0, 'data-f': `s:${r.q}:${pt.part}:${j}`, 'aria-label': `ניקוד: ${st.name || ''}`,
+                  onchange: e => { const v = Math.max(0, Math.min(+st.weight || 0, +e.target.value || 0)); e.target.value = v; if (v === +st.score) return; snapshot(); st.score = v; save(); setTimeout(() => changed(r.q)); } }),
+                h('span', { class: 'small ltr' }, `/ ${fmt(st.weight)}%`)))))),
+        h('p', { class: 'small' }, 'שינוי כאן משנה רק את הניקוד. הסימונים על הדף נשארים כמו שהם.')));
+    }
     // a comment on a whole question, beside its first page
     for (const r of rs) if (r.firstPage === n) kids.push(h('details', { class: 'qfb', open: !!S.draft['q:' + r.q] },
       h('summary', {}, `הערה ל־Claude על שאלה ${r.q} כולה`),
       h('p', { class: 'small' }, 'Claude יבדוק את השאלה שוב לפי מה שכתבת, ויציע לשמור את זה ככלל.'),
       askForm('q:' + r.q, 'למשל: בסעיף ג על סקיצה בלי חישוב לא נותנים ניקוד חלקי', (t, say) => sendFeedback(r.q, t, null, say))));
+    const f = pn.contains(document.activeElement) ? document.activeElement.dataset.f : null;
     set(pn, kids);
     pn.scrollTop = top;
+    if (f) pn.querySelector(`[data-f="${f}"]`)?.focus({ preventScroll: true });
   }
 
   /* ---------------- asking Claude about a question or one mark ---------------- */
   function askForm(id, placeholder, go_) {
-    const ta = h('textarea', { placeholder, value: S.draft[id] || '', oninput: e => { S.draft[id] = e.target.value; } });
+    const ta = h('textarea', { placeholder, 'aria-label': 'מה לכתוב ל־Claude', value: S.draft[id] || '', oninput: e => { S.draft[id] = e.target.value; } });
     const out = h('div');
     const btn = h('button', { class: 'btn blue', disabled: !!S.busy[id], onclick: async () => {
       const t = ta.value.trim(); if (!t || S.busy[id]) return;
@@ -1080,6 +1112,7 @@ async function vPaper(eid, sid) {
     return [ta, h('div', { class: 'row', style: 'margin-top:8px' }, btn), out];
   }
   async function sendFeedback(q, comment, markIndex, onTick, dec) {
+    const sentAs = JSON.stringify(results[q]);
     const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
     const pgs = (qmap?.pages || [...new Set(res.parts.map(p => p.page))]).filter(p => pages[p - 1]);
     if (!pgs.length) throw { code: 'no_pages', message: 'לא נמצאו הדפים של השאלה' };
@@ -1097,14 +1130,25 @@ async function vPaper(eid, sid) {
     snapshot();
     const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
     healPositions(out.result, previous, used, markIndex);
+    const before = JSON.stringify(res), pctBefore = G.score(res).pct;
+    if (before !== sentAs) toast(`שינויים שעשית בשאלה ${q} בזמן ש־Claude חשב הוחלפו בתשובה שלו. אפשר להחזיר אותם עם ↶ ביטול.`);
     const nr = G.toPage(out.result, used, pgs); G.snapAll(nr, n => pages[n - 1]);
-    nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || []; results[q] = nr; S.sel = null; save();
+    // a decision she answered in her own words is settled by this answer: it must not wait for her again
+    if (dec) nr.pending = (nr.pending || []).filter(d => !(d.chosen == null && d.part === dec.decision.part && d.text === dec.decision.text));
+    nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || []; G.tidy(nr, n => pageH(pages[n - 1])); results[q] = nr; S.sel = null; save();
     stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, decision: dec ? dec.decision.text : null, answer: out.answer || '', at: Date.now() }];
     patch(sp, { feedback: stu.feedback });
     const rule = out.rule;
     const at = dec ? partPage(res, dec.decision.part) : markIndex != null ? res.marks?.[markIndex]?.page : null;
     const ansPage = pages[at - 1] ? at : res.firstPage;
+    const pctAfter = G.score(nr).pct;
+    const putBack = h('button', { class: 'btn sec', onclick: () => {
+      snapshot(); results[q] = JSON.parse(before); S.sel = null; save(); changed(q);
+      set(putBack.parentNode, h('p', { class: 'small' }, '✓ חזר כמו שהיה לפני התגובה. אפשר לבטל עם ↶.'));
+    } }, 'לא מתאים לי, להחזיר כמו שהיה');
     S.answers[q] = { page: ansPage, el: h('div', { class: 'answer' }, h('b', {}, `Claude, על שאלה ${q}:`), h('div', { class: 'ans' }, out.answer || 'עודכן.'),
+      h('p', { class: 'delta' }, pctAfter === pctBefore ? `הציון של שאלה ${q} לא השתנה (${fmt(pctBefore)}%).` : h('span', {}, `שאלה ${q}: `, h('b', { class: 'ltr' }, `${fmt(pctBefore)}% → ${fmt(pctAfter)}%`))),
+      h('div', { class: 'row' }, putBack),
       rule?.text && rule.general !== false ? h('div', { class: 'msg' }, h('p', {}, 'לשמור את זה ככלל?'), h('p', {}, h('b', {}, rule.text)),
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: async ev => { await addRule(rule.text, `${ex.title}, ${stu.name}`); set(ev.target.closest('.msg'), '✓ נשמר ב„הכללים שלי”, לכל המבחנים מעכשיו.'); } }, 'כן, לכל המבחנים'),

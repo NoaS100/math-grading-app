@@ -73,6 +73,31 @@
       const pages = [...new Set(imgs.map(v => v.page))];
       const mapP = p => pages[Math.min(p, pages.length) - 1];
       base.q = q;
+      // with window.__vary on, papers differ from each other the way real answers do (and some are messy)
+      if (window.__vary) {
+        const v = (window.__gradeN = (window.__gradeN || 0) + 1) % 6;
+        const deducts = base.marks.filter(m => m.kind === 'deduct');
+        if (v === 1) {            // a clean answer: every step full, no deductions, no decisions
+          base.parts.forEach(p => p.steps.forEach(s => { s.score = s.weight; }));
+          base.marks = base.marks.filter(m => m.kind === 'ok'); base.pending = []; base.pageNotes = [];
+        } else if (v === 2) {     // unclear handwriting, a mark without a place, a second decision
+          base.marks.push({ kind: 'unclear', part: 'ב', page: 1, box: [300, 900, 520, 960], fix: '' });
+          base.unclear = [{ page: 1, box: [300, 900, 520, 960], read: '2.5', ifOther: 'אם כתוב 25, הסעיף נכון' }];
+          base.marks.push({ kind: 'deduct', part: 'ב', step: 1, amount: 2, fix: 'b₂ = 9' });
+          base.parts[2].steps[1].score -= 2;
+          base.pending = [...base.pending, { text: 'סעיף ב: חסר נימוק לכך שהסדרה הנדסית. להוריד?', part: 'ב', step: 2, options: [{ label: 'כן, 2%', score: 2 }, { label: 'לא להוריד', score: 4 }] }];
+        } else if (v === 3) {     // many marks close together, a long Hebrew correction, one box past the edge of the page
+          for (let k = 0; k < 8; k++) base.marks.push({ kind: 'note', part: 'ד', page: 2, box: [200 + k * 20, 400 + k * 30, 380 + k * 20, 440 + k * 30], fix: k === 3 ? 'כאן חסר הסבר מלא למה הסדרה מתכנסת, וצריך לכתוב את התנאי |q| < 1 לפני שמציבים בנוסחה' : 'בדיקה ' + k, fixDir: 'rtl' });
+          base.marks.push({ kind: 'deduct', part: 'ג', step: 2, amount: 3, page: 2, box: [900, 1500, 1300, 1580], fix: 'k = 4' });
+          base.parts[3].steps[2].score -= 3;
+        } else if (v === 4) {     // Claude's answer is a bit off: a mark on a part that does not exist, a step past the end
+          base.marks.push({ kind: 'deduct', part: 'ה', step: 0, amount: 5, page: 1, box: [200, 300, 400, 350], fix: '?' });
+          if (deducts[0]) deducts[0].step = 7;
+        } else if (v === 5) {     // the question was not answered: every step 0, one note
+          base.parts.forEach(p => p.steps.forEach(s => { s.score = 0; s.why = 'לא נענה.'; }));
+          base.marks = [{ kind: 'note', part: base.parts[0].part, page: 1, box: [200, 200, 600, 260], fix: 'השאלה לא נענתה', fixDir: 'rtl' }]; base.pending = []; base.pageNotes = [];
+        }
+      }
       // q2.json is in page units; answer in pixels of the images, the way Claude is asked to
       const toPx = (page, y) => { const c = imgs.filter(v => v.page === page); const Hu = c[0].h / c[0].w * 1000 / 0.53;
         const v = c.length > 1 && y > Hu * 0.5 ? c[1] : c[0], y0 = v.top ? 0 : Hu * 0.47, k = v.w / 1000;

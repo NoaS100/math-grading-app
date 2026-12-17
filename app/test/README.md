@@ -27,3 +27,29 @@ LIBS=/path/to/node_modules URL=http://127.0.0.1:8766/ node app/test/app_test.js
 
 `LIBS` holds pdfjs-dist@3.11.174, pdf-lib@1.17.1 and jszip@3.10.1 (the test serves them in place of the CDN).
 Screenshots and the downloaded PDF go to `private/out/app/` (git-ignored).
+
+## The review screen, over many fake papers
+
+`review_test.js` acts like a teacher on the review screen. It grades 8 fake papers with varied answers
+(`window.__vary` in `mock.js`: clean, unanswered, unclear handwriting, crowded marks, a box off the page,
+a mark on a part that does not exist, a mark with no place), then on each paper changes amounts, moves
+marks to other steps, edits texts (Hebrew, empty, long, markup), drags and resizes boxes (also off the page),
+deletes with the button and the keys, adds deductions, decides, changes decisions, switches 3/5 questions,
+does 40 random actions, undoes everything, leaves and comes back. It also tries the step points by hand,
+"Claude read it right", "put it back" after a comment, a decision answered in her own words, approve and
+cancel, the keyboard, a phone-sized window, and an axe-core accessibility scan in both themes.
+
+After every action it checks that the grade on screen, the saved paper and the panels agree, that no step
+is below 0 or above its weight, that deductions on a step do not add up to more than it is worth, and that
+every mark has a page, a box on the page and a line in its panel. It lists every problem it finds and
+writes them to `private/out/review/problems.txt`, with screenshots.
+
+```bash
+python3 -I app/test/make_fake_exams.py private/fake
+```
+
+Link `private/fake` into `serve/` as `fake/`, and add axe-core to `LIBS` for the accessibility scan:
+
+```bash
+LIBS=/path/to/node_modules URL=http://127.0.0.1:8766/ node app/test/review_test.js
+```

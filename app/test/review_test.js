@@ -1,0 +1,354 @@
+// Acts like a teacher on the review screen, over many fake papers, and checks after every action
+// that the grade on screen, the saved data and the marks agree. Collects problems instead of stopping.
+//   python3 -I app/test/make_fake_exams.py private/fake    (fake papers, invented names)
+//   node app/test/review_test.js                          (server as in README: serve/ with fake/ linked)
+const { chromium } = require('playwright'); const fs = require('fs');
+const S = __dirname + '/';
+const L = process.env.LIBS || (S + 'node_modules/');  // pdfjs-dist@3.11.174, pdf-lib@1.17.1, jszip@3.10.1
+const map = { 'pdf.js/3.11.174/pdf.min.js': 'pdfjs-dist/build/pdf.min.js', 'pdf.js/3.11.174/pdf.worker.min.js': 'pdfjs-dist/build/pdf.worker.min.js', 'pdf-lib/1.17.1/pdf-lib.min.js': 'pdf-lib/dist/pdf-lib.min.js', 'jszip/3.10.1/jszip.min.js': 'jszip/dist/jszip.min.js' };
+const OUT = process.env.OUT || (S + '../../private/out/review/'); fs.mkdirSync(OUT, { recursive: true });
+const FAKE = ['נועה ברק.pdf', 'איתי לוי.pdf', 'מאיה כהן-שלום.pdf', 'יונתן אבוטבול.pdf', 'שירה דהן.pdf', 'עומר פרץ.pdf', 'ליה_מזרחי (2).pdf', 'אדם רוזן.pdf'];
+const problems = [], seen = new Set();
+const bad = (where, what) => { const k = where.split(' ·')[0] + '|' + what; if (seen.has(k)) return; seen.add(k); problems.push(`${where}: ${what}`); console.log('  ✗', where, '·', what); };
+const step = m => console.log('▶', m);
+const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 2147483648; return x % n; }; })();
+
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1400, height: 1000 } });
+  const errs = []; p.on('pageerror', e => errs.push('pageerror ' + e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|rate_limited/.test(m.text())) errs.push(m.text()); });
+  p.on('dialog', d => { errs.push('dialog opened: ' + d.message()); d.dismiss(); });
+  await p.route('https://cdnjs.cloudflare.com/**', r => { const k = Object.keys(map).find(k => r.request().url().endsWith(k)); k ? r.fulfill({ path: L + map[k], contentType: 'text/javascript' }) : r.abort(); });
+  await p.route('https://fonts.googleapis.com/**', r => r.abort());
+  await p.addInitScript({ path: S + 'mock.js' });
+  await p.goto((process.env.URL || 'http://127.0.0.1:8766/') + 'index.html');
+  const W = ms => p.waitForTimeout(ms);
+  const file = async (sel, url, name, type) => p.evaluate(async ([sel, url, name, type]) => { const b = await (await fetch(url)).blob(); const dt = new DataTransfer(); dt.items.add(new File([b], name, { type })); const i = document.querySelector(sel); i.files = dt.files; i.dispatchEvent(new Event('change')); }, [sel, url, name, type]);
+  const errCheck = where => { while (errs.length) bad(where, errs.shift()); };
+
+  step('set up an exam of 8 fake papers, graded with varied answers');
+  await p.waitForSelector('text=עוד אין כאן מבחנים');
+  await p.click('text=+ מבחן חדש'); await p.selectOption('#exUnits', '5');
+  await file('input[type=file]', 'rubric.docx', 'מחוון.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  await p.click('text=Claude, תקרא את המחוון'); await p.waitForSelector('text=כך Claude הבין את המחוון', { timeout: 30000 });
+  await p.click('text=הכל נכון, אפשר להתחיל'); await p.waitForSelector('text=מבחנים סרוקים');
+  await p.evaluate(async names => { const dt = new DataTransfer(); for (const n of names) { const b = await (await fetch('fake/' + n)).blob(); dt.items.add(new File([b], n, { type: 'application/pdf' })); } const i = document.querySelector('input[type=file]'); i.files = dt.files; i.dispatchEvent(new Event('change')); }, FAKE);
+  await p.waitForSelector('text=/הועלו 8 מבחנים/', { timeout: 300000 });
+  await p.evaluate(() => { window.__vary = true; });
+  await p.click('text=בדיקת 2 מבחנים ראשונים'); await p.waitForFunction(() => !window.__R.running, null, { timeout: 120000 }); await W(400);
+  await p.click('button:has-text("בדיקת כל השאר")'); await p.waitForFunction(() => !window.__R.running && !document.querySelector('.stu.s-new, .stu.s-run'), null, { timeout: 300000 }); await W(500);
+  const ids = await p.evaluate(() => { const ks = [...window.__store.keys()].filter(k => /\/students\/[^/]+$/.test(k)); const eid = ks[0].split('/').at(-3); return { eid, sids: ks.map(k => k.split('/').at(-1)) }; });
+  console.log('papers:', await p.$$eval('.stu', x => x.map(e => e.innerText.replace(/\s+/g, ' ')).join(' | ')));
+  errCheck('setup');
+
+  // ---------- helpers that read the truth: the saved paper and the screen
+  const saved = sid => p.evaluate(([e, s]) => { const d = window.__store.get([...window.__store.keys()].find(k => k.endsWith(`/exams/${e}/students/${s}`))); return d && JSON.parse(JSON.stringify(d)); }, [ids.eid, sid]);
+  const exDoc = () => p.evaluate(e => JSON.parse(JSON.stringify(window.__store.get([...window.__store.keys()].find(k => k.endsWith('/exams/' + e))))), ids.eid);
+  async function check(where, sid) {
+    await W(650);       // the page saves half a second after a change
+    const st = await saved(sid), ex = await exDoc();
+    const out = await p.evaluate(([st, ex]) => {
+      const G = window.Grader, issues = [];
+      const g = G.grade(st.results, st.track, ex.track);
+      const shown = document.querySelector('.rvbar .gr strong')?.textContent;
+      if (String(g.round ?? '?') !== shown) issues.push(`grade on screen ${shown}, saved data gives ${g.round}`);
+      for (const r of Object.values(st.results || {})) {
+        if (!r?.parts) continue;
+        for (const pt of r.parts) for (const s of pt.steps) if (!(s.score >= 0 && s.score <= s.weight)) issues.push(`q${r.q} ${pt.part} step "${s.name}" score ${s.score} of ${s.weight}`);
+        const chip = [...document.querySelectorAll('.rvbar .qchip')].find(c => c.textContent.includes('שאלה ' + r.q + ''))?.querySelector('b')?.textContent;
+        if (chip && chip !== G.fmt(G.score(r).pct) + '%') issues.push(`q${r.q} chip shows ${chip}, data ${G.fmt(G.score(r).pct)}%`);
+        for (const m of r.marks || []) {
+          if (m.kind === 'deduct' && !(m.amount >= 0)) issues.push(`q${r.q} deduction with amount ${m.amount}`);
+          if (Array.isArray(m.box) && (m.box[2] <= m.box[0] || m.box[3] <= m.box[1])) issues.push(`q${r.q} mark with an empty box ${m.box}`);
+          if (Array.isArray(m.box) && (m.box[0] < -40 || m.box[1] < -40 || m.box[2] > 1060 || m.box[3] > 1700)) issues.push(`q${r.q} mark box off the page ${m.box.map(Math.round)}`);
+          if (!m.page) issues.push(`q${r.q} ${m.kind} mark with no page (it is not drawn anywhere)`);
+        }
+      }
+      // every mark has a line in the panel beside its page
+      document.querySelectorAll('.prow').forEach((row, i) => {
+        const want = Object.values(st.results || {}).flatMap(r => (r?.marks || []).filter(m => m.page === i + 1)).length;
+        const got = row.querySelectorAll('.ppanel .card').length;
+        if (want !== got) issues.push(`page ${i + 1}: ${want} marks saved, ${got} in the panel`);
+      });
+      if (document.documentElement.scrollWidth > innerWidth + 2) issues.push(`page wider than the window (${document.documentElement.scrollWidth} > ${innerWidth})`);
+      return { issues, grade: g.round };
+    }, [st, ex]);
+    out.issues.forEach(i => bad(where, i));
+    errCheck(where);
+    return { st, grade: out.grade };
+  }
+  const open = async sid => { await p.evaluate(h => { location.hash = h; }, `paper-${ids.eid}-${sid}`); await p.waitForSelector('.rvbar', { timeout: 20000 }); await W(500); };
+  const keys = kind => p.$$eval('.pg .hit', (bs, kind) => bs.filter(b => !kind || (b.getAttribute('aria-label') || '').startsWith(kind)).map(b => b.dataset.key), kind);
+  const sel = async key => { await p.$eval(`.hit[data-key="${key}"]`, e => e.scrollIntoView({ block: 'center' })); await p.click(`.hit[data-key="${key}"]`, { force: true }); await p.waitForSelector('.card.on .ed', { timeout: 3000 }).catch(() => {}); };
+  const undoBtn = '.tools button:has-text("↶")';
+  const undoAll = async () => { for (let k = 0; k < 80 && await p.$eval(undoBtn, b => !b.disabled).catch(() => false); k++) { await p.click(undoBtn); await W(60); } };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const drag = async (sel_, dx, dy) => { const bb = await (await p.$(sel_)).boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + bb.width / 2 + dx, bb.y + bb.height / 2 + dy, { steps: 8 }); await p.mouse.up(); await W(250); };
+
+  for (const [k, sid] of ids.sids.entries()) {
+    const name = (await saved(sid)).name, tag = `${name}`;
+    const stu0 = await saved(sid);
+    if (stu0.status !== 'review') { step(`${name}: status ${stu0.status}, skipping the edits`); continue; }
+    step(`paper ${k + 1}/${ids.sids.length}: ${name} (${stu0.pages.length} pages)`);
+    await open(sid); await p.screenshot({ path: OUT + `p${k + 1}-open.png` });
+    const { st: start } = await check(tag + ' · open', sid);
+
+    // 1. deductions: every amount, then none, then undo back
+    for (const key of (await keys('הורדה')).slice(0, 2)) {
+      await sel(key);
+      if (!await p.$('.card.on .chip')) { bad(tag, `clicking deduction ${key} did not open its editor`); continue; }
+      const n = await p.$$eval('.card.on .chip', c => c.length);
+      for (const j of [rnd(n), rnd(n), n - 1, 0]) { await p.click(`.card.on .chip >> nth=${j}`); await W(80); }
+      await check(tag + ' · amounts', sid);
+      // what the teacher sees: the mark says −X%; does the step really lose X%?
+      const x = await p.evaluate(k => { const b = document.querySelector('.card.on .chip.on'); return b?.textContent; }, key);
+      // other step
+      const opts = await p.$$eval('.card.on select option', o => o.map(x => x.value));
+      if (opts.length > 1) { await p.selectOption('.card.on select', opts[rnd(opts.length)]); await check(tag + ' · other step', sid); }
+    }
+    await undoAll(); { const { st } = await check(tag + ' · undo all', sid); if (!same(st.results, start.results)) bad(tag, 'after undoing everything the paper is not as it was'); }
+
+    // 2. the deduction you see on the page matches the points lost
+    {
+      const st = await saved(sid);
+      for (const r of Object.values(st.results)) for (const pt of r.parts || []) pt.steps.forEach((s, j) => {
+        const ded = (r.marks || []).filter(m => m.kind === 'deduct' && m.part === pt.part && (m.step ?? 0) === j).reduce((a, m) => a + (+m.amount || 0), 0);
+        if (ded > s.weight + 0.01) bad(tag, `q${r.q} ${pt.part}: deductions on step "${s.name}" add up to ${ded}%, more than it is worth (${s.weight}%)`);
+      });
+      for (const r of Object.values(st.results)) for (const m of r.marks || []) {
+        if (m.kind === 'deduct' && !r.parts.some(pt => pt.part === m.part)) bad(tag, `q${r.q}: a −${m.amount}% mark on part "${m.part}", which the question does not have`);
+        if (m.kind === 'deduct' && r.parts.some(pt => pt.part === m.part) && !r.parts.find(pt => pt.part === m.part).steps[m.step ?? 0]) bad(tag, `q${r.q}: a −${m.amount}% mark on step ${m.step} of ${m.part}, which does not exist`);
+      }
+    }
+
+    // 3. the text beside the mark and the explanation: plain, Hebrew, empty, long, markup
+    const any = (await keys())[0];
+    for (const key of [(await keys('הורדה'))[0] || any, (await keys('הערה'))[0]].filter(Boolean)) {
+      await sel(key);
+      const I = '.card.on .ed > input';
+      if (!await p.$(I)) continue;
+      for (const t of ['x = 3', 'חסר נימוק', '', '<img src=x onerror=alert(1)>', 'a'.repeat(260), '  ']) { await p.fill(I, t); await p.press(I, 'Tab'); await W(60); }
+      await p.fill(I, 'x = −2'); await p.press(I, 'Tab'); await W(100);
+      const foc = await p.evaluate(() => document.activeElement?.tagName + (document.activeElement?.closest('.card.on') ? ' in the card' : ''));
+      if (foc !== 'TEXTAREA in the card') bad(tag, `after typing the text beside the mark and pressing Tab, the focus went to ${foc}, not to the explanation box`);
+      const why = await p.$('.card.on .ed > textarea');
+      if (why) { await why.fill('ההסבר החדש לתלמיד'); await why.press('Tab'); }
+      // Backspace and Delete while typing must not delete the mark
+      const before = (await keys()).length;
+      await W(100); if (await p.$(I)) { await p.click(I); await p.keyboard.press('Backspace'); await p.keyboard.press('Delete'); }
+      await W(200); if ((await keys()).length !== before) bad(tag, 'Backspace while typing in the text box deleted the mark');
+      await check(tag + ' · texts', sid);
+      const sv = await saved(sid); const [q, i] = key.split(':');
+      if (sv.results[q]?.marks?.[i]?.fix !== 'x = −2' && sv.results[q]?.marks?.[i]?.kind !== 'ok') bad(tag, `the text beside the mark was not saved (got "${sv.results[q]?.marks?.[i]?.fix}")`);
+    }
+
+    // 4. move: drag the mark, drag the box, every corner, then far off the page
+    const mk = (await keys('הורדה'))[0] || (await keys('הערה'))[0];
+    if (mk) {
+      await sel(mk); const [q, i] = mk.split(':');
+      const box = async () => (await saved(sid)).results[q].marks[i].box;
+      const b0 = await box();
+      if (await p.$('.bx')) {
+        await drag('.bx', 40, 25); const b1 = await box(); await W(500);
+        if (same(b0, await box())) bad(tag, 'dragging the selected box did not move it');
+        for (const c of ['nw', 'ne', 'sw', 'se']) if (await p.$('.bx .hd.' + c)) await drag('.bx .hd.' + c, c.includes('e') ? 30 : -30, c.includes('s') ? 20 : -20);
+        if (await p.$('.bx .hd.se')) await drag('.bx .hd.se', -900, -900);    // shrink past nothing
+        await check(tag + ' · resize', sid);
+        if (await p.$('.bx')) await drag('.bx', -3000, -3000);                 // off the page
+        await check(tag + ' · move off the page', sid);
+      } else bad(tag, `selected mark ${mk} has no box to move`);
+      await undoAll(); const { st } = await check(tag + ' · undo moves', sid); if (!same(st.results, start.results)) bad(tag, 'after undoing the moves the paper is not as it was');
+    }
+
+    // 5. delete: button, Delete key, Backspace key; undo each
+    for (const how of ['button', 'Delete', 'Backspace']) {
+      const ks = await keys(); if (!ks.length) break;
+      const key = ks[rnd(ks.length)]; await sel(key); const n0 = ks.length;
+      if (how === 'button') await p.click('.card.on >> text=מחיקת הסימון'); else { await p.$eval('.card.on .chead', e => e.focus()); await p.keyboard.press(how); }
+      await W(200); const n1 = (await keys()).length;
+      if (n1 !== n0 - 1) bad(tag, `deleting with ${how}: ${n0} marks → ${n1}`);
+      await check(tag + ' · delete ' + how, sid);
+      await p.click(undoBtn); await W(200); if ((await keys()).length !== n0) bad(tag, `undo after delete with ${how} did not bring the mark back`);
+    }
+    await check(tag + ' · after deletes', sid);
+
+    // 6. add a deduction: margin, on the page, set the amount, on a page that has no question, Esc
+    {
+      const pgs = await p.$$('.pg');
+      await p.click('.tools >> text=+ הוספת הורדה'); await p.keyboard.press('Escape'); await W(100);
+      if (await p.$('.pg.adding')) bad(tag, 'Esc did not leave add mode');
+      for (const [n, fx, fy, what] of [[0, 0.03, 0.5, 'margin'], [0, 0.5, 0.4, 'page'], [pgs.length - 1, 0.6, 0.8, 'last page']]) {
+        const pg = pgs[n]; await pg.scrollIntoViewIfNeeded(); const bb = await pg.boundingBox();
+        const before = (await keys()).length;
+        await p.click('.tools >> text=+ הוספת הורדה'); await p.mouse.click(bb.x + bb.width * fx, bb.y + Math.min(bb.height * fy, 900)); await W(250);
+        const after = (await keys()).length;
+        if (what === 'margin' && after !== before) bad(tag, 'a click on the margin added a mark');
+        if (what !== 'margin' && after !== before + 1) bad(tag, `add on the ${what}: marks ${before} → ${after}`);
+        if (what === 'page' && after === before + 1) {
+          const g0 = (await check(tag + ' · added', sid)).grade;
+          if (!await p.$('.card.on .chip')) { bad(tag, 'after adding, the new mark is not open for choosing the amount'); continue; }
+          await p.click('.card.on .chip >> text=−5%').catch(() => p.click('.card.on .chip >> nth=2')); const g1 = (await check(tag + ' · added −5', sid)).grade;
+          if (g0 != null && g1 === g0) bad(tag, 'added a −5% deduction and the grade did not change (the step was already at 0?) — nothing tells the teacher');
+        }
+        if (await p.$('.pg.adding')) await p.keyboard.press('Escape');
+      }
+      await undoAll(); await check(tag + ' · undo adds', sid);
+    }
+
+    // 7. decisions: choose, change the choice, approve only when all are decided
+    {
+      const pend = await p.$$('.pend:not(.find)');
+      const approve = () => p.$eval('.rvbar .btn:not(.sec)', b => ({ dis: b.disabled, t: b.textContent })).catch(() => null);
+      if (pend.length) {
+        const a0 = await approve(); if (a0 && !a0.dis) bad(tag, 'approve is enabled while a decision is open');
+        for (let j = 0; j < 8 && await p.$('.pend:not(.find):not(.done) .opts .opt'); j++) { await p.click('.pend:not(.find):not(.done) .opts .opt >> nth=0'); await W(150); }
+        await check(tag + ' · decided', sid);
+        if (await p.$('.donerow .lnk')) { await p.click('.donerow .lnk >> nth=0'); await W(100); if ((await p.$$('.pend:not(.find) .opts .opt')).length > 1) { await p.click('.pend:not(.find) .opts .opt >> nth=1'); await W(150); } }
+        await check(tag + ' · changed a decision', sid);
+        const a1 = await approve(); if (a1?.dis) bad(tag, `all decisions made and approve is still disabled ("${a1.t}")`);
+      }
+    }
+
+    // 8. three or five questions
+    { for (const o of [1, 0]) if (await p.$(`.rvbar .trk .opt >> nth=${o}`)) { await p.click(`.rvbar .trk .opt >> nth=${o}`); await W(100); } await check(tag + ' · 3 or 5', sid); }
+
+    // 9. a burst of random actions, then undo everything
+    {
+      const acts = ['chip', 'select', 'delete', 'undo', 'drag', 'fix', 'pick', 'track'];
+      for (let j = 0; j < 40; j++) {
+        const a = acts[rnd(acts.length)], ks = await keys();
+        try {
+          if (a === 'pick' && ks.length) await sel(ks[rnd(ks.length)]);
+          else if (a === 'chip' && await p.$('.card.on .chip')) await p.click(`.card.on .chip >> nth=${rnd(await p.$$eval('.card.on .chip', c => c.length))}`);
+          else if (a === 'select' && await p.$('.card.on select')) { const o = await p.$$eval('.card.on select option', o => o.map(x => x.value)); await p.selectOption('.card.on select', o[rnd(o.length)]); }
+          else if (a === 'delete' && await p.$('.card.on')) await p.click('.card.on >> text=מחיקת הסימון');
+          else if (a === 'undo' && await p.$eval(undoBtn, b => !b.disabled)) await p.click(undoBtn);
+          else if (a === 'drag' && await p.$('.bx')) await drag('.bx', rnd(80) - 40, rnd(80) - 40);
+          else if (a === 'fix' && await p.$('.card.on .ed > input')) { await p.fill('.card.on .ed > input', 'y = ' + j); await p.press('.card.on .ed > input', 'Tab'); }
+          else if (a === 'track') await p.click(`.rvbar .trk .opt >> nth=${rnd(2)}`);
+        } catch (e) { bad(tag, `random action ${a} failed: ${e.message.split('\n')[0]}`); }
+        await W(40);
+        if (j % 10 === 9) await check(tag + ' · random ' + (j + 1), sid);
+      }
+      const mid = await check(tag + ' · random done', sid);
+      // leave and come back: what is on screen must be what was saved
+      await p.evaluate(h => { location.hash = h; }, 'exam-' + ids.eid); await W(400); await open(sid);
+      const back = await check(tag + ' · reopened', sid);
+      if (back.grade !== mid.grade) bad(tag, `grade ${mid.grade} before leaving, ${back.grade} after coming back`);
+    }
+
+    // 10. a change, then leaving at once (before the half-second save)
+    {
+      const ks = await keys('הורדה');
+      if (ks.length) {
+        await sel(ks[0]); await p.click('.card.on .chip >> nth=0');
+        await p.evaluate(h => { location.hash = h; }, 'exam-' + ids.eid); await W(800);
+        const sv = await saved(sid), [q, i] = ks[0].split(':');
+        if (+sv.results[q].marks[i]?.amount !== 1) bad(tag, `a change made just before leaving the page was lost (amount ${sv.results[q].marks[i]?.amount})`);
+        await open(sid);
+      }
+    }
+    await p.screenshot({ path: OUT + `p${k + 1}-after.png` });
+    if (k === 2) break;   // the long per-paper run covers the first 3 papers; the rest only open and check
+  }
+
+  step('every paper opens, with every mark in its panel');
+  for (const [k, sid] of ids.sids.entries()) { const st = await saved(sid); if (st.status !== 'review' && st.status !== 'approved') { bad(st.name, `status ${st.status}: ${st.error || ''}`); continue; } await open(sid); await check(st.name + ' · open', sid); await p.screenshot({ path: OUT + `all-${k + 1}.png` }); }
+
+  step('the new tools: points of a step by hand, unclear handwriting, putting back what Claude changed, a decision in her own words');
+  const done_ = new Set();
+  for (const sid of ids.sids) {
+    const st0 = await saved(sid); if (st0.status !== 'review') continue;
+    await open(sid); const tag = st0.name;
+    // points of a step, typed in
+    if (!done_.has('steps') && await p.$('details.steps')) {
+      await p.click('details.steps >> nth=0 >> summary'); await W(150);
+      const I = 'details.steps[open] .snum input';
+      if (await p.$(I)) {
+        const g0 = (await check(tag + ' · steps open', sid)).grade;
+        await (await p.$('details.steps[open]')).screenshot({ path: OUT + 'tool-steps.png' });
+        await p.fill(I, '0'); await p.press(I, 'Tab'); const g1 = (await check(tag + ' · step to 0', sid)).grade;
+        await p.fill(I, '999'); await p.press(I, 'Tab'); const g2 = (await check(tag + ' · step to 999', sid)).grade;
+        const v = await p.inputValue(I).catch(() => '?');
+        console.log(`  step points: grade ${g0} → 0 gives ${g1} → 999 gives ${g2} (box shows ${v})`);
+        if (+v > 100) bad(tag, `typing 999 in a step left ${v} in the box`);
+        if (!await p.$('details.steps[open]')) bad(tag, 'the step points list closed after a change');
+        await undoAll(); const { st } = await check(tag + ' · undo steps', sid); if (!same(st.results, st0.results)) bad(tag, 'undo after changing step points did not bring the paper back');
+        done_.add('steps');
+      }
+    }
+    // unclear handwriting that Claude read right
+    const uk = await keys('כתב לא ברור');
+    if (!done_.has('unclear') && uk.length) {
+      await sel(uk[0]); const g0 = (await check(tag + ' · unclear open', sid)).grade, n0 = (await keys()).length;
+      const b_ = '.card.on button:has-text("קרא נכון"), .card.on button:has-text("להסיר את הסימון")';
+      await (await p.$('.card.on')).screenshot({ path: OUT + 'tool-unclear.png' }).catch(() => {});
+      if (!await p.$(b_)) bad(tag, 'an unclear mark has no button for "Claude read it right"');
+      else { await p.click(b_); const g1 = (await check(tag + ' · unclear removed', sid)).grade; if ((await keys()).length !== n0 - 1) bad(tag, 'the unclear mark was not removed'); if (g1 !== g0) bad(tag, `removing an unclear mark changed the grade ${g0} → ${g1}`); }
+      await undoAll(); done_.add('unclear');
+    }
+    // a comment on a whole question, then "put it back"
+    if (!done_.has('putback') && await p.$('details.qfb')) {
+      await p.click('details.qfb >> nth=0 >> summary'); await p.fill('details.qfb[open] textarea', 'בסעיף א לא נותנים ניקוד');
+      await W(700); const before = (await saved(sid)).results;
+      await p.click('details.qfb[open] button:has-text("שליחה ל־Claude")'); await p.waitForSelector('.answer', { timeout: 15000 }).catch(() => bad(tag, 'no answer from Claude shown'));
+      const g1 = (await check(tag + ' · after Claude', sid)).grade;
+      console.log('  answer box:', (await p.textContent('.answer').catch(() => '')).replace(/\s+/g, ' ').slice(0, 160));
+      await (await p.$('.answer')).screenshot({ path: OUT + 'tool-answer.png' }).catch(() => {});
+      if (!await p.$('.answer button:has-text("להחזיר כמו שהיה")')) bad(tag, 'no way to put back what Claude changed');
+      else { await p.click('.answer button:has-text("להחזיר כמו שהיה")'); const after = (await check(tag + ' · put back', sid)).st.results; if (!same(after, before)) { const d = []; const walk = (a, b, k) => { if (JSON.stringify(a) === JSON.stringify(b)) return; if (a && b && typeof a === 'object' && typeof b === 'object') { for (const x of new Set([...Object.keys(a), ...Object.keys(b)])) walk(a[x], b[x], k + '.' + x); } else d.push(`${k}: ${JSON.stringify(b)} → ${JSON.stringify(a)}`); }; walk(after, before, 'results'); bad(tag, 'after "put it back" the paper is not as it was before the comment: ' + d.slice(0, 4).join('; ')); } }
+      done_.add('putback');
+    }
+    // a decision answered in her own words closes
+    if (!done_.has('other') && await p.$('.pend:not(.find):not(.done) details.other')) {
+      const n0 = (await p.$$('.pend:not(.find):not(.done)')).length;
+      await p.click('.pend:not(.find):not(.done) details.other >> nth=0 >> summary'); await p.fill('.pend:not(.find):not(.done) details.other[open] textarea', 'הנימוק מלא, לא מורידים');
+      await p.click('.pend:not(.find):not(.done) details.other[open] button:has-text("שליחה ל־Claude")'); await p.waitForSelector('.answer', { timeout: 15000 }).catch(() => {}); await W(400);
+      const n1 = (await p.$$('.pend:not(.find):not(.done)')).length;
+      if (n1 !== n0 - 1) bad(tag, `a decision answered in her own words is still waiting (${n0} open → ${n1})`);
+      await check(tag + ' · decision in her words', sid); done_.add('other');
+    }
+  }
+  for (const x of ['steps', 'unclear', 'putback', 'other']) if (!done_.has(x)) bad('new tools', `no paper to try "${x}" on`);
+
+  step('approve, next, cancel approval');
+  {
+    const sid = ids.sids[3]; await open(sid);
+    for (let j = 0; j < 8 && await p.$('.pend:not(.find):not(.done) .opts .opt'); j++) { await p.click('.pend:not(.find):not(.done) .opts .opt >> nth=0'); await W(120); }
+    const A_ = '.rvbar .btn:not(.sec)'; const t = await p.textContent(A_);
+    if (await p.isDisabled(A_)) bad('approve', `approve disabled: "${t}"`); else {
+      await p.click(A_); await W(900); const h = await p.evaluate(() => location.hash);
+      console.log('after approve went to', h);
+      await open(sid); if (!await p.$('text=✓ אושר')) bad('approve', 'paper not shown as approved');
+      await p.click('text=ביטול האישור'); await W(500); if ((await saved(sid)).status !== 'review') bad('approve', 'cancelling the approval did not save');
+    }
+  }
+
+  step('keyboard only: Tab to a mark, Enter opens it, Esc closes');
+  {
+    await open(ids.sids[0]); await p.$eval('.pg .hit', e => e.focus()); await p.keyboard.press('Enter'); await W(200);
+    if (!await p.$('.card.on .ed')) bad('keyboard', 'Enter on a focused mark did not open it');
+    await p.keyboard.press('Escape'); await W(150); if (await p.$('.card.on .ed')) bad('keyboard', 'Esc did not close the open mark');
+    const order = await p.evaluate(() => { const f = []; let e = document.querySelector('.pg .hit'); return document.querySelectorAll('.pg .hit').length; });
+  }
+
+  step('accessibility scan (axe-core) of the review screen, with a mark open, in both themes');
+  if (fs.existsSync(L + 'axe-core/axe.min.js')) {
+    for (const th of ['light', 'dark']) {
+      await p.evaluate(t => { document.documentElement.dataset.mytheme = t; }, th);
+      await open(ids.sids[0]); const ks = await keys('הורדה'); if (ks[0]) await sel(ks[0]);
+      await p.addScriptTag({ path: L + 'axe-core/axe.min.js' });
+      const r = await p.evaluate(async () => (await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.map(v => ({ id: v.id, n: v.nodes.length, help: v.help, ex: v.nodes.slice(0, 3).map(x => x.target.join(' ') + ' ' + (x.any[0]?.message || '')).join(' | ') })));
+      r.forEach(v => bad('a11y ' + th, `${v.id} (${v.n}): ${v.help} — ${v.ex}`));
+    }
+  } else console.log('  (axe-core not installed: skipped)');
+
+  step('a phone-sized window');
+  await p.setViewportSize({ width: 390, height: 844 }); await open(ids.sids[0]); await check('phone · open', ids.sids[0]);
+  await p.screenshot({ path: OUT + 'phone-top.png' });
+  { const ks = await keys('הורדה'); if (ks.length) { await sel(ks[0]); await p.screenshot({ path: OUT + 'phone-edit.png' }); const vis = await p.$eval('.card.on .ed', e => { const r = e.getBoundingClientRect(); return r.width > 150 && r.height > 50; }).catch(() => false); if (!vis) bad('phone', 'the open mark editor is not visible'); } }
+  await p.setViewportSize({ width: 1400, height: 1000 });
+
+  console.log('\n' + (problems.length ? `${problems.length} problems:\n` + problems.map((x, i) => `${i + 1}. ${x}`).join('\n') : 'no problems found'));
+  fs.writeFileSync(OUT + 'problems.txt', problems.join('\n'));
+  await b.close();
+})().catch(e => { console.error('FAILED', e.message); console.log(problems.join('\n')); process.exit(1); });

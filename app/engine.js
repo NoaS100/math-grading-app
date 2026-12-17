@@ -493,6 +493,51 @@ G.snapAll = function (res, pageOf) {
   return res;
 };
 
+/* Make one question's result safe to show and to edit, whatever shape Claude's answer came in:
+ * - a deduction with no step (or a step that does not exist) gets the step that really lost those points,
+ *   so changing its amount later changes the right step;
+ * - a deduction on a part the question does not have goes to the part that lost that much, or becomes a note;
+ * - a mark with no place is put beside its part; a box off the page comes back onto it.
+ * heightOf(page) = the page's height in page units (the width is 1000). Returns true if anything changed. */
+G.tidy = function (res, heightOf) {
+  if (!res || !Array.isArray(res.parts)) return false;
+  let changed = false;
+  const loss = new Map();                      // "part|step" → points lost and not yet explained by a mark
+  res.parts.forEach(p => (p.steps || []).forEach((s, j) => loss.set(p.part + '|' + j, Math.max(0, (+s.weight || 0) - (+s.score || 0)))));
+  const marks = res.marks = (res.marks || []).filter(m => m && typeof m === 'object');
+  const ok = m => { const p = res.parts.find(x => x.part === m.part); return p && p.steps?.[m.step ?? 0] ? p : null; };
+  // first the deductions that already say where they belong
+  for (const m of marks) if (m.kind === 'deduct' && m.step != null && ok(m)) { const k = m.part + '|' + m.step; loss.set(k, (loss.get(k) || 0) - (+m.amount || 0)); }
+  const lost = marks.filter(m => m.kind === 'deduct' && (m.step == null || !ok(m))).sort((a, b) => (+b.amount || 0) - (+a.amount || 0));
+  for (const m of lost) {
+    const amt = +m.amount || 0;
+    const inPart = [...loss].filter(([k]) => res.parts.some(p => p.part === m.part) ? k.startsWith(m.part + '|') : true);
+    const pick = inPart.find(([, v]) => Math.abs(v - amt) < 0.01) || inPart.filter(([, v]) => v >= amt - 0.01).sort((a, b) => a[1] - b[1])[0]
+      || (res.parts.some(p => p.part === m.part) ? inPart.sort((a, b) => b[1] - a[1])[0] : null);
+    if (pick) {
+      const [part, j] = pick[0].split('|'); m.part = part; m.step = +j; loss.set(pick[0], pick[1] - amt);
+    } else { m.kind = 'note'; m.fix = m.fix || `−${amt}%`; delete m.amount; m.step = 0; }
+    changed = true;
+  }
+  for (const m of marks) {
+    if (m.kind !== 'deduct' && !res.parts.some(p => p.part === m.part)) { m.part = res.parts[0].part; changed = true; }
+    if (m.kind !== 'deduct' && m.step != null && !ok(m)) { m.step = 0; changed = true; }
+    const part = res.parts.find(p => p.part === m.part) || res.parts[0];
+    if (!m.page) { m.page = part.page || res.firstPage || 1; changed = true; }
+    if (!Array.isArray(m.box) || m.box.length < 4 || m.box.some(v => !isFinite(v))) {
+      const y = +part.y || 200; m.box = [120, y, 420, y + 50]; changed = true;
+    }
+    const H = heightOf?.(m.page) || 1414;
+    let [x0, y0, x1, y1] = m.box.map(Number);
+    if (x1 < x0) [x0, x1] = [x1, x0]; if (y1 < y0) [y0, y1] = [y1, y0];
+    const w = Math.min(Math.max(x1 - x0, 12), 1000), hh = Math.min(Math.max(y1 - y0, 8), H);
+    x0 = Math.max(0, Math.min(x0, 1000 - w)); y0 = Math.max(0, Math.min(y0, H - hh));
+    const nb = [x0, y0, x0 + w, y0 + hh].map(Math.round);
+    if (nb.some((v, i) => v !== m.box[i])) { m.box = nb; changed = true; }
+  }
+  return changed;
+};
+
 /* ------------------------------------------------------------ scoring */
 G.score = function (res) {
   const parts = (res.parts || []).map(p => ({ ...p, steps: (p.steps || []).map(s => ({ ...s })) }));
