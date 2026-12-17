@@ -319,6 +319,9 @@ ${args.comment}
 
 Apply the comment to this paper and grade the question again. Keep everything she did not ask to change,
 including the positions of marks she did not mention.
+EVERY mark you return needs "img" and "box" (pixels). A mark you change (for example an "unclear" mark that
+becomes a "note" or a "deduct") keeps the "img" and "box" of the mark it replaces. When her comment resolves a
+reading, write what changed for the student on the paper: a "note" or "deduct" mark at that place, with "fix".
 If she asks a question rather than asking for a change, answer it in "answer" and return the result unchanged.
 REPLY WITH ONLY ONE JSON OBJECT:
 {"result": { …the full result, same shape and same img + pixel positions as above… },

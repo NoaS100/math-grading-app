@@ -142,10 +142,10 @@ async function vExams() {
   });
   set(main,
     h('div', { class: 'top' },
-      h('div', {}, h('h1', {}, 'המבחנים שלך'), h('p', { class: 'lead' }, 'כל מבחן אומר לך מה השלב הבא. לחצי על הכפתור בכרטיס.')),
+      h('div', {}, h('p', { class: 'hello' }, hello()[0] + ' ', h('span', { class: 'wave' }, hello()[1])), h('h1', {}, 'המבחנים שלך'), h('p', { class: 'lead' }, 'כל מבחן אומר לך מה השלב הבא. לחצי על הכפתור בכרטיס.')),
       h('a', { class: 'btn', href: '#new' }, '+ מבחן חדש')),
     cards.length ? h('div', { class: 'cards' }, cards)
-      : h('div', { class: 'box' }, h('h2', {}, 'עוד אין כאן מבחנים'), h('p', { class: 'lead' }, 'מתחילים ב„מבחן חדש”: מעלים את המחוון, Claude קורא אותו ומסביר איך הבין, ואחר כך מעלים את המבחנים הסרוקים.')),
+      : h('div', { class: 'box', style: 'text-align:center' }, emptyArt(), h('h2', {}, 'עוד אין כאן מבחנים'), h('p', { class: 'lead' }, 'מתחילים ב„מבחן חדש”: מעלים את המחוון, Claude קורא אותו ומסביר איך הבין, ואחר כך מעלים את המבחנים הסרוקים.')),
     h('p', { class: 'small', id: 'usage' }));
   if (A.assets) A.assets.list().then(r => { const mb = (r?.usage?.bytes ?? r?.usage?.usedBytes); if (mb != null && $('usage')) $('usage').textContent = `נפח תמונות שמור: ${Math.round(mb / 1048576)} MB`; }).catch(() => {});
 }
@@ -429,6 +429,23 @@ function applyFinding(r, f) {
   }
   return false;
 }
+/* Claude sometimes returns a changed mark without its place (an unclear mark that became a note): such a mark
+ * would not be drawn at all. Give it the place of the mark it replaces, or of its part. Pixel form, before toPage. */
+function healPositions(res, previous, used, markIndex) {
+  const prevMarks = previous?.marks || [];
+  const partAt = part => (res.parts || []).find(p => p.part === part && p.img != null) || (previous?.parts || []).find(p => p.part === part && p.img != null);
+  (res.marks || []).forEach((m, i) => {
+    if (!m || m.img != null || (m.page != null && Array.isArray(m.box))) return;
+    const twin = (i === markIndex ? prevMarks[markIndex] : null) || prevMarks.find(o => o.part === m.part && o.kind === m.kind && o.img != null && (!m.box || o.box?.[0] === m.box[0])) || prevMarks[i];
+    if (twin?.img != null) { m.img = twin.img; if (!Array.isArray(m.box)) m.box = twin.box; delete m.page; return; }
+    const p = partAt(m.part), v = p ? used[(+p.img || 1) - 1] : used[0]; if (!v) return;
+    m.img = p?.img ?? 1; delete m.page;
+    if (!Array.isArray(m.box)) { const y = +p?.y || v.h * 0.2; m.box = [v.w * 0.42, y - 18, v.w * 0.72, y + 18].map(Math.round); }
+  });
+  for (const n of res.pageNotes || []) if (n && n.img == null && n.page == null) { const p = (res.parts || [])[0]; n.img = p?.img ?? 1; if (n.y == null) n.y = p?.y ?? 100; }
+  if (res.total && res.total.img == null && res.total.page == null && previous?.total) Object.assign(res.total, { img: previous.total.img, box: res.total.box || previous.total.box });
+  return res;
+}
 /* her own words while reviewing, for the comparison */
 const teacherWords = sts => sts.flatMap(s => (s.feedback || []).map(f => f.comment)).filter(Boolean).slice(-40);
 async function viewsFor(stu, pages, q, res) {
@@ -589,7 +606,9 @@ async function vExam(eid) {
       if (!(R.resumeAt && mine)) kids.push(h('div', { class: 'row' }, pilot
         ? h('button', { class: 'btn', onclick: () => run(eid, 2) }, 'בדיקת 2 מבחנים ראשונים')
         : h('button', { class: 'btn' + (ok < Math.min(2, done) ? ' sec' : ''), onclick: () => { R.autoOn = true; run(eid, 1e9); } }, R.paused && mine ? `המשך בדיקה (${left})` : `בדיקת כל השאר (${left})`)));
-    } else kids.push(h('p', { class: 'ok' }, 'כל המבחנים נבדקו.'), h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים'));
+    } else kids.push(ok === st.length
+      ? h('div', { class: 'party' }, h('span', { class: 'stamp', 'aria-hidden': 'true' }, 'A+'), h('div', {}, h('b', {}, 'כל המבחנים אושרו. כל הכבוד! 🎉'), h('div', { class: 'small' }, 'אפשר להעתיק את הציונים למשוב ולהוריד את המבחנים המתוקנים.')))
+      : h('p', { class: 'ok' }, 'כל המבחנים נבדקו.'), h('div', { class: 'row', style: 'margin-top:12px' }, h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים')));
     // the second look, once the class is graded
     const gradedN = st.filter(s => s.results && (s.status === 'review' || s.status === 'approved')).length;
     if (!left && gradedN >= 2 && !(R.running && mine)) {
@@ -598,19 +617,22 @@ async function vExam(eid) {
       const ck = ex.check, names = { compare: 'ההשוואה', reread: 'הקריאה החוזרת' };
       const unfinished = ck?.running && (!R.running);
       kids.push(h('div', { class: 'recheck' },
-        h('h3', {}, 'בדיקה חוזרת לכל הכיתה'),
-        h('p', { class: 'small' }, 'Claude עובר שוב על כל הכיתה ומחפש מקרים חריגים ודברים שהתפספסו. מה שהוא מוצא מופיע במבחן עצמו, ליד הדף, ואת מחליטה אם לתקן. מבחן שנמצא בו משהו חוזר ל„מחכה לך”.'),
-        unfinished ? h('div', { class: 'pause' }, `${names[ck.mode] || 'הבדיקה החוזרת'} לא הסתיימה. `, h('button', { class: 'lnk', onclick: () => runCheck(eid, ck.mode, ck.who, true) }, 'להמשיך מאיפה שנעצרה')) : null,
-        ck?.finished && !ck.running ? h('p', {}, `${names[ck.mode]} האחרונה (${new Date(ck.finished).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}) מצאה ${ck.found ? ck.found + ' דברים לבדוק' : 'שהכל עקבי'}.`) : null,
-        openN ? h('p', {}, h('b', {}, `${openN} דברים לבדוק אצל ${flagged.length} תלמידים. `), h('a', { href: `#paper-${eid}-${flagged[0].id}` }, 'לתלמיד הראשון')) : null,
+        h('h3', {}, 'בדיקה חוזרת: לוודא שלא התפספס כלום'),
+        h('p', {}, 'אחרי שכל המבחנים נבדקו, אפשר לבקש מ־Claude לעבור עליהם שוב ולחפש טעויות בבדיקה.'),
+        h('p', {}, 'Claude ', h('b', {}, 'לא משנה שום ציון לבד'), '. כשהוא מוצא משהו, הוא משאיר לך הודעה כתומה ליד הדף במבחן, ואת מחליטה: לתקן או להשאיר. מבחן שיש בו הודעה כזו יחזור לרשימה כ„מחכה לך”.'),
+        unfinished ? h('div', { class: 'pause' }, `${names[ck.mode] || 'הבדיקה החוזרת'} נעצרה באמצע. `, h('button', { class: 'lnk', onclick: () => runCheck(eid, ck.mode, ck.who, true) }, 'להמשיך מאיפה שנעצרה')) : null,
+        ck?.finished && !ck.running ? h('p', { class: 'ok' }, ck.found ? `✓ ${names[ck.mode]} הסתיימה (${new Date(ck.finished).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}), ונמצאו ${ck.found} דברים לבדוק.` : `✓ ${names[ck.mode]} הסתיימה, ולא נמצא שום דבר חריג.`) : null,
+        openN ? h('p', {}, h('b', {}, `מחכים לך ${openN} דברים לבדוק, אצל ${flagged.length} תלמידים. `), h('a', { href: `#paper-${eid}-${flagged[0].id}` }, 'להתחיל מהתלמיד הראשון ←')) : null,
         h('div', { class: 'step2' },
-          h('button', { class: 'btn blue', onclick: () => runCheck(eid, 'compare') }, '1. השוואה בין כל התלמידים'),
-          h('p', { class: 'small' }, 'מהיר וחסכוני: Claude לא קורא שוב את הדפים. הוא משווה איך נבדקה כל שאלה אצל כולם: אותה טעות עם הורדה שונה, החלטה שלך שלא הוחלה על כולם, כלל שלא הופעל.')),
+          h('h4', {}, 'שלב 1: להשוות בין המבחנים'),
+          h('p', { class: 'small' }, 'Claude בודק שעל אותה טעות כל התלמידים קיבלו אותה הורדה. למשל: אם תלמיד אחד קיבל ‎−5%‎ ותלמיד אחר ‎−3%‎ על אותה טעות בדיוק. ', h('b', {}, 'זה לוקח כמה דקות, ולא מבזבז הרבה מהמנוי.')),
+          h('button', { class: 'btn blue', onclick: () => runCheck(eid, 'compare') }, 'להשוות בין המבחנים')),
         h('div', { class: 'step2' },
+          h('h4', {}, 'שלב 2: לקרוא שוב את המבחנים (לא חובה)'),
+          h('p', { class: 'small' }, 'Claude קורא שוב את מה שהתלמידים כתבו, ומחפש טעויות שפספס בפעם הראשונה. ', h('b', {}, 'זה לוקח הרבה זמן ומשתמש בהרבה מהמנוי'), ', כמו הבדיקה הראשונה. כדאי להשאיר את זה לערב או ללילה: אם המנוי נגמר באמצע, Claude ממשיך לבד כשהוא מתחדש.'),
           h('div', { class: 'row' },
-            flagged.length ? h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'flagged') }, `2. קריאה חוזרת: רק ${flagged.length} התלמידים שנמצא אצלם משהו`) : null,
-            h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'all') }, `${flagged.length ? '' : '2. '}קריאה חוזרת של כל ${gradedN} התלמידים`)),
-          h('p', { class: 'small' }, 'Claude קורא שוב כל שאלה, עם מה שלמד מכל הכיתה, ומחפש מה שהתפספס: טעות בלי הורדה, כתב שנקרא לא נכון, ניקוד שלא מתאים. לכל הכיתה זה לוקח זמן ומשתמש מהמנוי בערך כמו הבדיקה הראשונה. אם המגבלה נגמרת באמצע, זה ממשיך לבד.'))));
+            flagged.length ? h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'flagged') }, `לקרוא שוב רק את ${flagged.length} המבחנים שנמצא בהם משהו`) : null,
+            h('button', { class: 'btn sec', onclick: () => runCheck(eid, 'reread', 'all') }, `לקרוא שוב את כל ${gradedN} המבחנים`)))));
     }
     if (R.paused && mine && !R.running) kids.push(h('div', { class: 'pause' }, R.resumeAt ? 'הגעת למגבלת השימוש של Claude לעכשיו. כל מה שנבדק נשמר.' : R.paused));
     if (R.resumeAt && mine && !R.running) {
@@ -706,7 +728,7 @@ async function vPaper(eid, sid) {
   /* ---------------- state ---------------- */
   const results = stu.results || {};                       // a private copy (getDoc clones), safe to edit
   const pages = await Promise.all(stu.pages.map(pageCanvas));
-  const S = { sel: null, adding: false, undo: [], saveT: null, lay: {}, draft: {}, answers: {}, busy: {} };
+  const S = { sel: null, adding: false, undo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {} };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
@@ -919,6 +941,10 @@ async function vPaper(eid, sid) {
     return h('div', { class: 'ed' }, kids);
   }
 
+  /* a decision or finding she has dealt with: one short line, ticked, out of her way */
+  const doneRow = (title, what, reopen, linkText = 'לשנות') => h('div', { class: 'donerow' },
+    h('span', { class: 'tick', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('b', {}, title + ': '), what),
+    reopen && linkText ? h('button', { class: 'lnk', onclick: reopen }, linkText) : null);
   /* ---------------- the panel beside page n ---------------- */
   function drawPanel(n) {
     const pn = pnEls[n - 1], top = pn.scrollTop, kids = [];
@@ -929,9 +955,13 @@ async function vPaper(eid, sid) {
     for (const r of rs) (r.pending || []).forEach((d, di) => {
       if (partPage(r, d.part) !== n) return;
       const id = `d:${r.q}:${di}`;
+      if (d.chosen != null && !S.reopen[id]) {      // decided: one closed line, like a ticked task
+        kids.push(doneRow(`שאלה ${r.q}, סעיף ${d.part}`, 'החלטת: ' + (d.options?.[d.chosen]?.label || ''), () => { S.reopen[id] = true; drawPanel(n); }));
+        return;
+      }
       kids.push(h('div', { class: 'pend' + (d.chosen == null ? '' : ' done') }, h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${d.part}: `), d.text),
         h('div', { class: 'opts' }, (d.options || []).map((op, j) => h('button', { class: 'opt' + (d.chosen === j ? ' on' : ''),
-          onclick: () => { snapshot(); d.chosen = j; save(); changed(r.q); } }, op.label, h('small', { class: 'ltr' }, `${fmt(op.score)}%`)))),
+          onclick: () => { snapshot(); d.chosen = j; delete S.reopen[id]; save(); changed(r.q); } }, op.label, h('small', { class: 'ltr' }, `${fmt(op.score)}%`)))),
         // none of the options fits: tell Claude in her own words, and it decides this one her way
         h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
           askForm(id, 'למשל: הנימוק מלא, לא מורידים כאן כלום', (t, say) => sendFeedback(r.q, t, null, say, { index: di, decision: d })))));
@@ -942,9 +972,14 @@ async function vPaper(eid, sid) {
       const fp = f.change?.page || (f.change?.fp ? r.marks?.[findMark(r, f.change.fp)]?.page : null) || partPage(r, f.part);
       if (fp !== n && !(n === firstUsed() && !pages[fp - 1])) continue;
       const id = 'f:' + f.id, open = f.state === 'open', proposal = changeText(f);
+      if (!open) {
+        kids.push(doneRow(`בדיקה חוזרת · שאלה ${f.q}${f.part ? ', סעיף ' + f.part : ''}`, f.state === 'fixed' ? 'תוקן: ' + proposal : f.state === 'other' ? 'נשלח ל־Claude' : 'נשאר כמו שהיה',
+          () => { snapshot(); if (f.state === 'fixed') toast('כדי לבטל את התיקון: ↶ ביטול, או לשנות את הסימון ביד.'); f.state = 'open'; save(); changed(f.q); drawBar(); }, f.state === 'fixed' ? null : 'לפתוח שוב'));
+        continue;
+      }
       const close = (state, ok = true) => { snapshot(); f.state = state; save(); changed(f.q); if (ok) drawBar(); };
       kids.push(h('div', { class: 'pend find' + (open ? '' : ' done') },
-        h('p', {}, h('b', {}, `בדיקה חוזרת · שאלה ${f.q}${f.part ? ', סעיף ' + f.part : ''}: `), f.what),
+        h('p', {}, h('b', {}, `Claude בדק שוב ומצא · שאלה ${f.q}${f.part ? ', סעיף ' + f.part : ''}: `), f.what),
         f.why ? h('p', { class: 'small' }, f.why) : null,
         open ? h('div', { class: 'opts' },
           proposal ? h('button', { class: 'opt', onclick: () => {
@@ -1012,6 +1047,7 @@ async function vPaper(eid, sid) {
     if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
     snapshot();
     const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
+    healPositions(out.result, previous, used, markIndex);
     const nr = G.toPage(out.result, used, pgs); G.snapAll(nr, n => pages[n - 1]);
     nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || []; results[q] = nr; S.sel = null; save();
     stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, decision: dec ? dec.decision.text : null, answer: out.answer || '', at: Date.now() }];
@@ -1034,7 +1070,7 @@ async function vPaper(eid, sid) {
     stu.status = 'approved'; await flush(); await patch(sp, { approvedAt: Date.now() });
     const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
     const nx = fresh.find(s => s.status === 'review' && s.id !== sid);
-    toast('המבחן אושר ✓');
+    toast('המבחן אושר ✓'); confetti(nx ? 40 : 110);
     go(nx ? `paper-${eid}-${nx.id}` : 'exam-' + eid);
   }
   async function download(review) {
@@ -1214,12 +1250,47 @@ async function vRules() {
   await draw();
 }
 
+/* a paper with a red tick and a pencil, for empty screens */
+function emptyArt() {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 160 120'); svg.setAttribute('class', 'emptyart'); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = '<rect x="34" y="10" width="78" height="100" rx="6" fill="#fffefb" stroke="#c9d3e2" stroke-width="2" transform="rotate(-6 73 60)"/>'
+    + '<g transform="rotate(-6 73 60)" stroke="#d9e6f5" stroke-width="2"><line x1="44" y1="34" x2="102" y2="34"/><line x1="44" y1="48" x2="102" y2="48"/><line x1="44" y1="62" x2="102" y2="62"/><line x1="44" y1="76" x2="90" y2="76"/></g>'
+    + '<path d="M56 60 l10 11 l22 -26" fill="none" stroke="#cf2328" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<g transform="rotate(38 128 70)"><rect x="122" y="34" width="12" height="54" rx="2" fill="#f2c200"/><polygon points="122,88 134,88 128,102" fill="#f3d7a6"/><polygon points="126,97 130,97 128,102" fill="#2a3550"/><rect x="122" y="30" width="12" height="7" rx="2" fill="#e88fa0"/></g>';
+  return svg;
+}
+/* ------------------------------------------------------------ light / dark */
+const THEMES = [['', '◐', 'לפי המחשב'], ['light', '☀', 'בהיר'], ['dark', '☾', 'כהה']];
+function showTheme() {
+  const t = document.documentElement.dataset.theme || '', [, icon, label] = THEMES.find(x => x[0] === t) || THEMES[0];
+  const b = $('themeBtn'); if (!b) return;
+  b.querySelector('.ti').textContent = icon; b.querySelector('.tl').textContent = label; b.setAttribute('aria-label', 'מצב תצוגה: ' + label + '. לחיצה מחליפה');
+}
+function setTheme(t, keep = true) {
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  try { t ? localStorage.setItem('bodeket-theme', t) : localStorage.removeItem('bodeket-theme'); } catch {}
+  if (keep && A.db) put(path('settings', 'ui'), { theme: t }).catch(() => {});
+  showTheme();
+}
+/* a little celebration */
+function confetti(n = 70) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = h('div', { class: 'confetti', 'aria-hidden': 'true' }), cols = ['#cf2328', '#1f5fbf', '#17844a', '#e07a10', '#f2c200', '#8a5cd6'];
+  for (let i = 0; i < n; i++) box.append(h('i', { style: `left:${Math.random() * 100}%;background:${cols[i % cols.length]};animation-delay:${Math.random() * .35}s;--dx:${(Math.random() - .5) * 240}px;--r:${(Math.random() - .5) * 900}deg` }));
+  document.body.append(box); setTimeout(() => box.remove(), 2600);
+}
+const hello = () => { const hr = new Date().getHours(); return hr < 5 ? ['לילה טוב', '🌙'] : hr < 12 ? ['בוקר טוב', '☕'] : hr < 17 ? ['צהריים טובים', '🌤'] : hr < 21 ? ['ערב טוב', '🌇'] : ['לילה טוב', '🌙']; };
+
 /* ------------------------------------------------------------ start */
 (async () => {
   fetch('rules.md').then(r => r.text()).then(t => { A.bundled = t; if (!A.skill) A.rules = t; }).catch(() => {});
   try { await document.fonts.load('700 20px Assistant'); } catch {}
   const ok = await connect();
   if (!ok) { set(main, h('div', { class: 'msg err' }, 'צריך לפתוח את הדף מתוך Claude, כשאת מחוברת לחשבון שלך.')); return; }
+  $('themeBtn')?.addEventListener('click', () => { const t = document.documentElement.dataset.theme || ''; setTheme(THEMES[(THEMES.findIndex(x => x[0] === t) + 1) % THEMES.length][0]); });
+  showTheme();
+  try { const ui = await getDoc(path('settings', 'ui')); if (ui && ui.theme !== undefined && (ui.theme || '') !== (document.documentElement.dataset.theme || '')) setTheme(ui.theme || '', false); } catch {}
   try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) { A.skill = sk; A.rules = sk.text; } } catch {}
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
   window.addEventListener('beforeunload', e => { if (R.running) { e.preventDefault(); e.returnValue = ''; } });

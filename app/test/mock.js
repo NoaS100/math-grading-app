@@ -59,6 +59,11 @@
       if (/ALREADY GRADED/.test(prompt)) {
         const prev = JSON.parse(prompt.split('<result>\n')[1].split('\n</result>')[0]);
         prev.parts[0].steps[0].score = 0; prev.parts[0].steps[0].why = 'לפי ההערה: אין ניקוד.';
+        const mi = prompt.match(/HER COMMENT IS ABOUT THIS MARK of the earlier result \(marks\[(\d+)\]\)/);
+        if (mi) {   // like the real Claude once did: the mark becomes a note, and its place is left out
+          const m = prev.marks[+mi[1]]; prev.marks[+mi[1]] = { kind: 'note', part: m.part, fix: 'יש לציין את שם המשולש ABM', fixDir: 'rtl' };
+          return { result: prev, answer: 'הסימון הוחלף בהערה בלי הורדה: יש לציין את שם המשולש ABM.', rule: { text: '', general: false } };
+        }
         return { result: prev, answer: 'הורדתי את הניקוד בסעיף הראשון (לפני: מלא, אחרי: 0).', rule: { text: 'על סקיצה בלי חישוב לא נותנים ניקוד חלקי.', general: true } };
       }
       const q = +prompt.match(/TASK: grade question (\d+)/)[1];

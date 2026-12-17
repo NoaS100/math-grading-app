@@ -208,6 +208,33 @@ td.ltr{text-align:right}
 /* the second look */
 .recheck{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.recheck h3{margin:0 0 6px}.step2{margin-top:12px}.step2 .small{margin:6px 0 0}
 .pend.find{background:light-dark(#fde7d9,#4a2b17);color:inherit}
+
+/* light / dark switch */
+.themebtn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid #ffffff38;background:#ffffff14;color:inherit;font-size:15px}
+.themebtn:hover{background:#ffffff26}.themebtn .ti{font-size:18px;line-height:1}
+/* a few friendly touches */
+header{position:relative;overflow:hidden}
+header::after{content:"∫  π  √x  Σ  x²  △  ∞  ½  ∠  f′(x)  ∫  π  √x  Σ  x²  △  ∞  ½";position:absolute;inset-inline-start:180px;top:50%;transform:translateY(-50%) rotate(-3deg);font:700 30px Caveat,cursive;word-spacing:1.1em;white-space:nowrap;opacity:.08;pointer-events:none}
+header .wrap{position:relative;z-index:1}
+.logo b{box-shadow:0 0 0 4px #ffffff1f;transition:transform .3s}.logo:hover b{transform:rotate(-12deg) scale(1.08)}
+.hello{font:700 20px Assistant,sans-serif;color:var(--mute);margin:0 0 6px}
+.hello .wave{display:inline-block;transform-origin:70% 70%;animation:wave 2.4s ease-in-out 1}
+@keyframes wave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(14deg)}20%,40%{transform:rotate(-8deg)}}
+.track{position:relative;overflow:visible}.track i{border-radius:8px;background:linear-gradient(90deg,var(--blue),light-dark(#5b8fe0,#9bc2ff))}
+.track i::after{content:"✏️";position:absolute;margin-top:-6px;margin-inline-start:-4px;font-size:18px}
+.track i[style*="width:0"]::after{display:none}
+.emptyart{display:block;margin:4px auto 14px;width:150px;height:auto}
+.party{background:light-dark(#eaf8ef,#123221);border:1px solid light-dark(#bfe6cc,#24563a);border-radius:16px;padding:16px 18px;display:flex;gap:14px;align-items:center}
+.party .stamp{font:700 34px Caveat,cursive;color:var(--red);border:3px solid var(--red);border-radius:50%;width:64px;height:64px;display:grid;place-items:center;transform:rotate(-12deg);flex:none}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
+.confetti i{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;opacity:.95;animation:fall 1.6s cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes fall{to{transform:translate(var(--dx),105vh) rotate(var(--r));opacity:.9}}
+@media (prefers-reduced-motion:reduce){.hello .wave{animation:none}.confetti{display:none}.track i{transition:none}}
+/* closed decisions: one quiet line with a tick */
+.donerow{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:8px 12px;border-radius:12px;background:var(--card);border:1px dashed var(--line);color:var(--mute);font-size:15px}
+.donerow .tick{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--green);color:#fff;font-size:12px;font-weight:700;flex:none;align-self:center}
+.donerow b{color:var(--ink);font-weight:600}.donerow>span:nth-child(2){flex:1 1 10em}.donerow{flex-wrap:nowrap}.donerow .lnk{margin-inline-start:auto;font-size:14px}
+.recheck h4{margin:0 0 4px;font-size:17px}
 tfoot .avg td{border-top:2px solid var(--line);border-bottom:0;background:var(--card)}
 .small{font-size:14px;color:var(--mute)}
 .ans{background:light-dark(#e8f0fc,#1b2c4a);border-radius:12px;padding:12px 14px;margin-top:10px}
@@ -216,9 +243,13 @@ details summary{cursor:pointer;font-weight:600}
 </style>
 </head>
 <body>
+<script>/* the theme she chose, before the page paints (no flash) */
+try { const t = localStorage.getItem('bodeket-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+</script>
 <header><div class="wrap">
   <a class="logo" href="#exams"><b>✓</b>בודקת</a>
   <nav><a href="#exams" data-n="exams">המבחנים שלי</a><a href="#rules" data-n="rules">הכללים שלי</a></nav>
+  <button class="themebtn" id="themeBtn" type="button" title="בהיר / כהה"><span class="ti" aria-hidden="true">◐</span><span class="tl">לפי המחשב</span></button>
 </div></header>
 <div class="bar2" id="bar"></div>
 <main class="wrap" id="main"><p class="empty"><span class="spin"></span> רגע, טוען…</p></main>
