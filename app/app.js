@@ -345,7 +345,7 @@ async function gradeStudent(ex, rubric, stu, rules) {
     for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
     const used = vs.slice(0, maxImages());
     const statement = (ex.understanding?.questions || []).find(x => x.q === q.q)?.statement;
-    const res = await ask(G.prompt({ q: q.q, points: 100 / nq, rules: A.rules, rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
+    const res = await ask(G.prompt({ q: q.q, points: 100 / nq, rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
       n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); });
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
     G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
@@ -512,7 +512,7 @@ async function runCheck(eid, mode, who, auto) {
         for (let b = 0; b < have.length; b += 25) {            // a big class goes in parts
           R.now = `משווה את שאלה ${q} בין ${have.length} תלמידים (${k + 1} מתוך ${qs.length})`; tick();
           const batch = [...label.entries()].slice(b, b + 25);
-          const out = await ask(G.comparePrompt({ q, rules: A.rules, rubric: G.rubricSection(rubric, q), sessionRules: rules, examNotes: notes, statement: statementOf(q), teacher: teacherWords(sts),
+          const out = await ask(G.comparePrompt({ q, rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), sessionRules: rules, examNotes: notes, statement: statementOf(q), teacher: teacherWords(sts),
             students: batch.map(([l, s]) => ({ label: l, approved: s.status === 'approved', result: G.compact(s.results[q]) })) }), [], R.ctl.signal,
             n => { R.now = `משווה את שאלה ${q} בין ${have.length} תלמידים (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); });
           const by = new Map();
@@ -541,7 +541,7 @@ async function runCheck(eid, mode, who, auto) {
           pages = pages || await Promise.all(s.pages.map(pageCanvas));
           const { pgs, used } = await viewsFor(s, pages, q, res); if (!used.length) { prog.done.push(key); continue; }
           const previous = G.toPixels(res, used);
-          const out = await ask(G.rereadPrompt({ q, points: 100 / (G.grade(s.results, s.track, ex.track).track === 'full' ? 5 : 3), rules: A.rules, rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
+          const out = await ask(G.rereadPrompt({ q, points: 100 / (G.grade(s.results, s.track, ex.track).track === 'full' ? 5 : 3), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
             sessionRules: rules, examNotes: notes, statement: statementOf(q), previous, classNotes: classNotes(sts, q, s.id) }), used.map(v => v.blob), R.ctl.signal,
             n => { R.now = `קורא שוב: ${s.name}, שאלה ${q} (${k + 1} מתוך ${targets.length}) · ${secs(n)}`; R.onNow?.(); });
           const items = [];
@@ -1122,7 +1122,7 @@ async function vPaper(eid, sid) {
     const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
     const previous = G.toPixels(res, used);
     const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
-    const out = await ask(G.feedbackPrompt({ q, points: 100 / (track() === 'full' ? 5 : 3), rules: A.rules, rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
+    const out = await ask(G.feedbackPrompt({ q, points: 100 / (track() === 'full' ? 5 : 3), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
       sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
       mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
       decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick);
@@ -1222,6 +1222,7 @@ async function paperPdf(ex, s) {      // the corrected paper, as the student get
 }
 
 /* ------------------------------------------------------------ screen: grades table */
+const topicOf = (ex, q) => (ex.understanding?.questions || []).find(x => String(x.q) === String(q))?.topic || '';
 async function vTable(eid) {
   const ex = await getDoc(path('exams', eid));
   if (!ex) return go('exams');

@@ -136,6 +136,50 @@ G.docxText = async function (file) {
   }
   return w(xml.documentElement).replace(/[ \u00a0]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 };
+/* Only the rules a question needs. Her rules are sent with every question of every paper, so sections that
+ * belong to another topic are left out: calculus rules for a geometry question, proof rules for calculus.
+ * Nothing is reworded; a section is either sent whole or not at all. Anything this cannot place is sent. */
+const CALC = /calculus|sketch|domain|extrem|integral|interval|concavit|derivative|transformation|asymptot|tangent|חדו|סקיצ|תחום הגדרה|קיצון|אינטגר|קעור|נגזר|משיק|אסימפט/i;
+const GEO = /geometr|proofs?\b|גאומ|גיאומ|הוכח/i;
+G.topicKinds = function (topic) {                   // the question's topic → which topic rules it needs
+  const t = String(topic || '');
+  if (!t.trim()) return null;                        // unknown: send everything
+  const k = {
+    calc: /חדו|פונקצי|נגזר|אינטגר|חקיר|קיצון|משיק|אסימפט|גרף|calcul|function|integral|derivative/i.test(t),
+    geo: /גאומ|גיאומ|הוכח|משולש|מרובע|מעגל|טריג|זווית|geometr|trig|triangle|circle|proof/i.test(t),
+  };
+  return k;
+};
+G.rulesFor = function (rules, topic) {
+  const k = G.topicKinds(topic);
+  if (!k || !rules || !/^## /m.test(rules)) return rules;
+  const lines = rules.split('\n'), out = [];
+  let h2 = 'general', cur = 'general', drop = false, dropped = 0;
+  const skip = kind => kind === 'contents' || kind === 'chat' || (kind === 'calc' && !k.calc) || (kind === 'geo' && !k.geo);
+  for (const line of lines) {
+    let m;
+    if ((m = line.match(/^## (.*)/))) {
+      const t = m[1];
+      h2 = /^contents\b|^תוכן/i.test(t) ? 'contents'
+        : /reporting to the teacher in chat/i.test(t) ? 'chat'
+        : GEO.test(t) ? 'geo'
+        : /functions|sketch|פונקצי/i.test(t) && !/deduction|הורד/i.test(t) ? 'calc' : 'general';
+      cur = h2; drop = skip(cur);
+      if (drop && h2 === 'chat') { out.push(line); drop = true; cur = 'chat'; continue; }   // keep the heading: the decisions under it stay
+    } else if ((m = line.match(/^### (.*)/))) {
+      const t = m[1];
+      cur = h2 === 'chat' ? (CALC.test(t) ? 'calc' : 'general')
+        : h2 === 'general' ? (GEO.test(t) ? 'geo' : CALC.test(t) ? 'calc' : 'general') : h2;
+      if (h2 === 'contents') cur = 'contents';
+      drop = skip(cur);
+    }
+    if (drop) { dropped += line.length + 1; continue; }
+    out.push(line);
+  }
+  const text = out.join('\n');
+  return dropped ? text + `\n\n(Rules for other topics were left out: this question is about "${topic}".)` : text;
+};
+
 G.rubricSection = function (text, q) {           // the general rules + one question's section
   const head = text.split(/\n(?=שאלה 1\s*[–-])/)[0];
   const re = new RegExp(`(^|\\n)שאלה ${q}\\s*[–-][\\s\\S]*?(?=\\nשאלה ${q + 1}\\s*[–-]|\\nיומן החלטות|$)`);
