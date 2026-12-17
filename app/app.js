@@ -110,13 +110,13 @@ const secs = n => n < 60 ? `${n} שניות` : `${Math.floor(n / 60)}:${String(n
 const maxImages = () => Math.max(2, A.lim?.images?.maxCount || 20);
 
 /* ------------------------------------------------------------ routing */
-const views = { exams: vExams, new: vNew, setup: vSetup, exam: vExam, paper: vPaper, table: vTable, rules: vRules };
+const views = { exams: vExams, new: vNew, setup: vSetup, exam: vExam, paper: vPaper, table: vTable, rules: vRules, students: vStudents, student: vStudent };
 let leave = null, leaveWide = false;
 async function route() {
   if (leave) { try { leave(); } catch {} leave = null; }
   if (leaveWide) { main.classList.remove('wide'); leaveWide = false; }
   const [name, ...args] = (location.hash.slice(1) || 'exams').split('-');
-  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.n === (name === 'rules' ? 'rules' : 'exams')));
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.n === (name === 'rules' ? 'rules' : /^students?$/.test(name) ? 'students' : 'exams')));
   set(main, h('p', { class: 'empty' }, h('span', { class: 'spin' }), ' רגע, טוען…'));
   window.scrollTo(0, 0);
   if (!A.db) return;
@@ -137,7 +137,7 @@ async function vExams() {
       : ok === st.length ? ['s-done', 'כל המבחנים אושרו', 'לטבלת הציונים', 'table-' + e.id]
       : ['s-wait', `${ok} מתוך ${st.length} אושרו`, 'להמשיך', 'exam-' + e.id];
     return h('div', { class: 'exam ' + cls },
-      h('h3', {}, e.title || 'מבחן'), h('div', { class: 'meta' }, [e.cls, heDate(e.date), st.length ? `${st.length} תלמידים` : ''].filter(Boolean).join(' · ')),
+      h('h3', {}, e.title || 'מבחן'), h('div', { class: 'meta' }, [unitsText(e.units), e.cls, heDate(e.date), st.length ? `${st.length} תלמידים` : ''].filter(Boolean).join(' · ')),
       h('div', { class: 'status' }, h('span', { class: 'dot' }), text),
       h('a', { class: 'btn', href: '#' + to }, btn));
   });
@@ -164,7 +164,8 @@ function vNew() {
     h('div', { class: 'big' }, 'המחוון'), h('div', {}, 'קובץ Word ‏(docx) עם הפתרון, החלוקה לסעיפים וההורדות'), fn,
     h('input', { type: 'file', accept: '.docx,.txt,.md', onchange: e => { file = e.target.files[0]; fn.textContent = file ? '✓ ' + file.name : ''; drop.classList.toggle('has', !!file); go_.disabled = !file; } }));
   const title = h('input', { id: 'exName', placeholder: 'למשל: מתכונת 1' });
-  const cls = h('input', { id: 'exClass', placeholder: 'למשל: יא5' });
+  const cls = h('input', { id: 'exClass', placeholder: 'למשל: קבוצת 5 יח׳ יא' });
+  const units = unitsSelect('exUnits', A.lastUnits || '');
   const date = h('input', { id: 'exDate', type: 'date', value: today() });
   const go_ = h('button', { class: 'btn', disabled: true, onclick: start }, 'Claude, תקרא את המחוון');
   async function start() {
@@ -184,7 +185,8 @@ function vNew() {
       const u = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText, examImages: imgs.length }), imgs, undefined, n => say(`עברו ${secs(n)}`));
       const id = newId();
       await put(path('exams', id, 'files', 'rubric'), { text: text.slice(0, 240000) });
-      await put(path('exams', id), { id, title: title.value.trim() || u.title || 'מבחן', cls: cls.value.trim(), date: date.value, created: Date.now(), status: 'setup', understanding: u, notes: [] });
+      A.lastUnits = units.value; put(path('settings', 'units'), { last: units.value }).catch(() => {});
+      await put(path('exams', id), { id, title: title.value.trim() || u.title || 'מבחן', cls: cls.value.trim(), units: units.value, date: date.value, created: Date.now(), status: 'setup', understanding: u, notes: [] });
       go('setup-' + id);
     } catch (e) {
       console.error(e); msg.className = 'msg err'; set(msg, e.mine || errText(e)); go_.disabled = false;
@@ -193,10 +195,11 @@ function vNew() {
   set(main,
     h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ מבחן חדש'),
     h('h1', {}, 'מבחן חדש'),
-    h('p', { class: 'lead' }, 'ממלאים שם וכיתה, ומעלים את המחוון. אם יש, מעלים גם את השאלון: כך Claude יודע בדיוק מה נשאל. Claude יקרא ויראה לך איך הבין, לפני שהוא בודק מבחן אחד.'),
+    h('p', { class: 'lead' }, 'ממלאים שם, בוחרים לאיזו רמה השאלון, ומעלים את המחוון. אם יש, מעלים גם את השאלון: כך Claude יודע בדיוק מה נשאל. Claude יקרא ויראה לך איך הבין, לפני שהוא בודק מבחן אחד.'),
     h('div', { class: 'row', style: 'margin-top:22px;gap:18px' },
       h('div', { class: 'field' }, h('label', { for: 'exName' }, 'שם המבחן'), title),
-      h('div', { class: 'field' }, h('label', { for: 'exClass' }, 'כיתה'), cls),
+      h('div', { class: 'field' }, h('label', { for: 'exUnits' }, 'שאלון של'), units),
+      h('div', { class: 'field' }, h('label', { for: 'exClass' }, 'קבוצה (לא חובה)'), cls),
       h('div', { class: 'field' }, h('label', { for: 'exDate' }, 'תאריך'), date)),
     h('div', { class: 'drops' }, drop, drop2),
     h('div', { class: 'row' }, go_), msg);
@@ -577,12 +580,18 @@ async function vExam(eid) {
   if (!ex) return go('exams');
   if (ex.status !== 'ready') return go('setup-' + eid);
   let st = [];
-  const listBox = h('div', { class: 'students' }), progBox = h('div', { class: 'prog' }), upMsg = h('div', { class: 'msg' });
+  const missBox = h('div'), listBox = h('div', { class: 'students' }), progBox = h('div', { class: 'prog' }), upMsg = h('div', { class: 'msg' });
   const grade = s => G.grade(s.results, s.track, ex.track).round;
   async function refresh() {
     st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
     Object.assign(ex, await getDoc(path('exams', eid)) || {});
     draw();
+    const people = await list(path('people')).catch(() => []), has = new Set(st.map(s => s.pid));
+    const miss = ex.units ? people.filter(p => p.active !== false && p.units === ex.units && !has.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'he')) : [];
+    set(missBox, !ex.units ? h('div', { class: 'msg warn', style: 'margin-top:14px' }, 'לאיזו רמה השאלון הזה? כך בודקת יודעת אילו תלמידים צריכים להיות כאן. ',
+        ['5', '4', '3'].map(u => h('button', { class: 'btn sec', style: 'margin-inline-start:6px', onclick: async () => { await patch(path('exams', eid), { units: u }); for (const s of st) { const pr = people.find(x => x.id === s.pid); if (pr && !pr.units) await patch(path('people', pr.id), { units: u, unitsLog: [{ units: u, date: today() }] }); } refresh(); } }, unitsText(u))))
+      : miss.length && st.length ? h('p', { class: 'small miss' }, `עוד לא הועלו מבחנים של ${miss.length === 1 ? 'תלמיד אחד' : miss.length + ' תלמידים'} מהקבוצה של ${unitsText(ex.units)}: `,
+        miss.map((p, i) => [i ? ', ' : '', h('a', { href: '#student-' + p.id }, p.name)]), '. אם מישהו לא נבחן, אפשר להתעלם.') : null);
   }
   function draw() {
     set(listBox, st.map(s => {
@@ -646,14 +655,52 @@ async function vExam(eid) {
     }
     set(progBox, kids);
   }
+  // which student is each file? exact names go straight in; anything unsure is shown to her first
   async function upload(files) {
     if (!A.assets) { upMsg.className = 'msg err'; set(upMsg, 'אין אפשרות לשמור קבצים בתצוגה הזו.'); return; }
     const fs = [...files].filter(f => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png)$/i.test(f.name));
+    if (!fs.length) return;
+    await syncPeople();
+    const people = await list(path('people')).catch(() => []);
+    const plan = fs.map(f => { const m = matchPerson(f.name, people); return { f, name: niceName(f.name), m, pid: m?.sure ? m.p.id : m ? m.p.id : 'new' }; });
+    const had = new Set(st.map(s => s.pid).filter(Boolean));
+    const doubt = x => !x.m?.sure || (x.pid !== 'new' && x.pid !== 'skip' && (had.has(x.pid) || (ex.units && unitsOf(people, x.pid) && unitsOf(people, x.pid) !== ex.units)));
+    if (!people.length || !plan.some(doubt)) return send(plan, people);
+    upMsg.className = '';
+    const rows = plan.map(x => {
+      const note = h('div', { class: 'small' });
+      const opts = [['new', `תלמיד חדש: ${x.name}`], ['skip', 'לא להעלות את הקובץ הזה'],
+        ...rankPeople(x.f.name, people).map(p => [p.id, p.name + (p.units && p.units !== ex.units ? ` (${unitsText(p.units)})` : '') + (p.active === false ? ' · לא בקבוצה' : '')])];
+      const sel = h('select', { 'aria-label': 'של מי הקובץ ' + x.f.name, onchange: () => { x.pid = sel.value; say(); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === x.pid }, t)));
+      function say() {
+        const u = unitsOf(people, x.pid);
+        set(note, x.pid === 'new' ? (x.m ? '' : 'לא מצאתי תלמיד בשם הזה. ייפתח פרופיל חדש.')
+          : x.pid === 'skip' ? ''
+          : had.has(x.pid) ? '⚠ כבר יש לתלמיד הזה מבחן כאן. אם זה אותו מבחן, עדיף לא להעלות שוב.'
+          : ex.units && u && u !== ex.units ? `⚠ בפרופיל רשום ${unitsText(u)}, והשאלון הזה של ${unitsText(ex.units)}. אם עבר רמה, אפשר לעדכן בפרופיל שלו.`
+          : !x.m?.sure && x.pid === x.m?.p.id ? 'השם לא זהה בדיוק. כדאי לוודא שזה התלמיד הנכון.' : '');
+        row.classList.toggle('doubt', !!note.textContent);
+      }
+      const row = h('div', { class: 'mrow' }, h('span', { class: 'fname' }, '📄 ' + x.f.name), h('span', { 'aria-hidden': 'true' }, '←'), sel, note);
+      say(); return row;
+    });
+    set(upMsg, h('div', { class: 'match' },
+      h('h3', {}, 'של מי כל מבחן?'),
+      h('p', { class: 'small' }, 'בדקתי את שמות הקבצים מול רשימת התלמידים. מה שמסומן בכתום כדאי לבדוק. אפשר לשנות בכל שורה.'),
+      rows,
+      h('div', { class: 'row', style: 'margin-top:14px' },
+        h('button', { class: 'btn', onclick: () => send(plan, people) }, 'להעלות'),
+        h('button', { class: 'lnk', onclick: () => set(upMsg) }, 'ביטול'))));
+  }
+  async function send(plan, people) {
+    const fs = plan.filter(x => x.pid !== 'skip');
     let order = st.reduce((m, s) => Math.max(m, s.order || 0), 0);
     upMsg.className = 'msg';
-    for (const [k, f] of fs.entries()) {
-      const id = newId(), sp = path('exams', eid, 'students', id), pages = [];
-      const name = f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+    for (const [k, x] of fs.entries()) {
+      const f = x.f, id = newId(), sp = path('exams', eid, 'students', id), pages = [];
+      let pid = x.pid, name = x.name;
+      if (pid === 'new') pid = await newPerson({ name, units: ex.units || '' });
+      else name = people.find(p => p.id === pid)?.name || name;
       try {
         const keep = async c => {
           const blob = await G.jpeg(c, 4.2e6, 0.72);
@@ -664,7 +711,7 @@ async function vExam(eid) {
         const say = (i, n) => set(upMsg, h('span', { class: 'spin' }), ` מעלה ${k + 1} מתוך ${fs.length}: ${name}, דף ${i}${n ? ' מתוך ' + n : ''}`);
         if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) await G.pdfEach(f, async (c, i, n) => { say(i, n); await keep(c); });
         else { say(1); await keep(await G.imagePage(f)); }
-        await put(sp, { id, name, order: ++order, created: Date.now(), status: 'new', pages, results: {} });
+        await put(sp, { id, name, pid, order: ++order, created: Date.now(), status: 'new', pages, results: {} });
       } catch (e) {
         console.error(e);
         upMsg.className = 'msg err'; set(upMsg, `לא הצלחתי להעלות את ${f.name}. ${e?.code === 'quota_exceeded' ? 'נגמר המקום לשמירת תמונות.' : 'אולי הקובץ פגום?'}`);
@@ -675,15 +722,15 @@ async function vExam(eid) {
     set(upMsg, `✓ הועלו ${fs.length} מבחנים.`);
   }
   const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); upload(e.dataTransfer.files); } },
-    h('div', { class: 'big' }, 'מבחנים סרוקים'), h('div', {}, 'קובץ PDF אחד לכל תלמיד. שם הקובץ יהיה שם התלמיד.'),
+    h('div', { class: 'big' }, 'מבחנים סרוקים'), h('div', {}, `קובץ PDF אחד לכל תלמיד, בשם התלמיד.${ex.units ? ` רק תלמידים של ${unitsText(ex.units)}.` : ''}`),
     h('div', { class: 'small' }, 'אפשר לבחור כמה קבצים ביחד, או לגרור אותם לכאן.'),
     h('input', { type: 'file', multiple: true, accept: '.pdf,image/*', onchange: e => upload(e.target.files) }));
   set(main,
     h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', ex.title),
-    h('div', { class: 'top' }, h('div', {}, h('h1', {}, ex.title), h('p', { class: 'lead' }, [ex.cls, heDate(ex.date), ex.track === 'full' ? '5 שאלות' : '3 שאלות'].filter(Boolean).join(' · '))),
+    h('div', { class: 'top' }, h('div', {}, h('h1', {}, ex.title), h('p', { class: 'lead' }, [unitsText(ex.units), ex.cls, heDate(ex.date), ex.track === 'full' ? '5 שאלות' : '3 שאלות'].filter(Boolean).join(' · '))),
       h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#setup-' + eid }, 'המחוון'), h('a', { class: 'btn sec', href: '#table-' + eid }, 'טבלת ציונים'))),
     progBox, h('div', { class: 'drops' }, drop), upMsg,
-    h('h2', { style: 'margin:26px 0 12px' }, 'התלמידים'), listBox,
+    h('h2', { style: 'margin:26px 0 12px' }, 'התלמידים'), listBox, missBox,
     h('div', { style: 'margin-top:40px' }, sure('מחיקת המבחן כולו (כולל הדפים הסרוקים)', async () => {
       stop(); const all = await list(path('exams', eid, 'students'));
       for (const s of all) { if (A.assets) for (const p of s.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(path('exams', eid, 'students', s.id)); }
@@ -702,7 +749,8 @@ async function vPaper(eid, sid) {
   if (!ex || !stu) return go('exam-' + eid);
   const all = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
   const idx = all.findIndex(s => s.id === sid), prev = all[idx - 1], next = all[idx + 1];
-  const crumbs = h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ ', stu.name);
+  const crumbs = h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ ', stu.name,
+    stu.pid ? h('a', { class: 'toprof', href: '#student-' + stu.pid }, 'כל המבחנים של התלמיד ←') : null);
   const nav = h('div', { class: 'row' },
     prev ? h('a', { class: 'btn sec', href: `#paper-${eid}-${prev.id}` }, '→ הקודם') : null,
     next ? h('a', { class: 'btn sec', href: `#paper-${eid}-${next.id}` }, 'הבא ←') : null);
@@ -1114,11 +1162,33 @@ async function saveFile(filename, blob) {
   const a = h('a', { href: URL.createObjectURL(blob), download: filename }); document.body.append(a); a.click(); a.remove();
 }
 
+async function paperPdf(ex, s) {      // the corrected paper, as the student gets it
+  const pages = await Promise.all(s.pages.map(pageCanvas));
+  const rs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q);
+  const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
+  const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
+  let first = 1; for (let i = 1; i <= pages.length; i++) if (on(i).length) { first = i; break; }
+  const gr = G.grade(s.results, s.track, ex.track);
+  const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%`) };
+  const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null }).canvas);
+  const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`] });
+  const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${s.name}`);
+  canv.forEach(c => c.width = 0);
+  return bytes;
+}
+
 /* ------------------------------------------------------------ screen: grades table */
 async function vTable(eid) {
   const ex = await getDoc(path('exams', eid));
   if (!ex) return go('exams');
-  const st = (await list(path('exams', eid, 'students'))).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  await syncPeople();
+  const people = new Map((await list(path('people')).catch(() => [])).map(p => [p.id, p]));
+  const home = s => people.get(s.pid)?.homeroom || '';
+  const ui = await getDoc(path('settings', 'table')).catch(() => null);
+  const byHome = ui?.order === 'home';
+  const abc = (a, b) => a.name.localeCompare(b.name, 'he');
+  const st = (await list(path('exams', eid, 'students'))).sort(byHome ? (a, b) => (home(a) || 'תתת').localeCompare(home(b) || 'תתת', 'he') || abc(a, b) : abc);
+  const setOrder = async o => { await put(path('settings', 'table'), { order: o }); route(); };
   const qn = [...new Set(st.flatMap(s => Object.keys(s.results || {}).map(Number)))].sort((a, b) => a - b);
   const g = s => (s.status === 'review' || s.status === 'approved') ? G.grade(s.results, s.track, ex.track).round : null;
   const out = h('div');
@@ -1134,17 +1204,7 @@ async function vTable(eid) {
     zipBtn.disabled = true; const zip = new JSZip();
     for (const [k, s] of ok.entries()) {
       zipBtn.textContent = `מכין ${k + 1} מתוך ${ok.length}…`;
-      const pages = await Promise.all(s.pages.map(pageCanvas));
-      const rs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q);
-      const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
-      const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
-      let first = 1; for (let i = 1; i <= pages.length; i++) if (on(i).length) { first = i; break; }
-      const gr = G.grade(s.results, s.track, ex.track);
-      const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%`) };
-      const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null }).canvas);
-      const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`] });
-      zip.file(`${s.name}.pdf`, await G.pdf([...canv, ...sum], `${ex.title} ${s.name}`));
-      canv.forEach(c => c.width = 0);
+      zip.file(`${s.name}.pdf`, await paperPdf(ex, s));
     }
     zipBtn.textContent = 'מכין קובץ…';
     await saveFile(`${ex.title} - מבחנים מתוקנים.zip`, await zip.generateAsync({ type: 'blob' }));
@@ -1153,18 +1213,22 @@ async function vTable(eid) {
   const notAll = st.some(s => s.status !== 'approved');
   const graded = st.filter(s => g(s) != null);
   const avg = xs => xs.length ? fmt(Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10) : '';
-  const avgRow = () => h('tfoot', {}, h('tr', { class: 'avg' }, h('td', { 'data-l': '' }, h('b', {}, 'ממוצע הכיתה')),
+  const avgRow = () => h('tfoot', {}, h('tr', { class: 'avg' }, h('td', { 'data-l': '' }, h('b', {}, 'ממוצע')), byHome ? h('td', {}, '') : null,
     qn.map(q => { const xs = graded.filter(s => s.results?.[q]?.parts).map(s => G.score(s.results[q]).pct); return h('td', { class: 'ltr', 'data-l': 'שאלה ' + q }, xs.length ? avg(xs) + '%' : ''); }),
     h('td', { 'data-l': 'ציון' }, h('b', {}, avg(graded.map(g)))), h('td', {}, '')));
   set(main,
     h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ טבלת ציונים'),
     h('h1', {}, 'טבלת ציונים'),
-    h('p', { class: 'lead' }, 'הציון מעוגל כלפי מעלה. התלמידים מסודרים לפי א״ב, כמו במשוב.'),
+    h('p', { class: 'lead' }, 'הציון מעוגל כלפי מעלה. בחרי את הסדר שבו התלמידים מופיעים במשוב, כדי שההדבקה תתאים.'),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'סדר התלמידים' }, h('span', {}, 'סדר: '),
+      h('button', { class: byHome ? '' : 'on', 'aria-pressed': String(!byHome), onclick: () => setOrder('abc') }, 'כל הקבוצה לפי א״ב'),
+      h('button', { class: byHome ? 'on' : '', 'aria-pressed': String(byHome), onclick: () => setOrder('home') }, 'לפי כיתת אם, ובתוכה א״ב')),
+    byHome && st.some(s => !home(s)) ? h('p', { class: 'small' }, 'לחלק מהתלמידים לא רשומה כיתת אם, והם בסוף. אפשר להוסיף אותה ב„התלמידים שלי”.') : null,
     notAll ? h('div', { class: 'msg warn' }, 'יש מבחנים שעוד לא אישרת. הציון שלהם עלול להשתנות.') : null,
     h('div', { class: 'box scroll', style: 'margin-top:20px' }, h('table', { class: 'stack' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'שם'), qn.map(q => h('th', {}, 'שאלה ' + q)), h('th', {}, 'ציון'), h('th', {}, 'מצב'))),
+      h('thead', {}, h('tr', {}, h('th', {}, 'שם'), byHome ? h('th', {}, 'כיתת אם') : null, qn.map(q => h('th', {}, 'שאלה ' + q)), h('th', {}, 'ציון'), h('th', {}, 'מצב'))),
       h('tbody', {}, st.map(s => h('tr', {},
-        h('td', {}, h('a', { href: `#paper-${eid}-${s.id}` }, s.name)),
+        h('td', {}, h('a', { href: `#paper-${eid}-${s.id}` }, s.name)), byHome ? h('td', { 'data-l': 'כיתת אם' }, home(s)) : null,
         qn.map(q => h('td', { class: 'ltr' }, s.results?.[q]?.parts ? fmt(G.score(s.results[q]).pct) + '%' : '')),
         h('td', {}, h('b', {}, g(s) ?? '')), h('td', {}, (ST[s.status] || ST.new)[1])))),
       avgRow())),
@@ -1175,6 +1239,228 @@ async function vTable(eid) {
       zipBtn),
     h('p', { class: 'small' }, `במשוב: פותחים את הזנת הציונים של המבחן, לוחצים על התא של התלמיד הראשון ומדביקים (${KEY}V). כדאי לוודא שהסדר זהה.`),
     out);
+}
+
+/* ------------------------------------------------------------ students (people) across exams */
+// A person is one student of hers. An exam paper points to its person by pid.
+// The level (units) belongs to the person and can change during the year; each exam keeps its own level.
+const unitsText = u => u ? `${u} יח׳` : '';
+function unitsSelect(id, value) {
+  return h('select', { id }, h('option', { value: '' }, 'לבחור…'), ['5', '4', '3'].map(u => h('option', { value: u, selected: u === String(value) }, unitsText(u))));
+}
+const norm = t => (t || '').replace(/\.(pdf|jpe?g|png)$/i, '').replace(/[_\-.,()]+/g, ' ').replace(/["'״׳`]/g, '').replace(/\s+/g, ' ').trim();
+const niceName = file => norm(file) || 'תלמיד';
+const toks = t => norm(t).split(' ').filter(w => w && !/\d/.test(w));
+const unitsOf = (people, pid) => people.find(p => p.id === pid)?.units || '';
+function nameScore(file, p) {
+  if (norm(file) === norm(p.name)) return 1;
+  const f = toks(file), n = toks(p.name);
+  if (!n.length || !f.length) return 0;
+  const hit = n.filter(w => f.includes(w)).length;
+  return hit === n.length ? 0.9 + n.length / 100 : hit / Math.max(n.length, f.length);
+}
+const rankPeople = (file, people) => [...people].sort((a, b) => nameScore(file, b) - nameScore(file, a) || (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, 'he'));
+function matchPerson(file, people) {
+  const sc = people.map(p => [p, nameScore(file, p)]).filter(x => x[1] >= 0.5).sort((a, b) => b[1] - a[1]);
+  if (!sc.length) return null;
+  const tie = sc[1] && sc[1][1] === sc[0][1];
+  return { p: sc[0][0], sure: sc[0][1] >= 0.9 && !tie };
+}
+async function newPerson(d) {
+  const id = newId();
+  await put(path('people', id), { id, name: d.name, units: d.units || '', homeroom: d.homeroom || '', notes: '', active: true, created: Date.now(), unitsLog: d.units ? [{ units: d.units, date: today() }] : [] });
+  return id;
+}
+// papers from before profiles existed: give each one its person, by exact name, or a new person
+let synced = 0;
+async function syncPeople(force) {
+  if (!force && Date.now() - synced < 15000) return;
+  synced = Date.now();
+  const people = await list(path('people')).catch(() => []);
+  const byName = new Map(people.map(p => [norm(p.name), p]));
+  for (const ex of await list(path('exams')).catch(() => [])) {
+    for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) {
+      if (s.pid) continue;
+      let p = byName.get(norm(s.name));
+      if (!p) { const id = await newPerson({ name: s.name, units: ex.units || '' }); p = { id, name: s.name }; byName.set(norm(s.name), p); }
+      await patch(path('exams', ex.id, 'students', s.id), { pid: p.id });
+    }
+  }
+}
+// every paper of one person, newest first, with what is needed to show it
+async function papersOf(pid) {
+  const out = [];
+  for (const ex of await list(path('exams')).catch(() => [])) {
+    for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) {
+      if (s.pid !== pid) continue;
+      const done = s.status === 'review' || s.status === 'approved';
+      const gr = done ? G.grade(s.results, s.track, ex.track) : null;
+      const qs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q)
+        .map(r => ({ q: r.q, pct: G.score(r).pct, topic: (ex.understanding?.questions || []).find(x => String(x.q) === String(r.q))?.topic || '', r }));
+      out.push({ ex, s, done, grade: gr?.round ?? null, qs });
+    }
+  }
+  return out.sort((a, b) => (b.ex.date || '').localeCompare(a.ex.date || '') || (b.ex.created || 0) - (a.ex.created || 0));
+}
+
+/* ------------------------------------------------------------ screen: my students */
+async function vStudents(tab) {
+  await syncPeople(true);
+  const people = (await list(path('people'))).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  const counts = new Map();
+  for (const ex of await list(path('exams')).catch(() => []))
+    for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) if (s.pid) counts.set(s.pid, (counts.get(s.pid) || 0) + 1);
+  const away = tab === 'away';
+  const shown = people.filter(p => (p.active === false) === away);
+  const levels = [...new Set(people.filter(p => p.active !== false).map(p => p.units).filter(Boolean))].sort().reverse();
+  const msg = h('div', { class: 'msg' });
+  const name = h('input', { id: 'pName', placeholder: 'שם פרטי ושם משפחה' });
+  const units = unitsSelect('pUnits', A.lastUnits || levels[0] || '');
+  const home = h('input', { id: 'pHome', placeholder: 'למשל: יא3' });
+  const add = async () => {
+    const n = name.value.trim(); if (!n) { name.focus(); return; }
+    if (people.some(p => norm(p.name) === norm(n))) { msg.className = 'msg warn'; set(msg, 'יש כבר תלמיד בשם הזה ברשימה.'); return; }
+    await newPerson({ name: n, units: units.value, homeroom: home.value.trim() }); toast('✓ נוסף לרשימה'); route();
+  };
+  const many = h('textarea', { rows: 5, placeholder: 'שם בכל שורה. אפשר להדביק עמודת שמות ממשוב.' });
+  const addMany = async () => {
+    const names = many.value.split('\n').map(l => l.split('\t')[0].trim()).filter(Boolean);
+    let n = 0; const have = new Set(people.map(p => norm(p.name)));
+    for (const x of names) if (!have.has(norm(x))) { await newPerson({ name: x, units: units.value }); have.add(norm(x)); n++; }
+    const dup = names.length - n;
+    toast(`✓ ${n === 1 ? 'נוסף תלמיד אחד' : `נוספו ${n} תלמידים`}${dup ? ` (${dup === 1 ? 'אחד כבר היה' : dup + ' כבר היו'} ברשימה)` : ''}`); route();
+  };
+  const row = p => h('tr', {},
+    h('td', {}, h('a', { href: '#student-' + p.id }, p.name)),
+    h('td', { 'data-l': 'רמה' }, unitsText(p.units) || h('span', { class: 'muted' }, 'לא נבחר')),
+    h('td', { 'data-l': 'כיתת אם' }, p.homeroom || ''),
+    h('td', { 'data-l': 'מבחנים' }, String(counts.get(p.id) || 0)));
+  const groups = away ? [['', shown]] : [...levels.map(u => [u, shown.filter(p => p.units === u)]), ['', shown.filter(p => !p.units)]].filter(g => g[1].length);
+  set(main,
+    h('div', { class: 'top' }, h('div', {}, h('h1', {}, 'התלמידים שלי'),
+      h('p', { class: 'lead' }, 'כל תלמיד מופיע כאן פעם אחת, עם כל המבחנים שלו. תלמיד חדש נוסף לבד כשמעלים מבחן שלו, ואפשר גם להוסיף ידנית.'))),
+    h('div', { class: 'seg', role: 'tablist' },
+      h('a', { class: away ? '' : 'on', href: '#students' }, `בקבוצה שלי (${people.filter(p => p.active !== false).length})`),
+      h('a', { class: away ? 'on' : '', href: '#students-away' }, `יצאו מהקבוצה (${people.filter(p => p.active === false).length})`)),
+    shown.length ? groups.map(([u, ps]) => h('div', { class: 'box scroll', style: 'margin-top:16px' },
+      groups.length > 1 || u ? h('h3', {}, u ? `${unitsText(u)} · ${ps.length}` : `בלי רמה · ${ps.length}`) : null,
+      h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, h('th', {}, 'שם'), h('th', {}, 'רמה'), h('th', {}, 'כיתת אם'), h('th', {}, 'מבחנים'))), h('tbody', {}, ps.map(row)))))
+      : h('div', { class: 'box', style: 'text-align:center;margin-top:16px' }, emptyArt(), h('p', { class: 'lead' }, away ? 'אין כאן אף אחד. תלמיד שעבר לקבוצה אחרת יופיע כאן, עם המבחנים שכבר בדקת.' : 'עוד אין תלמידים. הם נוספים לבד כשמעלים מבחנים, או כאן למטה.')),
+    away ? null : h('details', { class: 'box addp', style: 'margin-top:20px' }, h('summary', {}, '+ הוספת תלמידים'),
+      h('div', { class: 'row', style: 'margin-top:14px;gap:14px' },
+        h('div', { class: 'field' }, h('label', { for: 'pName' }, 'שם'), name),
+        h('div', { class: 'field' }, h('label', { for: 'pUnits' }, 'רמה'), units),
+        h('div', { class: 'field' }, h('label', { for: 'pHome' }, 'כיתת אם (לא חובה)'), home),
+        h('button', { class: 'btn', onclick: add }, 'הוספה')),
+      h('p', { class: 'small', style: 'margin-top:16px' }, 'או כמה ביחד, כולם באותה רמה:'), many,
+      h('div', { class: 'row' }, h('button', { class: 'btn sec', onclick: addMany }, 'להוסיף את כל השמות'))),
+    msg);
+}
+
+/* ------------------------------------------------------------ screen: one student */
+async function vStudent(pid) {
+  const pp = path('people', pid);
+  const p = await getDoc(pp);
+  if (!p) return go('students');
+  const papers = await papersOf(pid);
+  const done = papers.filter(x => x.done);
+  const save = d => { Object.assign(p, d); return patch(pp, d); };
+
+  const nameIn = h('input', { value: p.name, class: 'namein', 'aria-label': 'שם התלמיד', onchange: async e => {
+    const n = e.target.value.trim(); if (!n || n === p.name) return;
+    await save({ name: n });
+    for (const x of papers) await patch(path('exams', x.ex.id, 'students', x.s.id), { name: n });
+    toast('✓ השם עודכן, גם בכל המבחנים שלו');
+  } });
+  const units = unitsSelect('sUnits', p.units);
+  units.onchange = async () => {
+    if (units.value === (p.units || '')) return;
+    const log = [...(p.unitsLog || []), { units: units.value, date: today() }];
+    await save({ units: units.value, unitsLog: log }); toast(`✓ מעכשיו ${unitsText(units.value)}. המבחנים הקודמים לא משתנים.`); route();
+  };
+  const home = h('input', { id: 'sHome', value: p.homeroom || '', placeholder: 'למשל: יא3', onchange: e => save({ homeroom: e.target.value.trim() }).then(() => toast('✓ נשמר')) });
+  let nt; const notes = h('textarea', { id: 'sNotes', rows: 4, placeholder: 'למשל: הארכת זמן, הקראה, מה לשים לב אליו', oninput: e => { clearTimeout(nt); nt = setTimeout(() => save({ notes: e.target.value }), 600); } }, p.notes || '');
+
+  // per topic, over all checked exams
+  const topics = new Map();
+  for (const x of done) for (const q of x.qs) { const k = q.topic || `שאלה ${q.q}`; const t = topics.get(k) || []; t.push(q.pct); topics.set(k, t); }
+  const avg = xs => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
+  const tlist = [...topics].map(([k, xs]) => [k, avg(xs), xs.length]).sort((a, b) => a[1] - b[1]);
+  const grades = done.filter(x => x.grade != null).map(x => x.grade);
+  const trend = grades.length >= 2 ? grades[0] - grades[1] : null;
+
+  const dl = async (x, btn) => {
+    btn.disabled = true; btn.textContent = 'מכין…';
+    try { await saveFile(`${p.name} - ${x.ex.title}.pdf`, new Blob([await paperPdf(x.ex, x.s)], { type: 'application/pdf' })); }
+    catch (e) { console.error(e); toast('לא הצלחתי להכין את הקובץ.'); }
+    btn.disabled = false; btn.textContent = 'הורדה';
+  };
+  const examRows = papers.map(x => h('tr', {},
+    h('td', {}, h('a', { href: `#paper-${x.ex.id}-${x.s.id}` }, x.ex.title), h('div', { class: 'small' }, [heDate(x.ex.date), unitsText(x.ex.units)].filter(Boolean).join(' · '))),
+    h('td', { 'data-l': 'שאלות' }, h('div', { class: 'qs' }, x.qs.map(q => h('span', { class: 'qchip' + (q.pct < 60 ? ' low' : ''), title: q.topic }, `ש׳${q.q}: ${fmt(q.pct)}%`)))),
+    h('td', { 'data-l': 'ציון' }, h('b', {}, x.grade ?? '')),
+    h('td', { 'data-l': 'מצב' }, (ST[x.s.status] || ST.new)[1]),
+    h('td', {}, x.s.status === 'approved' ? h('button', { class: 'btn sec mini', onclick: e => dl(x, e.currentTarget) }, 'הורדה') : '')));
+
+  // what keeps going wrong: Claude sums up the deductions (text only, no pages)
+  const sumBox = h('div');
+  const drawSum = () => set(sumBox, p.summary?.lines?.length
+    ? [h('ul', {}, p.summary.lines.map(l => h('li', {}, l))), h('p', { class: 'small' }, `נכתב ב־${new Date(p.summary.at).toLocaleDateString('he-IL')}, מתוך ${p.summary.n === 1 ? 'מבחן אחד' : p.summary.n + ' מבחנים'}. `, h('button', { class: 'lnk', onclick: summarize }, 'לכתוב שוב'))]
+    : done.length ? [h('p', { class: 'small' }, 'Claude יכול לעבור על כל ההורדות של התלמיד ולכתוב מה חוזר אצלו. זה מהיר ולא שולח את הדפים עצמם.'), h('button', { class: 'btn sec', onclick: summarize }, 'מה חוזר אצלו?')]
+    : h('p', { class: 'small' }, 'אחרי שיהיה לו מבחן בדוק, אפשר יהיה לבקש כאן סיכום של הטעויות שחוזרות.'));
+  async function summarize(e) {
+    if (!A.sample) { toast('אין חיבור ל־Claude בתצוגה הזו.'); return; }
+    const b = e?.currentTarget; if (b) b.disabled = true;
+    set(sumBox, h('p', {}, h('span', { class: 'spin' }), ' Claude קורא את ההורדות…'));
+    const items = done.slice(0, 12).map(x => ({ exam: x.ex.title, date: x.ex.date, grade: x.grade,
+      questions: x.qs.map(q => ({ q: q.q, topic: q.topic, pct: q.pct,
+        lost: (q.r.parts || []).flatMap(pt => (pt.steps || []).filter(st => st.score < st.weight).map(st => `${pt.part}: ${st.why || st.name || ''}`)).slice(0, 8) })) }));
+    try {
+      const out = await ask(`You help a high-school math teacher in Israel. Below are the graded exams of a single student (newest first), with where points were lost.
+Write 3 to 6 short lines in Hebrew, for the teacher, about what keeps going wrong for this student: recurring mistake types and weak topics, and one line on what improved if anything did.
+Be concrete (topic and kind of mistake). No names. Do not invent anything not in the data.
+Answer only JSON: {"lines": ["..."]}
+
+DATA:
+${JSON.stringify(items)}`);
+      const lines = (out?.lines || []).map(String).filter(Boolean).slice(0, 8);
+      await save({ summary: { lines, at: Date.now(), n: items.length } });
+    } catch (err) { console.error(err); set(sumBox, h('div', { class: 'msg err' }, errText(err))); return; }
+    drawSum();
+  }
+  drawSum();
+
+  const log = (p.unitsLog || []).filter(x => x.units);
+  set(main,
+    h('div', { class: 'crumbs' }, h('a', { href: '#students' }, 'התלמידים שלי'), ' ‹ ', p.name),
+    h('div', { class: 'top' }, nameIn, p.active === false ? h('span', { class: 'tag' }, 'לא בקבוצה') : null),
+    h('div', { class: 'stats' },
+      h('div', {}, h('b', {}, grades.length ? avg(grades) : '–'), h('span', {}, 'ממוצע')),
+      h('div', {}, h('b', {}, grades[0] ?? '–'), h('span', {}, 'במבחן האחרון')),
+      h('div', {}, h('b', { class: trend == null ? '' : trend >= 0 ? 'up' : 'down' }, trend == null ? '–' : (trend > 0 ? '▲ ' : trend < 0 ? '▼ ' : '') + Math.abs(trend)), h('span', {}, 'לעומת המבחן הקודם')),
+      h('div', {}, h('b', {}, String(papers.length)), h('span', {}, 'מבחנים'))),
+    h('div', { class: 'cols2' },
+      h('div', {},
+        h('div', { class: 'box scroll' }, h('h3', {}, 'המבחנים שלו'),
+          papers.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, h('th', {}, 'מבחן'), h('th', {}, 'שאלות'), h('th', {}, 'ציון'), h('th', {}, 'מצב'), h('th', {}, ''))), h('tbody', {}, examRows))
+            : h('p', { class: 'small' }, 'עוד אין מבחנים. כשמעלים מבחן בשם שלו, הוא מופיע כאן.')),
+        h('div', { class: 'box', style: 'margin-top:16px' }, h('h3', {}, 'מה חוזר אצלו'), sumBox),
+        tlist.length ? h('div', { class: 'box', style: 'margin-top:16px' }, h('h3', {}, 'לפי נושא'),
+          h('div', { class: 'topics' }, tlist.map(([k, v, n]) => h('div', { class: 'topic' },
+            h('span', {}, k), h('div', { class: 'tbar' }, h('i', { style: `width:${Math.max(3, v)}%`, class: v < 60 ? 'low' : '' })), h('b', {}, v + '%'), h('span', { class: 'small' }, n === 1 ? 'פעם אחת' : `${n} פעמים`)))),
+          h('p', { class: 'small' }, 'הממוצע בכל נושא, מכל המבחנים הבדוקים. החלשים למעלה.')) : null),
+      h('div', {},
+        h('div', { class: 'box' }, h('h3', {}, 'פרטים'),
+          h('div', { class: 'field' }, h('label', { for: 'sUnits' }, 'רמה עכשיו'), units),
+          log.length > 1 ? h('p', { class: 'small' }, 'היסטוריה: ' + log.map(x => `${unitsText(x.units)} מ־${heDate(x.date)}`).join(' ← ')) : null,
+          h('div', { class: 'field' }, h('label', { for: 'sHome' }, 'כיתת אם'), home),
+          h('div', { class: 'field' }, h('label', { for: 'sNotes' }, 'הערות שלי'), notes),
+          h('p', { class: 'small' }, 'ההערות נשמרות לבד, ולא מגיעות לתלמיד או ל־Claude.')),
+        h('div', { class: 'box', style: 'margin-top:16px' },
+          p.active === false
+            ? [h('p', { class: 'small' }, 'התלמיד לא מופיע ברשימת הקבוצה. המבחנים שלו נשמרו.'), h('button', { class: 'btn sec', onclick: async () => { await save({ active: true }); route(); } }, 'החזרה לקבוצה')]
+            : [h('p', { class: 'small' }, 'עבר לקבוצה אחרת, או עזב? המבחנים שכבר בדקת נשמרים.'), h('button', { class: 'btn sec', onclick: async () => { await save({ active: false }); toast('✓ הועבר ל„יצאו מהקבוצה”'); route(); } }, 'יצא מהקבוצה')],
+          papers.length ? null : h('div', { style: 'margin-top:14px' }, sure('מחיקה מהרשימה', async () => { await del(pp); go('students'); }))))));
 }
 
 /* ------------------------------------------------------------ screen: my rules */
@@ -1291,6 +1577,7 @@ const hello = () => { const hr = new Date().getHours(); return hr < 5 ? ['ליל
   if (!ok) { set(main, h('div', { class: 'msg err' }, 'צריך לפתוח את הדף מתוך Claude, כשאת מחוברת לחשבון שלך.')); return; }
   $('themeBtn')?.addEventListener('click', () => { const t = document.documentElement.dataset.mytheme || ''; setTheme(THEMES[(THEMES.findIndex(x => x[0] === t) + 1) % THEMES.length][0]); });
   showTheme();
+  try { A.lastUnits = (await getDoc(path('settings', 'units')))?.last || ''; } catch {}
   try { const ui = await getDoc(path('settings', 'ui')); if (ui && ui.theme !== undefined && (ui.theme || '') !== (document.documentElement.dataset.mytheme || '')) setTheme(ui.theme || '', false); } catch {}
   try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) { A.skill = sk; A.rules = sk.text; } } catch {}
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';

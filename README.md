@@ -96,6 +96,25 @@ of the exam screen removes the exam and its scans.
 python3 -m http.server 8000 --directory prototype
 ```
 
+### Students, levels and groups
+
+In Israeli high-school math a homeroom class (כיתת אם) mixes students of 3, 4 and 5 units;
+for math they split into study groups by level. The teacher teaches one group at one level,
+drawn from several homerooms. So the app keeps:
+
+- **People** (`people/{id}`): one per student, with `name`, `units` (the level now, with
+  `unitsLog` when it changes during the year), `homeroom` (only used to sort the grades table),
+  private `notes`, `active` (false = left the group; papers are kept), and an optional `summary`
+  of recurring mistakes that Claude writes from the deductions (text only, no page images).
+- **Exams** carry their own `units`: one exam is one questionnaire for one level.
+  Each paper (`exams/{id}/students/{sid}`) points to its person by `pid`.
+- **Uploading**: one PDF per student into the exam of that level. File names are matched to
+  people; exact matches go straight in, and anything unsure (a partial name, a different level,
+  a student who already has a paper there) is shown in a "whose paper is this?" list first.
+  Papers uploaded before people existed get their person by exact name (`syncPeople`).
+- The exam screen lists students of that level who have no paper yet. The grades table sorts
+  either by name across the group or by homeroom, to match how the teacher's grade system lists them.
+
 ## Student data
 
 Exam scans and graded papers contain names of minors. They never go into this repo:

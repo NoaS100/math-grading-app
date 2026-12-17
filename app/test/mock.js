@@ -28,10 +28,11 @@
   const sample = {
     limits: async () => ({ images: { maxCount: 20 } }),
     json: async (prompt, opts = {}) => {
-      window.__calls.push({ kind: /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : 'grade', len: prompt.length, images: opts.images?.length || 0, prompt });
+      window.__calls.push({ kind: /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : /keeps going wrong/.test(prompt) ? 'summary' : 'grade', len: prompt.length, images: opts.images?.length || 0, prompt });
       await new Promise(r => setTimeout(r, 150));
       if (opts.signal?.aborted) throw { code: 'cancelled' };
       if (window.__rl && window.__calls.length === window.__rl) throw { code: 'rate_limited', reason: 'usage_limit' };
+      if (/keeps going wrong/.test(prompt)) return { lines: ['בטריגונומטריה מתבלבל בין סינוס לקוסינוס.', 'בסדרות שוכח לבדוק את התשובה הסופית.', 'שיפור: הנימוקים בגאומטריה מלאים יותר.'] };
       if (/Before any paper/.test(prompt)) return structuredClone(UNDERSTAND);
       if (/ONE student/.test(prompt)) {
         const n = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
