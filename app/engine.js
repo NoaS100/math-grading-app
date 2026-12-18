@@ -135,7 +135,8 @@ G.docxText = async function (file) {
       default: return kids(n).filter(c => !/Pr$/.test(ln(c))).map(w).join('');
     }
   }
-  return w(xml.documentElement).replace(/[ \u00a0]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  // a rubric built for Word wraps every formula in invisible direction marks (RLM, LRE … PDF): they mean nothing here
+  return w(xml.documentElement).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[ \u00a0\u202f]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 };
 /* Only the rules a question needs. Her rules are sent with every question of every paper, so sections that
  * belong to another topic are left out: calculus rules for a geometry question, proof rules for calculus.

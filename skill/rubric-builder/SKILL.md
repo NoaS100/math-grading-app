@@ -50,7 +50,12 @@ Talk to the teacher in Hebrew, short and at eye level. Name angles with three le
 
 ### Format (one block per part)
 
-For each question: a heading "שאלה N – <topic>" and its points. For each part:
+For each question: a heading "שאלה N – <topic>" and its points, starting on a new page
+(page break before every question and before "יומן החלטות", so a heading never sits alone at
+the bottom of a page). Right under the heading (and under any whole-question rule, e.g. vector
+notation): "תשובות סופיות ומשקל הסעיפים" – a summary table with three columns, right to left:
+סעיף | תשובה סופית | משקל (מהשאלה), one row per part, and a bold "סה״כ" row (100%).
+Then, for each part:
 - "סעיף X (W%)" – the weight of the part as a percent of the question;
 - "תשובה סופית: …";
 - a table with four columns, right to left:
@@ -158,18 +163,53 @@ proposal and the alternative.
 
 ## Phase 4. Build, check, deliver
 
-1. Build the rubric as a Word file (.docx), right to left: load the docx skill first, set
-   bidi/RTL on every paragraph and table, Hebrew font that renders math symbols (e.g. Arial or
-   David with DejaVu fallback), tables with the four columns, real yellow and light-gray
-   highlights. File name: "מחוון_-_<exam name>_-_<number>.docx".
-2. Check before sending: render to PDF and look at every page (RTL order, tables, symbols);
-   sum every question's weights by code (100% each); every part has a תשובה סופית; every
-   calculus or optimisation question has the derivative / objective-function line.
-3. If the teacher keeps a Claude Doc copy of her rubrics, offer to make one too.
-4. Report in chat, short:
+1. Build the rubric as a Word file (.docx), right to left: load the docx skill first, tables
+   with the four columns, real yellow and light-gray highlights. File name:
+   "מחוון_-_<exam name>_-_<number>.docx". Right-to-left layout, as in a Hebrew document:
+   - Every paragraph bidi (docx-js `bidirectional: true`); every table `visuallyRightToLeft`
+     (סעיף in the rightmost column). Section `<w:bidi/>` in sectPr (before `<w:docGrid>`), and
+     in styles.xml docDefaults: `<w:pPrDefault><w:pPr><w:bidi/></w:pPr></w:pPrDefault>` and
+     `<w:lang w:val="he-IL" w:eastAsia="en-US" w:bidi="he-IL"/>` in rPrDefault (post-process
+     the zip; then run the docx validator).
+   - Never set explicit right alignment (`jc=right`) on a Hebrew paragraph or cell: some Word
+     versions read it relative to the paragraph direction and show it on the left. Leave the
+     alignment unset (start = right in RTL); only centred cells (the weight column) get
+     `center`.
+   - Hebrew text runs: Arial, `rightToLeft: true`. Bullets are plain RTL text ("• "), not an
+     LTR run, so the space stays between the bullet and the text.
+2. Mixed Hebrew, Latin and formulas (so a formula is never reversed or scattered inside a
+   Hebrew sentence). Split every Hebrew string into Hebrew runs and math runs:
+   - A math run is a stretch with no Hebrew letters that holds a Latin letter, a digit or a
+     math symbol. It is written as an LTR run (`rightToLeft: false`, font Cambria Math),
+     text = RLM + LRE + formula + PDF + RLM (U+200F U+202A … U+202C U+200F). A formula of up
+     to ~32 characters gets non-breaking spaces, so it never wraps in the middle.
+   - Kept OUT of the math run, as neutral RTL text: leading and trailing spaces and , . ; :
+     – — „ “ ⇐ ⇒ = ≈ (so "ד = 30%" and "מנתוני השאלה: a₂ = 14" read right to left); an
+     unmatched ( or ) (so "(q = −2 נפסל)" and "(למשל a₁·qⁿ)" keep their brackets right).
+   - Split a formula chain at " ⇐ ", " ⇒ ", " – ", " ; ", " או " and at ", " before a
+     letter: each piece is its own LTR run and the arrows stay RTL, so f(x) = 0 ⇐ x² = 0 ⇐
+     x = 0 reads in Hebrew order with the arrows pointing the right way.
+   - A lone number, percent or label like א(1) (20%) stays neutral RTL text. A list or
+     coordinate with a comma (1, 3, 5 ; (0, 0) ; (2, ≈0.54) ; 14,329) is a math run, so it
+     does not flip.
+   - Write roots as ¹⁰√1.5, not 1.5^(1/10); no ^ in the document.
+   Rendering in LibreOffice substitutes Cambria Math (the radical looks odd there); Word has
+   it. Say in the report that the check was done in LibreOffice and ask her to look in Word.
+3. Check before sending: render to PDF and look at every page, and zoom (≥200 dpi) into
+   cells that mix Hebrew and formulas: RTL order, brackets, arrows, coordinates, no formula
+   broken across lines, tables, symbols; sum every question's weights by code (100% each, in
+   the summary table too); every part has a תשובה סופית; every calculus or optimisation
+   question has the derivative / objective-function line; the docx validator passes.
+4. If the teacher keeps a Claude Doc copy of her rubrics, offer to make one too.
+5. Report in chat, short:
    - a table: question, topic, points, final answers;
    - what you found in the exam itself (issues or "הכול תקין");
    - the yellow items, each with your proposal and the alternative;
    - "אחרי שתאשרי, אפשר להעלות מבחנים לבדיקה" – the grading itself is done with the
      math-exam-grading skill, which starts from this rubric.
-5. When she answers: apply, turn the decided yellow items gray, and send the updated file.
+6. Open decisions: when several yellow items are open, put them to her in one AskUserQuestion
+   form (one question per item, the proposal first and marked מומלץ, each question standing
+   on its own), rather than a list in chat.
+7. When she answers: apply, turn the decided yellow items gray, write each decision with its
+   date in "החלטות המורה" in the יומן החלטות (and "אין סעיפים פתוחים" under ממתין להחלטתך
+   when none is left), and send the updated file.
