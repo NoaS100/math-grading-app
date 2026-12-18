@@ -40,4 +40,14 @@ ok(settled.pending.length === 0, 'the one she answered in words is not put back'
 // the option shows what the whole part would get
 const b2 = base(); const w2 = G.partWith(b2, b2.pending[0], 1);
 ok(w2.got === 25 && w2.max === 30, `option "half": the part gets ${w2.got} of ${w2.max}`);
+// the explanation follows the amount
+r = base(); r.parts[0].steps[0].why = 'השתמשת בנוסחה הלא נכונה. על כך יורדים 8%.'; r.pending[0].chosen = 1; G.applyDecision(r, r.pending[0]);
+ok(/יורדים 5%/.test(r.parts[0].steps[0].why), 'explanation after "half": ' + r.parts[0].steps[0].why);
+// a rubric correction: marks agree with the new weight and score
+const fx = base(); fx.pending = []; fx.parts[0].steps[0].weight = 20; fx.parts[0].steps[0].score = 4; fx.parts[0].steps[0].why = 'יורדים 8%.';
+G.syncMarks(fx);
+ok(fx.marks[0].amount === 16 && /16%/.test(fx.parts[0].steps[0].why), `after the weight changed: mark −${fx.marks[0].amount}%, "${fx.parts[0].steps[0].why}"`);
+// math inside Hebrew stays in one piece
+const iso = G.iso('לכן sin²α = 1 − cos²α ולכן |x| ≤ 2π');
+ok(iso.split('\u2066').length === 3, 'two math runs isolated: ' + JSON.stringify(iso.split('\u2066').slice(1).map(x => x.split('\u2069')[0])));
 console.log(bad ? `${bad} problems` : 'no problems found'); process.exit(bad ? 1 : 0);

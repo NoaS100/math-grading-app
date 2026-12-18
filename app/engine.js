@@ -189,7 +189,7 @@ G.rubricSection = function (text, q) {           // the general rules + one ques
 };
 
 /* ------------------------------------------------------------ text helpers and prompts */
-const ISO = /[A-Za-z0-9√∫(−][A-Za-z0-9√∫=<>≤≥·½⅓()+\-−′.,/ ₀-₉ₙ₊⁰-⁹ⁿ²³%]*[A-Za-z0-9)½⅓₀-₉ₙ₊′⁰-⁹ⁿ²³%]|[A-Za-z0-9½⅓]/g;
+const ISO = /[A-Za-z0-9√∫∑(\[{|−π∠△α-ωΑ-Ω][A-Za-z0-9√∫∑=<>≤≥≠≈·½⅓¼¾()\[\]{}|+\-−×÷±∞^*_′″'.,/:→∈≅∥⊥∠△π° ₀-₉ₙₘ₊⁰-⁹ⁿ²³%α-ωΑ-Ω]*[A-Za-z0-9)\]}|½⅓¼¾₀-₉ₙₘ₊′″⁰-⁹ⁿ²³%°πα-ωΑ-Ω∞]|[A-Za-z0-9½⅓πα-ωΑ-Ω]/g;
 G.iso = t => String(t).replace(ISO, m => '\u2066' + m + '\u2069');
 const fmt = n => (Math.round(n * 100) / 100).toString().replace(/^-/, '−');
 const extra = ({ sessionRules, examNotes }) => `${sessionRules?.length ? `
@@ -209,6 +209,10 @@ HER GENERAL GRADING RULES (for context):
 <rules>
 ${rules.slice(0, 20000)}
 </rules>
+NOTE ON THESE RULES: they were written while grading other exams, in chat. Names of students in them belong to
+those exams: never mention any student by name, and never say that something is waiting "for" a student
+of another exam. Ignore instructions about chat, sessions, files or listing judgment calls to the teacher:
+in this app, open questions go only into "pending" of the paper you grade.
 
 THE RUBRIC (Word document as text; equations as linear text, a fraction is (a)/(b), a power x^(2)):
 <rubric>
@@ -280,6 +284,10 @@ THE TEACHER'S RULES (general, from her grading skill; Part A applies, the drawin
 <rules>
 ${rules}
 </rules>
+NOTE ON THESE RULES: they were written while grading other exams, in chat. Names of students in them belong to
+those exams: never mention any student by name, and never say that something is waiting "for" a student
+of another exam. Ignore instructions about chat, sessions, files or listing judgment calls to the teacher:
+in this app, open questions go only into "pending" of the paper you grade.
 ${extra({ sessionRules, examNotes })}
 THE RUBRIC (מחוון) FOR THIS EXAM: the general rules of this exam, question ${q}, and the teacher's decision log.
 The rubric's numbers in "שגיאות צפויות והורדות" are DEDUCTIONS from the step's weight.
@@ -415,6 +423,10 @@ THE TEACHER'S RULES:
 <rules>
 ${rules}
 </rules>
+NOTE ON THESE RULES: they were written while grading other exams, in chat. Names of students in them belong to
+those exams: never mention any student by name, and never say that something is waiting "for" a student
+of another exam. Ignore instructions about chat, sessions, files or listing judgment calls to the teacher:
+in this app, open questions go only into "pending" of the paper you grade.
 ${extra({ sessionRules, examNotes })}
 THE RUBRIC FOR QUESTION ${q}:
 <rubric>
@@ -445,7 +457,10 @@ TASK:
   from the closest existing mark of the same part.
 - If you would need to see the paper to apply it (what the student actually wrote is not in the result), return
   the result unchanged with "look": true.
-- Texts for the student stay in Hebrew, gender-neutral, short.
+- Texts for the student stay in Hebrew, gender-neutral, short. When a deduction changes, its text changes with it.
+- When a step's weight changes, its deductions change in the same proportion unless the correction says otherwise.
+  A step's score and its marks must agree: weight − score = the sum of its deductions.
+- In "answer" do not give the question's total percent (the app shows it): say what changed, part by part.
 REPLY WITH ONLY ONE JSON OBJECT:
 {"result": { …the full result, same shape as above… }, "changed": true, "look": false,
  "answer": "Hebrew, one short sentence: what changed on this paper (before → after), or why nothing changed"}`;
@@ -459,6 +474,10 @@ THE TEACHER'S RULES:
 <rules>
 ${rules}
 </rules>
+NOTE ON THESE RULES: they were written while grading other exams, in chat. Names of students in them belong to
+those exams: never mention any student by name, and never say that something is waiting "for" a student
+of another exam. Ignore instructions about chat, sessions, files or listing judgment calls to the teacher:
+in this app, open questions go only into "pending" of the paper you grade.
 ${extra({ sessionRules, examNotes })}
 THE RUBRIC FOR QUESTION ${q}:
 <rubric>
@@ -656,7 +675,8 @@ G.applyDecision = function (res, d) {
   let left = target;
   ms.forEach((m, i) => {
     const a = i === ms.length - 1 ? left : Math.min(left, sum0 > 0 ? Math.round(m.amount0 * target / sum0 * 2) / 2 : (i === 0 ? target : 0));
-    left -= a; m.amount = Math.max(0, a); m.kind = m.amount > 0 ? 'deduct' : 'note';
+    left -= a; const prev = +m.amount || 0; m.amount = Math.max(0, a); m.kind = m.amount > 0 ? 'deduct' : 'note';
+    if (prev !== m.amount) G.renumber(st, prev, m.amount);
   });
 };
 /* After Claude answers again (her comment, a reread), her own decisions stay hers: Claude may not choose for her,
@@ -673,6 +693,27 @@ G.keepHerDecisions = function (before, after, except) {
   }
   for (const d of after.pending) if (d.chosen != null) G.applyDecision(after, d);
   return after;
+};
+/* Each step's deduction marks add up to what the step lost (weight − score). Used after a rubric correction,
+ * where weights change. Steps with her decision are left alone (applyDecision handles those). */
+G.syncMarks = function (res) {
+  const decided = new Set((res.pending || []).filter(d => d.chosen != null).map(d => d.part + '|' + (d.step ?? 0)));
+  for (const p of res.parts || []) (p.steps || []).forEach((st, j) => {
+    if (decided.has(p.part + '|' + j)) return;
+    const ms = (res.marks || []).filter(m => m.kind === 'deduct' && m.part === p.part && (m.step ?? 0) === j);
+    if (!ms.length) return;
+    const target = Math.max(0, Math.round(((+st.weight || 0) - (+st.score || 0)) * 2) / 2), sum = ms.reduce((a, m) => a + (+m.amount || 0), 0);
+    if (Math.abs(sum - target) < 0.25) return;
+    let left = target;
+    ms.forEach((m, i) => { const old = +m.amount || 0, a = i === ms.length - 1 ? left : Math.min(left, sum > 0 ? Math.round(old * target / sum * 2) / 2 : 0); left -= a;
+      m.amount = Math.max(0, a); if (old && m.amount !== old) G.renumber(st, old, m.amount); if (!m.amount) m.kind = 'note'; });
+  });
+};
+/* the explanation for the student names the old amount: put the new one in its place ("יורדים 4%" → "יורדים 2%") */
+G.renumber = function (st, from, to) {
+  if (!st?.why || from === to) return;
+  const re = new RegExp('(^|[^0-9.])' + String(from).replace('.', '\\.') + '%', 'g');
+  st.why = st.why.replace(re, (m, a) => a + fmt(to) + '%');
 };
 /* what a decision's option gives the whole part, to show beside the option */
 G.partWith = function (res, d, j) {
@@ -769,6 +810,11 @@ G.render = function (page, pageNo, ress, opts = {}) {
   const all = [];
   for (const res of ress) { const sc = G.score(res); (res.marks || []).forEach((m, i) => { if (m.page === pageNo && Array.isArray(m.box)) all.push({ m, key: `${res.q}:${i}`, got: sc.parts.find(p => p.part === m.part)?.got }); }); }
   const boxes = all.filter(a => a.m.kind !== 'ok').map(a => a.m.box);
+  const held = new Map();
+  for (const { m, key } of all) for (const kind of ['fix', 'amt', 'ok']) {
+    const ck = `${pageNo}|${key}|${kind}|${m.box.map(Math.round).join(',')}`, was = LAB.get(ck);
+    if (was) { held.set(ck, was.r); M.taken.push(was.r); }
+  }
 
   function rect(b, col) {
     const [x0, y0] = P(b[0] - 7, b[1] - 7), [x1, y1] = P(b[2] + 7, b[3] + 7);
@@ -779,8 +825,9 @@ G.render = function (page, pageNo, ress, opts = {}) {
     const [a, b, cc, d] = near, cy = (b + d) / 2 - h / 2;
     const prefs = [[cc + 14, cy], [a - w - 14, cy], [a, d + 10], [a, b - h - 10]];
     // a label keeps its place while its mark stays where it is: editing another mark must not move it
-    const ck = o.ck ? `${pageNo}|${o.ck}|${near.map(Math.round).join(',')}` : null, was = ck && LAB.get(ck);
+    const ck = o.ck ? `${pageNo}|${o.ck}|${near.map(Math.round).join(',')}` : null, was = ck && LAB.get(ck), mine = ck && held.get(ck);
     let r;
+    if (mine) M.taken.splice(M.taken.indexOf(mine), 1);          // its own held place is not in its way
     if (was && Math.abs(was.w - w) < 0.5 && was.h === h && !M.taken.some(t => t[0] < was.r[2] && was.r[0] < t[2] && t[1] < was.r[3] && was.r[1] < t[3])) { r = was.r; M.taken.push(r); }
     else { r = place(M, w, h, was ? [[was.r[0], was.r[1]], ...prefs] : prefs, boxes); if (ck) LAB.set(ck, { r, w, h }); }
     if (o.bg !== false) { const [p0, p1] = P(r[0], r[1]); x.fillStyle = 'rgba(255,255,255,.88)'; x.fillRect(p0, p1, (r[2] - r[0]) * U, (r[3] - r[1]) * U); }
@@ -795,13 +842,13 @@ G.render = function (page, pageNo, ress, opts = {}) {
 
   for (const { m, key, got } of all) {
     const rs = [];
-    if (m.kind === 'ok') { if (got === 0) continue; rs.push(label(`✓ ${fmt(got ?? m.pct)}%`, 30, GREEN, m.box, { bold: 1, bg: false, ck: 'ok' })); }
+    if (m.kind === 'ok') { if (got === 0) continue; rs.push(label(`✓ ${fmt(got ?? m.pct)}%`, 30, GREEN, m.box, { bold: 1, bg: false, ck: key + '|ok' })); }
     else {
       const col = m.kind === 'unclear' ? ORANGE : RED;
       rect(m.box, col); rs.push(m.box);
       let fr = null;
-      if (m.fix) { fr = label(m.fix, m.fixDir === 'rtl' ? 21 : 25, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl', ck: 'fix' }); rs.push(fr); }
-      if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`−${fmt(m.amount)}%`, 27, RED, m.box, { bold: 1, bg: false, ring: 1, ck: 'amt' }));   // no circle until she chooses an amount
+      if (m.fix) { fr = label(m.fix, m.fixDir === 'rtl' ? 21 : 25, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl', ck: key + '|fix' }); rs.push(fr); }
+      if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`−${fmt(m.amount)}%`, 27, RED, m.box, { bold: 1, bg: false, ring: 1, ck: key + '|amt' }));   // no circle until she chooses an amount
     }
     const r = join(rs); layout.push({ key, rect: r });
     if (opts.sel === key) { const [p0, p1] = P(r[0] - 12, r[1] - 12); x.strokeStyle = 'rgba(31,95,191,.85)'; x.lineWidth = 3 * U; x.setLineDash([8 * U, 6 * U]); x.strokeRect(p0, p1, (r[2] - r[0] + 24) * U, (r[3] - r[1] + 24) * U); x.setLineDash([]); }

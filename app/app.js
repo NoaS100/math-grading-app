@@ -26,7 +26,9 @@ const set = (el, ...kids) => { el.replaceChildren(...kids.flat(9).filter(k => k 
 let tt, lastY = null; addEventListener('pointerdown', e => { lastY = e.pageY; }, true);
 const toast = m => { const t = $('toast'); t.textContent = m;
   // near the last click when it is on screen of a tall page; else the usual place at the bottom of the window
-  if (lastY != null && document.documentElement.scrollHeight > innerHeight * 1.3) { t.style.position = 'absolute'; t.style.bottom = 'auto'; t.style.top = Math.max(10, Math.min(lastY + 28, document.documentElement.scrollHeight - 80)) + 'px'; }
+  // a window that scrolls: the bottom of the window is always in sight. A frame as tall as the page (Claude can
+  // show it so): the bottom of the frame may be far below, so the message goes near the last click
+  if (lastY != null && innerHeight >= document.documentElement.scrollHeight - 4 && innerHeight > (screen.availHeight || 900) * 1.2) { t.style.position = 'absolute'; t.style.bottom = 'auto'; t.style.top = Math.max(10, Math.min(lastY + 28, document.documentElement.scrollHeight - 80)) + 'px'; }
   else { t.style.position = ''; t.style.bottom = ''; t.style.top = ''; }
   t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4500); };
 const fmt = n => G.fmt(n);
@@ -516,6 +518,7 @@ async function runCheck(eid, mode, who, auto) {
         if (!R.running) break;
         if (prog.done.includes(q)) continue;
         const have = sts.filter(s => s.results[q]?.parts);
+        if (have.length < 2) { prog.done.push(q); continue; }   // one paper: nothing to compare it with
         const label = new Map(have.map((s, i) => [`S${i + 1}`, s]));
         for (let b = 0; b < have.length; b += 25) {            // a big class goes in parts
           R.now = `משווה את שאלה ${q} בין ${have.length} תלמידים (${k + 1} מתוך ${qs.length})`; tick();
@@ -641,7 +644,7 @@ async function vExam(eid) {
       kids.push(h('div', { class: 'recheck' },
         h('h3', {}, 'בדיקה חוזרת: לוודא שלא התפספס כלום'),
         h('p', {}, 'אחרי שכל המבחנים נבדקו, אפשר לבקש מ־Claude לעבור עליהם שוב ולחפש טעויות בבדיקה.'),
-        h('p', {}, 'Claude ', h('b', {}, 'לא משנה שום ציון לבד'), '. כשהוא מוצא משהו, הוא משאיר לך הודעה כתומה ליד הדף במבחן, ואת מחליטה: לתקן או להשאיר. מבחן שיש בו הודעה כזו יחזור לרשימה כ„מחכה לך”.'),
+        h('p', {}, 'Claude ', h('b', {}, 'לא משנה שום ציון לבד'), '. כשהוא מוצא משהו, הוא משאיר לך הודעה כתומה ליד הדף במבחן, ואת מחליטה: לתקן או להשאיר. ברשימת התלמידים כתוב אצל מי יש מה לבדוק. מבחן שכבר אישרת נשאר מאושר.'),
         unfinished ? h('div', { class: 'pause' }, `${names[ck.mode] || 'הבדיקה החוזרת'} נעצרה באמצע. `, h('button', { class: 'lnk', onclick: () => runCheck(eid, ck.mode, ck.who, true) }, 'להמשיך מאיפה שנעצרה')) : null,
         ck?.finished && !ck.running ? h('p', { class: 'ok' }, ck.found ? `✓ ${names[ck.mode]} הסתיימה (${new Date(ck.finished).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}), ונמצאו ${ck.found} דברים לבדוק.` : `✓ ${names[ck.mode]} הסתיימה, ולא נמצא שום דבר חריג.`) : null,
         openN ? h('p', {}, h('b', {}, `${openN === 1 ? 'מחכה לך דבר אחד לבדוק' : `מחכים לך ${openN} דברים לבדוק`}, ${flagged.length === 1 ? 'אצל תלמיד אחד' : `אצל ${flagged.length} תלמידים`}. `), h('a', { href: `#paper-${eid}-${flagged[0].id}` }, flagged.length === 1 ? 'לפתוח את המבחן ←' : 'להתחיל מהתלמיד הראשון ←')) : null,
@@ -804,7 +807,7 @@ function rubricFixes(ex, eid, st, refresh) {
         }
         if (o?.changed && Array.isArray(o.result?.parts)) {
           const nr = o.result; nr.q = k; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
-          G.keepHerDecisions(res, nr);
+          G.keepHerDecisions(res, nr); G.syncMarks(nr);
           G.tidy(nr, pageHeightOf(s));
           const from = G.score(res).pct, to = G.score(nr).pct, gFrom = G.grade(s.results, s.track, ex.track).round;
           s.results[k] = nr; const gTo = G.grade(s.results, s.track, ex.track).round;
@@ -881,7 +884,7 @@ async function vPaper(eid, sid) {
   const pages = await Promise.all(stu.pages.map(pageCanvas));
   // papers graded before G.tidy existed (or by an odd answer): put every mark on its real step and on its page
   if (Object.values(results).map(r => G.tidy(r, n => pageH(pages[n - 1]))).some(Boolean)) patch(sp, { results });
-  const S = { sel: null, adding: false, undo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {} };
+  const S = { sel: null, adding: false, undo: [], onUndo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {} };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
@@ -950,6 +953,7 @@ async function vPaper(eid, sid) {
     const j = S.undo.pop(); if (!j) return;
     const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null; stu.findings = o.findings || [];
     S.sel = null; save(); changed(null);
+    S.onUndo = S.onUndo.filter(f => !f());
   }
 
   /* ---------------- the pages, each with its own panel beside it ---------------- */
@@ -1071,7 +1075,10 @@ async function vPaper(eid, sid) {
       take = Math.min(v, has); s.score = has - take;
       if (take < v) toast(take ? `בשלב הזה נשארו רק ${fmt(take)}%, אז הורדו ${fmt(take)}%. אפשר לבחור שלב אחר ב„על איזה שלב?”.` : 'בשלב הזה כבר אין נקודות להוריד. בחרי שלב אחר ב„על איזה שלב?”.');
     }
-    o.m.amount = take; o.m.edited = true; save(); changed(o.r.q);
+    const prevAmt = +o.m.amount || 0; o.m.amount = take; o.m.edited = true;
+    if (s && prevAmt && take && prevAmt !== take) G.renumber(s, prevAmt, take);
+    save(); changed(o.r.q);
+    if (s?.why && (!take || /^\s*נכון/.test(s.why))) toast('שינית את ההורדה. כדאי לבדוק שההסבר לתלמיד בשוליים עדיין מתאים.');
   }
   function moveTo(o, part, step) {
     const old = stepOf(o.r, o.m); snapshot();
@@ -1174,7 +1181,7 @@ async function vPaper(eid, sid) {
     // the marks on this page, top to bottom
     const ms = rs.flatMap(r => (r.marks || []).map((m, i) => ({ r, m, i, key: `${r.q}:${i}` }))).filter(x => x.m.page === n)
       .sort((a, b) => (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0));
-    const label = ({ r, m }) => m.kind === 'deduct' ? `−${fmt(m.amount)}%` : m.kind === 'ok' ? `✓ ${fmt(G.score(r).parts.find(p => p.part === m.part)?.got ?? m.pct)}%` : m.kind === 'unclear' ? '?' : 'הערה';
+    const label = ({ r, m }) => m.kind === 'deduct' ? (+m.amount ? `−${fmt(m.amount)}%` : 'בחרי סכום') : m.kind === 'ok' ? `✓ ${fmt(G.score(r).parts.find(p => p.part === m.part)?.got ?? m.pct)}%` : m.kind === 'unclear' ? '?' : 'הערה';
     for (const x of ms) {
       const on = S.sel === x.key;
       kids.push(h('div', { class: `card k-${x.m.kind}${on ? ' on' : ''}` },
@@ -1191,7 +1198,7 @@ async function vPaper(eid, sid) {
           pt.steps.map((st, j) => h('label', { class: 'sstep' }, h('span', {}, st.name || `שלב ${j + 1}`),
             byDecision.has(`${pt.part}|${j}`) ? h('span', { class: 'small' }, 'לפי ההחלטה הצהובה')
               : h('span', { class: 'snum' }, h('input', { type: 'number', min: 0, max: +st.weight || 0, step: 0.5, value: +st.score || 0, 'data-f': `s:${r.q}:${pt.part}:${j}`, 'aria-label': `ניקוד: ${st.name || ''}`,
-                  onchange: e => { const raw = +e.target.value || 0, v = Math.max(0, Math.min(+st.weight || 0, raw)); e.target.value = v; if (raw !== v) toast(raw > v ? `השלב הזה שווה ${fmt(+st.weight || 0)}% לכל היותר, אז נשמר ${fmt(v)}%.` : 'ניקוד לא יכול להיות שלילי, אז נשמר 0.'); if (v === +st.score) return; snapshot(); st.score = v; save(); setTimeout(() => changed(r.q)); } }),
+                  onchange: e => { const raw = +e.target.value || 0, v = Math.max(0, Math.min(+st.weight || 0, raw)); e.target.value = v; if (raw !== v) toast(raw > v ? `השלב הזה שווה ${fmt(+st.weight || 0)}% לכל היותר, אז נשמר ${fmt(v)}%.` : 'ניקוד לא יכול להיות שלילי, אז נשמר 0.'); if (v === +st.score) return; snapshot(); st.score = v; save(); setTimeout(() => changed(r.q)); if (st.why) toast('הניקוד השתנה. כדאי לבדוק שההסבר לתלמיד בשוליים עדיין מתאים: לוחצים על הסימון של השלב.'); } }),
                 h('span', { class: 'small ltr' }, `/ ${fmt(st.weight)}%`)))))),
         h('p', { class: 'small' }, 'שינוי כאן משנה רק את הניקוד. הסימונים על הדף נשארים כמו שהם.')));
     }
@@ -1256,9 +1263,11 @@ async function vPaper(eid, sid) {
     const ansPage = pages[at - 1] ? at : res.firstPage;
     const pctAfter = G.score(nr).pct;
     const putBack = h('button', { class: 'btn sec', onclick: () => {
-      snapshot(); results[q] = JSON.parse(before); S.sel = null; save(); changed(q);
+      snapshot(); const depth = S.undo.length; results[q] = JSON.parse(before); S.sel = null; save(); changed(q);
       putBack.closest('.answer')?.querySelector('.msg')?.remove();
-      set(putBack.parentNode, h('p', { class: 'small' }, '✓ חזר כמו שהיה לפני התגובה. אפשר לבטל עם ↶.'));
+      const row = putBack.parentNode, done = h('p', { class: 'small' }, '✓ חזר כמו שהיה לפני התגובה. אפשר לבטל עם ↶.');
+      putBack.hidden = true; row.append(done);
+      S.onUndo.push(() => { if (S.undo.length < depth) { done.remove(); putBack.hidden = false; return true; } });
     } }, 'לא מתאים לי, להחזיר כמו שהיה');
     S.answers[q] = { page: ansPage, el: h('div', { class: 'answer' }, h('b', {}, `Claude, על שאלה ${q}:`), h('div', { class: 'ans' }, G.iso(out.answer || 'עודכן.')),
       h('p', { class: 'delta' }, pctAfter === pctBefore ? `הציון של שאלה ${q} לא השתנה (${fmt(pctBefore)}%).` : h('span', {}, `שאלה ${q}: `, h('b', {}, `מ־${fmt(pctBefore)}% ל־${fmt(pctAfter)}%`))),
@@ -1786,6 +1795,8 @@ HER RULES IN THE APP:
 ${mine.join('\n') || '(none)'}
 SHE ALREADY TURNED DOWN:
 ${(sg.dismissed || []).join('\n') || '(none)'}
+ALREADY SUGGESTED AND WAITING FOR HER (do not suggest these again, not even reworded):
+${(sg.items || []).map(x => x.text).join('\n') || '(none)'}
 
 SUGGEST RULES FROM HER CORRECTIONS:
 ${JSON.stringify(data)}`);
