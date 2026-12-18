@@ -53,3 +53,11 @@ Link `private/fake` into `serve/` as `fake/`, and add axe-core to `LIBS` for the
 ```bash
 LIBS=/path/to/node_modules URL=http://127.0.0.1:8766/ node app/test/review_test.js
 ```
+
+`grade_test.js`, `decisions_test.js` and `rules_for_test.js` need no browser. `grade_test.js` checks the grade
+under each exam's own weighting: tracks, points per question, an accommodation, and the best questions
+counting when a student answered one too many.
+
+```bash
+node app/test/grade_test.js
+```

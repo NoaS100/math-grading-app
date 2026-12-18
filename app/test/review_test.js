@@ -30,7 +30,26 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
   await p.click('text=+ מבחן חדש'); await p.selectOption('#exUnits', '5');
   await file('input[type=file]', 'rubric.docx', 'מחוון.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   await p.click('text=Claude, תקרא את המחוון'); await p.waitForSelector('text=כך Claude הבין את המחוון', { timeout: 30000 });
+  // the weighting of this exam, set by her: מתכונת of 4 questions (question 2 is worth 40), and an exam-only track of 3
+  {
+    const tr = '.tracks .tr';
+    await p.fill(`${tr} >> nth=0 >> input >> nth=0`, 'מתכונת');
+    await p.fill(`${tr} >> nth=0 >> input[type=number]`, '4'); await p.press(`${tr} >> nth=0 >> input[type=number]`, 'Tab');
+    await p.click(`${tr} >> nth=0 >> text=ניקוד לפי שאלה`);
+    const qin = `${tr} >> nth=0 >> .pts input`;
+    const nq = await p.$$eval('.tracks .tr:first-child .pts input', x => x.length);
+    for (let i = 0; i < nq; i++) await p.fill(`${qin} >> nth=${i}`, i === 0 ? '40' : '20');
+    await p.click('text=+ עוד מסלול');
+    await p.fill(`${tr} >> nth=1 >> input >> nth=0`, 'מבחן בלבד');
+    if (process.env.SHOTS) await p.locator('.tracks').screenshot({ path: process.env.SHOTS + 'tracks.png' });
+  }
   await p.click('text=הכל נכון, אפשר להתחיל'); await p.waitForSelector('text=מבחנים סרוקים');
+  {
+    const sc = await p.evaluate(() => { const k = [...window.__store.keys()].find(k => /\/exams\/[^/]+$/.test(k)); return JSON.parse(JSON.stringify(window.__store.get(k).scheme || null)); });
+    const t = sc?.tracks || [];
+    if (!(t.length === 2 && t[0].name === 'מתכונת' && t[0].n === 4 && t[0].pts && +t[0].pts[2] === 40 && t[1].name === 'מבחן בלבד' && t[1].n === 3 && !t[1].pts && sc.def === t[0].id)) bad('setup', 'weighting not saved as set: ' + JSON.stringify(sc));
+    else console.log('weighting saved:', JSON.stringify(sc));
+  }
   await p.evaluate(async names => { const dt = new DataTransfer(); for (const n of names) { const b = await (await fetch('fake/' + n)).blob(); dt.items.add(new File([b], n, { type: 'application/pdf' })); } const i = document.querySelector('input[type=file]'); i.files = dt.files; i.dispatchEvent(new Event('change')); }, FAKE);
   await p.waitForSelector('text=/הועלו 8 מבחנים/', { timeout: 300000 });
   await p.evaluate(() => { window.__vary = true; });
@@ -48,7 +67,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     const st = await saved(sid), ex = await exDoc();
     const out = await p.evaluate(([st, ex]) => {
       const G = window.Grader, issues = [];
-      const g = G.grade(st.results, st.track, ex.track);
+      const g = G.grade(st.results, st, ex);
       const shown = document.querySelector('.rvbar .gr strong')?.textContent;
       if (String(g.round ?? '?') !== shown) issues.push(`grade on screen ${shown}, saved data gives ${g.round}`);
       for (const r of Object.values(st.results || {})) {
@@ -214,8 +233,21 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       }
     }
 
-    // 8. three or five questions
-    { for (const o of [1, 0]) if (await p.$(`.rvbar .trk .opt >> nth=${o}`)) { await p.click(`.rvbar .trk .opt >> nth=${o}`); await W(100); } await check(tag + ' · 3 or 5', sid); }
+    // 8. how the paper counts: every track of the exam, an accommodation (also 2 questions), then back
+    {
+      const n = await p.$$eval('.rvbar .trk button.opt', b => b.length);
+      for (let o = 0; o < n; o++) { await p.click(`.rvbar .trk button.opt >> nth=${o}`); await W(100); await check(tag + ' · track ' + o, sid); }
+      if (await p.$('.rvbar .trk input[type=number]')) {
+        await p.fill('.rvbar .trk input[type=number]', '2'); await p.press('.rvbar .trk input[type=number]', 'Tab'); await W(100);
+        const st = await saved(sid); await W(600); const st2 = await saved(sid);
+        if (!(st2.track === 'acc' && st2.acc?.n === 2)) bad(tag, `accommodation of 2 not saved: ${JSON.stringify({ track: st2.track, acc: st2.acc })}`);
+        await check(tag + ' · accommodation', sid);
+        if (process.env.SHOTS && sid === ids.sids[0]) await p.locator('.rvbar').screenshot({ path: process.env.SHOTS + 'bar-acc.png' });
+        await p.click('.rvbar .trk .linkbtn'); await W(100);
+        if ((await saved(sid)).track === 'acc') { await W(600); if ((await saved(sid)).track === 'acc') bad(tag, 'accommodation not cancelled'); }
+      } else bad(tag, 'no accommodation field after choosing הקלה');
+      await check(tag + ' · tracks', sid);
+    }
 
     // 9. a burst of random actions, then undo everything
     {
@@ -230,7 +262,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
           else if (a === 'undo' && await p.$eval(undoBtn, b => !b.disabled)) await p.click(undoBtn);
           else if (a === 'drag' && await p.$('.bx')) await drag('.bx', rnd(80) - 40, rnd(80) - 40);
           else if (a === 'fix' && await p.$('.card.on .ed > input')) { await p.fill('.card.on .ed > input', 'y = ' + j); await p.press('.card.on .ed > input', 'Tab'); }
-          else if (a === 'track') await p.click(`.rvbar .trk .opt >> nth=${rnd(2)}`);
+          else if (a === 'track') await p.click(`.rvbar .trk button >> nth=${rnd(await p.$$eval('.rvbar .trk button', b => b.length))}`);
         } catch (e) { bad(tag, `random action ${a} failed: ${e.message.split('\n')[0]}`); }
         await W(40);
         if (j % 10 === 9) await check(tag + ' · random ' + (j + 1), sid);

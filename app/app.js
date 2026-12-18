@@ -225,8 +225,10 @@ async function vSetup(eid) {
     const n = prev.find(t => t.startsWith(a.text + ' ← ')), v = n ? n.slice(a.text.length + 3) : null, j = v == null ? 0 : (a.options || []).indexOf(v);
     return { ...a, pick: v == null ? 0 : j, other: v != null && j === -1 ? v : '' };
   });
-  const tracks = (u.tracks?.length ? u.tracks : [{ name: 'מבחן', questions: 3 }, { name: 'מתכונת', questions: 5 }]);
-  let track = ex.track || (tracks.find(t => t.questions === 3) ? 'exam' : 'full');
+  // the weighting of this exam: hers if she set it, else what Claude read in the rubric (she confirms it)
+  const fromClaude = (u.tracks || []).filter(t => +t.questions > 0).map((t, i) => ({ id: 't' + (i + 1), name: t.name || '', n: +t.questions, pts: t.points && typeof t.points === 'object' ? t.points : null }));
+  const sc0 = ex.scheme ? G.scheme(ex) : fromClaude.length ? { tracks: fromClaude, def: fromClaude[0].id } : G.scheme(ex);
+  const scheme = { tracks: sc0.tracks.map(t => ({ ...t, pts: t.pts ? { ...t.pts } : null })), def: sc0.def };
   const fix = h('textarea', { placeholder: 'למשל: בשאלה 4 סעיף ב שווה 30% ולא 25%', value: prev.filter(t => t.startsWith('תיקון של המורה להבנת המחוון: ')).map(t => t.slice(29)).join('\n') });
   const opt = (on, label, small, click) => h('button', { class: 'opt' + (on ? ' on' : ''), onclick: click }, label, small ? h('small', {}, small) : null);
   const askBox = h('div');
@@ -236,9 +238,21 @@ async function vSetup(eid) {
     a.pick === -1 ? h('input', { style: 'margin-top:10px;width:100%;min-height:44px', value: a.other, placeholder: 'כתבי כאן', oninput: e => a.other = e.target.value }) : null)));
   drawAsks();
   const trackBox = h('div');
-  const drawTrack = () => set(trackBox, h('div', { class: 'opts' },
-    opt(track === 'exam', '3 שאלות', 'מבחן: כל שאלה שווה ⅓ מהציון', () => { track = 'exam'; drawTrack(); }),
-    opt(track === 'full', '5 שאלות', 'מתכונת: כל שאלה שווה 20 נקודות', () => { track = 'full'; drawTrack(); })));
+  const qnums = qs.map(q => q.q);
+  const drawTrack = () => {
+    const many = scheme.tracks.length > 1;
+    set(trackBox, scheme.tracks.map((t, i) => h('div', { class: 'tr' + (many && scheme.def === t.id ? ' def' : '') },
+      h('div', { class: 'row' },
+        h('label', {}, 'שם ', h('input', { value: t.name, placeholder: many ? 'למשל: מבחן בלבד' : 'למשל: מתכונת', style: 'width:150px', oninput: e => { t.name = e.target.value; } })),
+        h('label', {}, 'כמה שאלות נספרות ', h('input', { type: 'number', min: 1, max: 12, step: 1, value: t.n, style: 'width:64px', onchange: e => { const n = Math.round(+e.target.value); if (n >= 1 && n <= 12) t.n = n; drawTrack(); } })),
+        many ? h('button', { class: 'linkbtn', onclick: () => { scheme.tracks.splice(i, 1); if (!scheme.tracks.some(x => x.id === scheme.def)) scheme.def = scheme.tracks[0].id; drawTrack(); } }, 'הסרה') : null),
+      h('div', { class: 'opts' },
+        opt(!t.pts, 'ניקוד שווה', t.n === 3 ? 'כל שאלה ⅓ מהציון' : `${fmt(100 / t.n)} נקודות לכל שאלה`, () => { t.pts = null; drawTrack(); }),
+        opt(!!t.pts, 'ניקוד לפי שאלה', 'כששאלות שוות ניקוד שונה', () => { t.pts = t.pts || Object.fromEntries(qnums.map(q => [q, +fmt(100 / t.n)])); drawTrack(); })),
+      t.pts ? h('div', { class: 'row pts' }, qnums.map(q => h('label', {}, `שאלה ${q} `, h('input', { type: 'number', min: 0, max: 100, step: 0.5, value: t.pts[q] ?? '', style: 'width:64px', oninput: e => { t.pts[q] = +e.target.value || 0; } })))) : null,
+      many ? h('label', { class: 'small' }, h('input', { type: 'radio', name: 'deftrack', checked: scheme.def === t.id, onchange: () => { scheme.def = t.id; drawTrack(); } }), ' רוב התלמידים במסלול הזה') : null)),
+      h('div', { class: 'row' }, h('button', { class: 'btn sec', onclick: () => { scheme.tracks.push({ id: 't' + Date.now().toString(36), name: '', n: 3, pts: null }); drawTrack(); } }, '+ עוד מסלול (למשל מבחן בלבד)')));
+  };
   drawTrack();
   const msg = h('div', { class: 'msg' });
   const repMsg = h('div');
@@ -263,7 +277,9 @@ async function vSetup(eid) {
   async function done() {
     const notes = asks.map(a => `${a.text} ← ${a.pick === -1 ? a.other : (a.options || [])[a.pick]}`).filter(t => !/← ?$/.test(t));
     if (fix.value.trim()) notes.push('תיקון של המורה להבנת המחוון: ' + fix.value.trim());
-    await patch(path('exams', eid), { status: 'ready', track, setupNotes: notes });
+    const sc = { tracks: scheme.tracks.map(t => ({ ...t, name: (t.name || '').trim(), pts: t.pts ? Object.fromEntries(Object.entries(t.pts).filter(([, v]) => +v > 0)) : null })), def: scheme.def };
+    sc.tracks.forEach(t => { if (t.pts && !Object.keys(t.pts).length) t.pts = null; });
+    await patch(path('exams', eid), { status: 'ready', scheme: sc, track: sc.def, setupNotes: notes });
     go('exam-' + eid);
   }
   set(main,
@@ -281,7 +297,10 @@ async function vSetup(eid) {
             h('td', {}, h('span', { class: 'ltr' }, q.answers || ''))))))),
         (u.checks || []).length ? h('div', { class: 'box' }, h('h3', {}, 'מה Claude בדק'), h('ul', {}, u.checks.map(c => h('li', {}, c)))) : null),
       h('div', {},
-        h('div', { class: 'box' }, h('h3', {}, 'כמה שאלות כל תלמיד פותר, בדרך כלל?'), trackBox, h('p', { class: 'small' }, 'תלמיד שענה על 3 שאלות מקבל ⅓ לכל שאלה, ותלמיד שענה על 5 מקבל 20 לכל שאלה, בלי קשר לבחירה כאן. אם מספר השאלות לא ברור, תתבקשי לבחור.')),
+        h('div', { class: 'box tracks' }, h('h3', {}, 'איך מחושב הציון במבחן הזה?'),
+          h('p', { class: 'small' }, ex.scheme ? 'כך הגדרת. אפשר לשנות.' : 'זה מה ש־Claude הבין מהמחוון. בדקי ותקני: כמה שאלות נספרות והאם כולן שוות.'),
+          trackBox,
+          h('p', { class: 'small' }, 'אם יש כמה מסלולים, כל תלמיד מחושב לפי המסלול שמתאים למספר השאלות שענה עליהן. כשלא ברור, תתבקשי לבחור. ענה על שאלה אחת יותר מדי: נספרות הטובות ביותר. תלמיד עם הקלה: במסך הבדיקה שלו לוחצים „הקלה…”.')),
         asks.length ? h('div', { class: 'box' }, h('h3', {}, 'שאלות של Claude אלייך'), askBox) : null,
         h('div', { class: 'box' }, h('h3', {}, 'משהו לא נכון? (לא חובה)'), fix),
         h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'btn', onclick: done }, 'הכל נכון, אפשר להתחיל')), msg, replaceBox)));
@@ -341,7 +360,7 @@ async function gradeStudent(ex, rubric, stu, rules) {
     await patch(sp, { map, pages: stu.pages });
   }
   const results = { ...(stu.results || {}) }, skipped = [];
-  const nq = ex.track === 'full' ? 5 : 3;
+  const gp = G.grade(stu.results || {}, stu, ex);
   const qs = (map.questions || []).filter(q => q.pages?.length);
   for (const [k, q] of qs.entries()) {
     if (results[q.q]) continue;
@@ -354,7 +373,7 @@ async function gradeStudent(ex, rubric, stu, rules) {
     for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
     const used = vs.slice(0, maxImages());
     const statement = (ex.understanding?.questions || []).find(x => x.q === q.q)?.statement;
-    const res = await ask(G.prompt({ q: q.q, points: 100 / nq, rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
+    const res = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
       n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); });
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
     G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
@@ -552,7 +571,7 @@ async function runCheck(eid, mode, who, auto) {
           pages = pages || await Promise.all(s.pages.map(pageCanvas));
           const { pgs, used } = await viewsFor(s, pages, q, res); if (!used.length) { prog.done.push(key); continue; }
           const previous = G.toPixels(res, used);
-          const out = await ask(G.rereadPrompt({ q, points: 100 / (G.grade(s.results, s.track, ex.track).track === 'full' ? 5 : 3), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
+          const out = await ask(G.rereadPrompt({ q, points: G.grade(s.results, s, ex).points(q), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
             sessionRules: rules, examNotes: notes, statement: statementOf(q), previous, classNotes: classNotes(sts, q, s.id) }), used.map(v => v.blob), R.ctl.signal,
             n => { R.now = `קורא שוב: ${s.name}, שאלה ${q} (${k + 1} מתוך ${targets.length}) · ${secs(n)}`; R.onNow?.(); });
           const items = [];
@@ -595,7 +614,7 @@ async function vExam(eid) {
   let st = [];
   const fixesBox = h('div');
   const missBox = h('div'), listBox = h('div', { class: 'students' }), progBox = h('div', { class: 'prog' }), upMsg = h('div', { class: 'msg' });
-  const grade = s => G.grade(s.results, s.track, ex.track).round;
+  const grade = s => G.grade(s.results, s, ex).round;
   async function refresh() {
     st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
     Object.assign(ex, await getDoc(path('exams', eid)) || {});
@@ -742,7 +761,7 @@ async function vExam(eid) {
     h('input', { type: 'file', multiple: true, accept: '.pdf,image/*', onchange: e => upload(e.target.files) }));
   set(main,
     h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', ex.title),
-    h('div', { class: 'top' }, h('div', {}, h('h1', {}, ex.title), h('p', { class: 'lead' }, [/\d\s*יח/.test(ex.cls || '') ? '' : unitsText(ex.units), ex.cls, heDate(ex.date), ex.track === 'full' ? '5 שאלות' : '3 שאלות'].filter(Boolean).join(' · '))),
+    h('div', { class: 'top' }, h('div', {}, h('h1', {}, ex.title), h('p', { class: 'lead' }, [/\d\s*יח/.test(ex.cls || '') ? '' : unitsText(ex.units), ex.cls, heDate(ex.date), G.scheme(ex).tracks.map(t => t.name || G.trackText(t)).join(' או ')].filter(Boolean).join(' · '))),
       h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#setup-' + eid }, 'המחוון'), h('a', { class: 'btn sec', href: '#table-' + eid }, 'טבלת ציונים'))),
     progBox, h('div', { class: 'drops' }, drop), upMsg,
     h('h2', { style: 'margin:26px 0 12px' }, 'התלמידים'), listBox, missBox,
@@ -809,8 +828,8 @@ function rubricFixes(ex, eid, st, refresh) {
           const nr = o.result; nr.q = k; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
           G.keepHerDecisions(res, nr); G.syncMarks(nr);
           G.tidy(nr, pageHeightOf(s));
-          const from = G.score(res).pct, to = G.score(nr).pct, gFrom = G.grade(s.results, s.track, ex.track).round;
-          s.results[k] = nr; const gTo = G.grade(s.results, s.track, ex.track).round;
+          const from = G.score(res).pct, to = G.score(nr).pct, gFrom = G.grade(s.results, s, ex).round;
+          s.results[k] = nr; const gTo = G.grade(s.results, s, ex).round;
           await patch(sp, { results: s.results, fixUndo: { ...(s.fixUndo || {}), [r.at + '-' + k]: res } });
           r.log.push({ sid, name: s.name, q: k, from, to, gFrom, gTo, why: String(o.answer || ''), key: r.at + '-' + k });
         } else if (o?.look) r.log.push({ sid, name: s.name, q: k, look: true, why: String(o.answer || '') });
@@ -889,18 +908,17 @@ async function vPaper(eid, sid) {
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
   const pagesFor = n => qList().filter(r => onPage(r, n));
-  const gradeNow = () => G.grade(results, stu.track, ex.track);
-  const track = () => gradeNow().track || ex.track;
+  const gradeNow = () => G.grade(results, stu, ex);
   const firstUsed = () => { for (let i = 1; i <= pages.length; i++) if (pagesFor(i).length) return i; return 1; };
-  const header = () => { const g = gradeNow(); return { title: g.round != null ? `ציון: ${g.round}` : 'ציון: לבחירת המורה', lines: qList().map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%`) }; };
+  const header = () => { const g = gradeNow(); return { title: g.round != null ? `ציון: ${g.round}` : 'ציון: לבחירת המורה', lines: qList().map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%` + (g.extra.includes(r.q) ? ' (לא נספרת)' : '')) }; };
   const markOf = key => { if (!key) return null; const [q, i] = key.split(':'); const r = results[q]; return r?.marks?.[+i] ? { r, m: r.marks[+i], i: +i, key } : null; };
   const stepOf = (r, m) => { const p = r.parts.find(p => p.part === m.part); return p ? p.steps[m.step ?? 0] : null; };
   const partPage = (r, part) => r.parts.find(p => p.part === part)?.page || r.firstPage;
   const kinds = { deduct: 'הורדה', ok: 'סעיף נכון', note: 'הערה בלי הורדה', unclear: 'כתב לא ברור' };
 
-  function snapshot() { S.undo.push(JSON.stringify({ results, track: stu.track || null, findings: stu.findings || [] })); if (S.undo.length > 50) S.undo.shift(); }
+  function snapshot() { S.undo.push(JSON.stringify({ results, track: stu.track || null, acc: stu.acc || null, findings: stu.findings || [] })); if (S.undo.length > 50) S.undo.shift(); }
   function save() { clearTimeout(S.saveT); S.saveT = setTimeout(flush, 500); }
-  function flush() { clearTimeout(S.saveT); S.saveT = null; return patch(sp, { results, track: stu.track || null, status: stu.status, findings: stu.findings || [] }); }
+  function flush() { clearTimeout(S.saveT); S.saveT = null; return patch(sp, { results, track: stu.track || null, acc: stu.acc || null, status: stu.status, findings: stu.findings || [] }); }
   /* after a change to question q (or everything): redraw only the pages it touches, the first page (the grade) and the bar */
   function changed(q, alsoPage) {
     const want = new Set([firstUsed()]);
@@ -912,6 +930,22 @@ async function vPaper(eid, sid) {
   /* ---------------- the top bar: grade, questions, tools, approve ---------------- */
   const bar = h('div', { class: 'rvbar' });
   const toolBox = h('div', { class: 'row tools' });
+  /* how this paper is counted: the exam's tracks, an accommodation, and what is off (her rule A1) */
+  function trackBox(g) {
+    const sc = G.scheme(ex), many = sc.tracks.length > 1;
+    const pick = (id, acc) => { snapshot(); stu.track = id; stu.acc = acc || null; save(); changed(null); };
+    const label = o => `${o.name || (o.n + ' שאלות')}: ${o.round}`;
+    const why = [];
+    if (g.extra.length) why.push(`${g.extra.length === 1 ? 'שאלה ' + g.extra[0] + ' לא נספרת' : 'שאלות ' + g.extra.join(', ') + ' לא נספרות'} בציון (הכי חלשה; נבדקה ללמידה)`);
+    else if (g.off) why.push(`ענה על ${g.n} שאלות, ${g.name || 'המבחן'} סופר ${g.want}`);
+    const accIn = h('input', { type: 'number', min: 1, max: 9, step: 1, value: g.acc || '', 'aria-label': 'בהקלה: כמה שאלות נספרות', style: 'width:60px;min-height:36px', onchange: e => { const n = Math.round(+e.target.value); if (n >= 1 && n <= 9) pick('acc', { n }); } });
+    return h('div', { class: 'trk' + (g.ask ? ' ask' : '') },
+      h('span', { class: 'small' }, g.ask ? `נמצאו ${g.n} שאלות. לחשב לפי:` : many ? `${g.n} שאלות. לחשב לפי:` : G.trackText(sc.tracks[0])),
+      many ? g.options.filter(o => o.id !== 'acc').map(o => h('button', { class: 'opt' + (g.track === o.id ? ' on' : ''), onclick: () => pick(o.id) }, label(o))) : null,
+      g.acc ? h('span', { class: 'opt on acc' }, 'הקלה של ', accIn, ` שאלות: ${g.round}`, h('button', { class: 'linkbtn', title: 'ביטול ההקלה', 'aria-label': 'ביטול ההקלה', onclick: () => pick(null) }, 'ביטול'))
+        : h('button', { class: 'opt', title: 'לתלמיד עם הקלה, שנספרות אצלו פחות שאלות', onclick: () => pick('acc', { n: Math.max(1, (g.want || 3) - 1) }) }, 'הקלה…'),
+      why.length ? h('span', { class: 'small' }, why.join(' · ')) : null);
+  }
   function drawBar() {
     const g = gradeNow(), qs = qList();
     const open = qs.reduce((a, r) => a + (r.pending || []).filter(d => d.chosen == null).length, 0) + (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
@@ -920,10 +954,7 @@ async function vPaper(eid, sid) {
       h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
       h('div', { class: 'qchips' }, qs.map(r => h('button', { class: 'qchip', title: 'לעמוד של השאלה', onclick: () => pgRows[r.firstPage - 1]?.scrollIntoView({ behavior: 'smooth' }) },
         'שאלה ' + r.q, h('b', { class: 'ltr' }, fmt(G.score(r).pct) + '%')))),
-      h('div', { class: 'trk' + (g.ask ? ' ask' : '') },
-        h('span', { class: 'small' }, g.ask ? `נמצאו ${g.n} שאלות. לחשב לפי:` : `${g.n} שאלות. לחשב לפי:`),
-        h('button', { class: 'opt' + (g.track === 'exam' ? ' on' : ''), onclick: () => { snapshot(); stu.track = 'exam'; save(); changed(null); } }, `3 (⅓ לשאלה): ${g.both.exam}`),
-        h('button', { class: 'opt' + (g.track === 'full' ? ' on' : ''), onclick: () => { snapshot(); stu.track = 'full'; save(); changed(null); } }, `5 (20 לשאלה): ${g.both.full}`)),
+      trackBox(g),
       toolBox,
       h('div', { class: 'row', style: 'margin-inline-start:auto' },
         approved ? h('span', { class: 'ok' }, '✓ אושר') : null,
@@ -951,7 +982,7 @@ async function vPaper(eid, sid) {
   }
   function undo() {
     const j = S.undo.pop(); if (!j) return;
-    const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null; stu.findings = o.findings || [];
+    const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null; stu.acc = o.acc || null; stu.findings = o.findings || [];
     S.sel = null; save(); changed(null);
     S.onUndo = S.onUndo.filter(f => !f());
   }
@@ -1241,7 +1272,7 @@ async function vPaper(eid, sid) {
     const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
     const previous = G.toPixels(res, used);
     const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
-    const out = await ask(G.feedbackPrompt({ q, points: 100 / (track() === 'full' ? 5 : 3), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
+    const out = await ask(G.feedbackPrompt({ q, points: gradeNow().points(q), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
       sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
       mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
       decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick);
@@ -1336,10 +1367,10 @@ async function paperPdf(ex, s) {      // the corrected paper, as the student get
   const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
   let first = 1; for (let i = 1; i <= pages.length; i++) if (on(i).length) { first = i; break; }
-  const gr = G.grade(s.results, s.track, ex.track);
-  const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%`) };
+  const gr = G.grade(s.results, s, ex);
+  const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%` + (gr.extra.includes(r.q) ? ' (לא נספרת)' : '')) };
   const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null }).canvas);
-  const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`] });
+  const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`, ...(gr.extra.length ? [`${gr.extra.length === 1 ? 'שאלה ' + gr.extra[0] + ' נבדקה' : 'שאלות ' + gr.extra.join(', ') + ' נבדקו'} ללמידה בלבד ולא ${gr.extra.length === 1 ? 'נכנסה' : 'נכנסו'} לציון.`] : [])] });
   const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${s.name}`);
   canv.forEach(c => c.width = 0);
   return bytes;
@@ -1359,7 +1390,7 @@ async function vTable(eid) {
   const st = (await list(path('exams', eid, 'students'))).sort(byHome ? (a, b) => (home(a) || 'תתת').localeCompare(home(b) || 'תתת', 'he') || abc(a, b) : abc);
   const setOrder = async o => { await put(path('settings', 'table'), { order: o }); route(); };
   const qn = [...new Set(st.flatMap(s => Object.keys(s.results || {}).map(Number)))].sort((a, b) => a - b);
-  const g = s => (s.status === 'review' || s.status === 'approved') ? G.grade(s.results, s.track, ex.track).round : null;
+  const g = s => (s.status === 'review' || s.status === 'approved') ? G.grade(s.results, s, ex).round : null;
   const out = h('div');
   function copy(text, what) {
     const ta = h('textarea', { class: 'copy', readonly: true }, text);
@@ -1559,7 +1590,7 @@ async function papersOf(pid) {
     for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) {
       if (s.pid !== pid) continue;
       const done = s.status === 'review' || s.status === 'approved';
-      const gr = done ? G.grade(s.results, s.track, ex.track) : null;
+      const gr = done ? G.grade(s.results, s, ex) : null;
       const qs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q)
         .map(r => ({ q: r.q, pct: G.score(r).pct, topic: (ex.understanding?.questions || []).find(x => String(x.q) === String(r.q))?.topic || '', r }));
       out.push({ ex, s, done, grade: gr?.round ?? null, qs });

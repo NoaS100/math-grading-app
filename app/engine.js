@@ -11,6 +11,7 @@
 (function () {
 const G = {};
 const MP = 1150000;            // the platform downsizes each image to about 1.2 MP
+const MATHBG = '#fcefef';      // a light band behind a formula line in a margin note
 const MARGIN = 470;            // margin width added on the left, in page units
 const FONT = '"Assistant","DejaVu Sans",Arial,sans-serif';
 const RED = '#d0021b', GREEN = '#0a8a3a', BLUE = '#1450c8', ORANGE = '#e67e00';
@@ -191,6 +192,29 @@ G.rubricSection = function (text, q) {           // the general rules + one ques
 /* ------------------------------------------------------------ text helpers and prompts */
 const ISO = /[A-Za-z0-9√∫∑(\[{|−π∠△α-ωΑ-Ω][A-Za-z0-9√∫∑=<>≤≥≠≈·½⅓¼¾()\[\]{}|+\-−×÷±∞^*_′″'.,/:→∈≅∥⊥∠△π° ₀-₉ₙₘ₊⁰-⁹ⁿ²³%α-ωΑ-Ω]*[A-Za-z0-9)\]}|½⅓¼¾₀-₉ₙₘ₊′″⁰-⁹ⁿ²³%°πα-ωΑ-Ω∞]|[A-Za-z0-9½⅓πα-ωΑ-Ω]/g;
 G.iso = t => String(t).replace(ISO, m => '\u2066' + m + '\u2069');
+/* A note as paragraphs of Hebrew and formula lines (her note style): a line with no Hebrew is a formula,
+ * and a long formula inside a Hebrew sentence is lifted onto its own line, so the direction does not jump. */
+const HEB = /[\u0590-\u05FF]/;
+const LONGMATH = /[A-Za-z0-9√∫∑(\[{|−π∠△α-ω][A-Za-z0-9√∫∑=<>≤≥≠≈·½⅓¼¾()\[\]{}|+\-−×÷±∞^*_′″'.,/:→∈≅∥⊥∠△π° ₀-₉ₙₘ₊⁰-⁹ⁿ²³%α-ω]*[A-Za-z0-9)\]}|½⅓¼¾₀-₉ₙₘ₊′″⁰-⁹ⁿ²³%°πα-ω∞]/g;
+G.noteParts = function (text) {
+  const out = [];
+  for (const raw of String(text || '').split(/\n+/)) {
+    const line = raw.trim(); if (!line) continue;
+    if (!HEB.test(line)) { out.push({ math: true, t: line }); continue; }
+    let last = 0, m; LONGMATH.lastIndex = 0;
+    while ((m = LONGMATH.exec(line))) {
+      const f = m[0].trim();
+      if (f.length < 14 || !/[=<>≤≥]/.test(f) || !/[+\-−×÷·/^²³√∫]/.test(f)) continue;
+      const before = line.slice(last, m.index).trim();
+      if (before) out.push({ math: false, t: before.replace(/[:：]\s*$/, ':') });
+      out.push({ math: true, t: f.replace(/[.,]$/, '') });
+      last = m.index + m[0].length;
+    }
+    const rest = line.slice(last).trim().replace(/^[.,]\s*/, '');
+    if (rest) out.push({ math: false, t: rest });
+  }
+  return out;
+};
 const fmt = n => (Math.round(n * 100) / 100).toString().replace(/^-/, '−');
 const extra = ({ sessionRules, examNotes }) => `${sessionRules?.length ? `
 THE TEACHER'S NEWEST RULES (they win over everything above when they conflict):
@@ -201,6 +225,10 @@ ${examNotes.map(r => `- ${r}`).join('\n')}
 ` : ''}`;
 
 /* 1. Read the rubric once, before any paper: what Claude understood, what it asks the teacher. */
+const NOTE_STYLE = `- Note style (the teacher approved it): mixing Hebrew, English letters and math in one line is hard to read,
+  because the direction jumps. Hebrew sentences carry only short symbols (x = 2, AC, k). Any longer formula goes
+  on its own line: a line break (\\n) before and after it, and no Hebrew on that line. No English subscripts
+  inside Hebrew: write "השטח של B", not S_B. This applies to "why", notes and tips.`;
 G.understandPrompt = function ({ rubricText, rules, examText, examImages = 0 }) {
   return `You help a high school math teacher in Israel grade exams. Before any paper is graded, read her rubric
 (מחוון) for this exam and tell her, in Hebrew, how you understood it, so she can confirm.
@@ -236,14 +264,18 @@ Do this:
    answer you could not verify${examText || examImages ? ', a difference between the exam and the rubric' : ''}).
 4. Ask the teacher at most 4 short questions that change how papers are graded, each with 2-3 options and
    your recommendation first. Skip anything the rubric or her rules already decide.
-5. How many questions does a student answer (e.g. exam = 3 questions, מתכונת = 5)? Read it from the rubric.
+5. The weighting structure, as far as the exam or the rubric shows it: the tracks a student may take (e.g. a full
+   מתכונת and an exam-only option), how many questions each track counts, and how many points each question is
+   worth when they are not equal. Do not assume it from earlier exams: if it is not written, give your best guess and
+   add an ask about it. The teacher confirms it on the next screen.
 
 REPLY WITH ONLY ONE JSON OBJECT:
 {"title":"short Hebrew name of the exam",
  "questions":[{"q":2,"topic":"סדרות","statement":"נתונה סדרה הנדסית … א(1) הוכיחו … ב. מצאו …","answers":"m = ±√12 ; a₁ = 1/27 ; …","parts":[{"part":"א(1)","weight":15}],"sum":100,"ok":true,"note":""}],
  "checks":["Hebrew: one line per thing you checked or found"],
  "asks":[{"text":"Hebrew question","options":["ההצעה שלי: …","…"]}],
- "tracks":[{"name":"מבחן","questions":3},{"name":"מתכונת","questions":5}]}`;
+ "tracks":[{"name":"מתכונת","questions":5,"points":null},{"name":"מבחן בלבד","questions":3,"points":null}]}
+("points": null when every counted question is worth the same, else {"1":40,"2":20,…} per question.)`;
 };
 
 /* 2. Map one paper: which question is on which page. */
@@ -345,7 +377,8 @@ Rules for the JSON:
   "בקרה: סותר את …").
 - "pending" "step" is the index of the step inside its part; "score" is that step's score under the option.
 - "total": box = the last line of the question's solution.
-- Do not write a negative percentage inside parentheses in Hebrew text; write the deduction in words.`;
+- Do not write a negative percentage inside parentheses in Hebrew text; write the deduction in words.
+${NOTE_STYLE}`;
 };
 
 /* 4. The teacher's comment on one graded question: apply it, and say whether it is a general rule. */
@@ -458,6 +491,7 @@ TASK:
 - If you would need to see the paper to apply it (what the student actually wrote is not in the result), return
   the result unchanged with "look": true.
 - Texts for the student stay in Hebrew, gender-neutral, short. When a deduction changes, its text changes with it.
+${NOTE_STYLE}
 - When a step's weight changes, its deductions change in the same proportion unless the correction says otherwise.
   A step's score and its marks must agree: weight − score = the sum of its deductions.
 - In "answer" do not give the question's total percent (the app shows it): say what changed, part by part.
@@ -734,18 +768,59 @@ G.score = function (res) {
   for (const p of parts) { p.got = p.steps.reduce((a, s) => a + (+s.score || 0), 0); p.max = p.steps.reduce((a, s) => a + (+s.weight || 0), 0); pct += p.got; }
   return { parts, pct: Math.max(0, Math.min(100, pct)) };
 };
-/* the paper's grade: exam = 3 questions × 100/3, מתכונת = 5 × 20. Each student may choose either:
- * a choice made for this student wins; else 3 or 5 answered questions decide; else the exam's default,
- * and "ask" tells the teacher to choose. */
-G.grade = function (results, track, fallback) {
+/* How an exam is graded is decided for every exam anew (her rule A1): the tracks a student may take,
+ * how many questions each counts and how many points each question is worth.
+ * ex.scheme = { tracks: [{ id, name, n, pts: { "<q>": points } | null }], def: id }.
+ * Exams from before keep working: no scheme means מבחן (3 × ⅓) or מתכונת (5 × 20), ex.track the default. */
+G.scheme = function (ex) {
+  const sc = ex && ex.scheme;
+  if (sc && Array.isArray(sc.tracks) && sc.tracks.length) {
+    const tracks = sc.tracks.filter(t => t && +t.n > 0).map(t => ({ id: String(t.id), name: t.name || '', n: +t.n, pts: t.pts || null }));
+    if (tracks.length) return { tracks, def: tracks.some(t => t.id === sc.def) ? sc.def : tracks[0].id };
+  }
+  return { tracks: [{ id: 'exam', name: 'מבחן', n: 3, pts: null }, { id: 'full', name: 'מתכונת', n: 5, pts: null }], def: (ex && ex.track) === 'full' ? 'full' : 'exam' };
+};
+/* what question q is worth in a track: her number for it, or an equal share of 100 */
+G.qPoints = function (t, q) {
+  const v = t && t.pts ? +t.pts[String(q)] : NaN;
+  return v > 0 ? v : 100 / ((t && t.n) || 3);
+};
+/* a short Hebrew line for one track, e.g. "מתכונת: 5 שאלות, 20 נקודות לכל שאלה" */
+G.trackText = function (t) {
+  const vals = t.pts ? Object.values(t.pts).map(Number).filter(v => v > 0) : [];
+  const same = !vals.length || vals.every(v => Math.abs(v - 100 / t.n) < 0.01);
+  const each = same ? (Math.abs(100 / t.n - Math.round(100 / t.n)) < 0.01 ? `${Math.round(100 / t.n)} נקודות לכל שאלה` : `כל שאלה ${t.n === 3 ? '⅓' : fmt(100 / t.n) + ' נקודות'}`)
+    : 'ניקוד שונה לכל שאלה: ' + Object.entries(t.pts).filter(([, v]) => +v > 0).map(([q, v]) => `שאלה ${q}: ${fmt(+v)}`).join(', ');
+  return `${t.name ? t.name + ': ' : ''}${t.n === 1 ? 'שאלה אחת' : t.n + ' שאלות'}, ${each}`;
+};
+/* The paper's grade.
+ * stu.track: the track chosen for this student ('acc' with stu.acc.n: an accommodation, fewer questions).
+ * No choice: the only track whose count matches the questions answered; else the exam's default, and
+ * "ask" tells the teacher to choose. More questions than the track counts: the best ones count, the rest
+ * were graded for learning only ("extra"). Fewer: the missing ones count as 0. */
+G.grade = function (results, stu, ex) {
+  if (typeof stu === 'string' || stu == null) stu = { track: stu || null };                 // older callers
+  if (typeof ex === 'string' || ex == null) ex = { track: ex || null };
+  const sc = G.scheme(ex);
   const qs = Object.values(results || {}).filter(r => r && r.parts);
-  const pcts = qs.map(r => G.score(r).pct), n = pcts.length;
-  const by = k => pcts.reduce((a, p) => a + p * (100 / k) / 100, 0);
-  const t = track || (n === 3 ? 'exam' : n === 5 ? 'full' : fallback || null);
-  const exact = t === 'exam' ? by(3) : t === 'full' ? by(5) : null;
-  return { n, track: t, exact, round: exact == null ? null : Math.min(100, Math.ceil(exact - 1e-9)),
-    ask: !track && n !== 3 && n !== 5,
-    both: { exam: Math.min(100, Math.ceil(by(3) - 1e-9)), full: Math.min(100, Math.ceil(by(5) - 1e-9)) } };
+  const n = qs.length;
+  const acc = stu.track === 'acc' && +(stu.acc && stu.acc.n) > 0 ? { id: 'acc', name: 'הקלה', n: +stu.acc.n, pts: null } : null;
+  const chosen = acc || sc.tracks.find(t => t.id === stu.track) || null;
+  const fits = sc.tracks.filter(t => t.n === n);
+  const t = chosen || (fits.length === 1 ? fits[0] : sc.tracks.find(x => x.id === sc.def));
+  const calc = tr => {
+    const all = qs.map(r => { const pts = G.qPoints(tr, r.q); return { q: r.q, pct: G.score(r).pct, pts, got: G.score(r).pct * pts / 100 }; });
+    const best = [...all].sort((a, b) => b.got - a.got || a.q - b.q).slice(0, tr.n);
+    const keep = new Set(best.map(x => x.q));
+    const exact = best.reduce((a, x) => a + x.got, 0);
+    return { exact, round: Math.min(100, Math.ceil(exact - 1e-9)), extra: all.filter(x => !keep.has(x.q)).map(x => x.q), pts: Object.fromEntries(all.map(x => [x.q, x.pts])) };
+  };
+  const c = calc(t);
+  const options = sc.tracks.map(tr => ({ id: tr.id, name: tr.name, n: tr.n, round: calc(tr).round }));
+  if (acc) options.push({ id: 'acc', name: 'הקלה', n: acc.n, round: c.round });
+  return { n, track: t.id, name: t.name, want: t.n, exact: c.exact, round: c.round, extra: c.extra, pts: c.pts,
+    points: q => G.qPoints(t, q), ask: !chosen && sc.tracks.length > 1 && fits.length !== 1,
+    off: n !== t.n, options, acc: acc ? acc.n : null };
 };
 G.fmt = n => fmt(n);
 /* ------------------------------------------------------------ ink map, for placing labels */
@@ -882,16 +957,31 @@ G.render = function (page, pageNo, ress, opts = {}) {
   const wrap = (t, s, b) => { x.font = font(s, b); const out = []; let cur = '';
     for (const word of String(t).split(/\s+/)) { const tst = cur ? cur + ' ' + word : word; if (x.measureText(tst).width / U > Wn && cur) { out.push(cur); cur = word; } else cur = tst; }
     if (cur) out.push(cur); return out; };
+  const PARA = 8, MATH_PAD = 4;           // space between paragraphs of a note; formula lines get a little air
   let yNext = 0;
   for (const n of notes) {
     let y = Math.max(n.y, yNext);
-    const tl = n.title ? wrap(n.title, n.big ? 34 : 22, 1) : [], bl = n.lines.flatMap(t => wrap(t, 19, 0));
-    const h = tl.length * (n.big ? 44 : 30) + bl.length * 26 + 10;
+    const tl = n.title ? wrap(n.title, n.big ? 34 : 22, 1) : [];
+    // each body text → paragraphs: Hebrew lines wrapped, formulas on their own lines (split if very long)
+    const paras = n.lines.flatMap(t => G.noteParts(t)).map(p => ({ math: p.math, rows: p.math ? wrap(p.t, 19, 0) : wrap(p.t, 19, 0) }));
+    const h = tl.length * (n.big ? 44 : 30) + paras.reduce((a, p) => a + p.rows.length * 26 + (p.math ? 2 * MATH_PAD : 0) + PARA, 0) + 10;
     if (n.hl) { x.fillStyle = '#fff3a0'; x.fillRect(12 * U, (y - 4) * U, (Wn + 16) * U, (h + 4) * U); }
-    x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'top'; x.fillStyle = RED;
-    for (const t of tl) { x.font = font(n.big ? 34 : 22, 1); x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += n.big ? 44 : 30; }
-    for (const t of bl) { x.font = font(19, 0); x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += 26; }
-    yNext = y + 22;
+    x.textBaseline = 'top';
+    for (const t of tl) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = RED; x.font = font(n.big ? 34 : 22, 1); x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += n.big ? 44 : 30; }
+    paras.forEach((p, i) => {
+      if (i) y += PARA;
+      x.font = font(19, 0);
+      if (p.math) {
+        y += MATH_PAD;
+        for (const t of p.rows) {
+          const w = x.measureText(t).width / U;
+          if (!n.hl) { x.fillStyle = MATHBG; x.fillRect((MARGIN - 30 - w) * U, (y - 3) * U, (w + 16) * U, 26 * U); }
+          x.direction = 'ltr'; x.textAlign = 'right'; x.fillStyle = RED; x.fillText(t, (MARGIN - 22) * U, y * U); y += 26;
+        }
+        y += MATH_PAD;
+      } else for (const t of p.rows) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = RED; x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += 26; }
+    });
+    yNext = y + 34;                         // she asked for space between notes
   }
   return { canvas: c, layout, units: { W: Wm, H: Hu } };
 };
@@ -917,9 +1007,14 @@ G.summary = function (results, info) {
       let ny = y; { let line = ''; for (const w of `${p.part}: ${s.name}`.split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > 230 && line) { x.fillText(G.iso(line), cols[0][0], ny); ny += 24; line = w; } else line = t; } x.fillText(G.iso(line), cols[0][0], ny); }
       x.fillText(`${fmt(s.weight)}%`, cols[1][0], y); x.fillText(`${fmt(s.score)}%`, cols[2][0], y);
       const why = s.score < s.weight ? (s.why || '') : '';
-      let line = '', yy = y;
-      for (const w of why.split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > 460) { x.fillText(G.iso(line), cols[3][0], yy); yy += 24; line = w; } else line = t; }
-      if (line) x.fillText(G.iso(line), cols[3][0], yy);
+      let yy = y;
+      for (const pp of G.noteParts(why)) {
+        let line = '';
+        const put = t => { if (pp.math) { x.direction = 'ltr'; x.fillText(t, cols[3][0], yy); x.direction = 'rtl'; } else x.fillText(G.iso(t), cols[3][0], yy); yy += 24; };
+        for (const w of pp.t.split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > 460 && line) { put(line); line = w; } else line = t; }
+        if (line) put(line);
+      }
+      if (yy > y) yy -= 24;
       y = Math.max(y + 30, yy + 30, ny + 30);
       x.strokeStyle = '#ddd'; x.lineWidth = 1; x.beginPath(); x.moveTo(80, y - 6); x.lineTo(W - 80, y - 6); x.stroke();
     }
@@ -932,9 +1027,14 @@ G.summary = function (results, info) {
   const tips = results.flatMap(r => r.tips || []);
   if (tips.length) { x.font = `700 22px ${FONT}`; x.fillText('נקודות לחיזוק:', W - 80, y); y += 40;
     x.font = `400 20px ${FONT}`;
-    for (const t of tips) { const words = ('• ' + t).split(' '); let line = '';
-      for (const w of words) { const s = line ? line + ' ' + w : w; if (x.measureText(s).width > W - 180) { if (y > H - 80) newPage(1); x.fillText(G.iso(line), W - 80, y); y += 32; line = '   ' + w; } else line = s; }
-      if (y > H - 80) newPage(1); x.fillText(G.iso(line), W - 80, y); y += 44; } }
+    for (const t of tips) {
+      G.noteParts(t).forEach((pp, i) => {
+        const put = l => { if (y > H - 80) newPage(1); if (pp.math) { x.direction = 'ltr'; x.fillText(l.trim(), W - 110, y); x.direction = 'rtl'; } else x.fillText(G.iso(l), W - 80, y); y += 32; };
+        let line = i ? '   ' : '• ';
+        for (const w of pp.t.split(' ')) { const s = line.trim() ? line + ' ' + w : line + w; if (x.measureText(s).width > W - 180 && line.trim()) { put(line); line = '   ' + w; } else line = s; }
+        put(line);
+      });
+      y += 12; } }
   return pages;
 };
 
