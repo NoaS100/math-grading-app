@@ -20,7 +20,11 @@ const four = { scheme: { tracks: [{ id: 't1', name: 'מבחן', n: 4, pts: null 
 is('4 questions × 25', G.grade(R([1, 100], [2, 80], [3, 40], [4, 0]), {}, four).round, 55);
 is('one track never asks', G.grade(R([1, 100]), {}, four).ask, false);
 is('fewer than counted: missing is 0, and "off"', [G.grade(R([1, 100], [2, 100]), {}, four).round, G.grade(R([1, 100], [2, 100]), {}, four).off], [50, true]);
-is('one too many: the best 4 count, the weakest is extra', (g => [g.round, g.extra])(G.grade(R([1, 100], [2, 100], [3, 100], [4, 20], [5, 60]), {}, four)), [90, [4]]);
+is('one too many: as in the בגרות the first 4 count, and she is asked', (g => [g.round, g.extra, g.ask, g.byHow])(G.grade(R([1, 100], [2, 100], [3, 100], [4, 20], [5, 60]), {}, four)), [80, [5], true, { first: 80, best: 90 }]);
+is('one too many, she chose the best ones', (g => [g.round, g.extra, g.ask])(G.grade(R([1, 100], [2, 100], [3, 100], [4, 20], [5, 60]), { extra: 'best' }, four)), [90, [4], false]);
+is('one too many, she chose the first ones', (g => [g.round, g.ask])(G.grade(R([1, 100], [2, 100], [3, 100], [4, 20], [5, 60]), { extra: 'first' }, four)), [80, false]);
+{ const r = R([1, 100], [2, 100], [3, 100], [4, 20], [5, 60]); r[5].firstPage = 1; r[1].firstPage = 2; r[2].firstPage = 3; r[3].firstPage = 4; r[4].firstPage = 5;
+  is('writing order follows the pages, not the question numbers', G.grade(r, { extra: 'first' }, four).extra, [4]); }
 
 // unequal points: Q1 is 40, the rest 20 each (answer Q1 + 3 others)
 const mixed = { scheme: { tracks: [{ id: 'm', name: 'מבחן', n: 4, pts: { 1: 40, 2: 20, 3: 20, 4: 20, 5: 20 } }], def: 'm' } };
@@ -31,7 +35,8 @@ is('points per question for the prompt', [G.grade(R([1, 50]), {}, mixed).points(
 const two = { scheme: { tracks: [{ id: 'f', name: 'מתכונת', n: 5, pts: null }, { id: 'e', name: 'מבחן בלבד', n: 3, pts: null }], def: 'f' } };
 is('3 answered picks the 3-question track', G.grade(R([1, 90], [2, 60], [3, 30]), {}, two).track, 'e');
 is('4 answered: default track and ask', (g => [g.track, g.ask])(G.grade(R([1, 100], [2, 100], [3, 100], [4, 100]), {}, two)), ['f', true]);
-is('her choice wins and stops asking', (g => [g.track, g.ask, g.round])(G.grade(R([1, 100], [2, 100], [3, 100], [4, 40]), { track: 'e' }, two)), ['e', false, 100]);
+is('her track wins; one question too many still asks which count', (g => [g.track, g.ask, g.round])(G.grade(R([1, 100], [2, 100], [3, 100], [4, 40]), { track: 'e' }, two)), ['e', true, 100]);
+is('her track and her choice: no more asking', (g => [g.track, g.ask, g.round])(G.grade(R([1, 40], [2, 100], [3, 100], [4, 100]), { track: 'e', extra: 'best' }, two)), ['e', false, 100]);
 is('options show the grade under each track', G.grade(R([1, 100], [2, 100], [3, 100], [4, 40]), {}, two).options.map(o => o.round), [68, 100]);
 
 // accommodation: this student answers 2 questions, 50 each

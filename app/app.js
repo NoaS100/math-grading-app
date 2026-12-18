@@ -169,7 +169,8 @@ function vNew() {
     h('input', { type: 'file', accept: '.pdf,.docx,image/*', onchange: e => { examFile = e.target.files[0]; fn2.textContent = examFile ? '✓ \u2068' + examFile.name + '\u2069' : ''; drop2.classList.toggle('has', !!examFile); } }));
   const fn = h('div', { class: 'fn' });
   const drop = h('label', { class: 'drop' },
-    h('div', { class: 'big' }, 'המחוון'), h('div', {}, 'קובץ Word ‏(docx) עם הפתרון, החלוקה לסעיפים וההורדות'), fn,
+    h('div', { class: 'big' }, 'המחוון'), h('div', {}, 'קובץ Word ‏(docx) עם הפתרון, החלוקה לסעיפים וההורדות'),
+    h('div', { class: 'small' }, 'אין מחוון? בצ׳אט עם Claude מצרפים את השאלון וכותבים „תבנה מחוון לשאלון הזה”. Claude מכין קובץ Word, ואותו מעלים כאן.'), fn,
     h('input', { type: 'file', accept: '.docx,.txt,.md', onchange: e => { file = e.target.files[0]; fn.textContent = file ? '✓ \u2068' + file.name + '\u2069' : ''; drop.classList.toggle('has', !!file); go_.disabled = !file; } }));
   const title = h('input', { id: 'exName', placeholder: 'למשל: מתכונת 1' });
   const cls = h('input', { id: 'exClass', placeholder: 'למשל: קבוצת 5 יח׳ יא' });
@@ -300,7 +301,7 @@ async function vSetup(eid) {
         h('div', { class: 'box tracks' }, h('h3', {}, 'איך מחושב הציון במבחן הזה?'),
           h('p', { class: 'small' }, ex.scheme ? 'כך הגדרת. אפשר לשנות.' : 'זה מה ש־Claude הבין מהמחוון. בדקי ותקני: כמה שאלות נספרות והאם כולן שוות.'),
           trackBox,
-          h('p', { class: 'small' }, 'אם יש כמה מסלולים, כל תלמיד מחושב לפי המסלול שמתאים למספר השאלות שענה עליהן. כשלא ברור, תתבקשי לבחור. ענה על שאלה אחת יותר מדי: נספרות הטובות ביותר. תלמיד עם הקלה: במסך הבדיקה שלו לוחצים „הקלה…”.')),
+          h('p', { class: 'small' }, 'אם יש כמה מסלולים, כל תלמיד מחושב לפי המסלול שמתאים למספר השאלות שענה עליהן. כשלא ברור, תתבקשי לבחור. ענה על יותר שאלות מהנדרש: בבגרות נספרות הראשונות לפי סדר הכתיבה, ובמבחן שלך תתבקשי לבחור (הראשונות או הטובות ביותר). תלמיד עם הקלה: במסך הבדיקה שלו לוחצים „הקלה…”.')),
         asks.length ? h('div', { class: 'box' }, h('h3', {}, 'שאלות של Claude אלייך'), askBox) : null,
         h('div', { class: 'box' }, h('h3', {}, 'משהו לא נכון? (לא חובה)'), fix),
         h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'btn', onclick: done }, 'הכל נכון, אפשר להתחיל')), msg, replaceBox)));
@@ -916,9 +917,9 @@ async function vPaper(eid, sid) {
   const partPage = (r, part) => r.parts.find(p => p.part === part)?.page || r.firstPage;
   const kinds = { deduct: 'הורדה', ok: 'סעיף נכון', note: 'הערה בלי הורדה', unclear: 'כתב לא ברור' };
 
-  function snapshot() { S.undo.push(JSON.stringify({ results, track: stu.track || null, acc: stu.acc || null, findings: stu.findings || [] })); if (S.undo.length > 50) S.undo.shift(); }
+  function snapshot() { S.undo.push(JSON.stringify({ results, track: stu.track || null, acc: stu.acc || null, extra: stu.extra || null, findings: stu.findings || [] })); if (S.undo.length > 50) S.undo.shift(); }
   function save() { clearTimeout(S.saveT); S.saveT = setTimeout(flush, 500); }
-  function flush() { clearTimeout(S.saveT); S.saveT = null; return patch(sp, { results, track: stu.track || null, acc: stu.acc || null, status: stu.status, findings: stu.findings || [] }); }
+  function flush() { clearTimeout(S.saveT); S.saveT = null; return patch(sp, { results, track: stu.track || null, acc: stu.acc || null, extra: stu.extra || null, status: stu.status, findings: stu.findings || [] }); }
   /* after a change to question q (or everything): redraw only the pages it touches, the first page (the grade) and the bar */
   function changed(q, alsoPage) {
     const want = new Set([firstUsed()]);
@@ -936,14 +937,20 @@ async function vPaper(eid, sid) {
     const pick = (id, acc) => { snapshot(); stu.track = id; stu.acc = acc || null; save(); changed(null); };
     const label = o => `${o.name || (o.n + ' שאלות')}: ${o.round}`;
     const why = [];
-    if (g.extra.length) why.push(`${g.extra.length === 1 ? 'שאלה ' + g.extra[0] + ' לא נספרת' : 'שאלות ' + g.extra.join(', ') + ' לא נספרות'} בציון (הכי חלשה; נבדקה ללמידה)`);
+    if (g.extra.length) why.push(`${g.extra.length === 1 ? 'שאלה ' + g.extra[0] + ' לא נספרת' : 'שאלות ' + g.extra.join(', ') + ' לא נספרות'} בציון (נבדקה ללמידה)`);
     else if (g.off) why.push(`ענה על ${g.n} שאלות, ${g.name || 'המבחן'} סופר ${g.want}`);
+    const pickExtra = how => { snapshot(); stu.extra = how; save(); changed(null); };
+    const extraBox = g.byHow ? h('span', { class: 'row', style: 'gap:6px' },
+      h('span', { class: 'small' }, `ענה על ${g.n} שאלות. לספור:`),
+      h('button', { class: 'opt' + (stu.extra && g.how === 'first' ? ' on' : ''), title: 'כמו בבגרות: השאלות הראשונות במחברת, לפי סדר הכתיבה', onclick: () => pickExtra('first') }, `הראשונות לפי סדר הכתיבה: ${g.byHow.first}`),
+      h('button', { class: 'opt' + (stu.extra && g.how === 'best' ? ' on' : ''), onclick: () => pickExtra('best') }, `הטובות ביותר: ${g.byHow.best}`)) : null;
     const accIn = h('input', { type: 'number', min: 1, max: 9, step: 1, value: g.acc || '', 'aria-label': 'בהקלה: כמה שאלות נספרות', style: 'width:60px;min-height:36px', onchange: e => { const n = Math.round(+e.target.value); if (n >= 1 && n <= 9) pick('acc', { n }); } });
     return h('div', { class: 'trk' + (g.ask ? ' ask' : '') },
       h('span', { class: 'small' }, g.ask ? `נמצאו ${g.n} שאלות. לחשב לפי:` : many ? `${g.n} שאלות. לחשב לפי:` : G.trackText(sc.tracks[0])),
       many ? g.options.filter(o => o.id !== 'acc').map(o => h('button', { class: 'opt' + (g.track === o.id ? ' on' : ''), onclick: () => pick(o.id) }, label(o))) : null,
       g.acc ? h('span', { class: 'opt on acc' }, 'הקלה של ', accIn, ` שאלות: ${g.round}`, h('button', { class: 'linkbtn', title: 'ביטול ההקלה', 'aria-label': 'ביטול ההקלה', onclick: () => pick(null) }, 'ביטול'))
         : h('button', { class: 'opt', title: 'לתלמיד עם הקלה, שנספרות אצלו פחות שאלות', onclick: () => pick('acc', { n: Math.max(1, (g.want || 3) - 1) }) }, 'הקלה…'),
+      extraBox,
       why.length ? h('span', { class: 'small' }, why.join(' · ')) : null);
   }
   function drawBar() {
@@ -982,7 +989,7 @@ async function vPaper(eid, sid) {
   }
   function undo() {
     const j = S.undo.pop(); if (!j) return;
-    const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null; stu.acc = o.acc || null; stu.findings = o.findings || [];
+    const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null; stu.acc = o.acc || null; stu.extra = o.extra || null; stu.findings = o.findings || [];
     S.sel = null; save(); changed(null);
     S.onUndo = S.onUndo.filter(f => !f());
   }

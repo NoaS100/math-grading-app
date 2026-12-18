@@ -285,7 +285,7 @@ ${pages.map((p, i) => `image ${i + 1} = page ${p}`).join(', ')}.
 The exam's questions: ${questions.map(q => `${q.q} (${q.topic})`).join(', ')}.
 Students write the question number at the top ("2. סדרות", "שאלה 4"); a page may hold two questions in
 columns; a question may continue on another page (an arrow or "המשך"); pages may be scanned out of order.
-A page marked "לא להגשה" or crossed out as a whole is a draft.
+A page marked "לא להגשה", a page headed "טיוטה", or a page crossed out as a whole is a draft.
 
 REPLY WITH ONLY ONE JSON OBJECT:
 {"pages":[{"page":1,"questions":[2],"draft":false,"rotate":0,"note":""}],
@@ -336,7 +336,8 @@ ${statement}
 ` : ''}
 TASK: grade question ${q} of this paper (${studentLabel}). The question is worth ${fmt(points)} points of the exam;
 all scores are percent OF THIS QUESTION (its rubric weights add up to 100).
-1. Find the question's work in the images. Work crossed out or on a page marked "לא להגשה" is not graded.
+1. Find the question's work in the images. Work crossed out, or on a page marked "לא להגשה" or headed "טיוטה", is not graded. A question solved more than
+   once with no attempt crossed out: grade the first attempt and add a pending decision (she may choose another).
    Other questions may share these pages: mark only question ${q}.
 2. Read every line. For each rubric step: full weight, a deduction from the rubric or the rules, or 0.
    A carried error (טעות נגררת) costs only where it started.
@@ -376,6 +377,8 @@ Rules for the JSON:
 - "note": an error that costs nothing (notation, carried error, a check that contradicts a given:
   "בקרה: סותר את …").
 - "pending" "step" is the index of the step inside its part; "score" is that step's score under the option.
+- Where her rules or the rubric say to ask the teacher (ASK, "לשאול את המורה", or an item still waiting for her
+  decision), do not decide: grade by the option the rules lean to, and add a "pending" item with every option.
 - "total": box = the last line of the question's solution.
 - Do not write a negative percentage inside parentheses in Hebrew text; write the deduction in words.
 ${NOTE_STYLE}`;
@@ -796,8 +799,9 @@ G.trackText = function (t) {
 /* The paper's grade.
  * stu.track: the track chosen for this student ('acc' with stu.acc.n: an accommodation, fewer questions).
  * No choice: the only track whose count matches the questions answered; else the exam's default, and
- * "ask" tells the teacher to choose. More questions than the track counts: the best ones count, the rest
- * were graded for learning only ("extra"). Fewer: the missing ones count as 0. */
+ * "ask" tells the teacher to choose. More questions than the track counts: as in the בגרות, the first ones
+ * in the order they were written count (the מפמ״ר circular), unless she chose the best ones (stu.extra);
+ * until she chooses, "ask" is on. The rest were graded for learning only ("extra"). Fewer: missing ones are 0. */
 G.grade = function (results, stu, ex) {
   if (typeof stu === 'string' || stu == null) stu = { track: stu || null };                 // older callers
   if (typeof ex === 'string' || ex == null) ex = { track: ex || null };
@@ -808,19 +812,26 @@ G.grade = function (results, stu, ex) {
   const chosen = acc || sc.tracks.find(t => t.id === stu.track) || null;
   const fits = sc.tracks.filter(t => t.n === n);
   const t = chosen || (fits.length === 1 ? fits[0] : sc.tracks.find(x => x.id === sc.def));
-  const calc = tr => {
+  // the order of writing: by the page where a question starts, then by its height on that page
+  const pos = r => [(+r.firstPage || 99), +(((r.parts || []).find(p => +p.page === +r.firstPage) || {}).y) || 0, +r.q || 0];
+  const order = [...qs].sort((a, b) => { const x = pos(a), y = pos(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; }).map(r => r.q);
+  const calc = (tr, how) => {
     const all = qs.map(r => { const pts = G.qPoints(tr, r.q); return { q: r.q, pct: G.score(r).pct, pts, got: G.score(r).pct * pts / 100 }; });
-    const best = [...all].sort((a, b) => b.got - a.got || a.q - b.q).slice(0, tr.n);
+    const best = how === 'best' ? [...all].sort((a, b) => b.got - a.got || a.q - b.q).slice(0, tr.n)
+      : order.slice(0, tr.n).map(q => all.find(x => x.q === q));
     const keep = new Set(best.map(x => x.q));
     const exact = best.reduce((a, x) => a + x.got, 0);
     return { exact, round: Math.min(100, Math.ceil(exact - 1e-9)), extra: all.filter(x => !keep.has(x.q)).map(x => x.q), pts: Object.fromEntries(all.map(x => [x.q, x.pts])) };
   };
-  const c = calc(t);
-  const options = sc.tracks.map(tr => ({ id: tr.id, name: tr.name, n: tr.n, round: calc(tr).round }));
+  const how = stu.extra === 'best' ? 'best' : 'first';
+  const over = n > t.n;
+  const c = calc(t, how);
+  const options = sc.tracks.map(tr => ({ id: tr.id, name: tr.name, n: tr.n, round: calc(tr, how).round }));
   if (acc) options.push({ id: 'acc', name: 'הקלה', n: acc.n, round: c.round });
   return { n, track: t.id, name: t.name, want: t.n, exact: c.exact, round: c.round, extra: c.extra, pts: c.pts,
-    points: q => G.qPoints(t, q), ask: !chosen && sc.tracks.length > 1 && fits.length !== 1,
-    off: n !== t.n, options, acc: acc ? acc.n : null };
+    points: q => G.qPoints(t, q), ask: (!chosen && sc.tracks.length > 1 && fits.length !== 1) || (over && !stu.extra),
+    off: n !== t.n, options, acc: acc ? acc.n : null,
+    how, extraAsk: over && !stu.extra, byHow: over ? { first: calc(t, 'first').round, best: calc(t, 'best').round } : null };
 };
 G.fmt = n => fmt(n);
 /* ------------------------------------------------------------ ink map, for placing labels */

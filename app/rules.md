@@ -19,6 +19,79 @@ new feedback wins, and you add it to the "Session rules" list (see Phase 3).
 9. Functions, sketches and claims (G1 to G9)
 10. Geometry proofs (P1 to P12)
 
+## A0. The מפמ״ר circular: "עקרונות והנחיות לכתיבת פתרונות בבחינות בגרות" (תמוז תשפ״ו, July 2026)
+
+Approved by the teacher on 18.12.26. Where a rule in this skill contradicts the circular, the
+circular wins; a rule the circular does not address stays as it is. The circular applies to
+the בגרות; it says that in-year assessments may be graded differently at the teacher's
+discretion, so the teacher may still choose leniency on an internal exam (N16). Where she chose
+"ask", do not decide: mark the case yellow, give the grade under each option (Phase 3).
+
+Circulars change: if the teacher mentions a newer one, read it before grading and check each
+rule below against its text (verify percentages on the page image: Hebrew text extraction
+turns "5%." into ".5%").
+
+1. **Substantial error:** credit only for parts not related to it (e.g. a probability above 1
+   used later). A minor error keeps the carried-error rule (R10c). Always add a note to the
+   teacher naming the error, so she can decide to be lenient. A student may rely on an earlier
+   part he did not solve, unless its answer was guessed.
+2. **Calculation error** that does not change the question substantially: about 10%.
+3. **Guessing** is forbidden: what rests on the guess is not graded, with a bold note to the
+   student. The same for a number substituted for a parameter "to continue the solution".
+4. **Wrong identification of the area** (another area computed): credit only for finding the
+   antiderivative. A small slip inside a correct identification (a wrong value substituted as a
+   limit): ASK the teacher.
+5. **Domain:** a strict inequality instead of a non-strict one, or the reverse → 0 for the
+   part; a domain error can also cost in later parts that it made easier or changed (lost or
+   added extrema, monotonicity intervals, asymptotes).
+6. **Wrong derivative:** may cost every part related to the derivative, including the graph
+   (R10d stays). A qualitative sketch drawn without the derivative (sign, asymptotes,
+   intercepts) earns credit on the graph.
+7. **Integral notation:** dx missing, or parentheses not in the right place → 5%, once per
+   question (the teacher's choice; the circular gives no frequency).
+8. **"נמקו" without reasoning** (algebraic, verbal or graphical) → 0 for the part.
+9. **Area by an integral:** the antiderivative and the substitution of the limits must be
+   shown; without the antiderivative → 0 for the part.
+10. **Vector notation** missing consistently → 5%.
+11. **Name the triangle:** 5 units – in every calculation of sides and angles by trigonometric
+    tools, similarity and the like; 4 units – in every part of geometry. An angle is defined by a
+    mark on the drawing, by three letters, or by one letter with its triangle named.
+12. **Extremum type:** no need to show the substitution in f′ (or f); the type may be decided
+    graphically or qualitatively. Quotient function with the second derivative (5 units): the
+    student must explain why differentiating the numerator is enough, and must not write the
+    numerator's derivative as f″ (R10b).
+13. **Miscopied expression or given:** a significant deduction, up to disqualifying the
+    question if its difficulty changed (approve automatically in that case). If the question
+    did not become easier in a meaningful way: ASK the teacher (replaces R7b's −5%).
+14. **More questions than required:** only the first answers in the booklet, in order of
+    writing. **A question solved more than once with no attempt crossed out:** only the first.
+    For both, on an internal exam: ASK the teacher (she may decide otherwise, e.g. best questions).
+15. **Sketch → 0** also for: wrong asymptotes, graph outside the domain, wrong crossing of an
+    axis (any axis; the circular names the x-axis), graph crossing a vertical asymptote,
+    partial graph.
+16. **Wrong assumption** (e.g. a geometry proof on a convenient assumption or a wrong
+    auxiliary construction) → no credit for the question.
+17. **Proof of a general claim by particular cases only** is not accepted (parity, arithmetic
+    or geometric sequence…); to show that a property fails, one counterexample is enough.
+18. **Geometry:** no reasons like "כל גודל שווה לעצמו", "כלל החיבור", "כלל החיסור" are required;
+    the required reasons are definitions and theorems. Do not deduct or comment on their absence
+    (the note on "כלל המעבר" in P10 is dropped). Every correct proof sequence is accepted.
+19. **Monotonicity intervals:** must be split on both sides of a vertical asymptote and exclude
+    a removable point of non-definition.
+20. **Asymptotes:** no need to show the limit calculations.
+21. **Trigonometry, final answers:** no expressions like sin(180° − α), cos(180° − α),
+    sin(90° ± α), cos(90° ± α): simplify with identities.
+22. **5 units, induction:** linking sentences are required ("נבדוק נכונות הטענה עבור n = 1",
+    "נניח … עבור n = k", "נוכיח … עבור n = k + 1"); "נניח לכל n טבעי" in the assumption → 20% of
+    the question; what is to be proved written wrongly → the rest of the proof is not graded.
+23. **5 units:** calculus of trigonometric functions in radians only; work in degrees earns no
+    credit.
+24. **A page headed "טיוטה"** is not graded (as "לא להגשה", N10).
+25. **Formulas:** the substitutions must be shown.
+26. **A final answer without the way to it** is not graded. Calculator use outside the
+    allowed list earns no credit.
+27. **Part weights** depend on the difficulty and the number of steps, not equal shares.
+
 ## A1. Scoring frame
 
 - **Percent per question.** Every score shown on a step, in the margin, in the summary
@@ -92,7 +165,7 @@ conclusions of earlier parts gets **0% for the whole sketch part**.
   מינימום ב־x=13, ועולה דרך (19,0)"), and in the margin note: "טעות בסקיצה מורידה את כל
   הניקוד על הסעיף."
 
-### R2. Domain of definition
+### R2. Domain of definition (superseded where it conflicts by A0-5: strict/non-strict → 0 for the part)
 Two cases, decided separately by the teacher:
 - **Only the endpoint is missing** (x>4 instead of x≥4, including an equality bar the
   student erased or scribbled out; read what remains on the page): **half the weight of the
@@ -108,7 +181,7 @@ If the domain starts at x=4 and f′(4)=0 (or x=4 is an endpoint extremum), the 
 must say it is a maximum (or minimum). Not stating the type costs **5%** of the
 extremum step. Write the type beside it: "מקסימום בקצה התחום".
 
-### R4. Integral notation: −5% once per question
+### R4. Integral notation: −5% once per question (A0-7: also for parentheses in the wrong place)
 If, throughout a question, integrals are never written properly, that is never with
 both the integral sign ∫ **and** dx, deduct **5% once for that question**.
 - Show it as a separate row in the summary table: label "הורדה: סימון האינטגרל",
@@ -204,7 +277,7 @@ is legitimate, but the written equality is false: **−5%** of the derivative st
 Circle it and write the full fraction beside it:
 "f″(x) = [2(3x − 12) + 3x − 3a] / 2√(3x − 12)".
 
-### R10c. Carried error (טעות נגררת): no second deduction
+### R10c. Carried error (טעות נגררת): no second deduction (minor errors only; a substantial error → A0-1)
 When a step uses a wrong result from an earlier step but its own method is correct, the
 later step keeps its full weight. Example: the student did not identify the minimum
 (−20% on that step) and then substituted the wrong point x=1 into g to find C2; the C2
@@ -259,7 +332,7 @@ The teacher wants to read every doubtful spot herself and compare it with your r
   line, marked it orange with a wrong guess, and put a note over the rising line. The
   student wrote "ישר זווית" instead of "שווה שוקיים": a wrong reason, −5% (P1).
 
-### R13. Guessing a value is forbidden (the teacher, 16.12.26)
+### R13. Guessing a value is forbidden (the teacher, 16.12.26; superseded by A0-3: what rests on the guess is not graded)
 Substituting an arbitrary value to make an unknown disappear is guessing, "and that is not
 allowed in an exam": −20% on the step (e.g. 10% of 30%), even when the formulas before it are
 correct carried errors. Case: the sums had different bases ((8/3)²ⁿ and 2²ⁿ, from a wrong
@@ -267,7 +340,7 @@ ratio in an earlier part), so n did not cancel; the student replaced both powers
 power (2n = 1) and solved for k. Note on the page: "הוצב 2n = 1: ניחוש ערך, אסור", and in the
 margin that when an unknown does not cancel as expected, the earlier part should be rechecked.
 
-### R15. Wrong integral limit, area identified correctly (the teacher, 17.12.26)
+### R15. Wrong integral limit, area identified correctly (the teacher, 17.12.26; now: ASK the teacher, A0-4)
 The student integrated the right function (−g for an area under the x-axis) but with a wrong
 limit (a value of k instead of x = −1). This is not a "wrong identification of the area"
 (which would remove the rest of the part) but an error in one step: half of the
@@ -300,7 +373,7 @@ critical points, half of the 5% for coordinates with swapped types).
   comment "כדאי להראות את המעבר האלגברי".
 - **N7. Self-corrected errors** (wrong first line, corrected in the next line): no
   deduction; mention it in the comment.
-- **N8. Obvious slip** that does not change the understanding (a forgotten minus sign, x=4
+- **N8. Obvious slip** (superseded by A0-2: about 10% when it does not change the question substantially) that does not change the understanding (a forgotten minus sign, x=4
   written for x=−4 when the reasoning is clearly about −4): no deduction; inline fix and the
   comment "שכחת את המינוס, הפעם לא יורד ניקוד". Always list it as a judgment call.
 - **N9. Wrong angle name** in a proof line (∠ARK where ∠MAR is meant), x-intercepts written
@@ -456,7 +529,8 @@ the margin:
   height and AD = BD: −5%.
 - **A theorem about the wrong kind of triangle** ("תיכון במשולש ישר זווית מאונך לבסיס" for an
   isosceles triangle): a wrong reason, −5%.
-- **Two attempts, neither crossed out:** the last attempt is graded.
+- **Two attempts, neither crossed out:** the circular grades the FIRST attempt; on an internal
+  exam ASK the teacher (A0-14). (This exam: the last attempt was graded.)
 - **t = m² substitution** in a biquadratic equation need not be shown.
 - **Quotient of a product sequence** 1/9 instead of 1/81: −8% (rubric line).
 - **A correct derivative line followed by a wrong simplification** that was then used (and
@@ -567,7 +641,7 @@ If the triangle is never named anywhere in the whole proof (statements or reason
 for the question. If it is named somewhere, no deduction: an inline note in each reason that
 omits it.
 ### P10. Wording notes without deduction (inline + margin)
-- "כלל המעבר" where the reason is "חיבור זוויות".
+- (Dropped by A0-18: reasons like "כלל המעבר" / "כלל החיבור" are not required; no note.)
 - Trapezoid: "טרפז שבו הזוויות שליד אותו בסיס שוות הוא טרפז שווה שוקיים".
 - Triangle midsegment equals half the THIRD side (a general triangle has no "base").
 - Trapezoid midsegment: "קטע אמצעים בטרפז שווה למחצית סכום הבסיסים" and the formula
