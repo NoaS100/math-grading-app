@@ -98,7 +98,7 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 @media(max-width:1000px){.rv{grid-template-columns:1fr}}
 .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .tools .hint{color:var(--mute);font-size:15px}
-.side{display:grid;gap:16px;position:sticky;top:16px}
+.side{display:grid;gap:16px;position:sticky;top:calc(var(--hdrh,0px) + 16px)}
 @media(max-width:1000px){.side{position:static}}
 .grade{display:flex;align-items:baseline;gap:12px}
 .grade strong{font:700 52px/1 Rubik,sans-serif;color:var(--blue)}
@@ -140,7 +140,7 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 /* app */
 /* review screen: a bar on top, then each page with its own panel beside it */
 .namein{font:700 28px Rubik,sans-serif;border:0;border-bottom:2px dashed var(--line);background:transparent;max-width:100%}
-.rvbar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:16px}
+.rvbar{position:sticky;top:var(--hdrh,0px);z-index:5;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:16px}
 .rvbar .gr{display:flex;align-items:baseline;gap:6px}.rvbar .gr strong{font:700 40px/1 Rubik,sans-serif;color:var(--blue)}
 .qchips{display:flex;gap:6px;flex-wrap:wrap}
 .qchip{display:grid;gap:0;text-align:center;padding:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:14px}
@@ -155,7 +155,7 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 .dl .menu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);display:grid;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;min-width:230px;box-shadow:0 8px 24px #0003;z-index:6}
 .rows{display:grid;gap:26px}
 .prow{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
-.ppanel{position:sticky;top:calc(var(--barh,70px) + 12px);max-height:calc(100vh - var(--barh,70px) - 24px);overflow:auto;overscroll-behavior:contain;display:grid;gap:10px;align-content:start;padding:2px}
+.ppanel{position:sticky;top:calc(var(--hdrh,0px) + var(--barh,70px) + 12px);max-height:calc(100vh - var(--hdrh,0px) - var(--barh,70px) - 24px);overflow:auto;overscroll-behavior:contain;display:grid;gap:10px;align-content:start;padding:2px}
 @media(max-width:1000px){.prow{grid-template-columns:1fr}.ppanel{position:static;max-height:none}.rvbar{position:static}}
 .phead{color:var(--mute);font-size:15px}
 .card{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden;border-inline-start:5px solid var(--mute)}
@@ -182,7 +182,7 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 
 main.wrap.wide{max-width:1700px}
 .rv{grid-template-columns:minmax(0,1fr) 360px}
-.side{max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain;padding-bottom:8px}
+.side{max-height:calc(100vh - 32px - var(--hdrh,0px));overflow:auto;overscroll-behavior:contain;padding-bottom:8px}
 @media(max-width:1000px){.side{max-height:none}}
 .bar2{background:var(--yel);color:light-dark(#4b3d00,#fff3b0);font-size:15px;text-align:center;padding:8px 12px}
 .bar2:empty{display:none}
@@ -227,7 +227,8 @@ td.ltr{text-align:right}
 .repshot{margin-top:14px}.repshot img{display:block;max-width:100%;max-height:260px;margin-top:8px;border:1px solid var(--line);border-radius:8px}
 .repshot label{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;font-weight:400;width:auto}.repshot input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0;padding:0;flex:none;order:-1}
 /* a few friendly touches */
-header{position:relative;overflow:hidden}
+header{position:sticky;top:0;z-index:30;overflow:hidden}
+html{scroll-padding-top:calc(var(--hdrh,0px) + var(--barh,0px) + 8px)}
 header::after{content:"∫  π  √x  Σ  x²  △  ∞  ½  ∠  f′(x)  ∫  π  √x  Σ  x²  △  ∞  ½";position:absolute;inset-inline-start:180px;top:50%;transform:translateY(-50%) rotate(-3deg);font:700 30px Caveat,cursive;word-spacing:1.1em;white-space:nowrap;opacity:.08;pointer-events:none}
 header .wrap{position:relative;z-index:1}
 .logo b{box-shadow:0 0 0 4px #ffffff1f;transition:transform .3s}.logo:hover b{transform:rotate(-12deg) scale(1.08)}

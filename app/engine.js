@@ -192,7 +192,8 @@ G.rubricSection = function (text, q) {           // the general rules + one ques
 
 /* ------------------------------------------------------------ text helpers and prompts */
 const ISO = /[A-Za-z0-9√∫∑(\[{|−π∠△α-ωΑ-Ω][A-Za-z0-9√∫∑=<>≤≥≠≈·½⅓¼¾()\[\]{}|+\-−×÷±∞^*_′″'.,/:→∈≅∥⊥∠△π° ₀-₉ₙₘ₊⁰-⁹ⁿ²³%α-ωΑ-Ω]*[A-Za-z0-9)\]}|½⅓¼¾₀-₉ₙₘ₊′″⁰-⁹ⁿ²³%°πα-ωΑ-Ω∞]|[A-Za-z0-9½⅓πα-ωΑ-Ω]/g;
-G.iso = t => String(t).replace(ISO, m => '\u2066' + m + '\u2069');
+// a label colon (": " as in "שאלה 1: 96%") ends a run: each side is its own piece, so the Hebrew order holds
+G.iso = t => String(t).split(/(:\s+)/).map((s, i) => i % 2 ? s : s.replace(ISO, m => '\u2066' + m + '\u2069')).join('');
 /* A note as paragraphs of Hebrew and formula lines (her note style): a line with no Hebrew is a formula,
  * and a long formula inside a Hebrew sentence is lifted onto its own line, so the direction does not jump. */
 const HEB = /[\u0590-\u05FF]/;
@@ -409,7 +410,8 @@ ${args.comment}
 </comment>
 
 Apply the comment to this paper and grade the question again. Keep everything she did not ask to change,
-including the positions of marks she did not mention.
+including the positions of marks she did not mention. Marks with "byTeacher": true are hers: return every one of them
+(same kind, part, step, amount, fix, img and box) unless her comment asks to change or remove that mark.
 Pending items that have "chosen" are decisions SHE made: they are final. Keep them exactly (same part, step, options,
 "chosen"), and do not change that step's score yourself. Never set "chosen" on any other item.
 In "answer" do not give the question's total percent (the app shows it); say what changed, part by part.
@@ -720,6 +722,31 @@ G.applyDecision = function (res, d) {
 /* After Claude answers again (her comment, a reread), her own decisions stay hers: Claude may not choose for her,
  * and what she chose is kept even if Claude dropped or rewrote that question. "except" = the one she just
  * answered in her own words, which Claude settles. */
+/* After Claude answers her comment, a mark she placed or edited herself stays (her report: it vanished),
+ * unless her comment was about that mark, Claude returned a mark in the same place, or Claude gave that step its points back.
+ * Returns how many marks were put back. */
+/* the text beside a part in the margin: the steps that lost points, and every step she put a mark on herself
+ * (her text there must show, also with no deduction); nothing of that kind → the first explanation, or "נכון." */
+G.marginLines = function (res, p) {
+  const hers = new Set((res.marks || []).filter(m => m.edited && m.kind !== 'ok' && m.part === p.part).map(m => +(m.step ?? 0)));
+  const wrong = p.steps.filter((s, j) => s.score < s.weight || hers.has(j)).map(s => s.why).filter(Boolean);
+  return wrong.length ? [...new Set(wrong)] : [p.steps.map(s => s.why).filter(Boolean)[0] || 'נכון.'];
+};
+G.keepHerMarks = function (before, after, except) {
+  after.marks = after.marks || []; let n = 0;
+  const near = (a, b) => a.page === b.page && Array.isArray(a.box) && Array.isArray(b.box)
+    && Math.abs((a.box[0] + a.box[2]) - (b.box[0] + b.box[2])) / 2 < 60 && Math.abs((a.box[1] + a.box[3]) - (b.box[1] + b.box[3])) / 2 < 40;
+  (before.marks || []).forEach((m, i) => {
+    if (i === except || !m.edited || m.kind === 'ok' || !Array.isArray(m.box)) return;
+    if (after.marks.some(x => near(x, m))) return;
+    if (m.kind === 'deduct' && +m.amount > 0) {
+      const st = after.parts?.find(p => p.part === m.part)?.steps?.[m.step ?? 0];
+      if (!st || (+st.weight || 0) - (+st.score || 0) < +m.amount - 1e-9) return;
+    }
+    after.marks.push(JSON.parse(JSON.stringify(m))); n++;
+  });
+  return n;
+};
 G.keepHerDecisions = function (before, after, except) {
   const mine = (before.pending || []).filter(d => d.chosen != null && (d.by === 'her' || d.by == null));   // older papers have no "by": what was chosen there was hers
   after.pending = (after.pending || []).map(d => { const c = { ...d }; delete c.chosen; delete c.by; return c; });
@@ -958,8 +985,7 @@ G.render = function (page, pageNo, ress, opts = {}) {
     if (pageNo === res.firstPage) notes.push({ y: Math.max(0, Math.min(...sc.parts.filter(p => p.page === pageNo).map(p => p.y), 400) - 60), title: `שאלה ${res.q}: ${fmt(sc.pct)}%`, big: 1, lines: [] });
     for (const p of sc.parts.filter(p => p.page === pageNo)) {
       const pend = (res.pending || []).some(d => d.part === p.part && d.chosen == null);
-      const wrong = p.steps.filter(s => s.score < s.weight).map(s => s.why).filter(Boolean);
-      const lines = wrong.length ? wrong : [p.steps.map(s => s.why).filter(Boolean)[0] || 'נכון.'];
+      const lines = G.marginLines(res, p);
       notes.push({ y: p.y, hl: pend && opts.review, title: `סעיף ${p.part}: ${fmt(p.got)}% מתוך ${fmt(p.max)}%`, lines });
     }
     for (const n of (res.pageNotes || []).filter(n => n.page === pageNo)) notes.push({ y: n.y, title: '', lines: [n.text] });

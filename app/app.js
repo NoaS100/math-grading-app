@@ -1032,6 +1032,14 @@ async function vPaper(eid, sid) {
     el.classList.toggle('adding', S.adding);
     drawPanel(n);
   }
+  /* only the pictures of question q's pages, so the editor she is typing in stays as it is */
+  function repaint(q) {
+    for (let n = 1; n <= pages.length; n++) if (n === firstUsed() || (results[q] && onPage(results[q], n))) {
+      const old = pgEls[n - 1]?.querySelector('canvas'); if (!old) continue;
+      const { canvas, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: n === firstUsed() ? header() : null });
+      S.lay[n] = units; old.replaceWith(canvas);
+    }
+  }
   // keep a moved box whole and on its page
   const keepOn = (b, n) => { const w = b[2] - b[0], hh = b[3] - b[1], H = S.lay[n]?.H || 1414;
     const x0 = Math.max(0, Math.min(b[0], 1000 - w)), y0 = Math.max(0, Math.min(b[1], H - hh)); return [x0, y0, x0 + w, y0 + hh].map(Math.round); };
@@ -1159,8 +1167,11 @@ async function vPaper(eid, sid) {
     }
     if (m.kind !== 'ok') kids.push(h('label', {}, 'מה כתוב ליד הסימון'), h('input', { 'data-f': 'fix', 'aria-label': 'מה כתוב ליד הסימון', value: m.fix || '', placeholder: 'למשל: x = 3',
       onchange: e => { snapshot(); m.fix = e.target.value; m.fixDir = /[\u0590-\u05FF]/.test(m.fix) ? 'rtl' : 'ltr'; save(); setTimeout(() => drawPage(m.page)); } }));
-    if (s) kids.push(h('label', {}, 'ההסבר לתלמיד בשוליים'), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד בשוליים', value: s.why || '', placeholder: 'למשל: חסר dx בסוף האינטגרל',
-      onchange: e => { snapshot(); s.why = e.target.value; save(); setTimeout(() => changed(r.q)); } }));
+    if (s) { let typing = false;           // the margin follows her typing; one ↶ undoes the whole edit
+      const many = (r.parts.find(p => p.part === m.part)?.steps.length || 0) > 1;
+      kids.push(h('label', {}, 'ההסבר לתלמיד בשוליים', many && s.name ? h('span', { class: 'small' }, ` (לשלב: ${s.name})`) : null), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד בשוליים', value: s.why || '', placeholder: 'למשל: חסר dx בסוף האינטגרל',
+        oninput: e => { if (!typing) { snapshot(); typing = true; } s.why = e.target.value; m.edited = true; save(); clearTimeout(S.whyT); S.whyT = setTimeout(() => repaint(r.q), 250); },
+        onchange: e => { if (!typing) snapshot(); typing = false; s.why = e.target.value; m.edited = true; save(); clearTimeout(S.whyT); setTimeout(() => changed(r.q)); } })); }
     kids.push(h('div', { class: 'row', style: 'margin-top:12px' },
       h('button', { class: 'btn sec', onclick: () => remove(o) }, 'מחיקת הסימון'),
       h('button', { class: 'lnk', onclick: () => select(null) }, 'סגירה')));
@@ -1300,7 +1311,9 @@ async function vPaper(eid, sid) {
     // a decision she answered in her own words is settled by this answer: it must not wait for her again
     G.keepHerDecisions(res, nr, dec ? dec.decision : null);
     if (dec) nr.pending = (nr.pending || []).filter(d => !(d.chosen == null && d.part === dec.decision.part && d.text === dec.decision.text));
-    nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || []; G.tidy(nr, n => pageH(pages[n - 1])); results[q] = nr; S.sel = null; save();
+    nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
+    const keptHers = G.keepHerMarks(res, nr, markIndex);   // a mark she placed herself stays, unless her comment was about it
+    G.tidy(nr, n => pageH(pages[n - 1])); results[q] = nr; S.sel = null; save();
     stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, decision: dec ? dec.decision.text : null, answer: out.answer || '', rule: out.rule?.general !== false ? out.rule?.text || '' : '', at: Date.now() }];
     patch(sp, { feedback: stu.feedback });
     const rule = out.rule;
@@ -1325,7 +1338,7 @@ async function vPaper(eid, sid) {
       h('button', { class: 'lnk', onclick: () => { delete S.answers[q]; drawPanel(ansPage); } }, 'סגירה')) };
     oldPages.forEach(n => drawPage(n)); changed(q);
     drawPanel(ansPage); pnEls[ansPage - 1]?.scrollTo({ top: 0, behavior: 'smooth' });
-    toast(`✓ Claude ענה על שאלה ${q}. התשובה מופיעה ליד דף ${ansPage}.`);
+    toast(`✓ Claude ענה על שאלה ${q}. התשובה מופיעה ליד דף ${ansPage}.` + (keptHers ? ` ${keptHers === 1 ? 'הסימון שהוספת נשאר' : 'הסימונים שהוספת נשארו'} במקום.` : ''));
   }
 
   async function approve() {
@@ -2075,6 +2088,8 @@ const hello = () => { const hr = new Date().getHours(); return hr < 5 ? ['ליל
   const ok = await connect();
   if (!ok) { set(main, h('div', { class: 'msg err' }, 'צריך לפתוח את הדף מתוך Claude, כשאת מחוברת לחשבון שלך.')); return; }
   $('bugBtn')?.addEventListener('click', report);
+  /* the top menu stays in place while scrolling (her report): the sticky bars below it need its height */
+  { const hd = document.querySelector('header'); if (hd) { const setH = () => document.documentElement.style.setProperty('--hdrh', hd.offsetHeight + 'px'); setH(); if (window.ResizeObserver) new ResizeObserver(setH).observe(hd); } }
   $('themeBtn')?.addEventListener('click', () => { const t = document.documentElement.dataset.mytheme || ''; setTheme(THEMES[(THEMES.findIndex(x => x[0] === t) + 1) % THEMES.length][0]); });
   showTheme();
   try { A.lastUnits = (await getDoc(path('settings', 'units')))?.last || ''; } catch {}

@@ -402,6 +402,36 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     errCheck(tag);
   }
 
+  step('her first reports: the top menu stays, her margin text follows her typing, also with no deduction');
+  {
+    const tag = 'reports';
+    await open(ids.sids[0]); await p.evaluate(() => window.scrollTo(0, 1600)); await W(300);
+    const pos = await p.evaluate(() => ({ hd: document.querySelector('header').getBoundingClientRect(), bar: document.querySelector('.rvbar').getBoundingClientRect() }));
+    if (Math.abs(pos.hd.top) > 1) bad(tag, 'the top menu scrolled away: top ' + pos.hd.top);
+    if (Math.abs(pos.bar.top - pos.hd.bottom) > 2) bad(tag, `the paper's bar is not right under the menu: ${pos.bar.top} vs ${pos.hd.bottom}`);
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'sticky.png' });
+    const k = (await keys('הורדה'))[0];
+    if (!k) bad(tag, 'no deduction mark to edit');
+    else {
+      await sel(k);
+      const [q, i] = k.split(':').map(Number);
+      const canvasOf = () => p.evaluate(() => [...document.querySelectorAll('.pg canvas')].map(c => c.toDataURL().length).join(','));
+      const c0 = await canvasOf();
+      await p.focus('.card.on textarea[data-f="why"]'); await p.keyboard.press('End'); await p.keyboard.type(' בדיקה חיה');
+      await W(700);
+      if (!await p.evaluate(() => document.activeElement?.dataset?.f === 'why')) bad(tag, 'typing lost the focus (the editor was rebuilt)');
+      if (await canvasOf() === c0) bad(tag, 'the page did not redraw while she typed');
+      await p.click('.card.on .chip:has-text("בלי הורדה")'); await W(800);
+      const st = await saved(ids.sids[0]);
+      const r = st.results[q], m = r.marks[i];
+      const part = r.parts.find(x => x.part === m.part);
+      const lines = await p.evaluate(([r, part]) => window.Grader.marginLines(r, part), [r, part]);
+      if (!lines.some(l => l.endsWith('בדיקה חיה'))) bad(tag, 'with no deduction her text is not in the margin: ' + JSON.stringify(lines));
+      await p.click('button:has-text("↶ ביטול")'); await W(300); await p.click('button:has-text("↶ ביטול")'); await W(600);
+    }
+    errCheck(tag);
+  }
+
   step('keyboard only: Tab to a mark, Enter opens it, Esc closes');
   {
     await open(ids.sids[0]); await p.$eval('.pg .hit', e => e.focus()); await p.keyboard.press('Enter'); await W(200);

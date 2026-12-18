@@ -61,3 +61,11 @@ counting when a student answered one too many.
 ```bash
 node app/test/grade_test.js
 ```
+
+## reports_test.js
+
+Fixes for the teacher's first problem reports: Hebrew headings such as "שאלה 1: 96%" keep their order, her margin text shows also with no deduction, and marks she placed stay after Claude answers a comment.
+
+```
+node app/test/reports_test.js
+```
