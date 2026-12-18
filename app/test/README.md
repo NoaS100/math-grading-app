@@ -64,7 +64,7 @@ node app/test/grade_test.js
 
 ## reports_test.js
 
-Fixes for the teacher's first problem reports: Hebrew headings such as "שאלה 1: 96%" keep their order, her margin text shows also with no deduction, and marks she placed stay after Claude answers a comment.
+Fixes for the teacher's first problem reports: Hebrew headings such as "שאלה 1: 96%" keep their order, her margin text shows also with no deduction, marks she placed stay after Claude answers a comment, and a formula beside a mark (1/2, x^2, √(x+1), ∫_(0)^(2) f(x)dx) is read for setting as in Word.
 
 ```
 node app/test/reports_test.js

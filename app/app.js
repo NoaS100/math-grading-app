@@ -1165,8 +1165,18 @@ async function vPaper(eid, sid) {
         h('button', { class: 'btn sec', onclick: () => { snapshot(); r.unclear = (r.unclear || []).filter(x => x !== u); r.marks.splice(o.i, 1); S.sel = null; save(); changed(r.q, m.page); toast('✓ הסימון הוסר. הניקוד לא השתנה.'); } }, u ? 'Claude קרא נכון' : 'הכתב בסדר, להסיר את הסימון')),
         h('p', { class: 'small' }, 'כתוב שם משהו אחר? כתבי למטה, ב„תגובה ל־Claude”, מה כתוב באמת. Claude יבדוק שוב לפי זה.'));
     }
-    if (m.kind !== 'ok') kids.push(h('label', {}, 'מה כתוב ליד הסימון'), h('input', { 'data-f': 'fix', 'aria-label': 'מה כתוב ליד הסימון', value: m.fix || '', placeholder: 'למשל: x = 3',
-      onchange: e => { snapshot(); m.fix = e.target.value; m.fixDir = /[\u0590-\u05FF]/.test(m.fix) ? 'rtl' : 'ltr'; save(); setTimeout(() => drawPage(m.page)); } }));
+    if (m.kind !== 'ok') {                 // the page follows her typing; a formula is set as in Word
+      let typing = false;
+      const put = v => { if (!typing) { snapshot(); typing = true; } m.fix = v; m.fixDir = /[\u0590-\u05FF]/.test(v) ? 'rtl' : 'ltr'; m.edited = true; save(); clearTimeout(S.fixT); S.fixT = setTimeout(() => repaint(r.q), 250); };
+      const inp = h('input', { 'data-f': 'fix', 'aria-label': 'מה כתוב ליד הסימון', dir: 'auto', value: m.fix || '', placeholder: 'למשל: x = 3   או   1/2,  x^2,  √(x+1)',
+        oninput: e => put(e.target.value), onchange: e => { put(e.target.value); typing = false; setTimeout(() => drawPage(m.page)); } });
+      const ins = t => { const a = inp.selectionStart ?? inp.value.length, b = inp.selectionEnd ?? a; inp.value = inp.value.slice(0, a) + t + inp.value.slice(b);
+        const k = t.indexOf('()'), at = a + (k >= 0 ? k + 1 : t.length); inp.focus(); inp.setSelectionRange(at, at); put(inp.value); };
+      const keys = [['√()', 'שורש'], ['∫_()^()', 'אינטגרל עם גבולות'], ['^', 'חזקה, למשל x^2'], ['/', 'שבר, למשל 1/2 או (x+1)/(x−1)'], ['−', 'מינוס'], ['×', 'כפל'], ['·', 'כפל (נקודה)'], ['≈', 'בערך'], ['±', 'פלוס מינוס'], ['≤', 'קטן או שווה'], ['≥', 'גדול או שווה'], ['π', 'פאי']];
+      kids.push(h('label', {}, 'מה כתוב ליד הסימון'), inp,
+        h('div', { class: 'mathkeys', role: 'group', 'aria-label': 'סימנים מתמטיים' }, keys.map(([t, tip]) => h('button', { type: 'button', class: 'chip', tabindex: -1, title: tip, 'aria-label': tip, onmousedown: e => e.preventDefault(), onclick: () => ins(t === '∫_()^()' ? '∫_()^() ' : t) }, t === '√()' ? '√' : t === '∫_()^()' ? '∫' : t))),
+        h('p', { class: 'small' }, 'שבר: 1/2 · חזקה: x^2 · שורש: √(x+1) · אינטגרל: ∫_(0)^(2) f(x)dx. בדף זה מופיע כמו בוורד.'));
+    }
     if (s) { let typing = false;           // the margin follows her typing; one ↶ undoes the whole edit
       const many = (r.parts.find(p => p.part === m.part)?.steps.length || 0) > 1;
       kids.push(h('label', {}, 'ההסבר לתלמיד בשוליים', many && s.name ? h('span', { class: 'small' }, ` (לשלב: ${s.name})`) : null), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד בשוליים', value: s.why || '', placeholder: 'למשל: חסר dx בסוף האינטגרל',

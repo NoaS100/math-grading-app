@@ -157,7 +157,8 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       await W(200); if ((await keys()).length !== before) bad(tag, 'Backspace while typing in the text box deleted the mark');
       await check(tag + ' · texts', sid);
       const sv = await saved(sid); const [q, i] = key.split(':');
-      if (sv.results[q]?.marks?.[i]?.fix !== 'x = −2' && sv.results[q]?.marks?.[i]?.kind !== 'ok') bad(tag, `the text beside the mark was not saved (got "${sv.results[q]?.marks?.[i]?.fix}")`);
+      // the text is saved as she types, so the Backspace above took the 2 off
+      if (sv.results[q]?.marks?.[i]?.fix !== 'x = −' && sv.results[q]?.marks?.[i]?.kind !== 'ok') bad(tag, `the text beside the mark was not saved (got "${sv.results[q]?.marks?.[i]?.fix}")`);
     }
 
     // 4. move: drag the mark, drag the box, every corner, then far off the page
@@ -427,7 +428,14 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       const part = r.parts.find(x => x.part === m.part);
       const lines = await p.evaluate(([r, part]) => window.Grader.marginLines(r, part), [r, part]);
       if (!lines.some(l => l.endsWith('בדיקה חיה'))) bad(tag, 'with no deduction her text is not in the margin: ' + JSON.stringify(lines));
-      await p.click('button:has-text("↶ ביטול")'); await W(300); await p.click('button:has-text("↶ ביטול")'); await W(600);
+      // the text beside the mark: a formula, with the √ button
+      await p.fill('.card.on input[data-f="fix"]', 'x = (1+5)/2'); await p.click('.card.on input[data-f="fix"]');
+      await p.evaluate(() => { const i = document.querySelector('.card.on input[data-f="fix"]'); i.setSelectionRange(7, 7); });
+      await p.click('.card.on .mathkeys button[aria-label="שורש"]'); await p.keyboard.type('5'); await p.keyboard.press('Tab'); await W(800);
+      const fix = (await saved(ids.sids[0])).results[q].marks[i].fix;
+      if (fix !== 'x = (1+√(5)5)/2') bad(tag, 'the √ button did not put √( ) at the cursor: ' + fix);
+      if (process.env.SHOTS) { const pg = await p.$('.pg.on, .pg canvas'); await p.$eval(`.hit[data-key="${k}"]`, e => e.scrollIntoView({ block: 'center' })); await W(300); await p.screenshot({ path: process.env.SHOTS + 'mathfix.png' }); }
+      for (let u = 0; u < 3; u++) { const ub = await p.$('button:has-text("↶ ביטול"):not([disabled])'); if (!ub) break; await ub.click(); await W(300); }
     }
     errCheck(tag);
   }

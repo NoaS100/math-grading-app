@@ -374,8 +374,10 @@ Rules for the JSON:
 - "ok": one per part that earns marks, box = the line that earns them (its final answer); "pct" = what the
   part earned.
 - "deduct": one per deduction; "step" = index of the step inside its part; "amount" = percent deducted (the
-  step's score already reflects it); "fix" = the correct form, short (math in plain text, use − × · ² ³ ⁿ √ ∫
-  ₁ ₂ and fractions like 1/27); "fixDir" "ltr" for math, "rtl" for Hebrew.
+  step's score already reflects it); "fix" = the correct form, short; "fixDir" "ltr" for math, "rtl" for Hebrew.
+  Write math in "fix" in this linear form; the app sets it as in Word: a fraction a/b, with parentheses around
+  a longer numerator or denominator (x+1)/(x−1); powers x^2, e^(x+1); indices a_n, a_(n+1); roots √x, √(x+1);
+  integrals ∫_(0)^(2) f(x)dx. Use − × · ± ≈ ≤ ≥. No Hebrew inside a formula.
 - "note": an error that costs nothing (notation, carried error, a check that contradicts a given:
   "בקרה: סותר את …").
 - "pending" "step" is the index of the step inside its part; "score" is that step's score under the option.
@@ -886,9 +888,9 @@ function inkIn(M, x0, y0, x1, y1) {
   return n;
 }
 const hit = (r, s) => r[0] < s[2] && s[0] < r[2] && r[1] < s[3] && s[1] < r[3];
-function place(M, w, h, prefs, avoid = []) {   // nearest free spot to the preferred points
+function place(M, w, h, prefs, avoid = [], far = 260) {   // nearest free spot to the preferred points
   let best = null;
-  for (const [px, py] of prefs) for (let rad = 0; rad <= 260; rad += 8) {
+  for (const [px, py] of prefs) for (let rad = 0; rad <= far; rad += 8) {
     for (let a = 0; a < (rad ? 16 : 1); a++) {
       const x = px + rad * Math.cos(a * Math.PI / 8), y = py + rad * Math.sin(a * Math.PI / 8);
       const r = [x, y, x + w, y + h];
@@ -904,6 +906,130 @@ function place(M, w, h, prefs, avoid = []) {   // nearest free spot to the prefe
   if (!best) best = { r: [prefs[0][0], prefs[0][1], prefs[0][0] + w, prefs[0][1] + h] };
   M.taken.push(best.r); return best.r;
 }
+
+/* ------------------------------------------------------------ math as in Word (her report)
+ * A short formula beside a mark, typed in a linear form, is set the way Word's equation editor shows it:
+ *   a/b and (x+1)/(x−1) → a stacked fraction · x^2, e^(x+1), a_n → raised and lowered
+ *   √x, √(x+1) → a root with its bar · ∫_(0)^(2) f(x)dx, and the older ∫(0→2) → an integral with its limits
+ * Letters are italic, numbers and function names upright. Text without any of / ^ _ √ ∫ is drawn as before. */
+const MATHFONT = '"Cambria Math","STIX Two Math","STIX Two Text","Times New Roman",serif';
+const FUNCS = /^(sin|cos|tan|cot|ln|log|lim|exp|max|min|arcsin|arccos|arctan)/;
+const OPS = /^[=<>≤≥≠≈+−\-×·→±∓≅]$/;
+const SCRIPTS = '′″\'²³⁰¹⁴⁵⁶⁷⁸⁹ⁿ⁺⁻₀₁₂₃₄₅₆₇₈₉ₙₘ₊₋';
+G.isMath = t => /[\/^_√∫]/.test(String(t || '')) && !HEB.test(String(t || ''));
+G.mathParse = function (src) {
+  const s = String(src); let i = 0;
+  const atom = () => {                                     // one number, letter, function name or sign
+    let m = s.slice(i).match(/^\d+(?:[.,]\d+)?/); if (m) { i += m[0].length; return { t: 'tx', s: m[0] }; }
+    m = s.slice(i).match(FUNCS); if (m) { i += m[0].length; return { t: 'tx', s: m[0] }; }
+    let c = s[i++];
+    if (/[A-Za-zα-ωΑ-Ω]/.test(c)) { while (i < s.length && SCRIPTS.includes(s[i])) c += s[i++]; return { t: 'tx', s: c, it: 1 }; }
+    return { t: 'tx', s: c };
+  };
+  const arg = () => {                                      // what a ^ _ / or √ takes: a group without its parentheses, or one atom
+    while (s[i] === ' ') i++;
+    if (s[i] === '(') { i++; const r = row(')'); i++; return r; }
+    if (s[i] === '-' || s[i] === '−') { i++; return [{ t: 'tx', s: '−' }, ...arg()]; }
+    if (s[i] === '√' || s[i] === '∫') return [one()];
+    return i < s.length ? [atom()] : [];
+  };
+  const unwrap = it => it.t === 'par' ? it.row : [it];
+  function one(items) {
+    const c = s[i];
+    if (c === '(') { i++; const r = row(')'); if (s[i] === ')') i++; return { t: 'par', row: r }; }
+    if (c === '√') { i++; return { t: 'sqrt', row: arg() }; }
+    if (c === '∫') {
+      i++; let lo = null, hi = null;
+      const m = s.slice(i).match(/^\(([^()]*)→([^()]*)\)/);
+      if (m) { i += m[0].length; lo = G.mathParse(m[1]); hi = G.mathParse(m[2]); }
+      else for (let k = 0; k < 2; k++) { if (s[i] === '_') { i++; lo = arg(); } else if (s[i] === '^') { i++; hi = arg(); } }
+      return { t: 'int', lo, hi };
+    }
+    return atom();
+  }
+  function row(stop) {
+    const items = [];
+    while (i < s.length && s[i] !== stop) {
+      const c = s[i];
+      if ((c === '^' || c === '_') && items.length) {
+        i++; const a = arg(), base = items.pop();
+        if (c === '^' && base.t === 'sub') items.push({ t: 'ss', base: base.base, sub: base.a, sup: a });
+        else if (c === '_' && base.t === 'sup') items.push({ t: 'ss', base: base.base, sub: a, sup: base.a });
+        else items.push({ t: c === '^' ? 'sup' : 'sub', base, a });
+      } else if (c === '/' && items.length) {
+        i++; while (items.length && items[items.length - 1].s === ' ') items.pop();
+        const num = items.pop(); items.push({ t: 'frac', num: num ? unwrap(num) : [], den: arg() });
+      } else {
+        const it = one(items), last = items.filter(x => x.s !== ' ').pop();
+        if (it.t === 'tx' && /^[-−+±]$/.test(it.s) && (!last || (last.t === 'tx' && OPS.test(last.s)))) it.un = 1;   // a sign, as in −b: no spaces
+        items.push(it);
+      }
+    }
+    return items;
+  }
+  return row(null);
+};
+/* measure and draw a parsed formula: px = the font size in canvas pixels; returns {w, asc, desc, draw(ctx, x, baseline)} */
+G.mathBox = function (ctx, tree, px) {
+  const setF = (sz, it) => { ctx.font = `${it ? 'italic ' : ''}500 ${sz}px ${MATHFONT}`; };
+  const ROW = (items, sz) => {
+    const bs = items.map(it => BOX(it, sz));
+    const w = bs.reduce((a, b) => a + b.w, 0), asc = Math.max(sz * .72, ...bs.map(b => b.asc)), desc = Math.max(sz * .22, ...bs.map(b => b.desc));
+    return { w, asc, desc, draw: (x, y) => { let cx = x; for (const b of bs) { b.draw(cx, y); cx += b.w; } } };
+  };
+  const BOX = (it, sz) => {
+    if (it.t === 'tx') {
+      const op = !it.un && OPS.test(it.s), str = op ? ` ${it.s === '-' ? '−' : it.s} ` : it.s;
+      setF(sz, it.it); const w = ctx.measureText(str).width * (op ? .8 : 1);
+      return { w, asc: sz * .72, desc: sz * .22, draw: (x, y) => { setF(sz, it.it); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(str, x + (op ? -ctx.measureText(str).width * .1 : 0), y); } };
+    }
+    if (it.t === 'sup' || it.t === 'sub' || it.t === 'ss') {
+      const b = BOX(it.base, sz), sup = it.t === 'sub' ? null : ROW(it.t === 'ss' ? it.sup : it.a, sz * .68), sub = it.t === 'sup' ? null : ROW(it.t === 'ss' ? it.sub : it.a, sz * .68);
+      const up = b.asc - sz * .3, dn = sz * .18;
+      return { w: b.w + Math.max(sup?.w || 0, sub?.w || 0) + sz * .04,
+        asc: Math.max(b.asc, sup ? up + sup.asc : 0), desc: Math.max(b.desc, sub ? dn + sub.desc : 0),
+        draw: (x, y) => { b.draw(x, y); if (sup) sup.draw(x + b.w + sz * .03, y - up); if (sub) sub.draw(x + b.w + sz * .03, y + dn); } };
+    }
+    if (it.t === 'frac') {
+      const n = ROW(it.num, sz * .82), d = ROW(it.den, sz * .82), ax = sz * .3, g = sz * .14, w = Math.max(n.w, d.w) + sz * .3;
+      return { w: w + sz * .1, asc: ax + g + n.desc + n.asc, desc: g + d.asc + d.desc - ax,
+        draw: (x, y) => {
+          ctx.lineWidth = Math.max(1, sz * .06); ctx.beginPath(); ctx.moveTo(x + sz * .05, y - ax); ctx.lineTo(x + sz * .05 + w, y - ax); ctx.stroke();
+          n.draw(x + sz * .05 + (w - n.w) / 2, y - ax - g - n.desc); d.draw(x + sz * .05 + (w - d.w) / 2, y - ax + g + d.asc);
+        } };
+    }
+    if (it.t === 'sqrt') {
+      const r = ROW(it.row, sz), lead = sz * .62, top = r.asc + sz * .14;
+      return { w: lead + r.w + sz * .12, asc: top + sz * .06, desc: r.desc,
+        draw: (x, y) => {
+          ctx.lineWidth = Math.max(1, sz * .065); ctx.lineJoin = 'round'; ctx.beginPath();
+          ctx.moveTo(x + sz * .04, y - sz * .3); ctx.lineTo(x + sz * .17, y - sz * .38); ctx.lineTo(x + sz * .34, y + r.desc * .8);
+          ctx.lineTo(x + lead - sz * .08, y - top); ctx.lineTo(x + lead + r.w + sz * .06, y - top); ctx.stroke();
+          r.draw(x + lead, y);
+        } };
+    }
+    if (it.t === 'par') {
+      const r = ROW(it.row, sz), tall = r.asc + r.desc > sz * 1.25, pw = sz * (tall ? .36 : .33);
+      if (!tall) { const a = BOX({ t: 'tx', s: '(' }, sz), b = BOX({ t: 'tx', s: ')' }, sz);
+        return { w: a.w + r.w + b.w, asc: r.asc, desc: r.desc, draw: (x, y) => { a.draw(x, y); r.draw(x + a.w, y); b.draw(x + a.w + r.w, y); } }; }
+      const curve = (x, y, dir) => { ctx.lineWidth = Math.max(1, sz * .06); ctx.beginPath(); const x0 = x + (dir > 0 ? pw * .75 : pw * .25), x1 = x + (dir > 0 ? pw * .1 : pw * .9);
+        ctx.moveTo(x0, y - r.asc); ctx.quadraticCurveTo(x1, y - r.asc + (r.asc + r.desc) / 2, x0, y + r.desc); ctx.stroke(); };
+      return { w: r.w + 2 * pw, asc: r.asc + sz * .04, desc: r.desc + sz * .04, draw: (x, y) => { curve(x, y, 1); r.draw(x + pw, y); curve(x + pw + r.w, y, -1); } };
+    }
+    if (it.t === 'int') {
+      const big = sz * 1.55, lo = it.lo && ROW(it.lo, sz * .62), hi = it.hi && ROW(it.hi, sz * .62);
+      setF(big, 0); const iw = ctx.measureText('∫').width;
+      const lim = Math.max(lo?.w || 0, hi?.w || 0);
+      return { w: iw + lim + sz * .3, asc: big * .8 + (hi ? sz * .1 : 0), desc: big * .32 + (lo ? sz * .1 : 0),
+        draw: (x, y) => {
+          setF(big, 0); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText('∫', x, y + big * .22);
+          if (hi) hi.draw(x + iw * 1.0, y - big * .6); if (lo) lo.draw(x + iw * .72, y + big * .36);
+        } };
+    }
+    return BOX({ t: 'tx', s: '' }, sz);
+  };
+  return ROW(tree, px);
+};
 
 /* ------------------------------------------------------------ render one page */
 /* ------------------------------------------------------------ render one page
@@ -935,7 +1061,8 @@ G.render = function (page, pageNo, ress, opts = {}) {
     x.strokeStyle = col; x.lineWidth = 2.2 * U; x.beginPath(); x.roundRect(x0, y0, x1 - x0, y1 - y0, 10 * U); x.stroke();
   }
   function label(text, size, col, near, o = {}) {
-    const w = tw(text, size, o.bold) + 10, h = size * 1.35;
+    const mb = o.math ? G.mathBox(x, G.mathParse(text), size * 1.3 * U) : null;   // a formula set as in Word
+    const w = mb ? mb.w / U + 12 : tw(text, size, o.bold) + 10, h = mb ? Math.max(size * 1.35, (mb.asc + mb.desc) / U + 8) : size * 1.35;
     const [a, b, cc, d] = near, cy = (b + d) / 2 - h / 2;
     const prefs = [[cc + 14, cy], [a - w - 14, cy], [a, d + 10], [a, b - h - 10]];
     // a label keeps its place while its mark stays where it is: editing another mark must not move it
@@ -943,14 +1070,31 @@ G.render = function (page, pageNo, ress, opts = {}) {
     let r;
     if (mine) M.taken.splice(M.taken.indexOf(mine), 1);          // its own held place is not in its way
     if (was && Math.abs(was.w - w) < 0.5 && was.h === h && !M.taken.some(t => t[0] < was.r[2] && was.r[0] < t[2] && t[1] < was.r[3] && was.r[1] < t[3])) { r = was.r; M.taken.push(r); }
-    else { r = place(M, w, h, was ? [[was.r[0], was.r[1]], ...prefs] : prefs, boxes); if (ck) LAB.set(ck, { r, w, h }); }
+    else { r = place(M, w, h, was ? [[was.r[0], was.r[1]], ...prefs] : prefs, boxes, o.far ? 420 : 260); if (ck) LAB.set(ck, { r, w, h }); }
     if (o.bg !== false) { const [p0, p1] = P(r[0], r[1]); x.fillStyle = 'rgba(255,255,255,.88)'; x.fillRect(p0, p1, (r[2] - r[0]) * U, (r[3] - r[1]) * U); }
-    x.font = font(size, o.bold); x.fillStyle = col; x.textBaseline = 'middle';
-    x.direction = o.dir === 'rtl' ? 'rtl' : 'ltr'; x.textAlign = o.dir === 'rtl' ? 'right' : 'left';
-    const [tx, ty] = P(o.dir === 'rtl' ? r[2] - 5 : r[0] + 5, (r[1] + r[3]) / 2);
-    x.fillText(o.dir === 'rtl' ? G.iso(text) : text, tx, ty);
+    x.fillStyle = col; x.strokeStyle = col;
+    if (mb) { const [tx, ty] = P(r[0] + 6, r[1]); x.direction = 'ltr'; mb.draw(tx, ty + ((r[3] - r[1]) * U - mb.asc - mb.desc) / 2 + mb.asc); }
+    else {
+      x.font = font(size, o.bold); x.textBaseline = 'middle';
+      x.direction = o.dir === 'rtl' ? 'rtl' : 'ltr'; x.textAlign = o.dir === 'rtl' ? 'right' : 'left';
+      const [tx, ty] = P(o.dir === 'rtl' ? r[2] - 5 : r[0] + 5, (r[1] + r[3]) / 2);
+      x.fillText(o.dir === 'rtl' ? G.iso(text) : text, tx, ty);
+    }
+    if (o.arrow) arrowTo(r, near, col);
     if (o.ring) { const [q0, q1] = P(r[0] - 2, r[1] - 2); x.strokeStyle = col; x.lineWidth = 2.4 * U; x.beginPath(); x.ellipse(q0 + (r[2] - r[0] + 4) * U / 2, q1 + (r[3] - r[1] + 4) * U / 2, (r[2] - r[0] + 14) * U / 2, (r[3] - r[1] + 6) * U / 2, 0, 0, 7); x.stroke(); }
     return r;
+  }
+  /* a label that found room only away from its mark gets a thin arrow to it (her report: a crowded page) */
+  function arrowTo(r, b, col) {
+    const gapX = Math.max(b[0] - 7 - r[2], r[0] - b[2] - 7, 0), gapY = Math.max(b[1] - 7 - r[3], r[1] - b[3] - 7, 0);
+    if (gapX < 22 && gapY < 22) return;
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    const sx = cl(cx, r[0], r[2]), sy = cl(cy, r[1], r[3]);                 // from the label's edge nearest the mark
+    const ex = cl(sx, b[0] - 7, b[2] + 7), ey = cl(sy, b[1] - 7, b[3] + 7);  // to the mark's box
+    const [p0, p1] = P(sx, sy), [q0, q1] = P(ex, ey), a = Math.atan2(q1 - p1, q0 - p0), L = 9 * U;
+    x.lineWidth = 1.6 * U; x.beginPath(); x.moveTo(p0, p1); x.lineTo(q0, q1); x.stroke();
+    x.beginPath(); x.moveTo(q0, q1); x.lineTo(q0 - L * Math.cos(a - .45), q1 - L * Math.sin(a - .45)); x.lineTo(q0 - L * Math.cos(a + .45), q1 - L * Math.sin(a + .45)); x.closePath(); x.fill();
   }
   const join = rs => rs.filter(Boolean).reduce((a, r) => [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])]);
 
@@ -961,8 +1105,8 @@ G.render = function (page, pageNo, ress, opts = {}) {
       const col = m.kind === 'unclear' ? ORANGE : RED;
       rect(m.box, col); rs.push(m.box);
       let fr = null;
-      if (m.fix) { fr = label(m.fix, m.fixDir === 'rtl' ? 21 : 25, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl', ck: key + '|fix' }); rs.push(fr); }
-      if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`−${fmt(m.amount)}%`, 27, RED, m.box, { bold: 1, bg: false, ring: 1, ck: key + '|amt' }));   // no circle until she chooses an amount
+      if (m.fix) { fr = label(m.fix, m.fixDir === 'rtl' ? 17 : 19, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl', math: m.fixDir !== 'rtl' && G.isMath(m.fix), arrow: 1, far: 1, ck: key + '|fix' }); rs.push(fr); }
+      if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`−${fmt(m.amount)}%`, 24, RED, m.box, { bold: 1, bg: false, ring: 1, ck: key + '|amt' }));   // no circle until she chooses an amount
     }
     const r = join(rs); layout.push({ key, rect: r });
     if (opts.sel === key) { const [p0, p1] = P(r[0] - 12, r[1] - 12); x.strokeStyle = 'rgba(31,95,191,.85)'; x.lineWidth = 3 * U; x.setLineDash([8 * U, 6 * U]); x.strokeRect(p0, p1, (r[2] - r[0] + 24) * U, (r[3] - r[1] + 24) * U); x.setLineDash([]); }

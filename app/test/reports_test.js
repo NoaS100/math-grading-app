@@ -33,5 +33,17 @@ const res = () => ({ q: 3, parts: [{ part: 'ה', steps: [{ name: 'a', weight: 15
   is('a mark Claude placed does not add text', G.marginLines(r([{ kind: 'note', part: 'א', step: 0 }]), p), ['חסר dx.']);
   is('all full and nothing of hers: the first explanation', G.marginLines(r([]), { part: 'א', steps: [p.steps[0]] }), ['נכון, הצבה טובה.']);
 }
+// formulas beside a mark are set as in Word (her report): the linear form is read into a tree
+{ const T = f => JSON.stringify(G.mathParse(f), (k, v) => k === 'it' || k === 'un' ? undefined : v);
+  const kinds = f => G.mathParse(f).map(n => n.t).join(' ');
+  is('a fraction', kinds('1/27'), 'frac');
+  is('a fraction of groups loses the parentheses', T('(x+1)/(x−1)').includes('"t":"par"'), false);
+  is('a power and an index', kinds('a_1·q^(n−1)'), 'sub tx sup');
+  is('a root of a group', kinds('√(x+1)'), 'sqrt');
+  is('an integral with limits, both ways', [G.mathParse('∫_(0)^(2) x dx')[0].lo.length > 0, G.mathParse('∫(√e→e) f(x)dx')[0].hi.length > 0], [true, true]);
+  is('a leading minus is a sign', G.mathParse('−b')[0].un, 1);
+  is('a minus between terms is not', G.mathParse('a − b').find(n => n.s === '−').un, undefined);
+  is('only math goes to the typesetter', [G.isMath('x = 1/2'), G.isMath('x = 3'), G.isMath('חסר 1/2')], [true, false, false]);
+}
 console.log(bad ? `${bad} problem(s)` : 'no problems found');
 process.exit(bad ? 1 : 0);
