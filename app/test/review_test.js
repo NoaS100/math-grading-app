@@ -416,12 +416,11 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     else {
       await sel(k);
       const [q, i] = k.split(':').map(Number);
-      const canvasOf = () => p.evaluate(() => [...document.querySelectorAll('.pg canvas')].map(c => c.toDataURL().length).join(','));
-      const c0 = await canvasOf();
+      await p.evaluate(() => document.querySelectorAll('.pg canvas').forEach(c => { c.dataset.old = 1; }));   // a redraw replaces the canvas
       await p.focus('.card.on textarea[data-f="why"]'); await p.keyboard.press('End'); await p.keyboard.type(' בדיקה חיה');
       await W(700);
       if (!await p.evaluate(() => document.activeElement?.dataset?.f === 'why')) bad(tag, 'typing lost the focus (the editor was rebuilt)');
-      if (await canvasOf() === c0) bad(tag, 'the page did not redraw while she typed');
+      if (!await p.evaluate(() => [...document.querySelectorAll('.pg canvas')].some(c => !c.dataset.old))) bad(tag, 'the page did not redraw while she typed');
       await p.click('.card.on .chip:has-text("בלי הורדה")'); await W(800);
       const st = await saved(ids.sids[0]);
       const r = st.results[q], m = r.marks[i];
@@ -437,6 +436,26 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       if (process.env.SHOTS) { const pg = await p.$('.pg.on, .pg canvas'); await p.$eval(`.hit[data-key="${k}"]`, e => e.scrollIntoView({ block: 'center' })); await W(300); await p.screenshot({ path: process.env.SHOTS + 'mathfix.png' }); }
       for (let u = 0; u < 3; u++) { const ub = await p.$('button:has-text("↶ ביטול"):not([disabled])'); if (!ub) break; await ub.click(); await W(300); }
     }
+    errCheck(tag);
+  }
+
+  step('update notices: before an update and after it');
+  {
+    const tag = 'update notice';
+    await p.evaluate(() => window.__dbSet('notices/update', { state: 'soon', at: Date.now(), text: '' })); await W(300);
+    const soon = await p.evaluate(() => { const b = document.querySelector('header .upnote'); return b && !b.hidden ? b.textContent : ''; });
+    if (!/עדכון לבודקת בעוד כמה דקות/.test(soon)) bad(tag, 'the notice before an update did not show: ' + soon);
+    const pos = await p.evaluate(() => ({ hd: document.querySelector('header').getBoundingClientRect().bottom, bar: document.querySelector('.rvbar')?.getBoundingClientRect().top }));
+    if (pos.bar != null && pos.bar < pos.hd - 2) bad(tag, 'the notice pushes the menu over the paper bar');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'update-soon.png', clip: { x: 0, y: 0, width: 1400, height: 220 } });
+    await p.evaluate(() => window.__dbSet('notices/update', { state: 'done', at: Date.now(), text: 'נוסחאות ליד הסימון מוצגות כמו בוורד.' })); await W(300);
+    const done = await p.evaluate(() => { const b = document.querySelector('header .upnote'); return b && !b.hidden ? b.textContent : ''; });
+    if (!/בודקת עודכנה.*כמו בוורד/.test(done)) bad(tag, 'the notice after an update did not show: ' + done);
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'update-done.png', clip: { x: 0, y: 0, width: 1400, height: 220 } });
+    await p.click('header .upnote .lnk'); await W(200);
+    if (await p.evaluate(() => !document.querySelector('header .upnote').hidden)) bad(tag, 'closing the notice did not hide it');
+    await p.evaluate(() => window.__dbSet('notices/update', { state: 'done', at: Date.now() - 13 * 3600e3, text: 'ישן' })); await W(200);
+    if (await p.evaluate(() => !document.querySelector('header .upnote').hidden)) bad(tag, 'an old notice still shows');
     errCheck(tag);
   }
 

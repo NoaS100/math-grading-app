@@ -2091,6 +2091,28 @@ function confetti(n = 70) {
 }
 const hello = () => { const hr = new Date().getHours(); return hr < 5 ? ['לילה טוב', '🌙'] : hr < 12 ? ['בוקר טוב', '☕'] : hr < 17 ? ['צהריים טובים', '🌤'] : hr < 21 ? ['ערב טוב', '🌇'] : ['לילה טוב', '🌙']; };
 
+/* ------------------------------------------------------------ update notices (her request)
+ * Before Bodeket is changed, a notice says an update is coming (the page reloads by itself when it is quiet);
+ * after, it says what changed. Written by Noa's Claude to notices/update: {state:'soon'|'done', at, text}. */
+const SEEN = { v: (() => { try { return localStorage.getItem('bodeket-seen-update') || ''; } catch { return ''; } })() };
+function watchUpdates() {
+  const hd = document.querySelector('header'); if (!hd || !A.db) return;
+  const box = h('div', { class: 'upnote', role: 'status', hidden: true }); hd.append(box);
+  const show = d => {
+    const age = d ? Date.now() - (+d.at || 0) : Infinity;
+    const close = () => { SEEN.v = String(d.at); try { localStorage.setItem('bodeket-seen-update', SEEN.v); } catch {} box.hidden = true; };
+    if (d?.state === 'soon' && age < 45 * 60e3) {
+      box.className = 'upnote soon'; box.hidden = false;
+      set(box, h('span', {}, '⏳ ', h('b', {}, 'עדכון לבודקת בעוד כמה דקות.'), ' ', d.text ? d.text + ' ' : '',
+        'העבודה שלך נשמרת לבד. העמוד ייטען מחדש מעצמו, ואם Claude בודק עכשיו מבחנים, אחרי הטעינה לוחצים שוב על „בדיקת כל השאר”.'));
+    } else if (d?.state === 'done' && age < 12 * 3600e3 && SEEN.v !== String(d.at)) {
+      box.className = 'upnote done'; box.hidden = false;
+      set(box, h('span', {}, '✓ ', h('b', {}, 'בודקת עודכנה.'), ' ', d.text || ''), h('button', { class: 'lnk', onclick: close }, 'סגירה'));
+    } else box.hidden = true;
+  };
+  try { A.db.doc('notices/update').onSnapshot(snap => show(snap.exists ? copy(snap.data()) : null), () => {}); } catch {}
+}
+
 /* ------------------------------------------------------------ start */
 (async () => {
   fetch('rules.md').then(r => r.text()).then(t => { A.bundled = t; if (!A.skill) A.rules = t; }).catch(() => {});
@@ -2108,6 +2130,8 @@ const hello = () => { const hr = new Date().getHours(); return hr < 5 ? ['ליל
   try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) { A.skill = sk; A.rules = sk.text; } } catch {}
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
   window.addEventListener('beforeunload', e => { if (R.running) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', () => { try { leave?.(); } catch {} });   // an update reloads the page: what she just did is saved first
+  watchUpdates();
   route();
 })();
 window.__A = A; window.__R = R;

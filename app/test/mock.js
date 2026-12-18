@@ -5,13 +5,16 @@
   const freeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };   // the platform freezes snapshots all the way down
   const snap = (p) => { const d = store.get(p); return { exists: !!d, id: p.split('/').pop(), data: () => freeze(structuredClone(d)) }; };
   const segs = p => p.split('/').length;
+  const subs = new Map(); const fire = p => (subs.get(p) || []).forEach(f => f(snap(p)));   // live documents, like onSnapshot
+  window.__dbSet = (p, d) => { store.set(p, structuredClone(d)); fire(p); };
   const deep = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = v; return a; };
   const db = {
     doc: p => { if (segs(p) % 2) throw new Error('odd doc path ' + p); return {
       get: async () => snap(p),
-      set: async d => { store.set(p, structuredClone(d)); },
-      update: async d => { if (!store.has(p)) throw new Error('no doc ' + p); store.set(p, deep(store.get(p), structuredClone(d))); },
-      delete: async () => { store.delete(p); } }; },
+      set: async d => { store.set(p, structuredClone(d)); fire(p); },
+      update: async d => { if (!store.has(p)) throw new Error('no doc ' + p); store.set(p, deep(store.get(p), structuredClone(d))); fire(p); },
+      delete: async () => { store.delete(p); fire(p); },
+      onSnapshot: (f) => { subs.set(p, [...(subs.get(p) || []), f]); setTimeout(() => f(snap(p))); return () => subs.set(p, (subs.get(p) || []).filter(x => x !== f)); } }; },
     collection: p => { if (!(segs(p) % 2)) throw new Error('even collection path ' + p); return {
       get: async () => ({ docs: [...store.keys()].filter(k => k.startsWith(p + '/') && segs(k) === segs(p) + 1).map(snap) }) }; },
   };
