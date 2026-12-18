@@ -48,6 +48,13 @@ function sure(label, fn, cls = 'danger') {
   return b;
 }
 
+/* ------------------------------------------------------------ the last errors, attached to a problem report */
+const ERRS = [];
+function noteErr(m) { const t = String(m || '').slice(0, 300); if (!t) return; ERRS.push(new Date().toTimeString().slice(0, 8) + ' ' + t); if (ERRS.length > 15) ERRS.shift(); }
+window.addEventListener('error', e => noteErr(e.message || e.error));
+window.addEventListener('unhandledrejection', e => noteErr(e.reason?.message || e.reason?.code || e.reason));
+{ const ce = console.error.bind(console); console.error = (...a) => { noteErr(a.map(x => x?.message || x?.code || (typeof x === 'object' ? JSON.stringify(x) : x)).join(' ')); ce(...a); }; }
+
 /* ------------------------------------------------------------ platform */
 const A = { db: null, assets: null, sample: null, dl: null, uid: null, root: '', rules: '', lim: null, urls: new Map() };
 async function use(name) { try { return await window.claude.use(name); } catch { return null; } }
@@ -1974,6 +1981,71 @@ function emptyArt() {
     + '<g transform="rotate(38 128 70)"><rect x="122" y="34" width="12" height="54" rx="2" fill="#f2c200"/><polygon points="122,88 134,88 128,102" fill="#f3d7a6"/><polygon points="126,97 130,97 128,102" fill="#2a3550"/><rect x="122" y="30" width="12" height="7" rx="2" fill="#e88fa0"/></g>';
   return svg;
 }
+/* ------------------------------------------------------------ a problem report: what she writes, a picture of the
+ * screen and where she was. Saved in "reports/" (outside her private space, so the owner of the app can read it:
+ * only the owner and editors can, by the rules declared for the page). */
+const H2C = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+function loadScript(src) {
+  return new Promise((ok, no) => { if ([...document.scripts].some(x => x.src === src)) return ok(); const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = () => no(new Error('script')); document.head.append(e); });
+}
+async function snapScreen() {                // the visible part of the page, as a JPEG; null if it cannot be done
+  try {
+    await Promise.race([loadScript(H2C), sleep(15000).then(() => { throw new Error('timeout'); })]);
+    const bg = getComputedStyle(document.body).backgroundColor;
+    const c = await Promise.race([window.html2canvas(document.body, { x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, windowWidth: innerWidth, windowHeight: innerHeight, scale: 1, useCORS: true, logging: false, backgroundColor: bg, ignoreElements: el => el.id === 'toast' }),
+      sleep(20000).then(() => { throw new Error('timeout'); })]);
+    return await G.jpeg(c, 1.5e6, 0.8);
+  } catch (e) { noteErr('צילום מסך: ' + (e?.message || e)); return null; }
+}
+let reporting = false;
+async function report() {
+  if (reporting) return; reporting = true;
+  toast('רגע, מצלם את המסך…');
+  let shot = await snapScreen();
+  const where = location.hash || '#exams', errs = [...ERRS];
+  const text = h('textarea', { id: 'repText', rows: 5, placeholder: 'למשל: לחצתי על „בדיקת כל השאר” ושום דבר לא קרה. ציפיתי שהבדיקה תתחיל.' });
+  const img = h('img', { alt: 'צילום המסך שיצורף לדיווח' });
+  const withShot = h('input', { type: 'checkbox', id: 'repShot', checked: true });
+  const pick = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: e => { const f = e.target.files[0]; e.target.value = ''; if (f) { shot = f; withShot.checked = true; drawShot(); } } });
+  const shotBox = h('div', { class: 'repshot' });
+  function drawShot() {
+    if (shot) { if (img.src) URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(shot); }
+    set(shotBox, shot
+      ? [h('label', {}, withShot, h('span', {}, 'לצרף את צילום המסך')), img]
+      : h('p', { class: 'small' }, 'לא הצלחתי לצלם את המסך לבד. אפשר לצרף צילום משלך: במק לוחצים יחד Command+Shift+4, גוררים על החלק של המסך, והתמונה נשמרת בשולחן העבודה.'),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn sec', type: 'button', onclick: () => pick.click() }, shot ? 'להחליף בצילום אחר…' : 'לצרף צילום מסך…'), pick),
+      h('p', { class: 'small' }, 'בצילום עלולים להופיע שמות ועבודות של תלמידים. הוא נשמר רק כדי לתקן את התקלה, וזה יכולה לראות רק מי שמתחזקת את האפליקציה.'));
+  }
+  drawShot();
+  const msg = h('div', { class: 'msg', role: 'status' });
+  const send = h('button', { class: 'btn', type: 'button', onclick: go_ }, 'שליחה');
+  const dlg = h('dialog', { class: 'repdlg', 'aria-labelledby': 'repH' },
+    h('h2', { id: 'repH' }, 'דיווח על תקלה'),
+    h('label', { for: 'repText' }, 'מה קרה? מה ניסית לעשות, ומה ציפית שיקרה?'), text,
+    shotBox,
+    h('p', { class: 'small' }, 'פרטים טכניים מצורפים לבד: באיזה מסך היית והודעות שגיאה אחרונות.'),
+    msg,
+    h('div', { class: 'row', style: 'margin-top:14px' }, send, h('button', { class: 'btn sec', type: 'button', onclick: () => dlg.close() }, 'ביטול')));
+  dlg.addEventListener('close', () => { if (img.src) URL.revokeObjectURL(img.src); dlg.remove(); reporting = false; });
+  document.body.append(dlg); dlg.showModal(); text.focus();
+  async function go_() {
+    const t = text.value.trim();
+    if (!t) { msg.className = 'msg err'; msg.textContent = 'כתבי במשפט אחד מה קרה, ואז „שליחה”.'; text.focus(); return; }
+    send.disabled = true; msg.className = 'msg'; set(msg, h('span', { class: 'spin' }), ' שומר את הדיווח…');
+    try {
+      let asset = null;
+      if (shot && withShot.checked && A.assets) asset = (await A.assets.upload(shot)).id;
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      await A.db.doc('reports/' + id).set({ at: Date.now(), text: t.slice(0, 5000), where, shot: asset, errors: errs, by: A.uid || null,
+        screen: `${innerWidth}×${innerHeight}`, theme: document.documentElement.dataset.mytheme || '', agent: navigator.userAgent.slice(0, 200), status: 'new' });
+      dlg.close(); toast('✓ תודה! הדיווח נשמר.');
+    } catch (e) {
+      console.error(e); send.disabled = false; msg.className = 'msg err';
+      msg.textContent = 'הדיווח לא נשמר. ' + errText(e) + ' אפשר לנסות שוב, או לשלוח את התיאור בהודעה.';
+    }
+  }
+}
+
 /* ------------------------------------------------------------ light / dark */
 const THEMES = [['', '◐', 'כמו ב־Claude'], ['light', '☀', 'בהיר'], ['dark', '☾', 'כהה']];
 function showTheme() {
@@ -2002,6 +2074,7 @@ const hello = () => { const hr = new Date().getHours(); return hr < 5 ? ['ליל
   try { await document.fonts.load('700 20px Assistant'); } catch {}
   const ok = await connect();
   if (!ok) { set(main, h('div', { class: 'msg err' }, 'צריך לפתוח את הדף מתוך Claude, כשאת מחוברת לחשבון שלך.')); return; }
+  $('bugBtn')?.addEventListener('click', report);
   $('themeBtn')?.addEventListener('click', () => { const t = document.documentElement.dataset.mytheme || ''; setTheme(THEMES[(THEMES.findIndex(x => x[0] === t) + 1) % THEMES.length][0]); });
   showTheme();
   try { A.lastUnits = (await getDoc(path('settings', 'units')))?.last || ''; } catch {}

@@ -5,7 +5,7 @@
 const { chromium } = require('playwright'); const fs = require('fs');
 const S = __dirname + '/';
 const L = process.env.LIBS || (S + 'node_modules/');  // pdfjs-dist@3.11.174, pdf-lib@1.17.1, jszip@3.10.1
-const map = { 'pdf.js/3.11.174/pdf.min.js': 'pdfjs-dist/build/pdf.min.js', 'pdf.js/3.11.174/pdf.worker.min.js': 'pdfjs-dist/build/pdf.worker.min.js', 'pdf-lib/1.17.1/pdf-lib.min.js': 'pdf-lib/dist/pdf-lib.min.js', 'jszip/3.10.1/jszip.min.js': 'jszip/dist/jszip.min.js' };
+const map = { 'pdf.js/3.11.174/pdf.min.js': 'pdfjs-dist/build/pdf.min.js', 'pdf.js/3.11.174/pdf.worker.min.js': 'pdfjs-dist/build/pdf.worker.min.js', 'pdf-lib/1.17.1/pdf-lib.min.js': 'pdf-lib/dist/pdf-lib.min.js', 'jszip/3.10.1/jszip.min.js': 'jszip/dist/jszip.min.js', 'html2canvas/1.4.1/html2canvas.min.js': 'html2canvas/dist/html2canvas.min.js' };
 const OUT = process.env.OUT || (S + '../../private/out/review/'); fs.mkdirSync(OUT, { recursive: true });
 const FAKE = ['נועה ברק.pdf', 'איתי לוי.pdf', 'מאיה כהן-שלום.pdf', 'יונתן אבוטבול.pdf', 'שירה דהן.pdf', 'עומר פרץ.pdf', 'ליה_מזרחי (2).pdf', 'אדם רוזן.pdf'];
 const problems = [], seen = new Set();
@@ -359,6 +359,47 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       await open(sid); if (!await p.$('text=✓ אושר')) bad('approve', 'paper not shown as approved');
       await p.click('text=ביטול האישור'); await W(500); if ((await saved(sid)).status !== 'review') bad('approve', 'cancelling the approval did not save');
     }
+  }
+
+  step('a problem report: her words, a picture of the screen, where she was');
+  {
+    const tag = 'report';
+    const before = await p.evaluate(() => [...window.__store.keys()].filter(k => k.startsWith('reports/')).length);
+    await p.click('#bugBtn');
+    await p.waitForSelector('dialog.repdlg[open]', { timeout: 40000 }).catch(() => bad(tag, 'the report window did not open'));
+    if (await p.$('dialog.repdlg[open]')) {
+      await p.waitForFunction(() => { const i = document.querySelector('.repshot img'); return i && i.complete && i.naturalWidth > 100; }, null, { timeout: 15000 }).catch(() => bad(tag, 'no screenshot shown in the report window'));
+      if (process.env.SHOTS) await p.locator('dialog.repdlg').screenshot({ path: process.env.SHOTS + 'report.png' });
+      if (await p.evaluate(() => document.activeElement?.id) !== 'repText') bad(tag, 'the text box does not have the focus');
+      await p.click('dialog.repdlg button:has-text("שליחה")'); await W(200);
+      if (!/כתבי/.test(await p.textContent('dialog.repdlg .msg'))) bad(tag, 'an empty report was not stopped with a message');
+      await p.fill('#repText', 'בדיקה: הכפתור לא הגיב');
+      await p.click('dialog.repdlg button:has-text("שליחה")');
+      await p.waitForSelector('dialog.repdlg', { state: 'detached', timeout: 15000 }).catch(() => bad(tag, 'the window did not close after sending'));
+      const r = await p.evaluate(() => { const k = [...window.__store.keys()].filter(k => k.startsWith('reports/')).pop(); const d = k && window.__store.get(k); return d && { ...d, blob: d.shot ? (window.__blobs.get(d.shot) || {}).size || 0 : 0, n: [...window.__store.keys()].filter(k => k.startsWith('reports/')).length }; });
+      if (!r || r.n !== before + 1) bad(tag, 'no report saved');
+      else {
+        if (r.text !== 'בדיקה: הכפתור לא הגיב') bad(tag, 'the text was not saved as written: ' + r.text);
+        if (!(r.blob > 5000)) bad(tag, 'the screenshot was not saved (' + r.blob + ' bytes)');
+        if (!/^#paper-/.test(r.where)) bad(tag, 'the screen she was on is not recorded: ' + r.where);
+        if (!Array.isArray(r.errors)) bad(tag, 'no error list');
+        console.log('  report saved:', JSON.stringify({ where: r.where, shot: r.blob, errors: r.errors.length, screen: r.screen }));
+      }
+      // without the picture
+      await p.click('#bugBtn'); await p.waitForSelector('dialog.repdlg[open]', { timeout: 40000 });
+      await p.waitForSelector('#repShot', { timeout: 15000 }).catch(() => {});
+      if (await p.$('#repShot')) await p.uncheck('#repShot');
+      await p.fill('#repText', 'בלי צילום'); await p.click('dialog.repdlg button:has-text("שליחה")');
+      await p.waitForSelector('dialog.repdlg', { state: 'detached', timeout: 15000 }).catch(() => bad(tag, 'the second window did not close'));
+      const r2 = await p.evaluate(() => { const k = [...window.__store.keys()].filter(k => k.startsWith('reports/')).sort().pop(); return window.__store.get(k); });
+      if (!r2 || r2.text !== 'בלי צילום' || r2.shot) bad(tag, 'a report without the picture still saved one: ' + JSON.stringify(r2 && { text: r2.text, shot: r2.shot }));
+      // Esc closes without saving
+      const n0 = await p.evaluate(() => [...window.__store.keys()].filter(k => k.startsWith('reports/')).length);
+      await p.click('#bugBtn'); await p.waitForSelector('dialog.repdlg[open]', { timeout: 40000 }); await p.keyboard.press('Escape');
+      await p.waitForSelector('dialog.repdlg', { state: 'detached', timeout: 5000 }).catch(() => bad(tag, 'Esc did not close the window'));
+      if (await p.evaluate(() => [...window.__store.keys()].filter(k => k.startsWith('reports/')).length) !== n0) bad(tag, 'Esc saved a report');
+    }
+    errCheck(tag);
   }
 
   step('keyboard only: Tab to a mark, Enter opens it, Esc closes');
