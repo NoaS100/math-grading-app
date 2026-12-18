@@ -63,6 +63,12 @@ as one or several PDFs or images. If one is missing, ask for it.
      (questions without rubric, awkward point values, proofs without an internal split);
    - a short list of open grading questions (half credit for a missing explanation? what
      must a sketch show? how to split a proof part?), each with your proposal;
+   - the weighting structure, asked, never assumed: how many questions each paper answers
+     and how many points each is worth, whether there are several tracks (e.g. a full
+     מתכונת and an exam-only option), and whether any student has an accommodation (הקלה,
+     מותאם) with a different number of questions or parts. This depends on the exam and on
+     the class, so it is decided anew for every exam and kept in the session notes, not in
+     this skill;
    - a request to confirm before you start grading.
 
 ### Phase 2. Pilot: grade two papers fully
@@ -169,6 +175,27 @@ Deliver one annotated PDF per student with a short report; keep a running class 
   step.
 Keep it short. The PDF holds the detail.
 
+## Going over open decisions with the teacher (after the batch)
+
+When the whole batch is graded, the open decisions are settled one student at a time (the
+teacher chose this, 18.12.26), not in one long list:
+1. Start with the students who have open decisions, then do a quick pass over the others
+   (clean copy and one summary line only). Offer to go by question instead (e.g. every 6ב of
+   the class together) when consistency across students matters more.
+2. For one student: send the review copy ("…_לבדיקת המורה.pdf", pending notes in yellow) and, in
+   chat, the grade, a short table of the parts that lost credit and the numbered open
+   decisions, each with the grade under every option.
+3. She answers briefly ("1 – מאשרת, 2 – חצי") or comments freely, and may leave some items for
+   later. Apply what she decided; leave the rest yellow. Rebuild the clean copy (and the review
+   copy while items stay open; delete it when none do); move the decided items to "החלטות
+   המורה על <student> (<date>)" in gray in the rubric file and its Claude Doc copy; update the
+   pending count at the top and the student's line in the log. If a decision is a general
+   rule, re-check the students already graded and report what changed.
+4. Report the new grade and any point she should still check (e.g. a deduction her decision
+   did not cover), then go on to the next student.
+If she says she is not focused or wants to stop, stop there: everything stays saved in the
+rubric file, and the next session continues from the next student on the list.
+
 ## The rules in brief
 
 Full text, reasons and examples: Part A. In brief:
@@ -184,6 +211,9 @@ Full text, reasons and examples: Part A. In brief:
   graph; a part checkable by simple substitution gets half if it follows the wrong graph.
 - Carried error (טעות נגררת): a later step with a correct method on a wrong earlier result
   keeps full credit; only the step where the error started loses credit.
+- EXCEPTION, never a carried error: a wrong DERIVATIVE (and a wrong objective function in an
+  optimisation problem) removes the credit of every step that rests on it, as in the בגרות
+  (the teacher, 17.12.26). Never propose to soften a rubric line that says so (R10d).
 - Claims (טענות): half for the verdict, half for the explanation. Stating only which claim
   is true without addressing the false one → −5% only. "According to the sketch" is a full
   explanation when the student drew the graph; "the graph only flips" is accepted.
@@ -215,6 +245,9 @@ Full text, reasons and examples: Part A. In brief:
 - Unreadable handwriting → orange mark on the page (`unclear()`) and a "קטעים לא קריאים" list
   in the report with your reading; an explanation that cannot be read and whose link to the
   part is unclear → half of the claim (R12).
+- Ambiguous writing whose intent is clear from the page → no deduction, but a note and a tip
+  on writing clearly and unambiguously, so as not to depend on the examiner's goodwill (N14).
+  Never advise simplifying a derivative before the sign analysis (N15).
 - Notation and wording (renamed function, same letter for two constants, wrong angle name,
   imprecise theorem wording): no deduction, but inline fix, comment and tip; the teacher
   considers a renamed function very important.
@@ -228,8 +261,16 @@ Full text, reasons and examples: Part A. In brief:
   shift right but domain still from 4 → −5% (R10).
 - Blue circled total at the end of each question.
 - A page marked "לא להגשה" is a draft: not graded, not counted; margin note only (N10).
-- Exam (3 questions, 100/3 each) or full מתכונת (5 questions, 20 each): when it is not certain
-  which one the student submitted, compute the grade both ways and ask the teacher (A1).
+- Weighting (number of questions, points per question, tracks, accommodations): ask the
+  teacher at the start of every exam (Phase 1); it is exam- and class-specific. When the track
+  of a paper is in doubt, or a student answered more or fewer questions than the track asks,
+  compute the grade under each reading and ask (A1).
+- A theorem used in its direct form where the converse is needed ("חוצה זווית" without
+  "המשפט ההפוך"): a wrong reason, −5% (P15).
+- A wrong integral limit with a correctly identified area (the right integrand, −g): one-step
+  error, half of the identification step, the rest graded as carried (R15).
+- Margin notes: Hebrew sentences without long math; every formula on its own "$" line
+  (left-to-right, on a light pink band), with clear space between paragraphs (C4).
 - Error marks are thin rounded rectangles with a free margin around the writing, never thick
   ellipses across it (RING_STYLE = 'rect').
 - Read proof tables with the common abbreviations (צ״ל, מש״ל, ש״ש …, R12) and follow lines that
@@ -244,6 +285,22 @@ Full text, reasons and examples: Part A. In brief:
   note on drawing accuracy ("הגרף מעוגל בנקודות הקיצון, לא שפיץ").
 - Every decision that waits for the teacher is highlighted in YELLOW, in a review copy of the
   paper and in the rubric file; everything else stays unhighlighted or gray.
+- Guessing a value to get rid of an unknown (substituting 2n = 1 so n disappears): −20% on that
+  step, even when the formulas before it are right (R13).
+- A shortcut that is mathematically valid (∫f′dx = f instead of differentiating) gets full credit
+  and a word of praise.
+- The infinite-sum formula a₁/(1 − q) used for a FINITE sum (e.g. 25 terms), or before
+  convergence was shown: 0 for the whole step (the teacher, 17.12.26: "להוריד את כל הסעיף").
+  This is stricter than a rubric line "wrong number of terms".
+- "זוויות ליד צלעות שוות" instead of "מול צלעות שוות": −1% only (a slip in a known theorem).
+- When explaining a deduction to the teacher, show formulas typeset (fractions, powers), not
+  as plain-text strings like (q_B^2n − 1)/(q_B² − 1).
+- Leniency the teacher chooses (no deduction where the בגרות would deduct): the note says so
+  explicitly, e.g. "לפי המחוון אין ניקוד על השלב, ובבחינה יורידו על כך. הפעם לא הורדתי" (N16).
+- A table (of options, signs, checks) with no explanation of how it was filled: always a note
+  that in an exam such a table may not be accepted (N17).
+- The teacher's reading of unclear handwriting is copied onto the page word for word (in
+  quotes, "כתוב: …"), and the orange mark is removed (R12).
 - Tips: each tied to a question and part (or "כללי"), with a short example.
 - Check that conclusions do not contradict earlier ones, and say so when they do.
 
@@ -314,13 +371,21 @@ new feedback wins, and you add it to the "Session rules" list (see Phase 3).
 - **Format on the page:** "X% מתוך Y%", e.g. "סעיף ד: 10% מתוך 15%".
 - **A step either earns its weight, gets a defined deduction, or gets 0.** When a rule
   below says "full deduction", the step gets 0% regardless of other merits.
-- **Exam or מתכונת** (the teacher, 16.12.26): a paper can be a full מתכונת (5 questions, 20
-  points each) or an exam only (3 questions, 100/3 points each, "לבוחרים להגיש מבחן בלבד").
-  A student who submitted exactly 3 questions (after leaving out pages marked "לא להגשה") meant
-  the exam track. Whenever it is not certain which track was meant (e.g. 4 questions, or a
-  question that may be a draft), compute the grade both ways, show both in the report and ask
-  the teacher which to use; do not decide alone. Case: student L submitted Q2, Q4, Q6 and a Q5
-  page marked "לא להגשה"; I first graded 4 questions of 5 (grade 51); correct: exam track.
+- **Weighting structure, tracks and accommodations** (the teacher, 17.12.26): how many
+  questions count and how much each is worth depends on the exam and on the class, so it is
+  never taken from this skill or from an earlier exam. Ask in Phase 1: the number of questions
+  and points per question; the tracks a student may choose (e.g. a full מתכונת or an exam-only
+  option); students with an accommodation (a different number of questions or parts). Write
+  the answers in the session notes and in the rubric file's general rules.
+  Then, per paper: the number of questions submitted (after leaving out pages marked
+  "לא להגשה" and crossed-out questions) usually shows the track. Whenever it is not certain
+  (one question more or less than the track asks, a question that may be a draft, a student
+  who asked for one track and answered like the other), compute the grade under each reading,
+  show both in the report and ask; do not decide alone. Examples of the teacher's answers
+  (one exam, not rules): a student who chose the shorter track but answered one question too
+  many → the best questions count, and the extra one is still graded, for learning only; a
+  student with an accommodation → graded on the reduced structure she gave. Case: student L
+  submitted three questions and a page marked "לא להגשה"; I first graded her on the full track.
 - **Proof parts without an internal split** in the rubric: agree a split with the teacher in
   Phase 1 (e.g. a 30% proof = 10% first stage, 10% second stage, 10% conclusion with reason).
 
@@ -478,6 +543,16 @@ later step keeps its full weight. Example: the student did not identify the mini
 step gets its full 20%, with the note "טעות נגררת, ללא הורדה". Still write the correct
 work beside it. The step where the error originated is the one that loses credit.
 
+### R10d. A wrong derivative is not a carried error (the teacher, 17.12.26)
+In the בגרות a differentiation error is not treated like an ordinary error after which
+grading continues as a carried error: every step that rests on the wrong derivative (critical
+points, sign table, extremum types, the parameter found from f′ = 0, the optimum) loses its
+credit. The same for a wrong objective function in an optimisation problem. R10c applies only
+to wrong RESULTS of earlier steps (a wrong constant, a wrong b₁ or k), not to a wrong derivative.
+Case: in Phase 1 I proposed applying R10c to the rubric lines "טעות בנגזרת: הורדה גם על
+המשך" and the teacher agreed without noticing it covered derivatives; she reverted it. Lesson:
+when proposing to change a rubric line, quote the exact line and say concretely what changes.
+
 ### R11. Contradictions between conclusions
 Always check that each conclusion agrees with the earlier ones. A contradiction is
 graded by the rule of the step where it appears (sketch: R1). Always point it out in
@@ -515,6 +590,27 @@ The teacher wants to read every doubtful spot herself and compare it with your r
   rising line "תיכון במשולש ישר זווית מאונך לבסיס שלו" (the reason for AG⊥BC). I read them as one
   line, marked it orange with a wrong guess, and put a note over the rising line. The
   student wrote "ישר זווית" instead of "שווה שוקיים": a wrong reason, −5% (P1).
+
+### R13. Guessing a value is forbidden (the teacher, 16.12.26)
+Substituting an arbitrary value to make an unknown disappear is guessing, "and that is not
+allowed in an exam": −20% on the step (e.g. 10% of 30%), even when the formulas before it are
+correct carried errors. Case: the sums had different bases ((8/3)²ⁿ and 2²ⁿ, from a wrong
+ratio in an earlier part), so n did not cancel; the student replaced both powers by the first
+power (2n = 1) and solved for k. Note on the page: "הוצב 2n = 1: ניחוש ערך, אסור", and in the
+margin that when an unknown does not cancel as expected, the earlier part should be rechecked.
+
+### R15. Wrong integral limit, area identified correctly (the teacher, 17.12.26)
+The student integrated the right function (−g for an area under the x-axis) but with a wrong
+limit (a value of k instead of x = −1). This is not a "wrong identification of the area"
+(which would remove the rest of the part) but an error in one step: half of the
+identification step, and the antiderivative, the substitution and the parameter graded as
+carried errors by their own method. Case: student T, 6ה(2): 16 of 25 (I first gave 5).
+
+### R14. Sign of a derivative after cancelling (the teacher's wording, 16.12.26)
+When a sign table of f′ is wrong after the student cancelled factors, add her note word for
+word: "חשוב לשים לב שאם מצמצמים את הנגזרת המכנה כבר לא חיובי בהכרח ולכן כשמציבים ערך כלשהו -
+חשוב להציב גם במונה וגם במכנה". Reversed signs with correct coordinates: 7.5% of 20% (5% for the
+critical points, half of the 5% for coordinates with swapped types).
 
 ## A3. No-deduction rules (comment + inline fix + tip)
 
@@ -558,6 +654,30 @@ The teacher wants to read every doubtful spot herself and compare it with your r
   so only the first-degree factor x−13 decides it: a rising line through 13, − below the
   axis before 13 and + above it after 13. A student who analysed these signs as a parabola:
   circle, write "השורש אי־שלילי, ולכן הסימן לפי x−13", draw the line, no deduction.
+- **N14. Ambiguous writing whose intent is clear** (the teacher, 17.12.26): when what a student
+  wrote can be read two ways (e.g. it is unclear whether a valid solution m = −2√3 was
+  rejected) but the rest of the page shows what was meant (both answers kept): NO deduction,
+  but always a margin note and a tip, in the teacher's spirit: "הכתיבה לא ברורה, ובודק עלול
+  לפרש אותה אחרת ולהוריד נקודות. לא כדאי להיות תלויים בטוב ליבו של הבודק: לכתוב ברור
+  וחד־משמעי, בלי מקום לפרשנות." She considers this note very important. Mark the spot with a
+  ring and "לא ברור: …?" beside it.
+- **N15. Do not advise simplifying a derivative before analysing it** (17.12.26): the class keeps
+  the unsimplified denominator, e.g. (x³ − m)⁴, because an even power is positive and the sign
+  then depends on the numerator alone. Never write a tip like "עדיף לצמצם"; if a student did
+  simplify, the denominator is no longer necessarily positive, so values must be substituted
+  in both numerator and denominator.
+- **N16. Leniency with a note** (the teacher, 18.12.26): the teacher may decide not to deduct
+  where the rubric or the בגרות would ("אבחר להיות רחמנית"). Then the step keeps its credit,
+  but the margin note still names what is missing, says that in an exam points would be lost
+  for it, and says that this time nothing was deducted; the inline label is "הפעם בלי הורדה"
+  instead of the deduction. The same for unclear handwriting or reasoning that she accepts to
+  help the student: full credit, plus a note that unclear writing may cost points in an exam,
+  and how to write it clearly. Case: student Y, 1ג (no factorisation, −20% waived) and 5ג
+  (unclear rejection of a solution, accepted).
+- **N17. A table without an explanation** (the teacher, 18.12.26): a table that checks options
+  against a graph (or any table of signs or checks) with no words on how it was filled may not
+  be accepted by an examiner. Always add a note and a tip: write next to each row why it fits
+  or is rejected.
 - **N13. A correct answer that is hard to read is not wrong** (11.11.26): the student wrote
   the concave-down interval starting at the edge 4, and I deducted 5% for a missing domain
   start. If a reading decides a deduction and is not certain, mark it in orange (R12), give
@@ -669,6 +789,11 @@ the margin:
 - **A theorem about the wrong kind of triangle** ("תיכון במשולש ישר זווית מאונך לבסיס" for an
   isosceles triangle): a wrong reason, −5%.
 - **Two attempts, neither crossed out:** the last attempt is graded.
+- **t = m² substitution** in a biquadratic equation need not be shown.
+- **Quotient of a product sequence** 1/9 instead of 1/81: −8% (rubric line).
+- **A correct derivative line followed by a wrong simplification** that was then used (and
+  gave the right parameter by chance): graded as a derivative error (R10d), flagged to the
+  teacher; a wrong simplification that was NOT used costs nothing.
 
 ### Additional decisions from the calculus batch (apply for consistency)
 - **Integration by the "(u)²/(2u′)" shortcut:** valid only when u is linear. ∫(12x−18)dx
@@ -786,6 +911,12 @@ omits it.
 Before marking a "נתון" as wrong, check the question body and the line before each part.
 ### P12. Part split
 Agree the split of each proof part in Phase 1 and record it in the session rules.
+### P15. Direct theorem instead of its converse: −5%
+Concluding that a segment bisects an angle from the ratio of the sides needs the CONVERSE of
+the angle-bisector theorem. A reason that names the theorem without "הפוך" ("יחס של משפט חוצה
+זווית") is a wrong reason: −5% (the teacher, 17.12.26). The same for any theorem used in the
+direction opposite to the one it states.
+
 ### P13. A needed statement without its real reason: −5%
 MK=2x justified by "הצבה" when it follows from a midsegment (EL is a midsegment in △AMK, so
 MK = 2·EL) is a missing reason: −5%. Write the real reason beside it.
@@ -947,6 +1078,30 @@ Exam 3 (מתכונת 1, questionnaire 571, 16.12.26):
    (case, decision, deduction), so she can answer students' questions later.
 35. A "צ״ל" and a rising reason line were read as one line, and a note covered the rising
    line. The reason said "ישר זווית" for an isosceles triangle → wrong reason, −5%.
+38. Derivative errors are never carried errors (R10d); the rubric was reverted to its
+   original wording for derivatives and the objective function.
+37. Student D (17.12.26): infinite-sum formula for a sum of 25 terms, before convergence was
+   shown → the whole step (20%), not the 5% I gave. "ליד" for "מול" in a triangle theorem →
+   −1%, not 2.5%. An explanation I marked orange was read by the teacher; copy her reading
+   onto the page word for word and remove the orange mark.
+36. Student M: substituting 2n = 1 to remove n is guessing a value → −20% (R13). Using f as
+   the antiderivative of f′ instead of differentiating: "עשתה מעולה", full credit. Her own
+   note on the sign of a cancelled derivative (R14). She asked for the formulas of a
+   deduction to be shown typeset, because plain-text formulas were hard to read.
+
+39. Mixed Hebrew, English and math in one line was hard to read → the new note style (C4):
+   formulas on their own pink "$" lines, no English subscripts in Hebrew, space between notes.
+   The teacher approved it on student T and asked to restyle the earlier papers.
+40. Student T, 6ה(2): a wrong integral limit with the right integrand is a one-step error, not a
+   wrong identification of the area: 16 of 25, not 5 (R15).
+41. "יחס של משפט חוצה זווית" without "הפוך" → −5% (P15). Ambiguous writing whose intent is clear →
+   no deduction, but the note about writing unambiguously (N14).
+42. Weighting (number of questions, points, tracks, accommodations) is exam- and class-specific:
+   keep it out of this skill, ask at the start of every exam (A1).
+43. Open decisions are reviewed one student at a time ("Going over open decisions"). Student Y:
+   no factorisation in 1ג → no deduction this time, with a note that an exam would deduct (N16);
+   a table without explanation → note (N17); her reading of an unclear line copied in quotes,
+   orange mark removed; unclear writing in 5ג accepted with a note on writing clearly.
 
 Decisions on student L (16.12.26):
 - Pending decisions were missed because they were only in chat and the rubric was all
@@ -1033,6 +1188,14 @@ Efficient batch routine (a handful of views per paper):
 - Still avoid: a negative percentage in parentheses inside Hebrew ("(−10%)" renders as
   "(10%−)"): write it in words. A long formula inside a Hebrew sentence with "=" chains:
   put it on its own "$" line in note().
+- **Note style (the teacher approved it, 17.12.26):** mixing Hebrew, English letters and math
+  in one line was hard to read because of the direction changes. So: Hebrew sentences carry
+  only short symbols (x = 2, AC, k); every formula goes on its own "$" line, drawn left to
+  right, right-aligned, on a light pink band (MATHBG); no English subscripts inside Hebrew (write
+  "השטח של B", not S_B). Paragraphs of a note are separated by NOTE_PARA_GAP and notes by
+  NOTE_GAP (she asked for space between notes). Many notes on one page are fine; if they do not
+  fit, set annotate_lib.NOTE_SCALE = 0.85 before that page (note() prints a warning when a note
+  runs off the page).
 - Use "−" (U+2212), "″", "′", "∫", "√", "∠", "△", "⇒". DejaVu Sans has all of them.
 - Use the maqaf "־" between a Hebrew prefix and a number or symbol: ב־x=13, ו־4.
 - Math corrections on the page: `fix(..., rtl=False)`. Hebrew: `fix(..., 'rm', True)`;
@@ -1100,6 +1263,10 @@ BLUE = (25, 60, 200)      # circled per-question total at the end of each soluti
 INK = (30, 30, 30)
 GREY = (235, 235, 235)
 M = 900                   # width of the left comment margin, in pixels
+NOTE_PARA_GAP = 16       # space between paragraphs of a margin note (the teacher: easy to read)
+NOTE_GAP = 30            # extra space after every margin note
+NOTE_SCALE = 1.0         # set lower (e.g. 0.85) before a page whose notes do not fit
+MATHBG = (252, 238, 238)  # light band behind a formula line in a margin note
 
 if not features.check('raqm'):
     print('WARNING: Pillow has no raqm support, Hebrew will render reversed. '
@@ -1110,7 +1277,7 @@ def F(size, bold=False):
     return ImageFont.truetype(FB if bold else FR, size)
 
 
-_MATH = re.compile(r"[A-Za-z0-9()\[\],.=−+<>≥≤·¼½¾′″√∠∢/⇒% ⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ₀₁₂₃₄₅₆₇₈₉ₙ₊₋∥∛∫°⊥απ]+")
+_MATH = re.compile(r"[A-Za-z0-9()\[\],.=−+<>≥≤·¼½¾⅓⅔≠∞|′″√∠∢/⇒% ⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ₀₁₂₃₄₅₆₇₈₉ₙ₊₋∥∛∫°⊥απ]+")
 
 
 def iso(text):
@@ -1202,6 +1369,7 @@ def note(d, y, head, body=(), hs=42, bs=40, hl=False):
           left-to-right math line (use for formulas such as '$4 < x < 7').
     Returns the y below the note, so notes can be chained without overlap."""
     x = M - 30
+    hs, bs = int(hs * NOTE_SCALE), int(bs * NOTE_SCALE)   # a crowded page can set NOTE_SCALE < 1
     if hl and REVIEW:                        # mark the whole note first, then write on top
         y1 = note(ImageDraw.Draw(Image.new('RGB', (M, 10))), y, head, body, hs, bs)
         d.rectangle([18, y - 8, M - 22, y1 - 4], fill=HL)
@@ -1215,14 +1383,21 @@ def note(d, y, head, body=(), hs=42, bs=40, hl=False):
             while d.textlength(t, font=F(fs, True)) > M - 80 and fs > 24:
                 fs -= 2                      # shrink long formulas to fit the margin
             w = d.textlength(t, font=F(fs, True))
-            d.text((x - max(0, (M - 60 - w) / 2), y), t, font=F(fs, True), fill=RED, anchor='ra')
-            y += bs + 20
+            xr = x - 20
+            d.rectangle([xr - w - 20, y - 6, xr + 12, y + fs + 10], fill=MATHBG)   # formula band
+            d.text((xr, y), t, font=F(fs, True), fill=RED, anchor='ra', direction='ltr')
+            y += bs + 26
             continue
         for ln in wrap(d, it, F(bs), M - 70):
             d.text((x, y), ln, font=F(bs), fill=RED, direction='rtl', anchor='ra')
             y += bs + 12
-        y += 6
-    return y
+        y += NOTE_PARA_GAP
+    try:
+        if d._image.height > 100 and y > d._image.height - 15:
+            print('WARNING: margin note runs off the page:', head, int(y), '>', d._image.height)
+    except AttributeError:
+        pass
+    return y + NOTE_GAP
 
 
 # ---------------------------------------------------------------- marks on the solution
