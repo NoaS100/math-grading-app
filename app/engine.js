@@ -11,7 +11,6 @@
 (function () {
 const G = {};
 const MP = 1150000;            // the platform downsizes each image to about 1.2 MP
-const MATHBG = '#fcefef';      // a light band behind a formula line in a margin note
 const MARGIN = 470;            // margin width added on the left, in page units
 const FONT = '"Assistant","DejaVu Sans",Arial,sans-serif';
 const RED = '#d0021b', GREEN = '#0a8a3a', BLUE = '#1450c8', ORANGE = '#e67e00';
@@ -194,29 +193,7 @@ G.rubricSection = function (text, q) {           // the general rules + one ques
 const ISO = /[A-Za-z0-9√∫∑(\[{|−π∠△α-ωΑ-Ω][A-Za-z0-9√∫∑=<>≤≥≠≈·½⅓¼¾()\[\]{}|+\-−×÷±∞^*_′″'.,/:→∈≅∥⊥∠△π° ₀-₉ₙₘ₊⁰-⁹ⁿ²³%α-ωΑ-Ω]*[A-Za-z0-9)\]}|½⅓¼¾₀-₉ₙₘ₊′″⁰-⁹ⁿ²³%°πα-ωΑ-Ω∞]|[A-Za-z0-9½⅓πα-ωΑ-Ω]/g;
 // a label colon (": " as in "שאלה 1: 96%") ends a run: each side is its own piece, so the Hebrew order holds
 G.iso = t => String(t).split(/(:\s+)/).map((s, i) => i % 2 ? s : s.replace(ISO, m => '\u2066' + m + '\u2069')).join('');
-/* A note as paragraphs of Hebrew and formula lines (her note style): a line with no Hebrew is a formula,
- * and a long formula inside a Hebrew sentence is lifted onto its own line, so the direction does not jump. */
 const HEB = /[\u0590-\u05FF]/;
-const LONGMATH = /[A-Za-z0-9√∫∑(\[{|−π∠△α-ω][A-Za-z0-9√∫∑=<>≤≥≠≈·½⅓¼¾()\[\]{}|+\-−×÷±∞^*_′″'.,/:→∈≅∥⊥∠△π° ₀-₉ₙₘ₊⁰-⁹ⁿ²³%α-ω]*[A-Za-z0-9)\]}|½⅓¼¾₀-₉ₙₘ₊′″⁰-⁹ⁿ²³%°πα-ω∞]/g;
-G.noteParts = function (text) {
-  const out = [];
-  for (const raw of String(text || '').split(/\n+/)) {
-    const line = raw.trim(); if (!line) continue;
-    if (!HEB.test(line)) { out.push({ math: true, t: line }); continue; }
-    let last = 0, m; LONGMATH.lastIndex = 0;
-    while ((m = LONGMATH.exec(line))) {
-      const f = m[0].trim();
-      if (f.length < 14 || !/[=<>≤≥]/.test(f) || !/[+\-−×÷·/^²³√∫]/.test(f)) continue;
-      const before = line.slice(last, m.index).trim();
-      if (before) out.push({ math: false, t: before.replace(/[:：]\s*$/, ':') });
-      out.push({ math: true, t: f.replace(/[.,]$/, '') });
-      last = m.index + m[0].length;
-    }
-    const rest = line.slice(last).trim().replace(/^[.,]\s*/, '');
-    if (rest) out.push({ math: false, t: rest });
-  }
-  return out;
-};
 const fmt = n => (Math.round(n * 100) / 100).toString().replace(/^-/, '−');
 const extra = ({ sessionRules, examNotes }) => `${sessionRules?.length ? `
 THE TEACHER'S NEWEST RULES (they win over everything above when they conflict):
@@ -227,13 +204,12 @@ ${examNotes.map(r => `- ${r}`).join('\n')}
 ` : ''}`;
 
 /* 1. Read the rubric once, before any paper: what Claude understood, what it asks the teacher. */
-const NOTE_STYLE = `- Note style (the teacher approved it): mixing Hebrew, English letters and math in one line is hard to read,
-  because the direction jumps. Hebrew sentences carry only short symbols (x = 2, AC, k). Any longer formula goes
-  on its own line: a line break (\\n) before and after it, and no Hebrew on that line. No English subscripts
-  inside Hebrew: write "השטח של B", not S_B. This applies to "why", notes and tips.
-- Write a formula line in this linear form; the app sets it as in Word: fractions a/b and (x+1)/(x−1), powers
-  q^4 and e^(x+1), indices a_1 and a_(n+1), roots √x and √(x+1), integrals ∫_(0)^(3) f(x)dx. Inside a Hebrew
-  sentence use raised and lowered characters: q⁴, a₁, x² (never ^ or _ inside a Hebrew sentence).`;
+const NOTE_STYLE = `- Math in "why", notes and tips (the teacher's rule): a student who reads Hebrew must recognize every
+  expression at once and read it right, as in a Word equation. Write math in this linear form, also in the middle
+  of a Hebrew sentence, and the app sets it as in Word: fractions a/b and (x+1)/(x−1), powers q^4 and e^(x+1),
+  indices a_1 and a_(n+1), roots √x and √(x+1), integrals ∫_(0)^(3) f(x)dx; use − × · ± ≤ ≥ ≈. Keep each
+  expression whole, with no Hebrew inside it, and go on with the Hebrew right after it ("לכן e^x = 1 ומכאן x = 0").
+  No special line breaks are needed: the app moves a formula to the next line when it does not fit.`;
 G.understandPrompt = function ({ rubricText, rules, examText, examImages = 0 }) {
   return `You help a high school math teacher in Israel grade exams. Before any paper is graded, read her rubric
 (מחוון) for this exam and tell her, in Hebrew, how you understood it, so she can confirm.
@@ -1064,6 +1040,80 @@ G.drawMathRight = function (ctx, text, px, right, top, maxW) {
   ctx.save(); ctx.direction = 'ltr'; ctx.strokeStyle = ctx.fillStyle; mb.draw(right - mb.w, top + mb.asc); ctx.restore();
   return { w: mb.w, h: mb.asc + mb.desc };
 };
+/* Hebrew with math inside it, as the teacher asked: the sentence runs right to left, each formula sits in it set as
+ * in Word, and the Hebrew goes on right after it. A formula is never cut: if it does not fit, the whole formula
+ * moves to the next line (only one wider than the whole line is broken, at its spaces).
+ * o: { font, size (px), lineH (px), mathPx, width (px) }. Returns { lines, w, h }; draw with G.drawFlow. */
+G.flow = function (ctx, text, o) {
+  ctx.save(); ctx.font = o.font;
+  const spW = ctx.measureText(' ').width, W = o.width ?? Infinity;
+  const tAsc = Math.min(o.size * 0.95, o.lineH * 0.8), tDesc = o.lineH - tAsc;
+  const lines = []; let cur = null;
+  const newLine = () => { cur = { items: [], w: 0, asc: tAsc, desc: tDesc }; lines.push(cur); };
+  const add = (it, force) => {
+    const gap = cur.items.length && it.sp ? spW : 0;
+    if (cur.items.length && (force || cur.w + gap + it.w > W)) { newLine(); return add({ ...it, sp: false }); }
+    it.gap = cur.items.length ? gap : 0; cur.items.push(it); cur.w += it.gap + it.w;
+    cur.asc = Math.max(cur.asc, it.asc ?? tAsc); cur.desc = Math.max(cur.desc, it.desc ?? tDesc);
+  };
+  const ltrText = (t, sp) => {                 // plain left-to-right text (x = 2, AC, 10%); broken at its spaces only if wider than the line
+    const w = ctx.measureText(t).width;
+    if (w <= W) return add({ kind: 'ltr', t, w, sp });
+    let piece = '';
+    for (const word of t.split(' ')) {
+      const tryT = piece ? piece + ' ' + word : word;
+      if (piece && ctx.measureText(tryT).width > W) { add({ kind: 'ltr', t: piece, w: ctx.measureText(piece).width, sp }, true); piece = word; sp = true; } else piece = tryT;
+    }
+    if (piece) add({ kind: 'ltr', t: piece, w: ctx.measureText(piece).width, sp }, true);
+  };
+  for (const raw of String(text ?? '').split(/\n+/)) {
+    const line = raw.replace(/\s+/g, ' ').trim(); if (!line) continue;
+    newLine();
+    let last = 0, m; const re = new RegExp(ISO.source, 'g');
+    const heb = (t, sp0) => { t.split(' ').forEach((wd, i) => { if (!wd) return; ctx.font = o.font; add({ kind: 'heb', t: wd, w: ctx.measureText(wd).width, sp: i ? true : sp0 }); }); };
+    const runs = [];
+    for (const part of line.split(/(:\s+)/)) {          // a label's colon ends a run, as in G.iso
+      if (/^:\s+$/.test(part)) { runs.push({ heb: ':', after: true }); continue; }
+      last = 0; re.lastIndex = 0;
+      while ((m = re.exec(part))) { if (m.index > last) runs.push({ heb: part.slice(last, m.index) }); runs.push({ ltr: m[0] }); last = m.index + m[0].length; }
+      if (last < part.length) runs.push({ heb: part.slice(last) });
+    }
+    let prevSp = false;
+    runs.forEach((r, i) => {
+      if (r.heb != null) {
+        const t = r.heb; const sp0 = /^\s/.test(t) || (r.after === undefined && i > 0 && runs[i - 1].after);
+        const trimmed = t.trim();
+        if (trimmed) heb(trimmed, i > 0 && (sp0 || /^\s/.test(t)));
+        prevSp = /\s$/.test(t) || !!r.after; return;
+      }
+      const sp = i > 0 && prevSp; prevSp = false;
+      const t = r.ltr;
+      const mb = (G.isMath(t) || /[A-Za-z]|[=<>≤≥≠≈+−×÷±]/.test(t)) && !HEB.test(t) ? (() => { const b = G.mathBox(ctx, G.mathParse(t), o.mathPx); ctx.font = o.font; return b; })() : null;
+      if (mb && mb.w <= W) add({ kind: 'math', t, mb, w: mb.w, asc: mb.asc + 2, desc: mb.desc + 2, sp });
+      else { ctx.font = o.font; ltrText(mb ? G.uniScripts(t) : t, sp); }
+    });
+  }
+  ctx.restore();
+  const h = lines.reduce((a, l) => a + l.asc + l.desc, 0), w = lines.reduce((a, l) => Math.max(a, l.w), 0);
+  return { lines, w, h, font: o.font };
+};
+/* draws a flow with its right edge at `right` and its top at `top` (canvas px); returns the height */
+G.drawFlow = function (ctx, f, right, top) {
+  ctx.save(); ctx.font = f.font; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'right';
+  let y = top;
+  for (const l of f.lines) {
+    const base = y + l.asc; let xr = right;
+    for (const it of l.items) {
+      xr -= it.gap;
+      if (it.kind === 'math') { ctx.save(); ctx.direction = 'ltr'; ctx.strokeStyle = ctx.fillStyle; it.mb.draw(xr - it.w, base); ctx.restore(); ctx.font = f.font; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'right'; }
+      else { ctx.direction = it.kind === 'heb' ? 'rtl' : 'ltr'; ctx.fillText(it.t, xr, base); }
+      xr -= it.w;
+    }
+    y += l.asc + l.desc;
+  }
+  ctx.restore();
+  return y - top;
+};
 /* inside a Hebrew sentence a short power or index becomes a raised or lowered character: q^4 → q⁴, a_1 → a₁, e^(−2) → e⁻² */
 const SUPC = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ', x: 'ˣ', k: 'ᵏ', m: 'ᵐ', t: 'ᵗ', a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ' };
 const SUBC = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', '(': '₍', ')': '₎', n: 'ₙ', m: 'ₘ', k: 'ₖ', i: 'ᵢ', j: 'ⱼ', x: 'ₓ', a: 'ₐ', e: 'ₑ', t: 'ₜ' };
@@ -1103,7 +1153,11 @@ G.render = function (page, pageNo, ress, opts = {}) {
   }
   function label(text, size, col, near, o = {}) {
     const mb = o.math ? G.mathBox(x, G.mathParse(text), size * 1.3 * U) : null;   // a formula set as in Word
-    const w = mb ? mb.w / U + 12 : tw(text, size, o.bold) + 10, h = mb ? Math.max(size * 1.35, (mb.asc + mb.desc) / U + 8) : size * 1.35;
+    // Hebrew with a formula inside it: the formula is set as in Word, in its place in the sentence
+    const fl = !mb && o.dir === 'rtl' && (String(text).match(new RegExp(ISO.source, 'g')) || []).some(G.isMath)
+      ? G.flow(x, text, { font: font(size, o.bold), size: size * U, lineH: size * 1.35 * U, mathPx: size * 1.15 * U }) : null;
+    const w = mb ? mb.w / U + 12 : fl ? fl.w / U + 10 : tw(text, size, o.bold) + 10,
+      h = mb ? Math.max(size * 1.35, (mb.asc + mb.desc) / U + 8) : fl ? Math.max(size * 1.35, fl.h / U + 4) : size * 1.35;
     const [a, b, cc, d] = near, cy = (b + d) / 2 - h / 2;
     const prefs = [[cc + 14, cy], [a - w - 14, cy], [a, d + 10], [a, b - h - 10]];
     // a label keeps its place while its mark stays where it is: editing another mark must not move it
@@ -1115,6 +1169,7 @@ G.render = function (page, pageNo, ress, opts = {}) {
     if (o.bg !== false) { const [p0, p1] = P(r[0], r[1]); x.fillStyle = 'rgba(255,255,255,.88)'; x.fillRect(p0, p1, (r[2] - r[0]) * U, (r[3] - r[1]) * U); }
     x.fillStyle = col; x.strokeStyle = col;
     if (mb) { const [tx, ty] = P(r[0] + 6, r[1]); x.direction = 'ltr'; mb.draw(tx, ty + ((r[3] - r[1]) * U - mb.asc - mb.desc) / 2 + mb.asc); }
+    else if (fl) { const [tx, ty] = P(r[2] - 5, r[1]); G.drawFlow(x, fl, tx, ty + ((r[3] - r[1]) * U - fl.h) / 2); }
     else {
       x.font = font(size, o.bold); x.textBaseline = 'middle';
       x.direction = o.dir === 'rtl' ? 'rtl' : 'ltr'; x.textAlign = o.dir === 'rtl' ? 'right' : 'left';
@@ -1180,38 +1235,18 @@ G.render = function (page, pageNo, ress, opts = {}) {
   const wrap = (t, s, b) => { x.font = font(s, b); const out = []; let cur = '';
     for (const word of String(t).split(/\s+/)) { const tst = cur ? cur + ' ' + word : word; if (x.measureText(tst).width / U > Wn && cur) { out.push(cur); cur = word; } else cur = tst; }
     if (cur) out.push(cur); return out; };
-  const PARA = 8, MATH_PAD = 4;           // space between paragraphs of a note; formula lines get a little air
+  const PARA = 8;                         // space between paragraphs of a note
   let yNext = 0;
   for (const n of notes) {
     let y = Math.max(n.y, yNext);
     const tl = n.title ? wrap(n.title, n.big ? 34 : 22, 1) : [];
-    // each body text → paragraphs: Hebrew lines wrapped, formulas on their own lines (split if very long)
-    const paras = n.lines.flatMap(t => G.noteParts(t)).map(p => {
-      const mb = p.math ? G.mathSize(x, p.t, 19 * 1.3 * U) : null;          // a formula line is set as in Word when it fits
-      if (mb && mb.w / U <= Wn) return { math: 1, mb, rows: [p.t], rh: Math.max(26, (mb.asc + mb.desc) / U + 6) };
-      return { math: p.math, rows: wrap(p.math ? G.uniScripts(p.t) : G.uniScripts(p.t), 19, 0), rh: 26 };
-    });
-    const h = tl.length * (n.big ? 44 : 30) + paras.reduce((a, p) => a + p.rows.length * p.rh + (p.math ? 2 * MATH_PAD : 0) + PARA, 0) + 10;
+    // each body text: Hebrew with each formula inside it, set as in Word (her wish)
+    const flows = n.lines.map(t => G.flow(x, t, { font: font(19, 0), size: 19 * U, lineH: 26 * U, mathPx: 19 * 1.15 * U, width: Wn * U }));
+    const h = tl.length * (n.big ? 44 : 30) + flows.reduce((a, f) => a + f.h / U + PARA, 0) + 10;
     if (n.hl) { x.fillStyle = '#fff3a0'; x.fillRect(12 * U, (y - 4) * U, (Wn + 16) * U, (h + 4) * U); }
     x.textBaseline = 'top';
     for (const t of tl) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = RED; x.font = font(n.big ? 34 : 22, 1); x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += n.big ? 44 : 30; }
-    paras.forEach((p, i) => {
-      if (i) y += PARA;
-      x.font = font(19, 0);
-      if (p.math) {
-        y += MATH_PAD;
-        if (p.mb) {
-          const w = p.mb.w / U;
-          if (!n.hl) { x.fillStyle = MATHBG; x.fillRect((MARGIN - 30 - w) * U, (y - 3) * U, (w + 16) * U, p.rh * U); }
-          x.fillStyle = RED; G.drawMathRight(x, p.rows[0], 19 * 1.3 * U, (MARGIN - 22) * U, (y + (p.rh - 6 - (p.mb.asc + p.mb.desc) / U) / 2) * U, Infinity); y += p.rh;
-        } else for (const t of p.rows) {
-          const w = x.measureText(t).width / U;
-          if (!n.hl) { x.fillStyle = MATHBG; x.fillRect((MARGIN - 30 - w) * U, (y - 3) * U, (w + 16) * U, 26 * U); }
-          x.direction = 'ltr'; x.textAlign = 'right'; x.fillStyle = RED; x.fillText(t, (MARGIN - 22) * U, y * U); y += 26;
-        }
-        y += MATH_PAD;
-      } else for (const t of p.rows) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = RED; x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += 26; }
-    });
+    flows.forEach((f, i) => { if (i) y += PARA; x.fillStyle = RED; y += G.drawFlow(x, f, (MARGIN - 22) * U, y * U) / U; });
     yNext = y + 34;                         // she asked for space between notes
   }
   return { canvas: c, layout, units: { W: Wm, H: Hu } };
@@ -1239,14 +1274,7 @@ G.summary = function (results, info) {
       x.fillText(`${fmt(s.weight)}%`, cols[1][0], y); x.fillText(`${fmt(s.score)}%`, cols[2][0], y);
       const why = s.score < s.weight ? (s.why || '') : '';
       let yy = y;
-      for (const pp of G.noteParts(why)) {
-        let line = '';
-        const put = t => { if (pp.math) { x.direction = 'ltr'; x.fillText(G.uniScripts(t), cols[3][0], yy); x.direction = 'rtl'; } else x.fillText(G.iso(G.uniScripts(t)), cols[3][0], yy); yy += 24; };
-        if (pp.math) { const m = G.drawMathRight(x, pp.t, 18 * 1.3, cols[3][0], yy, 470); if (m) { yy += Math.max(24, m.h + 6); continue; } }
-        for (const w of pp.t.split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > 460 && line) { put(line); line = w; } else line = t; }
-        if (line) put(line);
-      }
-      if (yy > y) yy -= 24;
+      if (why) { const f = G.flow(x, why, { font: `400 18px ${FONT}`, size: 18, lineH: 24, mathPx: 18 * 1.15, width: 460 }); yy += G.drawFlow(x, f, cols[3][0], y - 2) - 24; x.textBaseline = 'top'; x.direction = 'rtl'; x.textAlign = 'right'; }
       y = Math.max(y + 30, yy + 30, ny + 30);
       x.strokeStyle = '#ddd'; x.lineWidth = 1; x.beginPath(); x.moveTo(80, y - 6); x.lineTo(W - 80, y - 6); x.stroke();
     }
@@ -1260,14 +1288,12 @@ G.summary = function (results, info) {
   if (tips.length) { x.font = `700 22px ${FONT}`; x.fillText('נקודות לחיזוק:', W - 80, y); y += 40;
     x.font = `400 20px ${FONT}`;
     for (const t of tips) {
-      G.noteParts(t).forEach((pp, i) => {
-        const put = l => { if (y > H - 80) newPage(1); if (pp.math) { x.direction = 'ltr'; x.fillText(G.uniScripts(l.trim()), W - 110, y); x.direction = 'rtl'; } else x.fillText(G.iso(G.uniScripts(l)), W - 80, y); y += 32; };
-        if (pp.math) { if (y > H - 120) newPage(1); const m = G.drawMathRight(x, pp.t, 20 * 1.3, W - 110, y, W - 200); if (m) { y += Math.max(32, m.h + 8); return; } }
-        let line = i ? '   ' : '• ';
-        for (const w of pp.t.split(' ')) { const s = line.trim() ? line + ' ' + w : line + w; if (x.measureText(s).width > W - 180 && line.trim()) { put(line); line = '   ' + w; } else line = s; }
-        put(line);
-      });
-      y += 12; } }
+      const f = G.flow(x, t, { font: `400 20px ${FONT}`, size: 20, lineH: 32, mathPx: 20 * 1.15, width: W - 200 });
+      if (y + f.h > H - 80) newPage(1);
+      x.font = `400 20px ${FONT}`; x.fillStyle = '#111'; x.textBaseline = 'top'; x.direction = 'rtl'; x.textAlign = 'right'; x.fillText('•', W - 80, y + 2);
+      y += G.drawFlow(x, f, W - 104, y - 4) + 12;
+      x.textBaseline = 'top'; x.direction = 'rtl'; x.textAlign = 'right';
+    } }
   return pages;
 };
 
