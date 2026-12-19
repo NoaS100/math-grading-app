@@ -126,9 +126,14 @@ const maxImages = () => Math.max(2, A.lim?.images?.maxCount || 20);
 
 /* ------------------------------------------------------------ routing */
 const views = { exams: vExams, new: vNew, setup: vSetup, exam: vExam, paper: vPaper, table: vTable, rules: vRules, students: vStudents, student: vStudent };
-let leave = null, leaveWide = false;
+// what each screen must undo when she leaves it; kept as a list, so a screen that loaded late cannot drop another's
+const leaves = [];
+const onLeave = f => leaves.push(f);
+const leaveAll = () => { for (const f of leaves.splice(0)) { try { f(); } catch {} } };
+let leaveWide = false, routeN = 0, shownN = 0;
 async function route() {
-  if (leave) { try { leave(); } catch {} leave = null; }
+  const my = ++routeN;
+  leaveAll();
   if (leaveWide) { main.classList.remove('wide'); leaveWide = false; }
   const [name, ...args] = (location.hash.slice(1) || 'exams').split('-');
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.n === (name === 'rules' ? 'rules' : /^students?$/.test(name) ? 'students' : 'exams')));
@@ -136,7 +141,10 @@ async function route() {
   window.scrollTo(0, 0);
   if (!A.db) return;
   try { await (views[name] || vExams)(...args); }
-  catch (e) { console.error(e); set(main, h('div', { class: 'msg err' }, 'משהו השתבש בטעינת המסך. אפשר לרענן את הדף.')); }
+  catch (e) { console.error(e); if (my === routeN) set(main, h('div', { class: 'msg err' }, 'משהו השתבש בטעינת המסך. אפשר לרענן את הדף.')); }
+  // a slow screen she already left (the students list) finished after the one she is on, and drew over it (her report)
+  if (my === routeN) shownN = my;
+  else if (shownN === routeN) { shownN = 0; route(); }
 }
 window.addEventListener('hashchange', route);
 
@@ -802,7 +810,7 @@ async function vExam(eid) {
       await del(path('exams', eid, 'files', 'rubric')); await del(path('exams', eid)); go('exams');
     })));
   R.onChange = refresh; R.onNow = () => { const e = $('nowLine'); if (e) e.textContent = R.now; };
-  leave = () => { R.onChange = null; R.onNow = null; };
+  onLeave(() => { R.onChange = null; R.onNow = null; });
   await refresh();
 }
 
@@ -940,7 +948,7 @@ async function vPaper(eid, sid) {
       h('div', { class: 'row', style: 'margin-top:10px' },
         sure('בדיקה מחדש מההתחלה', async () => { const { id, name, pid, order, created, pages } = stu; await put(sp, { id, name, pid: pid || '', order, created, pages: pages.map(p => ({ ...p, rotate: 0 })), status: 'new', results: {} }); go('exam-' + eid); }),
         A.assets ? rescan() : null,
-        sure('מחיקת התלמיד', async () => { if (A.assets) for (const p of stu.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(sp); go('exam-' + eid); })));
+        sure('מחיקת המבחן הזה', async () => { if (A.assets) for (const p of stu.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(sp); go('exam-' + eid); })));
   }
 
   if (stu.status !== 'review' && stu.status !== 'approved') {
@@ -1015,6 +1023,8 @@ async function vPaper(eid, sid) {
     const openText = decide ? (decide === 1 ? 'עוד החלטה אחת' : `עוד ${decide} החלטות`) + (unclear ? ` ו־${unclear === 1 ? 'כתב לא ברור אחד' : unclear + ' כתב לא ברור'}` : '') + ' לפני אישור ←'
       : unclear === 1 ? 'עוד כתב לא ברור אחד לפני אישור ←' : `עוד ${unclear} מקומות עם כתב לא ברור לפני אישור ←`;
     const approved = stu.status === 'approved';
+    // a second look can leave findings on a paper she already approved: show them in the same place (her report)
+    const found = (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
     set(bar,
       h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
       h('div', { class: 'qchips' }, qs.map(r => h('button', { class: 'qchip', title: 'לעמוד של השאלה', onclick: () => pgRows[r.firstPage - 1]?.scrollIntoView({ behavior: 'smooth' }) },
@@ -1023,6 +1033,8 @@ async function vPaper(eid, sid) {
       toolBox,
       h('div', { class: 'row', style: 'margin-inline-start:auto' },
         approved ? h('span', { class: 'ok' }, '✓ אושר') : null,
+        approved && found ? h('button', { class: 'btn', title: 'הבדיקה החוזרת מצאה כאן דברים לבדוק. לחיצה מובילה לבא בתור.', onclick: goToOpen },
+          found === 1 ? 'Claude מצא דבר אחד לבדוק ←' : `Claude מצא ${found} דברים לבדוק ←`) : null,
         approved ? h('button', { class: 'btn sec', onclick: async () => { stu.status = 'review'; await flush(); drawBar(); } }, 'ביטול האישור')
           : h('button', { class: 'btn', disabled: g.round == null, title: open ? 'לפני האישור: כל ההחלטות הצהובות, וכל מקום שבו הכתב לא ברור. לחיצה מובילה לבא בתור.' : '', onclick: open ? goToOpen : approve }, open ? openText : '✓ אישור המבחן'),
         h('details', { class: 'dl' }, h('summary', { class: 'btn sec' }, 'הורדה'),
@@ -1487,7 +1499,7 @@ async function vPaper(eid, sid) {
   drawTools(); drawBar();
   for (let n = 1; n <= pages.length; n++) drawPage(n);
   drawBar();
-  leave = () => { document.removeEventListener('keydown', onKey); document.documentElement.style.removeProperty('--barh'); if (S.saveT) flush(); };
+  onLeave(() => { document.removeEventListener('keydown', onKey); document.documentElement.style.removeProperty('--barh'); if (S.saveT) flush(); });
 }
 function pageThumbs(stu) {
   const box = h('div', { class: 'pgs', style: 'margin-top:22px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))' });
@@ -1691,8 +1703,10 @@ function nameScore(file, p) {
   if (norm(file) === norm(p.name)) return 1;
   const f = toks(file), n = toks(p.name);
   if (!n.length || !f.length) return 0;
-  const hit = n.filter(w => f.includes(w)).length;
-  return hit === n.length ? 0.9 + n.length / 100 : hit / Math.max(n.length, f.length);
+  const hit = n.filter(w => f.includes(w)).length, extra = f.filter(w => !n.includes(w)).length;
+  if (hit === n.length) return extra ? 0.85 : 0.9 + n.length / 100;   // more words in the file than in the name: ask her first
+  if (extra) return hit ? 0.3 : 0;      // the same first name with another last name is another student (her report)
+  return hit / Math.max(n.length, f.length);
 }
 const rankPeople = (file, people) => [...people].sort((a, b) => nameScore(file, b) - nameScore(file, a) || (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, 'he'));
 function matchPerson(file, people) {
@@ -1869,7 +1883,30 @@ async function vStudent(pid) {
     h('td', { 'data-l': 'שאלות' }, h('div', { class: 'qs' }, x.qs.map(q => h('span', { class: 'qchip' + (q.pct < 60 ? ' low' : ''), title: q.topic }, `ש׳${q.q}: ${fmt(q.pct)}%`)))),
     h('td', { 'data-l': 'ציון' }, h('b', {}, x.grade ?? '')),
     h('td', { 'data-l': 'מצב' }, (ST[x.s.status] || ST.new)[1]),
-    h('td', {}, x.s.status === 'approved' ? h('button', { class: 'btn sec mini', onclick: e => dl(x, e.currentTarget) }, 'הורדה') : '')));
+    h('td', {}, x.s.status === 'approved' ? h('button', { class: 'btn sec mini', onclick: e => dl(x, e.currentTarget) }, 'הורדה') : '', paperFix(x))));
+  // a paper that is not his (her report): move it to the right student, or delete it
+  function paperFix(x) {
+    const sp2 = path('exams', x.ex.id, 'students', x.s.id), box = h('div', { class: 'pfix' });
+    const pick = async () => {
+      const people = (await list(path('people')).catch(() => [])).filter(o => o.id !== pid).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+      const sel = h('select', { 'aria-label': 'לאיזה תלמיד להעביר' }, h('option', { value: '' }, 'לבחור תלמיד…'), h('option', { value: 'new' }, 'תלמיד חדש…'), people.map(o => h('option', { value: o.id }, o.name)));
+      const nm = h('input', { placeholder: 'שם התלמיד', 'aria-label': 'שם התלמיד החדש', hidden: true });
+      sel.onchange = () => { nm.hidden = sel.value !== 'new'; if (!nm.hidden) nm.focus(); };
+      set(box, sel, nm, h('div', { class: 'row' },
+        h('button', { class: 'btn mini', onclick: async e => {
+          let to = sel.value, name = people.find(o => o.id === to)?.name;
+          if (to === 'new') { name = nm.value.trim(); if (!name) return nm.focus(); to = await newPerson({ name, units: x.ex.units || '' }); }
+          if (!to) return sel.focus();
+          e.target.disabled = true; await patch(sp2, { pid: to, name }); toast(`✓ המבחן הועבר ל־${name}`); route();
+        } }, 'להעביר'),
+        h('button', { class: 'lnk', onclick: () => set(box, open()) }, 'ביטול')));
+    };
+    const open = () => h('details', { class: 'more' }, h('summary', { class: 'small' }, 'זה לא המבחן שלו?'),
+      h('div', { class: 'row', style: 'margin-top:6px' },
+        h('button', { class: 'btn sec mini', onclick: pick }, 'להעביר לתלמיד אחר'),
+        sure('מחיקת המבחן', async () => { if (A.assets) for (const pg of x.s.pages || []) await A.assets.delete(pg.asset).catch(() => {}); await del(sp2); toast('✓ המבחן נמחק'); route(); }, 'btn sec mini')));
+    set(box, open()); return box;
+  }
 
   // what keeps going wrong: Claude sums up the deductions (text only, no pages)
   const sumBox = h('div');
@@ -2268,7 +2305,7 @@ function watchUpdates() {
   try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) { A.skill = sk; A.rules = sk.text; } } catch {}
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
   window.addEventListener('beforeunload', e => { if (R.running) { e.preventDefault(); e.returnValue = ''; } });
-  window.addEventListener('pagehide', () => { try { leave?.(); } catch {} });   // an update reloads the page: what she just did is saved first
+  window.addEventListener('pagehide', () => { for (const f of leaves) { try { f(); } catch {} } });   // an update reloads the page: what she just did is saved first
   watchUpdates();
   route();
 })();

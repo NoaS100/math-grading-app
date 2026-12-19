@@ -599,6 +599,49 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     errCheck(tag);
   }
 
+  step('her reports of 19.12: findings on an approved paper, a paper that is not his, a slow screen drawing over another');
+  {
+    const tag = 'reports 19.12';
+    // 1. a second look leaves a finding on a paper she already approved: the bar shows it and leads to it
+    const sid = ids.sids[0]; const st0 = await saved(sid); const q = Object.keys(st0.results || {})[0];
+    await p.evaluate(([e, s, q]) => { const k = [...window.__store.keys()].find(k => k.endsWith(`/exams/${e}/students/${s}`)); const d = structuredClone(window.__store.get(k));
+      d.status = 'approved'; d.findings = [...(d.findings || []).filter(f => f.state !== 'open'), { id: 'zf1', source: 'reread', state: 'open', at: Date.now(), q: +q, part: d.results[q].parts[0].part, kind: 'check', what: 'בדיקה של ממצא אחרי אישור', why: '', sure: 'medium', change: null }];
+      window.__dbSet(k, d); }, [ids.eid, sid, q]);
+    await open(sid);
+    const FB = '.rvbar button:has-text("Claude מצא")';
+    if (!await p.$(FB)) bad(tag, 'an approved paper with an open finding shows nothing in the bar');
+    else {
+      if (process.env.SHOTS) await p.locator('.rvbar').screenshot({ path: process.env.SHOTS + 'found-approved.png' });
+      await p.click(FB); await W(900);
+      if (!await p.$('.pend:not(.done)')) bad(tag, 'the button did not lead to the finding');
+      const keep = '.pend:not(.done) button:has-text("להשאיר"), .pend:not(.done) button:has-text("ראיתי, בסדר")';
+      if (await p.$(keep)) { await p.click(keep + ' >> nth=0'); await W(700);
+        if (await p.$(FB)) bad(tag, 'the bar still shows the finding after she decided it');
+        if ((await saved(sid)).status !== 'approved') bad(tag, 'deciding a finding cancelled the approval'); }
+      else bad(tag, 'no "leave as it was" button on the finding');
+    }
+    // 2. a quick switch from a slow screen: the screen she chose stays
+    await p.evaluate(() => { location.hash = 'students'; }); await W(5); await p.evaluate(() => { location.hash = 'rules'; }); await W(2500);
+    const h1 = await p.textContent('main h1').catch(() => '');
+    if (!/הכללים שלי/.test(h1)) bad(tag, 'after going students → rules quickly the screen shows: ' + h1);
+    // 3. on the profile: move a paper to another student, and delete one
+    const sm = await saved(ids.sids[2]), other = await saved(ids.sids[3]);
+    await p.evaluate(h => { location.hash = h; }, 'student-' + sm.pid); await W(1500);
+    await p.click('details.more summary:has-text("זה לא המבחן שלו?") >> nth=0'); await W(200);
+    await p.click('button:has-text("להעביר לתלמיד אחר") >> nth=0'); await W(500);
+    await p.selectOption('.pfix select', other.pid); await p.click('.pfix button:has-text("להעביר")'); await W(1200);
+    const mv = await saved(ids.sids[2]);
+    if (mv.pid !== other.pid || mv.name !== other.name) bad(tag, 'moving a paper to another student did not move it');
+    await p.evaluate(h => { location.hash = h; }, 'student-' + other.pid); await W(1500);
+    const before = await p.evaluate(e => [...window.__store.keys()].filter(k => k.includes(`/exams/${e}/students/`)).length, ids.eid);
+    await p.click('details.more summary:has-text("זה לא המבחן שלו?") >> nth=0'); await W(200);
+    const D = p.locator('.pfix button.sec.mini').filter({ hasText: /מחיקת המבחן|בטוח/ }).first();
+    await D.click(); await W(150); await D.click(); await W(1500);
+    const after = await p.evaluate(e => [...window.__store.keys()].filter(k => k.includes(`/exams/${e}/students/`)).length, ids.eid);
+    if (after !== before - 1) bad(tag, `deleting a paper from the profile left ${after} papers (was ${before})`);
+    errCheck(tag);
+  }
+
   step('a phone-sized window');
   await p.setViewportSize({ width: 390, height: 844 }); await open(ids.sids[0]); await check('phone · open', ids.sids[0]);
   await p.screenshot({ path: OUT + 'phone-top.png' });
