@@ -11,6 +11,9 @@ const FAKE = ['נועה ברק.pdf', 'איתי לוי.pdf', 'מאיה כהן-ש�
 const problems = [], seen = new Set();
 const bad = (where, what) => { const k = where.split(' ·')[0] + '|' + what; if (seen.has(k)) return; seen.add(k); problems.push(`${where}: ${what}`); console.log('  ✗', where, '·', what); };
 const step = m => console.log('▶', m);
+// ONLY=<regex>: run the setup, then only the sections whose title matches (e.g. ONLY='score|names'). The rest show as skipped.
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;
+const sec = t => { const on = !ONLY || ONLY.test(t); console.log(on ? '▶' : '·', t + (on ? '' : ' (skipped)')); return on; };
 const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 2147483648; return x % n; }; })();
 
 (async () => {
@@ -110,7 +113,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const drag = async (sel_, dx, dy) => { const bb = await (await p.$(sel_)).boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + bb.width / 2 + dx, bb.y + bb.height / 2 + dy, { steps: 8 }); await p.mouse.up(); await W(250); };
 
-  for (const [k, sid] of ids.sids.entries()) {
+  if (sec('every paper: edits, undo, decisions')) for (const [k, sid] of ids.sids.entries()) {
     const name = (await saved(sid)).name, tag = `${name}`;
     const stu0 = await saved(sid);
     if (stu0.status !== 'review') { step(`${name}: status ${stu0.status}, skipping the edits`); continue; }
@@ -297,8 +300,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     if (k === 2) break;   // the long per-paper run covers the first 3 papers; the rest only open and check
   }
 
-  step('every paper opens, with every mark in its panel');
-  for (const [k, sid] of ids.sids.entries()) { const st = await saved(sid); if (st.status !== 'review' && st.status !== 'approved') { bad(st.name, `status ${st.status}: ${st.error || ''}`); continue; } await open(sid); await check(st.name + ' · open', sid); await p.screenshot({ path: OUT + `all-${k + 1}.png` }); }
+  if (sec('every paper opens, with every mark in its panel')) for (const [k, sid] of ids.sids.entries()) { const st = await saved(sid); if (st.status !== 'review' && st.status !== 'approved') { bad(st.name, `status ${st.status}: ${st.error || ''}`); continue; } await open(sid); await check(st.name + ' · open', sid); await p.screenshot({ path: OUT + `all-${k + 1}.png` }); }
 
   step('the new tools: points of a step by hand, unclear handwriting, putting back what Claude changed, a decision in her own words');
   const done_ = new Set();
@@ -374,8 +376,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
   }
   for (const x of ['steps', 'path', 'unclear', 'putback', 'other']) if (!done_.has(x)) bad('new tools', `no paper to try "${x}" on`);
 
-  step('approve, next, cancel approval');
-  {
+  if (sec('approve, next, cancel approval')) {
     const sid = ids.sids[3]; await open(sid);
     for (let j = 0; j < 8 && await p.$('.pend:not(.find):not(.done) .opts .opt'); j++) { await p.click('.pend:not(.find):not(.done) .opts .opt >> nth=0'); await W(120); }
     const A_ = '.rvbar .btn:not(.sec)'; const t = await p.textContent(A_);
@@ -387,8 +388,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     }
   }
 
-  step('a problem report: her words, a picture of the screen, where she was');
-  {
+  if (sec('a problem report: her words, a picture of the screen, where she was')) {
     const tag = 'report';
     const before = await p.evaluate(() => [...window.__store.keys()].filter(k => k.startsWith('reports/')).length);
     await p.click('#bugBtn');
@@ -428,8 +428,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     errCheck(tag);
   }
 
-  step('her first reports: the top menu stays, her margin text follows her typing, also with no deduction');
-  {
+  if (sec('her first reports: the top menu stays, her margin text follows her typing, also with no deduction')) {
     const tag = 'reports';
     await open(ids.sids[0]); await p.evaluate(() => window.scrollTo(0, 1600)); await W(300);
     const pos = await p.evaluate(() => ({ hd: document.querySelector('header').getBoundingClientRect(), bar: document.querySelector('.rvbar').getBoundingClientRect() }));
@@ -464,8 +463,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     errCheck(tag);
   }
 
-  step('update notices: before an update and after it');
-  {
+  if (sec('update notices: before an update and after it')) {
     const tag = 'update notice';
     await p.evaluate(() => window.__dbSet('notices/update', { state: 'soon', at: Date.now(), text: '' })); await W(300);
     const soon = await p.evaluate(() => { const b = document.querySelector('header .upnote'); return b && !b.hidden ? b.textContent : ''; });
@@ -484,8 +482,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     errCheck(tag);
   }
 
-  step('students: a corrected name goes to the right student, two profiles of one student join, a new scan replaces the old');
-  {
+  if (sec('students: a corrected name goes to the right student, two profiles of one student join, a new scan replaces the old')) {
     const tag = 'students';
     const people = () => p.evaluate(() => [...window.__store.entries()].filter(([k]) => /\/people\/[^/]+$/.test(k)).map(([, v]) => JSON.parse(JSON.stringify(v))));
     const [sa, sb, sc] = [ids.sids[5], ids.sids[6], ids.sids[1]];
@@ -556,8 +553,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     errCheck(tag);
   }
 
-  step('keyboard only: Tab to a mark, Enter opens it, Esc closes');
-  {
+  if (sec('keyboard only: Tab to a mark, Enter opens it, Esc closes')) {
     await open(ids.sids[0]); await p.$eval('.pg .hit', e => e.focus()); await p.keyboard.press('Enter'); await W(200);
     if (!await p.$('.card.on .ed')) bad('keyboard', 'Enter on a focused mark did not open it');
     await p.keyboard.press('Escape'); await W(150); if (await p.$('.card.on .ed')) bad('keyboard', 'Esc did not close the open mark');
@@ -575,8 +571,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     }
   } else console.log('  (axe-core not installed: skipped)');
 
-  step('old rules on writing formulas: offered once on the home screen, turned off in one click');
-  {
+  if (sec('old rules on writing formulas: offered once on the home screen, turned off in one click')) {
     const tag = 'old math rules';
     await p.evaluate(() => { const r = window.__A.root;
       window.__dbSet(r + '/rules/zm1', { id: 'zm1', text: 'נוסחה ארוכה כותבים בשורה נפרדת בהערה, עם שבר כמו בוורד', on: true, created: 1 });
@@ -599,8 +594,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     errCheck(tag);
   }
 
-  step('her reports of 19.12: findings on an approved paper, a paper that is not his, a slow screen drawing over another');
-  {
+  if (sec('her reports of 19.12: findings on an approved paper, a paper that is not his, a slow screen drawing over another')) {
     const tag = 'reports 19.12';
     // 1. a second look leaves a finding on a paper she already approved: the bar shows it and leads to it
     const sid = ids.sids[0]; const st0 = await saved(sid); const q = Object.keys(st0.results || {})[0];
@@ -639,6 +633,123 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     await D.click(); await W(150); await D.click(); await W(1500);
     const after = await p.evaluate(e => [...window.__store.keys()].filter(k => k.includes(`/exams/${e}/students/`)).length, ids.eid);
     if (after !== before - 1) bad(tag, `deleting a paper from the profile left ${after} papers (was ${before})`);
+    errCheck(tag);
+  }
+
+  if (sec('score changes and saving: a mark for every change, the history, points lost with no mark, changed after approval, findings kept, a cut-off call')) {
+    const tag = 'score changes';
+    const key = sid => p.evaluate(([e, s]) => [...window.__store.keys()].find(k => k.endsWith(`/exams/${e}/students/${s}`)), [ids.eid, sid]);
+    const edit = (sid, f) => key(sid).then(k => p.evaluate(([k, f]) => { const d = structuredClone(window.__store.get(k)); (0, eval)('(' + f + ')')(d); window.__dbSet(k, d); }, [k, f.toString()]));
+    const reopen = async sid => { await letGo(); await p.evaluate(() => { location.hash = 'exams'; }); await W(1500); await open(sid); };
+    // a graded paper with a step worth at least 3 points (earlier sections changed some papers)
+    let sid = null, pick = null;
+    for (const id of ids.sids) {
+      const s1 = await saved(id); if (s1?.status !== 'review' && s1?.status !== 'approved') continue;
+      for (const [q, r] of Object.entries(s1.results || {})) for (const pt of r.parts || []) for (const [j, st] of pt.steps.entries()) if (!pick && +st.score >= 3) pick = { q: +q, part: pt.part, step: j, score: +st.score };
+      if (pick) { sid = id; break; }
+    }
+    if (!pick) bad(tag, 'no step with points to test on');
+    else {
+      // 1. a second look that sets a step's score: fixing it leaves a mark with its reason, and the history says so
+      if (process.env.DBG) console.log('DBG 4', Date.now() % 100000);
+      await edit(sid, new Function('d', `d.status = 'review'; d.findings = [{ id: 'zs1', source: 'compare', state: 'open', at: Date.now(), q: ${pick.q}, part: ${JSON.stringify(pick.part)}, kind: 'consistency', what: 'הורדה כמו אצל כולם', why: 'סיבה לבדיקה', change: { type: 'score', step: ${pick.step}, score: ${pick.score - 3}, from: ${pick.score} } }];`));
+      await reopen(sid);
+      const FIX = '.pend.find:not(.lost) button:has-text("לתקן")';
+      if (!await p.$(FIX)) bad(tag, 'the finding has no fix button');
+      else {
+        await p.click(FIX + ' >> nth=0'); await W(1400);
+        const a = await saved(sid), r = a.results[pick.q];
+        const m = (r.marks || []).find(m => m.fromCheck && m.part === pick.part && m.kind === 'deduct');
+        if (!m || m.amount !== 3 || !Array.isArray(m.box) || !m.page) bad(tag, 'a score from the second look left no −3% mark on the page: ' + JSON.stringify(m));
+        if (r.parts.find(x => x.part === pick.part).steps[pick.step].why !== 'סיבה לבדיקה') bad(tag, 'the reason did not reach the margin');
+        if (!(a.log || []).some(e => /בדיקה חוזרת/.test(e.src) && e.parts.some(x => x.q === pick.q))) bad(tag, 'the history does not have the change: ' + JSON.stringify(a.log));
+        await p.click('.hist summary'); await W(300);
+        if (!/בדיקה חוזרת/.test(await p.textContent('.hist').catch(() => ''))) bad(tag, '"what changed" does not show the second look');
+        if (await p.$('.pend.lost')) bad(tag, 'a fixed finding still shows as points with no mark');
+      }
+      // 2. points lost with no mark (as in her −7): found, shown, and a mark can be added
+      if (process.env.DBG) console.log('DBG 5', Date.now() % 100000);
+      // as the old app did it: a second look set the score, and no mark was added
+      if (process.env.DBG) console.log('DBG 6', Date.now() % 100000);
+      await edit(sid, new Function('d', `const st = d.results[${pick.q}].parts.find(x => x.part === ${JSON.stringify(pick.part)}).steps[${pick.step}]; st.score = Math.max(0, st.score - 2);
+        d.findings = [...d.findings, { id: 'zs2', source: 'compare', state: 'fixed', at: Date.now(), q: ${pick.q}, part: ${JSON.stringify(pick.part)}, what: 'ישן', change: { type: 'score', step: ${pick.step}, score: 0, from: 2 } }];`));
+      await reopen(sid);
+      const LB = '.rvbar button:has-text("בלי סימון")';
+      if (!await p.$(LB)) bad(tag, 'points lost with no mark: nothing in the bar');
+      else {
+        await p.click(LB); await W(900);
+        if (!await p.$('.pend.lost')) bad(tag, 'the bar button did not lead to the card');
+        if (process.env.SHOTS) await p.locator('.pend.lost').first().screenshot({ path: process.env.SHOTS + 'lost.png' });
+        await p.click('.pend.lost button:has-text("להוסיף סימון") >> nth=0'); await W(1200);
+        if (await p.$(LB)) bad(tag, 'after adding the mark the bar still shows points with no mark');
+        const r = (await saved(sid)).results[pick.q];
+        if (!(r.marks || []).some(m => m.edited && m.amount === 2 && m.part === pick.part)) bad(tag, 'no −2% mark was added');
+      }
+      // 3. the table and the bar show a paper changed after approval
+      if (process.env.DBG) console.log('DBG 7', Date.now() % 100000);
+      const g = await p.evaluate(() => +document.querySelector('.rvbar .gr strong').textContent);
+      if (!(g >= 0)) bad(tag, 'the bar shows no grade: ' + await p.textContent('.rvbar .gr'));
+      await edit(sid, new Function('d', `d.status = 'approved'; d.approvedGrade = ${g + 4};`));
+      await reopen(sid);
+      if (!/שונה אחרי האישור \(היה/.test(await p.textContent('.rvbar'))) bad(tag, 'the bar does not say the grade changed after approval');
+      await p.evaluate(h => { location.hash = h; }, 'table-' + ids.eid); await W(1500);
+      if (!/שונה אחרי האישור/.test(await p.textContent('.gtab').catch(() => ''))) bad(tag, 'the table does not say the grade changed after approval');
+      // 4. a finding a background check adds while the paper is open stays when she decides another one
+      if (process.env.DBG) console.log('DBG 8', Date.now() % 100000);
+      await edit(sid, new Function('d', `d.status = 'review'; d.findings = [{ id: 'zk1', source: 'compare', state: 'open', at: 1, q: ${pick.q}, part: ${JSON.stringify(pick.part)}, kind: 'x', what: 'ראשון', why: '', change: null }];`));
+      await reopen(sid);
+      await edit(sid, new Function('d', `d.findings = [...d.findings, { id: 'zk2', source: 'reread', state: 'open', at: 2, q: ${pick.q}, part: ${JSON.stringify(pick.part)}, kind: 'x', what: 'שני', why: '', change: null }];`));
+      await p.click('.pend.find:has-text("ראשון") button:has-text("ראיתי, בסדר")'); await W(1500);
+      const fs_ = (await saved(sid)).findings.map(f => f.id + ':' + f.state).join(',');
+      if (fs_ !== 'zk1:kept,zk2:open') bad(tag, 'findings after deciding one while another was added: ' + fs_);
+    }
+    // 5. the exam page in steps, with one list of what waits
+    if (process.env.DBG) console.log('DBG 1', Date.now() % 100000);
+    await p.evaluate(h => { location.hash = h; }, 'exam-' + ids.eid); await W(1500);
+    if ((await p.$$eval('.xsteps li', l => l.length)) !== 5) bad(tag, 'the exam page has no 5 steps');
+    if (!await p.$('.xsteps li.now')) bad(tag, 'no step is marked as now');
+    if (await p.$eval('details.upfold', d => d.open)) bad(tag, 'the upload box is still open after the papers are in');
+    if (!/מה מחכה לך/.test(await p.textContent('main'))) bad(tag, 'no "what waits for you" list');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'exam-steps.png' });
+    // 6. a cut-off call to Claude during the second look: a pause that keeps what was done, not a failure
+    if (process.env.DBG) console.log('DBG 2', Date.now() % 100000);
+    const MORE = 'button:has-text("בדיקת כל השאר")';      // a paper scanned again in an earlier section waits to be graded
+    if (await p.$(MORE)) { await p.click(MORE); await p.waitForFunction(() => !window.__R.running, null, { timeout: 120000 }); await W(800); }
+    await p.evaluate(() => { window.__cut = window.__calls.length + 1; });
+    const CMP = 'button:has-text("להשוות בין המבחנים")';
+    if (await p.$(CMP)) {
+      await p.click(CMP); await p.waitForFunction(() => !window.__R.running, null, { timeout: 60000 }); await W(500);
+      const t = await p.textContent('main');
+      if (/לא הצליחה/.test(t)) bad(tag, 'a cut-off call shows as a failure');
+      if (!/נקטע/.test(t)) bad(tag, 'a cut-off call is not explained');
+      await p.waitForFunction(() => window.__R.running || !window.__R.timer, null, { timeout: 40000 }).catch(() => bad(tag, 'no retry after a cut-off call'));
+      await p.waitForFunction(() => !window.__R.running, null, { timeout: 120000 }); await W(500);
+      await p.evaluate(() => { window.__cut = 0; });
+    } else bad(tag, 'no compare button on the exam page');
+    // 7. a rule kept for one exam shows on the rules page
+    if (process.env.DBG) console.log('DBG 3', Date.now() % 100000);
+    await p.evaluate(e => { const k = [...window.__store.keys()].find(k => k.endsWith(`/exams/${e}`)); const d = structuredClone(window.__store.get(k)); d.notes = [...(d.notes || []), 'כלל בדיקה למבחן אחד']; window.__dbSet(k, d); }, ids.eid);
+    await p.evaluate(() => { location.hash = 'rules'; }); await W(1800);
+    if (!/כללים למבחן אחד[\s\S]*כלל בדיקה למבחן אחד/.test(await p.textContent('main'))) bad(tag, 'the rules page does not list rules for one exam');
+    errCheck(tag);
+  }
+
+  if (sec('names: papers renamed before renaming moved them')) {
+    const tag = 'old renames';
+    const a = await saved(ids.sids[4]), b = await saved(ids.sids[5]);
+    const people = () => p.evaluate(() => [...window.__store.entries()].filter(([k]) => /\/people\/[^/]+$/.test(k)).map(([, v]) => v));
+    const ppl = await people(), pb = ppl.find(x => x.id === b.pid);
+    // the old way: the paper got another student's name and stayed in its old profile
+    await p.evaluate(([e, s, n]) => { const k = [...window.__store.keys()].find(k => k.endsWith(`/exams/${e}/students/${s}`)); const d = structuredClone(window.__store.get(k)); d.name = n; window.__dbSet(k, d); }, [ids.eid, a.sid || ids.sids[4], pb.name]);
+    await p.evaluate(() => { location.hash = 'exams'; }); await W(300); await p.evaluate(() => { location.hash = 'students'; }); await W(2500);
+    const a2 = await saved(ids.sids[4]);
+    if (a2.pid !== b.pid) bad(tag, 'a paper renamed to another student did not move to that student');
+    // a paper renamed to a new name, alone in its profile: the profile takes the name
+    const c = await saved(ids.sids[6]);
+    await p.evaluate(([e, s]) => { const k = [...window.__store.keys()].find(k => k.endsWith(`/exams/${e}/students/${s}`)); const d = structuredClone(window.__store.get(k)); d.name = 'שם מתוקן בבדיקה'; window.__dbSet(k, d); }, [ids.eid, ids.sids[6]]);
+    await p.evaluate(() => { location.hash = 'exams'; }); await W(300); await p.evaluate(() => { location.hash = 'students'; }); await W(2500);
+    const pc = (await people()).find(x => x.id === c.pid);
+    if (pc?.name !== 'שם מתוקן בבדיקה') bad(tag, 'a profile with one paper did not take the paper\'s corrected name: ' + pc?.name);
     errCheck(tag);
   }
 

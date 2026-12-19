@@ -217,6 +217,10 @@ td.ltr{text-align:right}
 .pend.lost{background:light-dark(#fbe3e3,#4a1f1f)}
 .warnc{color:var(--orange);font-weight:700}
 .hist{margin:6px 0 10px}.hist .more{margin:0}.hlist{margin:8px 0 0;padding-inline-start:18px;max-height:260px;overflow:auto}.hlist li{margin-bottom:6px}
+.xsteps{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:14px 0 10px}.xsteps li{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);opacity:.75}
+.xsteps li.now{opacity:1;border-color:var(--blue);box-shadow:0 0 0 2px light-dark(rgba(31,95,191,.18),rgba(120,170,255,.25))}.xsteps li.done{opacity:1}
+.xsteps .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:light-dark(#e8edf5,#2c3445);font-weight:700;font-size:14px}.xsteps li.done .n{background:var(--green);color:#fff}.xsteps li.now .n{background:var(--blue);color:#fff}
+.upfold{margin:6px 0}.upfold>summary{cursor:pointer;padding:8px 0}.waitl{margin-top:14px}.waitl ul{margin:6px 0 0;padding-inline-start:18px}.waitl li{margin:4px 0}
 
 /* light / dark switch */
 .themebtn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid #ffffff38;background:#ffffff14;color:inherit;font-size:15px}
@@ -320,6 +324,13 @@ try { const t = localStorage.getItem('bodeket-theme'); if (t === 'light' || t ==
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="engine.js"></script>
-<script src="app.js"></script>
+<script src="core.js"></script>
+<script src="run.js"></script>
+<script src="screens-exam.js"></script>
+<script src="screen-exam.js"></script>
+<script src="screen-paper.js"></script>
+<script src="screens-people.js"></script>
+<script src="screen-rules.js"></script>
+<script src="start.js"></script>
 </body>
 </html>

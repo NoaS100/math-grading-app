@@ -35,6 +35,7 @@
       await new Promise(r => setTimeout(r, 150));
       if (opts.signal?.aborted) throw { code: 'cancelled' };
       if (window.__rl && window.__calls.length === window.__rl) throw { code: 'rate_limited', reason: 'usage_limit' };
+      if (window.__cut && window.__calls.length === window.__cut) throw { code: 'cancelled' };   // the call cut off by the host, not by her
       if (/EXAM SUMMARY DATA/.test(prompt)) return { common: [{ q: 2, part: 'ג', text: 'סכמו את כל 2n האיברים במקום רק את האי־זוגיים.', count: 3 }, { q: 4, part: 'ד', text: 'שכחו את התנאי |q| < 1.', count: 2 }], lessons: ['לפני שמציבים בנוסחת סכום, לבדוק כמה איברים באמת יש.', 'בסדרה מתכנסת תמיד לכתוב את התנאי |q| < 1.', 'לבדוק את התשובה הסופית: סכום של חיוביים לא יוצא שלילי.'], next: ['לתרגל שוב סכום של איברים במקומות זוגיים ואי־זוגיים.', 'להוסיף תרגיל על תנאי התכנסות.'] };
       if (/HER CORRECTION TO THE RUBRIC/.test(prompt)) {   // question 4: the first step that lost points gets them back; 2: needs the page; others: nothing
         const q = +prompt.match(/Question (\d+) of this student/)[1];

@@ -10,7 +10,8 @@ app files next to your own test files, and point `URL` at it:
 
 ```
 serve/
-  index.html app.js engine.js rules.md   (links to app/)
+  index.html engine.js rules.md core.js run.js screens-exam.js screen-exam.js
+  screen-paper.js screens-people.js screen-rules.js start.js   (links to app/)
   rubric.docx                             (a rubric)
   s1.pdf                                  (a scanned paper)
   q2.json                                 (one graded question in the result format)
@@ -69,3 +70,6 @@ Fixes for the teacher's first problem reports: Hebrew headings such as "שאלה
 ```
 node app/test/reports_test.js
 ```
+
+To run only some sections after the setup: `ONLY='score changes|names'` (a regular expression on the section titles).
+The other sections print as skipped.

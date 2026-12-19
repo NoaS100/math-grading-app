@@ -1,0 +1,136 @@
+/* בודקת: the app. Screens, saved data, and the grading run.
+ * Data lives in this teacher's private space (db: data/users/<her id>/app/...), page images in assets.
+ * Claude calls go through `sample`, on her own Claude plan.
+ * The app is split into files that share one scope (plain scripts, loaded in order by index.html): core, run,
+ * the screens, and start last. */
+'use strict';
+const G = window.Grader;
+if (window.pdfjsLib && globalThis.pdfjsWorker) pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+
+/* ------------------------------------------------------------ small helpers */
+const $ = id => document.getElementById(id);
+const outlet = $('main');
+let VIEW = outlet;     // the box of the screen being shown: each screen draws only into its own (see route)
+function h(tag, attrs, ...kids) {             // build DOM; text always goes in as text, never as markup
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k === 'value' || (k in e && typeof v !== 'string')) e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+  return e;
+}
+const set = (el, ...kids) => { el.replaceChildren(...kids.flat(9).filter(k => k != null && k !== false)); return el; };
+let tt, lastY = null; addEventListener('pointerdown', e => { lastY = e.pageY; }, true);
+const toast = m => { const t = $('toast'); t.textContent = m;
+  // near the last click when it is on screen of a tall page; else the usual place at the bottom of the window
+  // a window that scrolls: the bottom of the window is always in sight. A frame as tall as the page (Claude can
+  // show it so): the bottom of the frame may be far below, so the message goes near the last click
+  if (lastY != null && innerHeight >= document.documentElement.scrollHeight - 4 && innerHeight > (screen.availHeight || 900) * 1.2) { t.style.position = 'absolute'; t.style.bottom = 'auto'; t.style.top = Math.max(10, Math.min(lastY + 28, document.documentElement.scrollHeight - 80)) + 'px'; }
+  else { t.style.position = ''; t.style.bottom = ''; t.style.top = ''; }
+  t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4500); };
+const fmt = n => G.fmt(n);
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), KEY = MAC ? '⌘' : 'Ctrl+';
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const today = () => new Date().toISOString().slice(0, 10);
+const heDate = d => d ? d.split('-').reverse().join('.') : '';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const go = hash => { if (location.hash === '#' + hash) route(); else location.hash = hash; };
+/* a button that asks once more before doing something that cannot be undone */
+function sure(label, fn, cls = 'danger') {
+  let armed = false, t;
+  const b = h('button', { class: cls, onclick: async () => {
+    if (!armed) { armed = true; b.textContent = 'בטוח? לחצי שוב'; t = setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
+    clearTimeout(t); b.disabled = true; b.textContent = 'רגע, עובד על זה…'; b.classList.add('busy'); await fn();
+  } }, label);
+  return b;
+}
+
+/* ------------------------------------------------------------ the last errors, attached to a problem report */
+const ERRS = [];
+/* The rules Claude grades by: the newest of the skill she uploaded and the rules that came with בודקת
+ * (before, an upload once meant every later update of the built-in rules never reached her). */
+function pickRules() {
+  const useSkill = A.skill?.text && (!A.bundled || (+A.skill.at || 0) >= (A.bundledAt || 0));
+  A.rulesFrom = useSkill ? 'skill' : 'bundled';
+  A.rules = useSkill ? A.skill.text : (A.bundled || A.rules || '').replace(/^<!--.*?-->\n?/, '');
+}
+/* a failure the screen can go on without still goes into the next problem report (it was lost before) */
+const soft = v => e => { noteErr('(שקט) ' + (e?.code || e?.message || e) + ' · ' + (new Error().stack || '').split('\n')[2]?.trim().slice(0, 120)); return v; };
+function noteErr(m) { const t = String(m || '').slice(0, 300); if (!t) return; ERRS.push(new Date().toTimeString().slice(0, 8) + ' ' + t); if (ERRS.length > 15) ERRS.shift(); }
+window.addEventListener('error', e => noteErr(e.message || e.error));
+window.addEventListener('unhandledrejection', e => noteErr(e.reason?.message || e.reason?.code || e.reason));
+{ const ce = console.error.bind(console); console.error = (...a) => { noteErr(a.map(x => x?.message || x?.code || (typeof x === 'object' ? JSON.stringify(x) : x)).join(' ')); ce(...a); }; }
+
+/* ------------------------------------------------------------ platform */
+const A = { db: null, assets: null, sample: null, dl: null, uid: null, root: '', rules: '', lim: null, urls: new Map() };
+async function use(name) { try { return await window.claude.use(name); } catch { return null; } }
+async function connect() {
+  for (let i = 0; i < 100 && !window.claude?.use; i++) await sleep(100);
+  if (!window.claude?.use) return false;
+  const [db, user, assets, sample, dl] = await Promise.all(['db', 'user', 'assets', 'sample', 'downloads'].map(use));
+  Object.assign(A, { db, assets, sample, dl });
+  if (!db || !user) return false;
+  A.uid = await user.id();
+  A.root = `data/users/${A.uid}/app`;
+  if (sample) A.lim = await sample.limits().catch(soft(null));
+  return true;
+}
+const path = (...s) => [A.root, ...s].join('/');
+/* the platform's snapshots are frozen, nested objects too: always work on a deep copy */
+const copy = v => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+async function getDoc(p) { const s = await A.db.doc(p).get(); if (!s.exists) return null; const d = copy(s.data()); return { ...d, id: s.id || d.id || p.split('/').pop() }; }
+async function list(p) { const s = await A.db.collection(p).get(); return s.docs.map(x => { const d = copy(x.data()); return { ...d, id: x.id || d.id }; }); }
+const wq = {};
+function write(p, fn) {                       // one write at a time per document
+  const run = (wq[p] || Promise.resolve()).then(fn);
+  wq[p] = run.catch(e => { console.error(e); toast('השמירה לא הצליחה. כדאי לבדוק את החיבור לאינטרנט.'); });
+  return run;
+}
+const put = (p, data) => write(p, () => A.db.doc(p).set(data));
+const patch = (p, data) => write(p, () => A.db.doc(p).update(data));
+const del = p => write(p, () => A.db.doc(p).delete());
+const blobUrl = id => A.urls.get(id) || '/_blob/' + id;
+
+/* page images: load once, keep a few in memory */
+const pageH = c => c ? 1000 * c.height / c.width : null;     // a page's height in page units
+const pageCache = new Map();
+async function pageCanvas(pg) {
+  const key = pg.asset + ':' + (pg.rotate || 0);
+  if (pageCache.has(key)) { const c = pageCache.get(key); pageCache.delete(key); pageCache.set(key, c); return c; }
+  const img = new Image(); img.crossOrigin = 'anonymous'; img.src = blobUrl(pg.asset);
+  await img.decode();
+  let c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  if (pg.rotate) c = G.rotate(c, pg.rotate);
+  pageCache.set(key, c);
+  while (pageCache.size > 12) pageCache.delete(pageCache.keys().next().value);
+  return c;
+}
+
+/* ------------------------------------------------------------ asking Claude */
+const ERR = {
+  rate_limited: 'הגעת למגבלת השימוש של Claude לעכשיו. כל מה שנבדק נשמר. אפשר להמשיך מאוחר יותר (בדרך כלל אחרי כמה שעות).',
+  not_granted: 'צריך לאשר ל־Claude לעבוד מהדף הזה. לחצי שוב ואשרי בחלון שנפתח.',
+  invalid_json: 'Claude ענה, אבל לא בצורה שהדף מבין. אפשר לנסות שוב.',
+  cancelled: 'נעצר.',
+  image_rejected: 'Claude לא קיבל את התמונות של הדפים.',
+  prompt_too_large: 'הבקשה גדולה מדי בשביל Claude. אולי המחוון ארוך מאוד?',
+};
+const errText = e => ERR[e?.code] || `משהו השתבש בחיבור ל־Claude. אפשר לנסות שוב. (פרטים: ${[e?.code, e?.reason, e?.message].filter(Boolean).join(' · ').slice(0, 160) || 'אין'})`;
+async function ask(prompt, images, signal, onTick) {
+  if (!A.sample) throw { code: 'no_sample' };
+  const opts = { modelTier: 'complex', cache: false, signal };
+  if (images?.length) opts.images = images;
+  const t0 = Date.now(), iv = onTick ? setInterval(() => onTick(Math.round((Date.now() - t0) / 1000)), 1000) : null;
+  let v;
+  try { v = await A.sample.json(prompt, opts); } finally { clearInterval(iv); }
+  if (!v || typeof v !== 'object') throw { code: 'invalid_json' };
+  return v;
+}
+const secs = n => n === 1 ? 'שנייה אחת' : n < 60 ? `${n} שניות` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} דקות`;
+const maxImages = () => Math.max(2, A.lim?.images?.maxCount || 20);

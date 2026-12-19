@@ -1057,16 +1057,6 @@ G.mathBox = function (ctx, tree, px) {
   return ROW(tree, px);
 };
 
-/* a formula set as in Word, right-aligned at (right, top) in canvas pixels; null when it is no formula or too wide */
-G.mathSize = function (ctx, text, px) {
-  if (!G.isMath(text)) return null;
-  ctx.save(); const mb = G.mathBox(ctx, G.mathParse(text), px); ctx.restore(); return mb;
-};
-G.drawMathRight = function (ctx, text, px, right, top, maxW) {
-  const mb = G.mathSize(ctx, text, px); if (!mb || mb.w > maxW) return null;
-  ctx.save(); ctx.direction = 'ltr'; ctx.strokeStyle = ctx.fillStyle; mb.draw(right - mb.w, top + mb.asc); ctx.restore();
-  return { w: mb.w, h: mb.asc + mb.desc };
-};
 /* Hebrew with math inside it, as the teacher asked: the sentence runs right to left, each formula sits in it set as
  * in Word, and the Hebrew goes on right after it. A formula is never cut: if it does not fit, the whole formula
  * moves to the next line (only one wider than the whole line is broken, at its spaces).

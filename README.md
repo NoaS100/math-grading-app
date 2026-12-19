@@ -7,7 +7,7 @@ built around her existing grading skill.
 |---|---|
 | `docs/PLAN.md` | What we are building and why. Start here |
 | [Teacher's guide (Hebrew)](https://claude.ai/artifact/ByAvXGGYuYacq8YE5AdYaC) | Step-by-step guide for the teacher, with the app's exact button names |
-| `app/` | **The real app (v1)**: `index.html`, `app.js` (screens, saved data, the grading run), `engine.js` (pages, prompts, scoring, drawing the red marks, PDF), `rules.md` (Part A of the skill) |
+| `app/` | **The real app (v1)**: `index.html`; the app in plain scripts that share one scope, loaded in this order: `core.js` (helpers, saved data, asking Claude), `run.js` (the grading run, the second look), `screens-exam.js`, `screen-exam.js`, `screen-paper.js`, `screens-people.js`, `screen-rules.js`, then `start.js` (routing, reports, start; it names every screen, so it comes last); `engine.js` (pages, prompts, scoring, drawing the red marks, PDF), `rules.md` (Part A of the skill) |
 | `app/test/` | Runs the whole app in a headless browser with a stand-in for Claude |
 | `spike/` | The one-question test page that proved the grading engine |
 | `prototype/index.html` | Clickable prototype of every screen. Sample data, Claude not connected |

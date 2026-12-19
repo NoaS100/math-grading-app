@@ -1,0 +1,696 @@
+/* בודקת: screen: one paper (review and fix). */
+'use strict';
+/* ------------------------------------------------------------ screen: one paper (review and fix) */
+async function vPaper(eid, sid) {
+  const main = VIEW;
+  const ex = await getDoc(path('exams', eid));
+  const sp = path('exams', eid, 'students', sid);
+  const stu = await getDoc(sp);
+  if (!ex || !stu) return go('exam-' + eid);
+  const all = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const idx = all.findIndex(s => s.id === sid), many = all.length > 1;   // around in a circle: after the last comes the first (her report)
+  const prev = many ? all[(idx - 1 + all.length) % all.length] : null, next = many ? all[(idx + 1) % all.length] : null;
+  const crumbs = h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ ', stu.name,
+    stu.pid ? h('a', { class: 'toprof', href: '#student-' + stu.pid }, 'כל המבחנים של התלמיד ←') : null);
+  const nav = h('div', { class: 'row' },
+    prev ? h('a', { class: 'btn sec', href: `#paper-${eid}-${prev.id}`, title: idx === 0 ? 'מעבר לאחרון ברשימה' : '' }, '→ הקודם') : null,
+    next ? h('a', { class: 'btn sec', href: `#paper-${eid}-${next.id}`, title: idx === all.length - 1 ? 'חזרה לראשון ברשימה' : '' }, 'הבא ←') : null);
+  const nameIn = h('input', { value: stu.name, class: 'namein', 'aria-label': 'שם התלמיד', onchange: e => renamePaper(e.target) });
+  // a corrected name: the paper goes to the student with that name, or to a new student (her report)
+  async function renamePaper(inp) {
+    let n = inp.value.trim(); if (!n || n === stu.name) { inp.value = stu.name; return; }
+    const people = await list(path('people')).catch(soft([]));
+    const same = people.find(p => norm(p.name) === norm(n) && p.id !== stu.pid);
+    const mine = stu.pid ? (await papersOf(stu.pid).catch(soft([]))).filter(x => !(x.ex.id === eid && x.s.id === sid)) : [];
+    let pid = stu.pid, msg;
+    if (same) { pid = same.id; msg = `✓ המבחן עבר לפרופיל של ${same.name}`; inp.value = n = same.name; }
+    else if (stu.pid && !mine.length && people.some(p => p.id === stu.pid)) { await patch(path('people', stu.pid), { name: n }); msg = '✓ השם עודכן, גם בפרופיל'; }
+    else { pid = await newPerson({ name: n, units: ex.units || '' }); msg = `✓ נפתח פרופיל חדש: ${n}`; }
+    const twice = same && all.some(s => s.id !== sid && s.pid === same.id);
+    Object.assign(stu, { name: n, pid }); await patch(sp, { name: n, pid });
+    const a = crumbs.querySelector('.toprof'); if (a) a.href = '#student-' + pid;
+    crumbs.childNodes[4].textContent = n;
+    toast(twice ? '⚠ לתלמיד הזה כבר יש מבחן אחר כאן. אם זה אותו מבחן, אפשר למחוק אחד מהם.' : msg);
+  }
+  function rescan() {
+    const msg = h('div', { class: 'small' });
+    const inp = h('input', { type: 'file', accept: '.pdf,image/*', hidden: true, onchange: async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { await replaceScan(sp, stu, f, (i, n) => set(msg, h('span', { class: 'spin' }), ` מעלה דף ${i}${n ? ' מתוך ' + n : ''}`)); go('exam-' + eid); }
+      catch (err) { console.error(err); msg.className = 'msg err'; set(msg, `לא הצלחתי להעלות את ${f.name}. ${err?.code === 'quota_exceeded' ? 'נגמר המקום לשמירת תמונות.' : 'אולי הקובץ פגום?'}`); }
+    } });
+    return h('span', {}, sure('החלפת הסריקה בקובץ אחר', async () => { inp.click(); const b = inp.previousSibling; setTimeout(() => { b.disabled = false; b.classList.remove('busy'); b.textContent = 'החלפת הסריקה בקובץ אחר'; }, 300); }, 'sec'), inp, msg);
+  }
+  function dangerZone() {
+    return h('details', { class: 'more' }, h('summary', { class: 'small' }, 'עוד אפשרויות לתלמיד הזה'),
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        sure('בדיקה מחדש מההתחלה', async () => { const { id, name, pid, order, created, pages } = stu; await put(sp, { id, name, pid: pid || '', order, created, pages: pages.map(p => ({ ...p, rotate: 0 })), status: 'new', results: {} }); go('exam-' + eid); }),
+        A.assets ? rescan() : null,
+        sure('מחיקת המבחן הזה', async () => { if (A.assets) for (const p of stu.pages || []) await A.assets.delete(p.asset).catch(soft()); await del(sp); go('exam-' + eid); })));
+  }
+
+  if (stu.status !== 'review' && stu.status !== 'approved') {
+    const [, t] = ST[stu.status] || ST.new;
+    set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
+      h('div', { class: 'box' }, h('h2', {}, t), stu.error ? h('p', {}, stu.error) : null,
+        h('p', { class: 'lead' }, stu.status === 'error' ? 'אפשר לנסות שוב: המבחן יחזור לתור הבדיקה.' : 'המבחן יופיע כאן כשהבדיקה שלו תסתיים.'),
+        h('div', { class: 'row' }, stu.status === 'error' ? h('button', { class: 'btn', onclick: async () => { await patch(sp, { status: 'new', error: '' }); go('exam-' + eid); } }, 'לנסות שוב') : null,
+          h('a', { class: 'btn sec', href: '#exam-' + eid }, 'חזרה למבחן'))),
+      pageThumbs(stu), dangerZone());
+    return;
+  }
+
+  /* ---------------- state ---------------- */
+  const results = stu.results || {};                       // a private copy (getDoc clones), safe to edit
+  const pages = await Promise.all(stu.pages.map(pageCanvas));
+  // papers graded before G.tidy existed (or by an odd answer): put every mark on its real step and on its page
+  if (Object.values(results).map(r => G.tidy(r, n => pageH(pages[n - 1]))).some(Boolean)) patch(sp, { results });
+  const S = { sel: null, adding: false, undo: [], onUndo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {}, whys: new Set(), findSaved: JSON.stringify(stu.findings || []) };
+  const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
+  const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
+  const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
+  const pagesFor = n => qList().filter(r => onPage(r, n));
+  const gradeNow = () => G.grade(results, stu, ex);
+  const firstUsed = () => { for (let i = 1; i <= pages.length; i++) if (pagesFor(i).length) return i; return 1; };
+  const header = () => { const g = gradeNow(); return { title: g.round != null ? `ציון: ${g.round}` : 'ציון: לבחירת המורה', lines: qList().map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%` + (g.extra.includes(r.q) ? ' (לא נספרת)' : '')) }; };
+  const markOf = key => { if (!key) return null; const [q, i] = key.split(':'); const r = results[q]; return r?.marks?.[+i] ? { r, m: r.marks[+i], i: +i, key } : null; };
+  const stepOf = (r, m) => { const p = r.parts.find(p => p.part === m.part); return p ? p.steps[m.step ?? 0] : null; };
+  const partPage = (r, part) => r.parts.find(p => p.part === part)?.page || r.firstPage;
+  const kinds = { deduct: 'הורדה', ok: 'סעיף נכון', note: 'הערה בלי הורדה', unclear: 'כתב לא ברור' };
+
+  function snapshot(why) { if (why) S.whys.add(why); S.undo.push(JSON.stringify({ results, track: stu.track || null, acc: stu.acc || null, extra: stu.extra || null, findings: stu.findings || [] })); if (S.undo.length > 50) S.undo.shift(); }
+  function save() { clearTimeout(S.saveT); S.saveT = setTimeout(flush, 500); }
+  /* every change to the grade is written down: when, why, what moved (her report: 7 points gone and no way to find where) */
+  const partGots = () => { const o = {}; for (const r of qList()) for (const p of G.score(r).parts) o[`${r.q}|${p.part}`] = p.got; return o; };
+  S.base = { parts: partGots(), grade: gradeNow().round ?? null };
+  function logChange() {
+    const now = partGots(), g = gradeNow().round ?? null, parts = [];
+    for (const k of new Set([...Object.keys(S.base.parts), ...Object.keys(now)])) {
+      const a = S.base.parts[k] ?? 0, b = now[k] ?? 0;
+      if (Math.abs(a - b) > 0.01) { const [q, part] = k.split('|'); parts.push({ q: +q, part, from: a, to: b }); }
+    }
+    if (!parts.length && g === S.base.grade) return;
+    stu.log = [...(stu.log || []), { at: Date.now(), src: [...S.whys].join(' · ') || 'שינוי ביד', from: S.base.grade, to: g, parts, approved: stu.status === 'approved' }].slice(-100);
+    S.base = { parts: now, grade: g }; S.whys.clear();
+    drawHist(); drawBar();
+  }
+  /* findings a second look added while this paper was open stay: the saved list is the base, and what she did here wins */
+  async function flush() {
+    clearTimeout(S.saveT); S.saveT = null; logChange();
+    const doc = { results, track: stu.track || null, acc: stu.acc || null, extra: stu.extra || null, status: stu.status, log: stu.log || [] };
+    const now = JSON.stringify(stu.findings || []);
+    if (now === S.findSaved) return patch(sp, doc);      // she did not touch a finding: what a second look added meanwhile stays as saved
+    const remote = (await getDoc(sp).catch(soft(null)))?.findings;
+    if (Array.isArray(remote)) {                         // the saved list is the base, and what she did here wins
+      const mine = new Map((stu.findings || []).map(f => [f.id, f]));
+      const merged = remote.map(f => mine.get(f.id) || f);
+      const fresh = merged.filter(f => !mine.has(f.id)).length;
+      stu.findings = merged;
+      if (fresh) setTimeout(() => { for (let n = 1; n <= pages.length; n++) drawPanel(n); drawBar(); });
+    }
+    S.findSaved = JSON.stringify(stu.findings || []);
+    return patch(sp, { ...doc, findings: stu.findings || [] });
+  }
+  /* after a change to question q (or everything): redraw only the pages it touches, the first page (the grade) and the bar */
+  function changed(q, alsoPage) {
+    const want = new Set([firstUsed()]);
+    if (alsoPage) want.add(alsoPage);
+    for (let n = 1; n <= pages.length; n++) if (q == null || (results[q] && onPage(results[q], n))) want.add(n);
+    want.forEach(n => drawPage(n)); drawBar(); drawTools();
+  }
+
+  /* ---------------- the top bar: grade, questions, tools, approve ---------------- */
+  const bar = h('div', { class: 'rvbar' });
+  const toolBox = h('div', { class: 'row tools' });
+  /* how this paper is counted: the exam's tracks, an accommodation, and what is off (her rule A1) */
+  function trackBox(g) {
+    const sc = G.scheme(ex), many = sc.tracks.length > 1;
+    const pick = (id, acc) => { snapshot('שינוי אופן החישוב'); stu.track = id; stu.acc = acc || null; save(); changed(null); };
+    const label = o => `${o.name || (o.n + ' שאלות')}: ${o.round}`;
+    const why = [];
+    if (g.extra.length) why.push(`${g.extra.length === 1 ? 'שאלה ' + g.extra[0] + ' לא נספרת' : 'שאלות ' + g.extra.join(', ') + ' לא נספרות'} בציון (נבדקה ללמידה)`);
+    else if (g.off) why.push(`ענה על ${g.n} שאלות, ${g.name || 'המבחן'} סופר ${g.want}`);
+    const pickExtra = how => { snapshot('בחירה אילו שאלות נספרות'); stu.extra = how; save(); changed(null); };
+    const extraBox = g.byHow ? h('span', { class: 'row', style: 'gap:6px' },
+      h('span', { class: 'small' }, `ענה על ${g.n} שאלות. לספור:`),
+      h('button', { class: 'opt' + (stu.extra && g.how === 'first' ? ' on' : ''), title: 'כמו בבגרות: השאלות הראשונות במחברת, לפי סדר הכתיבה', onclick: () => pickExtra('first') }, `הראשונות לפי סדר הכתיבה: ${g.byHow.first}`),
+      h('button', { class: 'opt' + (stu.extra && g.how === 'best' ? ' on' : ''), onclick: () => pickExtra('best') }, `הטובות ביותר: ${g.byHow.best}`)) : null;
+    const accIn = h('input', { type: 'number', min: 1, max: 9, step: 1, value: g.acc || '', 'aria-label': 'בהקלה: כמה שאלות נספרות', style: 'width:60px;min-height:36px', onchange: e => { const n = Math.round(+e.target.value); if (n >= 1 && n <= 9) pick('acc', { n }); } });
+    return h('div', { class: 'trk' + (g.ask ? ' ask' : '') },
+      h('span', { class: 'small' }, g.ask ? `נמצאו ${g.n} שאלות. לחשב לפי:` : many ? `${g.n} שאלות. לחשב לפי:` : G.trackText(sc.tracks[0])),
+      many ? g.options.filter(o => o.id !== 'acc').map(o => h('button', { class: 'opt' + (g.track === o.id ? ' on' : ''), onclick: () => pick(o.id) }, label(o))) : null,
+      g.acc ? h('span', { class: 'opt on acc' }, 'הקלה של ', accIn, ` שאלות: ${g.round}`, h('button', { class: 'linkbtn', title: 'ביטול ההקלה', 'aria-label': 'ביטול ההקלה', onclick: () => pick(null) }, 'ביטול'))
+        : h('button', { class: 'opt', title: 'לתלמיד עם הקלה, שנספרות אצלו פחות שאלות', onclick: () => pick('acc', { n: Math.max(1, (g.want || 3) - 1) }) }, 'הקלה…'),
+      extraBox,
+      why.length ? h('span', { class: 'small' }, why.join(' · ')) : null);
+  }
+  function drawBar() {
+    const g = gradeNow(), qs = qList();
+    const decide = qs.reduce((a, r) => a + (r.pending || []).filter(d => d.chosen == null).length, 0) + (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
+    const unclear = unclearMarks().length, open = decide + unclear;   // she goes over every unclear reading before approving (her report)
+    const openText = decide ? (decide === 1 ? 'עוד החלטה אחת' : `עוד ${decide} החלטות`) + (unclear ? ` ו־${unclear === 1 ? 'כתב לא ברור אחד' : unclear + ' כתב לא ברור'}` : '') + ' לפני אישור ←'
+      : unclear === 1 ? 'עוד כתב לא ברור אחד לפני אישור ←' : `עוד ${unclear} מקומות עם כתב לא ברור לפני אישור ←`;
+    const approved = stu.status === 'approved';
+    // a second look can leave findings on a paper she already approved: show them in the same place (her report)
+    const found = (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
+    const lost = lostList(), lostN = lost.reduce((a, u) => a + u.gap, 0);
+    drawHist();
+    set(bar,
+      h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
+      h('div', { class: 'qchips' }, qs.map(r => h('button', { class: 'qchip', title: 'לעמוד של השאלה', onclick: () => pgRows[r.firstPage - 1]?.scrollIntoView({ behavior: 'smooth' }) },
+        'שאלה ' + r.q, h('b', { class: 'ltr' }, fmt(G.score(r).pct) + '%')))),
+      trackBox(g),
+      toolBox,
+      h('div', { class: 'row', style: 'margin-inline-start:auto' },
+        approved ? h('span', { class: 'ok' }, '✓ אושר') : null,
+        approved && stu.approvedGrade != null && g.round !== stu.approvedGrade ? h('span', { class: 'small warnc', title: 'הציון השתנה אחרי שאישרת. מה השתנה: „מה השתנה בציון”, מתחת לסרגל.' }, `שונה אחרי האישור (היה ${stu.approvedGrade})`) : null,
+        lostN ? h('button', { class: 'btn sec', title: 'בסעיף יש פחות נקודות ממה שהסימונים על הדף מראים. לחיצה מובילה לשם.', onclick: goToLost }, `\u2066${fmt(lostN)}%\u2069 ירדו בלי סימון ←`) : null,
+        approved && found ? h('button', { class: 'btn', title: 'הבדיקה החוזרת מצאה כאן דברים לבדוק. לחיצה מובילה לבא בתור.', onclick: goToOpen },
+          found === 1 ? 'Claude מצא דבר אחד לבדוק ←' : `Claude מצא ${found} דברים לבדוק ←`) : null,
+        approved ? h('button', { class: 'btn sec', onclick: async () => { stu.status = 'review'; await flush(); drawBar(); } }, 'ביטול האישור')
+          : h('button', { class: 'btn', disabled: g.round == null, title: open ? 'לפני האישור: כל ההחלטות הצהובות, וכל מקום שבו הכתב לא ברור. לחיצה מובילה לבא בתור.' : '', onclick: open ? goToOpen : approve }, open ? openText : '✓ אישור המבחן'),
+        h('details', { class: 'dl' }, h('summary', { class: 'btn sec' }, 'הורדה'),
+          h('div', { class: 'menu' },
+            h('button', { class: 'opt', onclick: () => download(false) }, 'המבחן המתוקן (לתלמיד)'),
+            h('button', { class: 'opt', onclick: () => download(true) }, 'עותק עם ההדגשות שלי')))));
+    document.documentElement.style.setProperty('--barh', bar.offsetHeight + 'px');
+  }
+  function unclearMarks() { return qList().flatMap(r => (r.marks || []).map((m, i) => ({ m, key: `${r.q}:${i}` }))).filter(x => x.m.kind === 'unclear')
+    .sort((a, b) => (a.m.page - b.m.page) || ((a.m.box?.[1] || 0) - (b.m.box?.[1] || 0))); }
+  function lostList() { return qList().flatMap(r => lostOf(stu, r).map(u => ({ ...u, q: r.q }))).sort((a, b) => a.page - b.page || a.y - b.y); }
+  function goToLost() {
+    const u = lostList()[0]; if (!u || !pgRows[u.page - 1]) return;
+    pgRows[u.page - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => { const el = pnEls[u.page - 1]?.querySelector('.pend.lost'); if (!el) return; pnEls[u.page - 1].scrollTop = el.offsetTop - 10; el.classList.remove('blink'); void el.offsetWidth; el.classList.add('blink'); }, 500);
+  }
+  /* the history of the grade, newest first */
+  const histBox = h('div', { class: 'hist' });
+  const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  function drawHist() {
+    const log = (stu.log || []).slice().reverse();
+    if (!log.length && stu.status !== 'approved') { set(histBox); return; }
+    set(histBox, h('details', { class: 'more', open: !!S.histOpen, ontoggle: e => { S.histOpen = e.target.open; } },
+      h('summary', { class: 'small' }, log.length ? `מה השתנה בציון (${log.length === 1 ? 'שינוי אחד' : log.length + ' שינויים'})` : 'מה השתנה בציון'),
+      stu.approvedAt ? h('p', { class: 'small' }, `אושר ב־${when(stu.approvedAt)}${stu.approvedGrade != null ? ` עם ציון ${stu.approvedGrade}` : ''}.`) : null,
+      log.length ? h('ul', { class: 'hlist' }, log.map(e => h('li', {},
+        h('span', { class: 'small' }, when(e.at) + (e.approved ? ' · אחרי האישור' : '')), ' ',
+        e.from !== e.to ? h('b', {}, `ציון ${e.from ?? '?'} ← ${e.to ?? '?'}`) : null, ' ', h('span', {}, G.iso(e.src)),
+        e.parts.length ? h('div', { class: 'small' }, e.parts.map(x => `שאלה ${x.q} סעיף ${x.part}: ${fmt(x.from)}% ← ${fmt(x.to)}%`).join(' · ')) : null)))
+        : h('p', { class: 'small' }, 'עוד לא נרשמו שינויים. מעכשיו כל שינוי בציון נרשם כאן: מתי, למה, ובאיזה סעיף.')));
+  }
+  function goToOpen() {      // the next thing that waits for her: scroll to it and make it blink
+    let p = null;
+    for (const r of qList()) { const d = (r.pending || []).find(x => x.chosen == null); if (d) { p = partPage(r, d.part); break; } }
+    if (p == null) { const f = (stu.findings || []).find(x => x.state === 'open' && results[x.q]); if (f) p = f.change?.page || partPage(results[f.q], f.part); }
+    if (p == null) {            // then every unclear reading, page by page
+      const u = unclearMarks()[0]; if (!u) return;
+      select(u.key, true); toast(`כתב לא ברור ליד דף ${u.m.page}. Claude קרא נכון? לוחצים „Claude קרא נכון”. כתוב משהו אחר? כותבים לו מה כתוב.`); return;
+    }
+    if (!pgRows[p - 1]) return;
+    pgRows[p - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => { const el = pnEls[p - 1]?.querySelector('.pend:not(.done)'); if (!el) return; pnEls[p - 1].scrollTop = el.offsetTop - 10; el.classList.remove('blink'); void el.offsetWidth; el.classList.add('blink'); }, 500);
+    toast(`ההחלטה הבאה מחכה ליד דף ${p}.`);
+  }
+  function drawTools() {
+    set(toolBox,
+      h('button', { class: 'btn sec', disabled: !S.undo.length, title: KEY + 'Z', onclick: undo }, '↶ ביטול'),
+      h('button', { class: 'btn ' + (S.adding ? 'blue' : 'sec'), onclick: () => { S.adding = !S.adding; pgEls.forEach(el => el.classList.toggle('adding', S.adding)); drawTools(); if (S.adding) toast('לחצי על הטעות בדף.'); } }, S.adding ? 'ביטול הוספה' : '+ הוספת הורדה'));
+  }
+  function undo() {
+    const j = S.undo.pop(); if (!j) return;
+    const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null; stu.acc = o.acc || null; stu.extra = o.extra || null; stu.findings = o.findings || [];
+    S.whys.add('ביטול (↶)'); S.sel = null; save(); changed(null);
+    S.onUndo = S.onUndo.filter(f => !f());
+  }
+
+  /* ---------------- the pages, each with its own panel beside it ---------------- */
+  const pgEls = [], pnEls = [], pgRows = [];
+  pages.forEach((_, i) => {
+    const n = i + 1;
+    const el = h('div', { class: 'pg' });
+    // in add mode a click anywhere on the page adds a mark there, even on top of another mark
+    el.addEventListener('click', e => { if (S.adding) { e.stopPropagation(); e.preventDefault(); addAt(n, e); } }, true);
+    el.addEventListener('click', e => { if (e.target.tagName === 'CANVAS' && S.sel) select(null); });
+    const pn = h('div', { class: 'ppanel' });
+    pgEls.push(el); pnEls.push(pn);
+    pgRows.push(h('div', { class: 'prow' }, el, pn));
+  });
+  function drawPage(n) {
+    const first = n === firstUsed();
+    const { canvas, layout, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: first ? header() : null });
+    S.lay[n] = units;
+    const el = pgEls[n - 1], W = units.W, H = units.H;
+    const pct = (x0, y0, x1, y1) => `left:${(G.MARGIN + x0) / W * 100}%;top:${y0 / H * 100}%;width:${(x1 - x0) / W * 100}%;height:${(y1 - y0) / H * 100}%`;
+    const hits = layout.map(L => {
+      const o = markOf(L.key), [x0, y0, x1, y1] = L.rect;
+      const b = h('button', { class: 'hit' + (S.sel === L.key ? ' on' : ''), 'data-key': L.key, 'aria-label': o ? `${kinds[o.m.kind]}, שאלה ${o.r.q}, סעיף ${o.m.part}` : '', style: pct(x0 - 8, y0 - 8, x1 + 8, y1 + 8) });
+      dragMove(b, L.key, n);
+      return b;
+    });
+    const kids = [canvas, h('span', { class: 'no' }, `דף ${n}${drafts.has(n) ? ' · טיוטה' : ''}`), hits];
+    const o = markOf(S.sel);
+    if (o && o.m.page === n && Array.isArray(o.m.box)) kids.push(boxEditor(o, n, pct));     // handles to move and resize the box
+    set(el, kids);
+    el.classList.toggle('adding', S.adding);
+    drawPanel(n);
+  }
+  /* only the pictures of question q's pages, so the editor she is typing in stays as it is */
+  function repaint(q) {
+    for (let n = 1; n <= pages.length; n++) if (n === firstUsed() || (results[q] && onPage(results[q], n))) {
+      const old = pgEls[n - 1]?.querySelector('canvas'); if (!old) continue;
+      const { canvas, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: n === firstUsed() ? header() : null });
+      S.lay[n] = units; old.replaceWith(canvas);
+    }
+  }
+  // keep a moved box whole and on its page
+  const keepOn = (b, n) => { const w = b[2] - b[0], hh = b[3] - b[1], H = S.lay[n]?.H || 1414;
+    const x0 = Math.max(0, Math.min(b[0], 1000 - w)), y0 = Math.max(0, Math.min(b[1], H - hh)); return [x0, y0, x0 + w, y0 + hh].map(Math.round); };
+  const toUnits = (n, dxPx) => S.lay[n].W / pgEls[n - 1].getBoundingClientRect().width * dxPx;
+
+  /* drag a mark (its whole label group) to move it; a click selects it */
+  function dragMove(b, key, n) {
+    let st = null;
+    b.addEventListener('pointerdown', e => { if (S.adding || e.button) return; st = { x: e.clientX, y: e.clientY, moved: false }; b.setPointerCapture(e.pointerId); e.preventDefault(); });
+    b.addEventListener('pointermove', e => {
+      if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      if (!st.moved && Math.hypot(dx, dy) < 5) return;
+      st.moved = true; b.style.transform = `translate(${dx}px,${dy}px)`; b.classList.add('dragging');
+    });
+    b.addEventListener('pointerup', e => {
+      if (!st) return; const { moved } = st, dx = e.clientX - st.x, dy = e.clientY - st.y; st = null;
+      if (!moved) { select(key); return; }
+      const o = markOf(key);
+      if (o?.m?.box) { snapshot(); const k = toUnits(n, 1); o.m.box = keepOn(o.m.box.map((v, j) => v + (j % 2 ? dy : dx) * k), n); save(); }
+      S.sel = key; drawPage(n); drawBar();
+    });
+    b.addEventListener('pointercancel', () => { st = null; b.style.transform = ''; });
+    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key); } });
+  }
+  /* the selected mark: its own box, with a handle on each corner */
+  function boxEditor(o, n, pct) {
+    const [x0, y0, x1, y1] = o.m.box;
+    const bx = h('div', { class: 'bx', style: pct(x0 - 7, y0 - 7, x1 + 7, y1 + 7), title: 'גררי להזזה, או את הפינות לשינוי גודל' });
+    const corners = ['nw', 'ne', 'sw', 'se'].map(c => h('span', { class: 'hd ' + c, 'data-c': c }));
+    bx.append(...corners);
+    let st = null;
+    bx.addEventListener('pointerdown', e => {
+      if (e.button || S.adding) return; e.stopPropagation(); e.preventDefault();
+      const r = pgEls[n - 1].getBoundingClientRect();
+      st = { c: e.target.dataset.c || 'move', x: e.clientX, y: e.clientY, box: [...o.m.box], k: S.lay[n].W / r.width };
+      bx.setPointerCapture(e.pointerId);
+    });
+    const calc = e => {
+      const dx = (e.clientX - st.x) * st.k, dy = (e.clientY - st.y) * st.k, b = [...st.box];
+      if (st.c === 'move') { b[0] += dx; b[2] += dx; b[1] += dy; b[3] += dy; return keepOn(b, n); }
+      if (st.c.includes('w')) b[0] = Math.min(b[0] + dx, b[2] - 12); if (st.c.includes('e')) b[2] = Math.max(b[2] + dx, b[0] + 12);
+      if (st.c.includes('n')) b[1] = Math.min(b[1] + dy, b[3] - 8); if (st.c.includes('s')) b[3] = Math.max(b[3] + dy, b[1] + 8);
+      const H = S.lay[n].H;
+      return [Math.max(0, b[0]), Math.max(0, b[1]), Math.min(1000, b[2]), Math.min(H, b[3])].map(Math.round);
+    };
+    bx.addEventListener('pointermove', e => { if (!st) return; const b = calc(e); bx.style.cssText = pct(b[0] - 7, b[1] - 7, b[2] + 7, b[3] + 7); });
+    bx.addEventListener('pointerup', e => {
+      if (!st) return; const b = calc(e), moved = b.some((v, j) => Math.abs(v - st.box[j]) > 1); st = null;
+      if (!moved) return;
+      snapshot(); o.m.box = b; save(); drawPage(n);
+    });
+    bx.addEventListener('pointercancel', () => { st = null; drawPage(n); });
+    return bx;
+  }
+  function select(key, scroll) {
+    const old = markOf(S.sel), o = markOf(key);
+    S.sel = o ? key : null;
+    const pgs = new Set([old?.m.page, o?.m.page].filter(Boolean));
+    pgs.forEach(drawPage);
+    if (o && scroll) pgEls[o.m.page - 1].querySelector(`.hit[data-key="${key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (o) { const pn = pnEls[o.m.page - 1], card = pn.querySelector('.card.on'); if (card) pn.scrollTo({ top: card.offsetTop - 8, behavior: 'smooth' }); }
+  }
+  function addAt(n, e) {
+    const r = pgEls[n - 1].getBoundingClientRect(), { W, H } = S.lay[n];
+    const ux = (e.clientX - r.left) / r.width * W - G.MARGIN, uy = (e.clientY - r.top) / r.height * H;
+    if (ux < 0) { toast('לחצי על הכתב של התלמיד, לא על השוליים.'); return; }
+    let best = null;
+    for (const res of qList()) for (const p of res.parts) if (p.page === n && p.y <= uy + 40 && (!best || p.y > best.p.y)) best = { res, p };
+    if (!best) { const res = pagesFor(n)[0] || qList()[0]; if (res) best = { res, p: res.parts[0] }; }
+    if (!best) return;
+    snapshot();
+    best.res.marks = best.res.marks || [];
+    const stepIx = best.p.steps.reduce((bi, st, j, a) => (+st.score || 0) > (+a[bi].score || 0) ? j : bi, 0);   // the step that still has points
+    const st0 = best.p.steps[stepIx]; if (st0 && +st0.score >= +st0.weight) st0.why = '';   // it had full marks: the old praise does not fit a deduction
+    best.res.marks.push({ kind: 'deduct', edited: true, page: n, part: best.p.part, step: stepIx, amount: 0, box: [ux - 70, uy - 24, ux + 70, uy + 24].map(Math.round), fix: '', fixDir: 'ltr' });
+    S.adding = false; S.sel = `${best.res.q}:${best.res.marks.length - 1}`; save(); drawPage(n); drawTools();
+    toast('נוסף סימון. בחרי בצד כמה להוריד, וכתבי הסבר לתלמיד.');
+  }
+
+  /* ---------------- editing a mark ---------------- */
+  function setAmount(o, v) {
+    const s = stepOf(o.r, o.m); snapshot();
+    let take = v;
+    if (s) {                                   // a step cannot lose more than it has: the mark says what was really taken
+      const has = Math.min(+s.weight || 0, (+s.score || 0) + (+o.m.amount || 0));
+      take = Math.min(v, has); s.score = has - take;
+      if (take < v) toast(take ? `בשלב הזה נשארו רק ${fmt(take)}%, אז הורדו ${fmt(take)}%. אפשר לבחור שלב אחר ב„על איזה שלב?”.` : 'בשלב הזה כבר אין נקודות להוריד. בחרי שלב אחר ב„על איזה שלב?”.');
+    }
+    const prevAmt = +o.m.amount || 0; o.m.amount = take; o.m.edited = true;
+    if (s && prevAmt && take && prevAmt !== take) G.renumber(s, prevAmt, take);
+    save(); changed(o.r.q);
+    if (s?.why && (!take || /^\s*נכון/.test(s.why))) toast('שינית את ההורדה. כדאי לבדוק שההסבר לתלמיד בשוליים עדיין מתאים.');
+  }
+  function moveTo(o, part, step) {
+    const old = stepOf(o.r, o.m); snapshot();
+    if (o.m.kind === 'deduct' && old) old.score = Math.min(+old.weight || 0, (+old.score || 0) + (+o.m.amount || 0));
+    o.m.part = part; o.m.step = step;
+    const s = stepOf(o.r, o.m);
+    if (o.m.kind === 'deduct' && s) { const take = Math.min(+o.m.amount || 0, +s.score || 0); s.score = (+s.score || 0) - take; o.m.amount = take; }
+    save(); changed(o.r.q);
+  }
+  function remove(o) {
+    snapshot();
+    if (o.m.kind === 'deduct') { const s = stepOf(o.r, o.m); if (s) s.score = Math.min(+s.weight || 0, (+s.score || 0) + (+o.m.amount || 0)); }
+    o.r.marks.splice(o.i, 1); S.sel = null; save(); changed(o.r.q, o.m.page);
+    toast('הסימון נמחק. אפשר להחזיר עם ↶ ביטול.');
+  }
+  function editor(o) {
+    const { r, m } = o, s = stepOf(r, m), kids = [];
+    if (m.kind === 'deduct') {
+      const w = +s?.weight || 20, vals = [...new Set([1, 2, 2.5, 3, 4, 5, 6, 8, 10, 15, 20, ...(+m.amount ? [+m.amount] : [])])].sort((a, b) => a - b);
+      kids.push(h('label', {}, 'כמה להוריד?'), h('div', { class: 'chips' },
+        vals.map(v => h('button', { class: 'chip' + (+m.amount === v ? ' on' : ''), disabled: v > w, title: v > w ? `השלב שווה ${fmt(w)}% בלבד` : '', onclick: () => setAmount(o, v) }, `−${fmt(v)}%`)),
+        h('button', { class: 'chip' + (!+m.amount ? ' on' : ''), onclick: () => setAmount(o, 0) }, 'בלי הורדה')));
+      const opts = r.parts.flatMap(p => p.steps.map((st, j) => ({ v: `${p.part}|${j}`, t: `סעיף ${p.part}: ${st.name} (${fmt(st.weight)}%)` })));
+      kids.push(h('label', {}, 'על איזה שלב?'), h('select', { 'aria-label': 'על איזה שלב?', onchange: e => { const [p, j] = e.target.value.split('|'); moveTo(o, p, +j); } },
+        opts.map(x => h('option', { value: x.v, selected: x.v === `${m.part}|${m.step ?? 0}` }, x.t))));
+    }
+    if (m.kind === 'unclear') {
+      const u = (r.unclear || []).find(u => u.page === m.page && Math.abs((u.box?.[1] || 0) - (m.box?.[1] || 0)) < 40);
+      if (u) kids.push(h('p', {}, 'Claude קרא כאן: ', h('b', { class: 'ltr' }, u.read || '?'), u.ifOther ? h('div', { class: 'small' }, 'אם כתוב משהו אחר: ' + u.ifOther) : null));
+      kids.push(h('div', { class: 'row' },
+        h('button', { class: 'btn sec', onclick: () => { snapshot(); r.unclear = (r.unclear || []).filter(x => x !== u); r.marks.splice(o.i, 1); S.sel = null; save(); changed(r.q, m.page); toast('✓ הסימון הוסר. הניקוד לא השתנה.'); } }, u ? 'Claude קרא נכון' : 'הכתב בסדר, להסיר את הסימון')),
+        h('p', { class: 'small' }, 'כתוב שם משהו אחר? כתבי למטה, ב„תגובה ל־Claude”, מה כתוב באמת. Claude יבדוק שוב לפי זה.'));
+    }
+    if (m.kind !== 'ok') {                 // the page follows her typing; a formula is set as in Word
+      let typing = false;
+      const put = v => { if (!typing) { snapshot(); typing = true; } m.fix = v; m.fixDir = /[\u0590-\u05FF]/.test(v) ? 'rtl' : 'ltr'; m.edited = true; save(); clearTimeout(S.fixT); S.fixT = setTimeout(() => repaint(r.q), 250); };
+      const inp = h('input', { 'data-f': 'fix', 'aria-label': 'מה כתוב ליד הסימון', dir: 'auto', value: m.fix || '', placeholder: 'למשל: x = 3   או   1/2,  x^2,  √(x+1)',
+        oninput: e => put(e.target.value), onchange: e => { put(e.target.value); typing = false; setTimeout(() => drawPage(m.page)); } });
+      const ins = t => { const a = inp.selectionStart ?? inp.value.length, b = inp.selectionEnd ?? a; inp.value = inp.value.slice(0, a) + t + inp.value.slice(b);
+        const k = t.indexOf('()'), at = a + (k >= 0 ? k + 1 : t.length); inp.focus(); inp.setSelectionRange(at, at); put(inp.value); };
+      const keys = [['√()', 'שורש'], ['∫_()^()', 'אינטגרל עם גבולות'], ['^', 'חזקה, למשל x^2'], ['/', 'שבר, למשל 1/2 או (x+1)/(x−1)'], ['−', 'מינוס'], ['×', 'כפל'], ['·', 'כפל (נקודה)'], ['≈', 'בערך'], ['±', 'פלוס מינוס'], ['≤', 'קטן או שווה'], ['≥', 'גדול או שווה'], ['π', 'פאי']];
+      kids.push(h('label', {}, 'מה כתוב ליד הסימון'), inp,
+        h('div', { class: 'mathkeys', role: 'group', 'aria-label': 'סימנים מתמטיים' }, keys.map(([t, tip]) => h('button', { type: 'button', class: 'chip', tabindex: -1, title: tip, 'aria-label': tip, onmousedown: e => e.preventDefault(), onclick: () => ins(t === '∫_()^()' ? '∫_()^() ' : t) }, t === '√()' ? '√' : t === '∫_()^()' ? '∫' : t))),
+        h('p', { class: 'small' }, 'שבר: 1/2 · חזקה: x^2 · שורש: √(x+1) · אינטגרל: ∫_(0)^(2) f(x)dx. בדף זה מופיע כמו בוורד.'));
+    }
+    if (s) { let typing = false;           // the margin follows her typing; one ↶ undoes the whole edit
+      const many = (r.parts.find(p => p.part === m.part)?.steps.length || 0) > 1;
+      kids.push(h('label', {}, 'ההסבר לתלמיד בשוליים', many && s.name ? h('span', { class: 'small' }, ` (לשלב: ${s.name})`) : null), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד בשוליים', value: s.why || '', placeholder: 'למשל: חסר dx בסוף האינטגרל',
+        oninput: e => { if (!typing) { snapshot(); typing = true; } s.why = e.target.value; m.edited = true; save(); clearTimeout(S.whyT); S.whyT = setTimeout(() => repaint(r.q), 250); },
+        onchange: e => { if (!typing) snapshot(); typing = false; s.why = e.target.value; m.edited = true; save(); clearTimeout(S.whyT); setTimeout(() => changed(r.q)); } })); }
+    kids.push(h('div', { class: 'row', style: 'margin-top:12px' },
+      h('button', { class: 'btn sec', onclick: () => remove(o) }, 'מחיקת הסימון'),
+      h('button', { class: 'lnk', onclick: () => select(null) }, 'סגירה')));
+    kids.push(h('label', { style: 'margin-top:16px' }, 'תגובה ל־Claude על הסימון הזה'),
+      askForm('mark:' + o.key, m.kind === 'unclear' ? 'למשל: כתוב שם 2.5 ולא 25' : 'למשל: כאן לא מורידים, הטעות נגררת מסעיף א', (t, say) => sendFeedback(r.q, t, o.i, say)));
+    return h('div', { class: 'ed' }, kids);
+  }
+
+  /* a decision or finding she has dealt with: one short line, ticked, out of her way */
+  const doneRow = (title, what, reopen, linkText = 'לשנות') => h('div', { class: 'donerow' },
+    h('span', { class: 'tick', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('b', {}, title + ': '), what),
+    reopen && linkText ? h('button', { class: 'lnk', onclick: reopen }, linkText) : null);
+  /* ---------------- the panel beside page n ---------------- */
+  function drawPanel(n) {
+    const pn = pnEls[n - 1], top = pn.scrollTop, kids = [];
+    const rs = pagesFor(n);
+    kids.push(h('div', { class: 'phead' }, h('b', {}, `דף ${n}`), rs.length ? ' · ' + rs.map(r => `שאלה ${r.q}`).join(', ') : drafts.has(n) ? ' · טיוטה, לא נבדק' : ' · אין כאן שאלה שנבדקה'));
+    for (const r of rs) if (S.answers[r.q]?.page === n) kids.push(S.answers[r.q].el);   // Claude's answer, beside the page she asked from
+    // decisions waiting for her, on the part that starts on this page
+    for (const r of rs) (r.pending || []).forEach((d, di) => {
+      if (partPage(r, d.part) !== n) return;
+      const id = `d:${r.q}:${di}`;
+      if (d.chosen != null && !S.reopen[id]) {      // decided: one closed line, like a ticked task
+        kids.push(doneRow(`שאלה ${r.q}, סעיף ${d.part}`, 'החלטת: ' + (d.options?.[d.chosen]?.label || ''), () => { S.reopen[id] = true; drawPanel(n); }));
+        return;
+      }
+      kids.push(h('div', { class: 'pend' + (d.chosen == null ? '' : ' done') }, h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${d.part}: `), G.iso(d.text)),
+        h('div', { class: 'opts' }, (d.options || []).map((op, j) => h('button', { class: 'opt' + (d.chosen === j ? ' on' : ''),
+          onclick: () => { snapshot(`החלטה בשאלה ${r.q} סעיף ${d.part}: ${op.label || ''}`); d.chosen = j; d.by = 'her'; G.applyDecision(r, d); G.tidy(r, n => pageH(pages[n - 1])); delete S.reopen[id]; save(); changed(r.q); } }, G.iso(op.label), (() => { const w = G.partWith(r, d, j); return h('small', {}, w ? `הסעיף יקבל ${fmt(w.got)}% מתוך ${fmt(w.max)}%` : `${fmt(op.score)}%`); })()))),
+        // none of the options fits: tell Claude in her own words, and it decides this one her way
+        h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
+          askForm(id, 'למשל: הנימוק מלא, לא מורידים כאן כלום', (t, say) => sendFeedback(r.q, t, null, say, { index: di, decision: d })))));
+    });
+    // points that left a part with nothing on the page to show where (her report: 7 points, nowhere to be seen)
+    for (const r of rs) for (const u of lostOf(stu, r)) {
+      if (u.page !== n) continue;
+      const cause = (stu.log || []).slice().reverse().find(e => e.parts.some(x => x.q === r.q && x.part === u.part && x.to < x.from));
+      const st = r.parts.find(p => p.part === u.part)?.steps?.[u.step];
+      kids.push(h('div', { class: 'pend find lost' },
+        h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${u.part}: `), `ירדו ${fmt(u.gap)}% שאין להם סימון על הדף.`),
+        h('p', { class: 'small' }, cause ? `זה ירד ב־${when(cause.at)}: ${cause.src}.` : 'הבדיקה החוזרת שינתה כאן את הניקוד, ועל הדף לא נוסף סימון (כך זה עבד עד עכשיו).',
+          st?.why ? ' ההסבר בשוליים: ' + st.why : ''),
+        h('div', { class: 'opts' },
+          h('button', { class: 'opt', onclick: () => { snapshot('סימון להורדה שלא הייתה מסומנת'); G.markFor(r, u.part, u.step, u.gap, null, { edited: true }); save(); changed(r.q); toast(`נוסף סימון של −${fmt(u.gap)}%. אפשר להזיז אותו למקום הטעות ולכתוב תיקון.`); } }, `להוסיף סימון של \u2066−${fmt(u.gap)}%\u2069 כאן`),
+          h('button', { class: 'opt', onclick: () => { snapshot('ההורדה בלי סימון נשארת'); r.unmarkedOk = { ...(r.unmarkedOk || {}), [u.part]: u.gap }; save(); changed(r.q); } }, 'זה בסדר כך'),
+          h('button', { class: 'opt', onclick: () => { const s0 = r.parts.find(p => p.part === u.part); snapshot(`החזרת ${fmt(u.gap)}% שירדו בלי סימון`); let give = u.gap; for (const x of s0.steps) { const t = Math.min(give, (+x.weight || 0) - (+x.score || 0)); x.score = (+x.score || 0) + t; give -= t; } save(); changed(r.q); } }, `להחזיר את ה־${fmt(u.gap)}%`))));
+    }
+    // the second look: things Claude found when it went over the whole class again
+    for (const f of stu.findings || []) {
+      const r = results[f.q]; if (!r) continue;
+      const fp = f.change?.page || (f.change?.fp ? r.marks?.[findMark(r, f.change.fp)]?.page : null) || partPage(r, f.part);
+      if (fp !== n && !(n === firstUsed() && !pages[fp - 1])) continue;
+      const id = 'f:' + f.id, open = f.state === 'open', proposal = changeText(f);
+      if (!open) {
+        kids.push(doneRow(`בדיקה חוזרת · שאלה ${f.q}${f.part ? ', סעיף ' + f.part : ''}`, f.state === 'fixed' ? 'תוקן: ' + proposal : f.state === 'other' ? 'נשלח ל־Claude' : 'נשאר כמו שהיה',
+          () => { snapshot(); if (f.state === 'fixed') toast('כדי לבטל את התיקון: ↶ ביטול, או לשנות את הסימון ביד.'); f.state = 'open'; save(); changed(f.q); drawBar(); }, f.state === 'fixed' ? null : 'לפתוח שוב'));
+        continue;
+      }
+      const close = (state, ok = true) => { snapshot(); f.state = state; save(); changed(f.q); if (ok) drawBar(); };
+      kids.push(h('div', { class: 'pend find' + (open ? '' : ' done') },
+        h('p', {}, h('b', {}, `Claude בדק שוב ומצא · שאלה ${f.q}${f.part ? ', סעיף ' + f.part : ''}: `), f.what),
+        f.why ? h('p', { class: 'small' }, f.why) : null,
+        open ? h('div', { class: 'opts' },
+          proposal ? h('button', { class: 'opt', onclick: () => {
+            snapshot(`בדיקה חוזרת: ${f.what}`);
+            if (!applyFinding(r, f)) { S.undo.pop(); toast('המבחן השתנה מאז שזה נמצא. אפשר לתקן ביד, ואז „להשאיר כמו שהיה”.'); return; }
+            f.state = 'fixed'; save(); changed(f.q); drawBar(); toast('תוקן. אפשר לבטל עם ↶');
+          } }, 'לתקן: ' + proposal) : null,
+          h('button', { class: 'opt', onclick: () => close('kept') }, proposal ? 'להשאיר כמו שהיה' : 'ראיתי, בסדר'))
+          : h('p', { class: 'small' }, f.state === 'fixed' ? '✓ תוקן' : f.state === 'other' ? '✓ נשלח ל־Claude' : '✓ נשאר כמו שהיה'),
+        open ? h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
+          askForm(id, 'למשל: כאן כן מורידים, אבל רק 3%', async (t, say) => {
+            await sendFeedback(f.q, `בבדיקה החוזרת נמצא בסעיף ${f.part}: ${f.what} ${f.why ? '(' + f.why + ')' : ''}${proposal ? ' ההצעה: ' + proposal + '.' : ''}\nהתשובה שלי: ${t}`, null, say);
+            f.state = 'other'; save(); changed(f.q); drawBar();
+          })) : null));
+    }
+    // the marks on this page, top to bottom
+    const ms = rs.flatMap(r => (r.marks || []).map((m, i) => ({ r, m, i, key: `${r.q}:${i}` }))).filter(x => x.m.page === n)
+      .sort((a, b) => (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0));
+    const label = ({ r, m }) => m.kind === 'deduct' ? (+m.amount ? `−${fmt(m.amount)}%` : 'בחרי סכום') : m.kind === 'ok' ? `✓ ${fmt(G.score(r).parts.find(p => p.part === m.part)?.got ?? m.pct)}%` : m.kind === 'unclear' ? '?' : 'הערה';
+    for (const x of ms) {
+      const on = S.sel === x.key;
+      kids.push(h('div', { class: `card k-${x.m.kind}${on ? ' on' : ''}` },
+        h('button', { class: 'chead', onclick: () => select(on ? null : x.key, true) },
+          h('span', { class: 'amt ltr' }, label(x)), h('span', {}, `שאלה ${x.r.q} · ${x.m.part}${x.m.fix ? ' · ' : ''}`, x.m.fix ? h('span', { class: x.m.fixDir === 'rtl' ? '' : 'ltr' }, G.uniScripts(x.m.fix)) : null)),
+        on ? editor(markOf(x.key)) : null));
+    }
+    // notes in the margin that belong to no step: she can change or delete them (her report: one repeated a part's text)
+    for (const r of rs) (r.pageNotes || []).forEach((pnote, i) => {
+      if (pnote.page !== n) return;
+      const id = `${r.q}:${i}`, on = S.selNote === id;
+      let typing = false;
+      kids.push(h('div', { class: `card pnote k-note${on ? ' on' : ''}` },
+        h('button', { class: 'chead', onclick: () => { S.selNote = on ? null : id; drawPanel(n); } },
+          h('span', { class: 'amt' }, 'בשוליים'), h('span', {}, `שאלה ${r.q} · `, (pnote.text || '').slice(0, 60) + ((pnote.text || '').length > 60 ? '…' : ''))),
+        on ? h('div', { class: 'ed' },
+          h('label', {}, 'הערה בשוליים (לא שייכת לסימון)'),
+          h('textarea', { 'data-f': 'pn:' + id, 'aria-label': 'הערה בשוליים', value: pnote.text || '',
+            oninput: e => { if (!typing) { snapshot(); typing = true; } pnote.text = e.target.value; save(); clearTimeout(S.whyT); S.whyT = setTimeout(() => repaint(r.q), 250); },
+            onchange: () => { typing = false; setTimeout(() => changed(r.q, n)); } }),
+          h('div', { class: 'row', style: 'margin-top:12px' },
+            h('button', { class: 'btn sec', onclick: () => { snapshot(); r.pageNotes.splice(i, 1); S.selNote = null; save(); changed(r.q, n); toast('ההערה נמחקה מהשוליים. אפשר להחזיר עם ↶ ביטול.'); } }, 'מחיקת ההערה'),
+            h('button', { class: 'lnk', onclick: () => { S.selNote = null; drawPanel(n); } }, 'סגירה'))) : null));
+    });
+    // the student's way through each part, in plain words (her report)
+    for (const r of rs) if (r.firstPage === n) {
+      const has = r.parts.some(pt => pt.path), msg = h('div', { class: 'small' });
+      kids.push(h('details', { class: 'sbox spath', open: !!S.openPath?.[r.q], ontoggle: e => { S.openPath = { ...S.openPath, [r.q]: e.target.open }; } },
+        h('summary', {}, `דרך הפתרון של התלמיד בשאלה ${r.q}`),
+        has ? r.parts.map(pt => h('div', { class: 'spart' }, h('b', {}, `סעיף ${pt.part}: `), h('span', {}, G.uniScripts(pt.path || '—'))))
+          : h('div', {}, h('p', { class: 'small' }, 'המבחן הזה נבדק לפני שהיה תיאור כזה. Claude יכול לקרוא את השאלה שוב ולתאר במילים פשוטות איך התלמיד פתר כל סעיף. הניקוד לא ישתנה.'),
+            h('button', { class: 'btn sec', onclick: async e => {
+              e.target.disabled = true; set(msg, h('span', { class: 'spin' }), ' Claude קורא את הפתרון…');
+              try { await describePaths(r.q); S.openPath = { ...S.openPath, [r.q]: true }; drawPanel(n); }
+              catch (err) { console.error(err); e.target.disabled = false; msg.className = 'msg err'; set(msg, 'לא הצלחתי לקבל תיאור. אפשר לנסות שוב.'); }
+            } }, 'לתאר את דרך הפתרון'), msg)));
+    }
+    // the points of every step, to change by hand (with or without a mark on the page)
+    for (const r of rs) if (r.firstPage === n) {
+      const sc = G.score(r), byDecision = new Set((r.pending || []).map(d => `${d.part}|${d.step}`));
+      kids.push(h('details', { class: 'steps', open: !!S.openSteps?.[r.q], ontoggle: e => { S.openSteps = { ...S.openSteps, [r.q]: e.target.open }; } },
+        h('summary', {}, `הניקוד בשאלה ${r.q}, שלב אחרי שלב`),
+        r.parts.map(pt => h('div', { class: 'spart' }, h('b', {}, `סעיף ${pt.part}`), h('span', { class: 'small ltr' }, ` ${fmt(sc.parts.find(x => x.part === pt.part)?.got ?? 0)}% מתוך ${fmt(pt.steps.reduce((a, x) => a + (+x.weight || 0), 0))}%`),
+          pt.steps.map((st, j) => h('label', { class: 'sstep' }, h('span', {}, st.name || `שלב ${j + 1}`),
+            byDecision.has(`${pt.part}|${j}`) ? h('span', { class: 'small' }, 'לפי ההחלטה הצהובה')
+              : h('span', { class: 'snum' }, h('input', { type: 'number', min: 0, max: +st.weight || 0, step: 0.5, value: +st.score || 0, 'data-f': `s:${r.q}:${pt.part}:${j}`, 'aria-label': `ניקוד: ${st.name || ''}`,
+                  onchange: e => { const raw = +e.target.value || 0, v = Math.max(0, Math.min(+st.weight || 0, raw)); e.target.value = v; if (raw !== v) toast(raw > v ? `השלב הזה שווה ${fmt(+st.weight || 0)}% לכל היותר, אז נשמר ${fmt(v)}%.` : 'ניקוד לא יכול להיות שלילי, אז נשמר 0.'); if (v === +st.score) return; snapshot(`ניקוד ביד בשאלה ${r.q} סעיף ${pt.part}`); st.score = v; save(); setTimeout(() => changed(r.q)); if (st.why) toast('הניקוד השתנה. כדאי לבדוק שההסבר לתלמיד בשוליים עדיין מתאים: לוחצים על הסימון של השלב.'); } }),
+                h('span', { class: 'small ltr' }, `/ ${fmt(st.weight)}%`)))))),
+        h('p', { class: 'small' }, 'שינוי כאן משנה רק את הניקוד. הסימונים על הדף נשארים כמו שהם.')));
+    }
+    // a comment on a whole question, beside its first page
+    for (const r of rs) if (r.firstPage === n) kids.push(h('details', { class: 'qfb', open: !!S.draft['q:' + r.q] },
+      h('summary', {}, `הערה ל־Claude על שאלה ${r.q} כולה`, (stu.feedback || []).some(f => f.q === r.q) ? h('span', { class: 'small' }, ` · ${(() => { const k = (stu.feedback || []).filter(f => f.q === r.q).length; return k === 1 ? 'הערה אחת קודמת' : k + ' הערות קודמות'; })()}`) : null),
+      h('p', { class: 'small' }, 'Claude יבדוק את השאלה שוב לפי מה שכתבת, ויציע לשמור את זה ככלל.'),
+      (stu.feedback || []).some(f => f.q === r.q) ? h('div', { class: 'fbhist' }, h('b', {}, 'מה שכתבת עד עכשיו על השאלה הזו:'),
+        (stu.feedback || []).filter(f => f.q === r.q).map(f => h('div', { class: 'fbi' }, h('div', {}, '„' + f.comment + '”'), f.answer ? h('div', { class: 'small' }, 'Claude: ' + f.answer) : null))) : null,
+      askForm('q:' + r.q, 'למשל: בסעיף ג על סקיצה בלי חישוב לא נותנים ניקוד חלקי', (t, say) => sendFeedback(r.q, t, null, say))));
+    const f = pn.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+    set(pn, kids);
+    pn.scrollTop = top;
+    if (f) pn.querySelector(`[data-f="${f}"]`)?.focus({ preventScroll: true });
+  }
+
+  /* ---------------- asking Claude about a question or one mark ---------------- */
+  function askForm(id, placeholder, go_) {
+    const ta = h('textarea', { placeholder, 'aria-label': 'מה לכתוב ל־Claude', value: S.draft[id] || '', oninput: e => { S.draft[id] = e.target.value; } });
+    const out = h('div');
+    const btn = h('button', { class: 'btn blue', disabled: !!S.busy[id], onclick: async () => {
+      const t = ta.value.trim(); if (!t || S.busy[id]) return;
+      S.busy[id] = true; btn.disabled = true;
+      const say = k => set(out, h('p', { class: 'small' }, h('span', { class: 'spin' }), ` Claude בודק שוב לפי מה שכתבת… ${k ? secs(k) : ''}`));
+      say(0);
+      try { await go_(t, say); delete S.draft[id]; }
+      catch (e) { console.error(e); set(out, h('div', { class: 'msg err' }, errText(e))); btn.disabled = false; }
+      finally { S.busy[id] = false; }
+    } }, 'שליחה ל־Claude');
+    return [ta, h('div', { class: 'row', style: 'margin-top:8px' }, btn), out];
+  }
+  async function describePaths(q) {
+    const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
+    const pgs = (qmap?.pages || [...new Set(res.parts.map(p => p.page))]).filter(p => pages[p - 1]);
+    if (!pgs.length) throw { code: 'no_pages' };
+    const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
+    for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
+    const used = vs.slice(0, maxImages());
+    const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
+    const parts = res.parts.map(p => ({ part: p.part, read: (p.steps || []).map(s => s.read).filter(Boolean) }));
+    const out = await ask(G.pathPrompt({ q, statement, parts, views: used }), used.map(v => v.blob));
+    const got = new Map((out?.paths || []).map(x => [String(x.part), String(x.path || '')]));
+    if (!got.size) throw { code: 'invalid_json' };
+    for (const p of res.parts) if (got.has(String(p.part))) p.path = got.get(String(p.part));
+    save();
+  }
+  async function sendFeedback(q, comment, markIndex, onTick, dec) {
+    const sentAs = JSON.stringify(results[q]);
+    const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
+    const pgs = (qmap?.pages || [...new Set(res.parts.map(p => p.page))]).filter(p => pages[p - 1]);
+    if (!pgs.length) throw { code: 'no_pages', message: 'לא נמצאו הדפים של השאלה' };
+    const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
+    for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
+    const used = vs.slice(0, maxImages());
+    const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+    const previous = G.toPixels(res, used);
+    const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
+    const out = await ask(G.feedbackPrompt({ q, points: gradeNow().points(q), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
+      sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
+      mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
+      decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick);
+    if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
+    snapshot(`תשובה של Claude להערה שלך על שאלה ${q}`);
+    const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
+    healPositions(out.result, previous, used, markIndex);
+    const before = JSON.stringify(res), pctBefore = G.score(res).pct;
+    if (before !== sentAs) toast(`שינויים שעשית בשאלה ${q} בזמן ש־Claude חשב הוחלפו בתשובה שלו. אפשר להחזיר אותם עם ↶ ביטול.`);
+    const nr = G.toPage(out.result, used, pgs); G.snapAll(nr, n => pages[n - 1]);
+    // a decision she answered in her own words is settled by this answer: it must not wait for her again
+    G.keepHerDecisions(res, nr, dec ? dec.decision : null);
+    if (dec) nr.pending = (nr.pending || []).filter(d => !(d.chosen == null && d.part === dec.decision.part && d.text === dec.decision.text));
+    nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
+    const keptHers = G.keepHerMarks(res, nr, markIndex);   // a mark she placed herself stays, unless her comment was about it
+    G.tidy(nr, n => pageH(pages[n - 1])); results[q] = nr; S.sel = null; save();
+    stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, decision: dec ? dec.decision.text : null, answer: out.answer || '', rule: out.rule?.general !== false ? out.rule?.text || '' : '', at: Date.now() }];
+    patch(sp, { feedback: stu.feedback });
+    const rule = out.rule;
+    const at = dec ? partPage(res, dec.decision.part) : markIndex != null ? res.marks?.[markIndex]?.page : null;
+    const ansPage = pages[at - 1] ? at : res.firstPage;
+    const pctAfter = G.score(nr).pct;
+    const putBack = h('button', { class: 'btn sec', onclick: () => {
+      snapshot(`החזרה כמו שהיה לפני התשובה של Claude`); const depth = S.undo.length; results[q] = JSON.parse(before); S.sel = null; save(); changed(q);
+      putBack.closest('.answer')?.querySelector('.msg')?.remove();
+      const row = putBack.parentNode, done = h('p', { class: 'small' }, '✓ חזר כמו שהיה לפני התגובה. אפשר לבטל עם ↶.');
+      putBack.hidden = true; row.append(done);
+      S.onUndo.push(() => { if (S.undo.length < depth) { done.remove(); putBack.hidden = false; return true; } });
+    } }, 'לא מתאים לי, להחזיר כמו שהיה');
+    S.answers[q] = { page: ansPage, el: h('div', { class: 'answer' }, h('b', {}, `Claude, על שאלה ${q}:`), h('div', { class: 'ans' }, G.iso(out.answer || 'עודכן.')),
+      h('p', { class: 'delta' }, pctAfter === pctBefore ? `הציון של שאלה ${q} לא השתנה (${fmt(pctBefore)}%).` : h('span', {}, `שאלה ${q}: `, h('b', {}, `מ־${fmt(pctBefore)}% ל־${fmt(pctAfter)}%`))),
+      h('div', { class: 'row' }, putBack),
+      rule?.text && rule.general !== false ? h('div', { class: 'msg' }, h('p', {}, 'לשמור את זה ככלל?'), h('p', {}, h('b', {}, rule.text)),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: async ev => { await addRule(rule.text, ex.title); set(ev.target.closest('.msg'), '✓ נשמר ב„הכללים שלי”, לכל המבחנים מעכשיו.'); } }, 'כן, לכל המבחנים'),
+          h('button', { class: 'btn sec', onclick: async ev => { ex.notes = [...(ex.notes || []), rule.text]; await patch(path('exams', eid), { notes: ex.notes }); set(ev.target.closest('.msg'), '✓ נשמר למבחן הזה בלבד.'); } }, 'רק למבחן הזה'),
+          h('button', { class: 'lnk', onclick: ev => ev.target.closest('.msg').remove() }, 'רק לתלמיד הזה'))) : null,
+      h('button', { class: 'lnk', onclick: () => { delete S.answers[q]; drawPanel(ansPage); } }, 'סגירה')) };
+    oldPages.forEach(n => drawPage(n)); changed(q);
+    drawPanel(ansPage); pnEls[ansPage - 1]?.scrollTo({ top: 0, behavior: 'smooth' });
+    toast(`✓ Claude ענה על שאלה ${q}. התשובה מופיעה ליד דף ${ansPage}.` + (keptHers ? ` ${keptHers === 1 ? 'הסימון שהוספת נשאר' : 'הסימונים שהוספת נשארו'} במקום.` : ''));
+  }
+
+  async function approve() {
+    stu.status = 'approved'; await flush(); stu.approvedGrade = gradeNow().round ?? null; await patch(sp, { approvedAt: Date.now(), approvedGrade: stu.approvedGrade });
+    const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const at = fresh.findIndex(s => s.id === sid), after = fresh.slice(at + 1).find(s => s.status === 'review'), nx = after || fresh.find(s => s.status === 'review' && s.id !== sid);
+    toast(nx && !after ? `המבחן אושר ✓ זה היה האחרון ברשימה, אז חוזרים ל${nx.name}, שעוד מחכה לך.` : nx ? `המבחן אושר ✓ עוברים ל${nx.name}.` : 'המבחן אושר ✓ אין עוד מבחנים שמחכים לך.'); confetti(nx ? 40 : 110);
+    go(nx ? `paper-${eid}-${nx.id}` : 'exam-' + eid);
+  }
+  async function download(review) {
+    toast('מכין את הקובץ…');
+    const canv = pages.map((p, i) => G.render(p, i + 1, pagesFor(i + 1), { review, draft: drafts.has(i + 1), header: i + 1 === firstUsed() ? header() : null }).canvas);
+    const g = gradeNow();
+    const sum = G.summary(qList(), { student: stu.name, cls: ex.cls, exam: ex.title, finalLine: g.round != null ? [`ציון סופי: ${g.round}`] : [] });
+    const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${stu.name}`);
+    await saveFile(`${stu.name} - ${ex.title}${review ? ' (עותק שלי)' : ''}.pdf`, new Blob([bytes], { type: 'application/pdf' }));
+  }
+
+  /* ---------------- keys ---------------- */
+  const onKey = e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    else if (e.key === 'Escape') { if (S.adding) { S.adding = false; drawTools(); pgEls.forEach(el => el.classList.remove('adding')); } else select(null); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel) { e.preventDefault(); const o = markOf(S.sel); if (o) remove(o); }
+  };
+  if (!main.isConnected) return;     // she left while the pages loaded
+  document.addEventListener('keydown', onKey);
+
+  outlet.classList.add('wide'); leaveWide = true;
+  const notes = [stu.map?.notes, stu.skipped?.length ? `שאלות שלא נמצאו במחוון ולא נבדקו: ${stu.skipped.join(', ')}` : ''].filter(Boolean);
+  set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
+    notes.length ? h('p', { class: 'small' }, notes.join(' · ')) : null,
+    bar, histBox, h('div', { class: 'rows' }, pgRows),
+    h('p', { class: 'small', style: 'margin-top:18px' }, `קיצורים: ${MAC ? 'Delete (⌫)' : 'Delete'} מוחק את הסימון שנבחר, ${KEY}Z מבטל, Esc סוגר.`), dangerZone());
+  drawTools(); drawBar();
+  for (let n = 1; n <= pages.length; n++) drawPage(n);
+  drawBar();
+  onLeave(() => { document.removeEventListener('keydown', onKey); document.documentElement.style.removeProperty('--barh'); if (S.saveT) flush(); });
+}
+function pageThumbs(stu) {
+  const box = h('div', { class: 'pgs', style: 'margin-top:22px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))' });
+  (stu.pages || []).forEach(p => { const img = h('img', { src: blobUrl(p.asset), alt: 'דף', style: `width:100%;border-radius:6px;box-shadow:0 2px 8px #0002;transform:rotate(${p.rotate || 0}deg)` }); box.append(img); });
+  return box;
+}
+
+async function saveFile(filename, blob) {
+  if (A.dl) { try { await A.dl.save({ filename, data: blob }); return; } catch (e) { console.error(e); } }
+  const a = h('a', { href: URL.createObjectURL(blob), download: filename }); document.body.append(a); a.click(); a.remove();
+}
+
+async function paperPdf(ex, s) {      // the corrected paper, as the student gets it
+  const pages = await Promise.all(s.pages.map(pageCanvas));
+  const rs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q);
+  const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
+  const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
+  let first = 1; for (let i = 1; i <= pages.length; i++) if (on(i).length) { first = i; break; }
+  const gr = G.grade(s.results, s, ex);
+  const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%` + (gr.extra.includes(r.q) ? ' (לא נספרת)' : '')) };
+  const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null }).canvas);
+  const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`, ...(gr.extra.length ? [`${gr.extra.length === 1 ? 'שאלה ' + gr.extra[0] + ' נבדקה' : 'שאלות ' + gr.extra.join(', ') + ' נבדקו'} ללמידה בלבד ולא ${gr.extra.length === 1 ? 'נכנסה' : 'נכנסו'} לציון.`] : [])] });
+  const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${s.name}`);
+  canv.forEach(c => c.width = 0);
+  return bytes;
+}
