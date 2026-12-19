@@ -1,3 +1,4 @@
+<!-- updated: 2026-12-19T20:00 -->
 # Part A. Grading rules (the teacher's rules)
 
 These rules were set by the teacher while grading real papers, one correction at a

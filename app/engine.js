@@ -700,6 +700,31 @@ G.tidy = function (res, heightOf) {
  * their amounts are set to what the chosen option deducts (proportionally, if there are several), a mark whose
  * deduction becomes 0 turns into a note, and with no mark at all a new one is added. Choosing again, or
  * undeciding, starts from the amounts Claude gave. */
+/* points lost on a part with no deduction mark there to show it (a score set by hand, an old second look):
+ * on the page she cannot see where they went. Per part: a part's marks often sit on its first step. */
+G.unmarked = function (res) {
+  const out = [];
+  for (const p of res?.parts || []) {
+    const lost = (p.steps || []).reduce((a, s) => a + Math.max(0, (+s.weight || 0) - (+s.score || 0)), 0);
+    const marked = (res.marks || []).filter(m => m.part === p.part && m.kind === 'deduct').reduce((a, m) => a + (+m.amount || 0), 0);
+    const ok = +(res.unmarkedOk || {})[p.part] || 0;      // she saw it and said it is fine
+    const gap = Math.round((lost - marked) * 2) / 2;
+    if (gap > 0.5 && Math.abs(gap - ok) > 0.01) out.push({ part: p.part, page: p.page || res.firstPage, y: +p.y || 300, lost, marked, gap,
+      step: Math.max(0, (p.steps || []).findIndex(s => (+s.score || 0) < (+s.weight || 0))) });
+  }
+  return out;
+};
+/* a deduction mark for points that left a step with nothing on the page: beside the part's place in the margin side */
+G.markFor = function (res, part, step, amount, why, extra) {
+  const p = (res.parts || []).find(x => x.part === part); if (!p || !(amount > 0)) return null;
+  const near = (res.marks || []).find(m => m.part === part && Array.isArray(m.box));
+  const y = +p.y || 300;
+  const m = { kind: 'deduct', page: near?.page || p.page || res.firstPage, part, step: step ?? 0, amount, fix: '', fixDir: 'rtl',
+    box: near ? [near.box[0], near.box[3] + 8, near.box[2], near.box[3] + 52] : [520, y - 22, 760, y + 22], ...(extra || {}) };
+  res.marks = res.marks || []; res.marks.push(m);
+  const s = p.steps?.[step ?? 0]; if (s && why) s.why = why;
+  return m;
+};
 G.applyDecision = function (res, d) {
   const p = (res.parts || []).find(x => x.part === d.part), st = p?.steps?.[d.step ?? 0];
   if (!st) return;
@@ -711,8 +736,7 @@ G.applyDecision = function (res, d) {
   if (!o) { for (const m of ms) { m.kind = m.kind0; m.amount = m.amount0; } return; }
   const target = Math.max(0, Math.round(((+st.weight || 0) - (+o.score || 0)) * 2) / 2);
   if (!ms.length) {
-    if (target > 0) res.marks.push({ kind: 'deduct', part: d.part, step, amount: target, fix: '', why: o.label || '', fromDecision: true,
-      page: res.marks.find(m => m.part === d.part)?.page, box: res.marks.find(m => m.part === d.part)?.box?.slice() });
+    if (target > 0) G.markFor(res, d.part, step, target, null, { why: o.label || '', fromDecision: true });
     return;
   }
   const sum0 = ms.reduce((a, m) => a + m.amount0, 0);

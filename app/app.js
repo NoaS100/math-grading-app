@@ -50,6 +50,15 @@ function sure(label, fn, cls = 'danger') {
 
 /* ------------------------------------------------------------ the last errors, attached to a problem report */
 const ERRS = [];
+/* The rules Claude grades by: the newest of the skill she uploaded and the rules that came with בודקת
+ * (before, an upload once meant every later update of the built-in rules never reached her). */
+function pickRules() {
+  const useSkill = A.skill?.text && (!A.bundled || (+A.skill.at || 0) >= (A.bundledAt || 0));
+  A.rulesFrom = useSkill ? 'skill' : 'bundled';
+  A.rules = useSkill ? A.skill.text : (A.bundled || A.rules || '').replace(/^<!--.*?-->\n?/, '');
+}
+/* a failure the screen can go on without still goes into the next problem report (it was lost before) */
+const soft = v => e => { noteErr('(שקט) ' + (e?.code || e?.message || e) + ' · ' + (new Error().stack || '').split('\n')[2]?.trim().slice(0, 120)); return v; };
 function noteErr(m) { const t = String(m || '').slice(0, 300); if (!t) return; ERRS.push(new Date().toTimeString().slice(0, 8) + ' ' + t); if (ERRS.length > 15) ERRS.shift(); }
 window.addEventListener('error', e => noteErr(e.message || e.error));
 window.addEventListener('unhandledrejection', e => noteErr(e.reason?.message || e.reason?.code || e.reason));
@@ -66,7 +75,7 @@ async function connect() {
   if (!db || !user) return false;
   A.uid = await user.id();
   A.root = `data/users/${A.uid}/app`;
-  if (sample) A.lim = await sample.limits().catch(() => null);
+  if (sample) A.lim = await sample.limits().catch(soft(null));
   return true;
 }
 const path = (...s) => [A.root, ...s].join('/');
@@ -129,7 +138,7 @@ const views = { exams: vExams, new: vNew, setup: vSetup, exam: vExam, paper: vPa
 // what each screen must undo when she leaves it; kept as a list, so a screen that loaded late cannot drop another's
 const leaves = [];
 const onLeave = f => leaves.push(f);
-const leaveAll = () => { for (const f of leaves.splice(0)) { try { f(); } catch {} } };
+const leaveAll = () => { for (const f of leaves.splice(0)) { try { const r = f(); r?.catch?.(soft()); } catch (e) { soft()(e); } } };
 let leaveWide = false, routeN = 0, shownN = 0;
 async function route() {
   const my = ++routeN;
@@ -151,7 +160,7 @@ window.addEventListener('hashchange', route);
 /* ------------------------------------------------------------ screen: my exams */
 async function vExams() {
   const exams = (await list(path('exams'))).sort((a, b) => (b.created || 0) - (a.created || 0));
-  const counts = await Promise.all(exams.map(e => list(path('exams', e.id, 'students')).catch(() => [])));
+  const counts = await Promise.all(exams.map(e => list(path('exams', e.id, 'students')).catch(soft([]))));
   const cards = exams.map((e, i) => {
     const st = counts[i], wait = st.filter(s => s.status === 'review').length, ok = st.filter(s => s.status === 'approved').length;
     const [cls, text, btn, to] = e.status !== 'ready' ? ['s-draft', 'צריך לאשר איך Claude הבין את המחוון', 'להמשיך', 'setup-' + e.id]
@@ -172,7 +181,7 @@ async function vExams() {
       : h('div', { class: 'box', style: 'text-align:center' }, emptyArt(), h('h2', {}, 'עוד אין כאן מבחנים'), h('p', { class: 'lead' }, 'מתחילים ב„מבחן חדש”: מעלים את המחוון, Claude קורא אותו ומסביר איך הבין, ואחר כך מעלים את המבחנים הסרוקים.')),
     h('p', { class: 'small', id: 'usage' }));
   oldMathRules();
-  if (A.assets) A.assets.list().then(r => { const mb = (r?.usage?.bytes ?? r?.usage?.usedBytes); if (mb != null && $('usage')) $('usage').textContent = `נפח תמונות שמור: ${Math.round(mb / 1048576)} MB`; }).catch(() => {});
+  if (A.assets) A.assets.list().then(r => { const mb = (r?.usage?.bytes ?? r?.usage?.usedBytes); if (mb != null && $('usage')) $('usage').textContent = `נפח תמונות שמור: ${Math.round(mb / 1048576)} MB`; }).catch(soft());
 }
 
 /* Her saved rules on how to write formulas in the notes (they piled up, one per correction) are replaced by one
@@ -181,7 +190,7 @@ const looksLikeMathStyle = t => /נוסח|משווא|וורד|word|אינטגר�
   && !/%|להוריד|מורידים|יורד|ניקוד|נקודות|ציון/.test(t);
 async function oldMathRules() {
   if (localStorage.getItem('bodeket-mathrules2') === 'done') return;
-  const rs = (await list(path('rules')).catch(() => [])).filter(r => r.on !== false && looksLikeMathStyle(r.text || ''));
+  const rs = (await list(path('rules')).catch(soft([]))).filter(r => r.on !== false && looksLikeMathStyle(r.text || ''));
   if (!rs.length || !$('main') || !main.querySelector('.top')) return;
   const picks = rs.map(r => ({ r, on: true }));
   const box = h('div', { class: 'box', style: 'margin-bottom:18px' },
@@ -235,7 +244,7 @@ function vNew() {
       const u = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText, examImages: imgs.length }), imgs, undefined, n => say(`עברו ${secs(n)}`));
       const id = newId();
       await put(path('exams', id, 'files', 'rubric'), { text: text.slice(0, 240000) });
-      A.lastUnits = units.value; put(path('settings', 'units'), { last: units.value }).catch(() => {});
+      A.lastUnits = units.value; put(path('settings', 'units'), { last: units.value }).catch(soft());
       await put(path('exams', id), { id, title: title.value.trim() || u.title || 'מבחן', cls: cls.value.trim(), units: units.value, date: date.value, created: Date.now(), status: 'setup', understanding: u, notes: [] });
       go('setup-' + id);
     } catch (e) {
@@ -359,6 +368,15 @@ function waitAndResume() {
   R.timer = setTimeout(() => { R.resumeAt = 0; if (!R.running && R.eid) (R.again || (() => run(R.eid, R.left, true)))(); }, RETRY_MIN * 60e3);
   keepAwake(true);
 }
+/* the call to Claude was cut off (the computer slept, the connection dropped; three reports at once): not a failure.
+ * What was done is kept; try again once by itself after half a minute. */
+const CUT = 'החיבור ל־Claude נקטע באמצע (למשל כשהמחשב נכנס לשינה). מה שנעשה עד עכשיו נשמר.';
+function retryCut() {
+  if (R.cutTries >= 1 || !R.again) return false;
+  R.cutTries = (R.cutTries || 0) + 1; R.resumeAt = 0;
+  clearTimeout(R.timer); R.timer = setTimeout(() => { R.timer = null; R.again?.(); }, 30e3);
+  R.paused = CUT + ' ממשיך לבד בעוד חצי דקה…'; return true;
+}
 function cancelResume() { clearTimeout(R.timer); R.timer = null; R.resumeAt = 0; R.tries = 0; keepAwake(R.running); tick(); }
 /* ask the computer not to dim or sleep while grading or waiting; works while the window is in front */
 let wakeLock = null;
@@ -370,7 +388,7 @@ async function keepAwake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (R.running || R.resumeAt)) keepAwake(true); });
 const tick = () => R.onChange?.();
-async function activeRules() { return (await list(path('rules')).catch(() => [])).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text); }
+async function activeRules() { return (await list(path('rules')).catch(soft([]))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text); }
 
 async function mapPaper(stu, pages, ex) {
   const n = maxImages(), out = { pages: [], questions: [], notes: '' };
@@ -430,7 +448,7 @@ async function gradeStudent(ex, rubric, stu, rules) {
 async function run(eid, limit, auto) {
   if (R.running) return;
   clearTimeout(R.timer); R.timer = null; R.resumeAt = 0;
-  if (!auto) R.tries = 0;
+  if (!auto) { R.tries = 0; R.cutTries = 0; }
   Object.assign(R, { eid, running: true, paused: '', now: auto ? 'ממשיך לבד אחרי ההפסקה…' : 'מתחיל…', ctl: new AbortController(), left: limit, job: 'grade' }); tick();
   R.again = () => run(eid, R.left, true);
   keepAwake(true);
@@ -449,7 +467,8 @@ async function run(eid, limit, auto) {
         const sp = path('exams', eid, 'students', next.id);
         if (e?.code === 'rate_limited' || e?.code === 'cancelled' || e?.name === 'AbortError' || R.ctl.signal.aborted) {
           await patch(sp, { status: 'new' });               // what was graded stays; it continues from here
-          R.paused = R.ctl.signal.aborted ? 'הבדיקה נעצרה. אפשר להמשיך מתי שתרצי.' : errText(e);
+          R.paused = R.ctl.signal.aborted ? 'הבדיקה נעצרה. אפשר להמשיך מתי שתרצי.' : e?.code === 'cancelled' ? CUT + ' אפשר להמשיך מאותו מקום.' : errText(e);
+          if (e?.code === 'cancelled' && !R.ctl.signal.aborted) retryCut();
           if (e?.code === 'rate_limited' && !R.ctl.signal.aborted) { limited = true; R.left = limit + 1; }   // this paper was not finished
           break;
         }
@@ -495,13 +514,23 @@ function applyFinding(r, f) {
     return true;
   }
   const p = r.parts?.find(x => x.part === f.part), s = p?.steps?.[c.step ?? 0]; if (!s) return false;
-  if (c.type === 'score') { s.score = clamp(+c.score || 0, 0, +s.weight || 0); return true; }
+  const why = f.why || f.what || '';
+  if (c.type === 'score') {
+    // a score set by the second look shows on the page like any other change: a mark and its reason (her report: 7 points gone, nothing to see)
+    const before = +s.score || 0, after = clamp(+c.score || 0, 0, +s.weight || 0); s.score = after;
+    if (before > after) G.markFor(r, f.part, c.step ?? 0, before - after, why, { fromCheck: true });
+    else if (after > before) {         // points back: the marks that took them shrink, from this step first
+      let give = after - before;
+      const ms = (r.marks || []).filter(m => m.part === f.part && m.kind === 'deduct').sort((a, b) => ((b.step ?? 0) === (c.step ?? 0)) - ((a.step ?? 0) === (c.step ?? 0)));
+      for (const m of ms) { if (give <= 0) break; const t = Math.min(give, +m.amount || 0); m.amount = (+m.amount || 0) - t; give -= t; if (!m.amount) { m.kind = 'note'; delete m.amount; } }
+      if (why) s.why = why;
+    }
+    return true;
+  }
   if (c.type === 'add') {
     const take = Math.min(+c.amount || 0, +s.score || 0); s.score = (+s.score || 0) - take;
-    const y = c.box ? null : (p.y ?? 300);
-    r.marks = r.marks || [];
-    r.marks.push({ kind: 'deduct', page: c.page || p.page || r.firstPage, part: f.part, step: c.step ?? 0, amount: take, fix: c.fix || '', fixDir: 'ltr',
-      box: c.box || [520, y - 22, 760, y + 22], fromCheck: true });
+    const m = G.markFor(r, f.part, c.step ?? 0, take, why, { fromCheck: true, fix: c.fix || '', fixDir: /[\u0590-\u05FF]/.test(c.fix || '') ? 'rtl' : 'ltr' });
+    if (m && c.box) { m.box = c.box; if (c.page) m.page = c.page; }
     return true;
   }
   return false;
@@ -554,7 +583,7 @@ async function addFindings(eid, sid, list_, source) {
 /* mode: 'compare' (all questions, text only) or 'reread' (each paper again; who = 'flagged' | 'all') */
 async function runCheck(eid, mode, who, auto) {
   if (R.running) return;
-  clearTimeout(R.timer); R.timer = null; R.resumeAt = 0; if (!auto) R.tries = 0;
+  clearTimeout(R.timer); R.timer = null; R.resumeAt = 0; if (!auto) { R.tries = 0; R.cutTries = 0; }
   Object.assign(R, { eid, running: true, paused: '', now: auto ? 'ממשיך לבד אחרי ההפסקה…' : 'מתחיל…', ctl: new AbortController(), job: mode });
   R.again = () => runCheck(eid, mode, who, true);
   tick(); keepAwake(true);
@@ -635,6 +664,7 @@ async function runCheck(eid, mode, who, auto) {
     console.error(e);
     if (e?.code === 'rate_limited' && !R.ctl.signal.aborted) { limited = true; R.paused = errText(e); }
     else if (R.ctl.signal.aborted || e?.name === 'AbortError') R.paused = 'הבדיקה החוזרת נעצרה. אפשר להמשיך מתי שתרצי.';
+    else if (e?.code === 'cancelled') { R.paused = CUT + ' אפשר להמשיך מאיפה שנעצרה.'; retryCut(); }
     else R.paused = 'הבדיקה החוזרת לא הצליחה: ' + errText(e);
   } finally {
     R.running = false; R.now = '';
@@ -644,6 +674,16 @@ async function runCheck(eid, mode, who, auto) {
 }
 function stop() { if (R.running) { R.running = false; R.ctl?.abort(); } cancelResume(); }
 
+/* what a paper's grade hides: changed after she approved it, points lost with no mark on the page */
+function paperFlags(s, ex) {
+  const out = [];
+  if (!s?.results || (s.status !== 'review' && s.status !== 'approved')) return out;
+  const g = G.grade(s.results, s, ex).round;
+  if (s.status === 'approved' && s.approvedGrade != null && g !== s.approvedGrade) out.push(`שונה אחרי האישור (היה ${s.approvedGrade})`);
+  const um = Object.values(s.results).reduce((a, r) => a + (r?.parts ? G.unmarked(r).reduce((x, u) => x + u.gap, 0) : 0), 0);
+  if (um) out.push(`${fmt(um)}% ירדו בלי סימון על הדף`);
+  return out;
+}
 /* ------------------------------------------------------------ screen: one exam */
 const ST = {
   new: ['', 'עוד לא נבדק'], running: ['run', 'נבדק עכשיו…'], review: ['wait', 'מחכה לך'],
@@ -662,7 +702,7 @@ async function vExam(eid) {
     Object.assign(ex, await getDoc(path('exams', eid)) || {});
     const y0 = scrollY; draw(); if (Math.abs(scrollY - y0) > 2) scrollTo(0, y0);
     if (!fixesBox.contains(document.activeElement)) set(fixesBox, rubricFixes(ex, eid, st, refresh));
-    const people = await list(path('people')).catch(() => []), has = new Set(st.map(s => s.pid));
+    const people = await list(path('people')).catch(soft([])), has = new Set(st.map(s => s.pid));
     const miss = ex.units ? people.filter(p => p.active !== false && p.units === ex.units && !has.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'he')) : [];
     set(missBox, !ex.units ? h('div', { class: 'msg warn', style: 'margin-top:14px' }, 'לאיזו רמה השאלון הזה? כך בודקת יודעת אילו תלמידים צריכים להיות כאן. ',
         ['5', '4', '3'].map(u => h('button', { class: 'btn sec', style: 'margin-inline-start:6px', onclick: async () => { await patch(path('exams', eid), { units: u }); for (const s of st) { const pr = people.find(x => x.id === s.pid); if (pr && !pr.units) await patch(path('people', pr.id), { units: u, unitsLog: [{ units: u, date: today() }] }); } refresh(); } }, unitsText(u))))
@@ -673,7 +713,8 @@ async function vExam(eid) {
     set(listBox, st.map(s => {
       const [c, t] = ST[s.status] || ST.new, g = (s.status === 'review' || s.status === 'approved') ? grade(s) : null;
       const nf = (s.findings || []).filter(f => f.state === 'open').length;
-      return h('button', { class: 'stu ' + c, onclick: () => go(`paper-${eid}-${s.id}`) }, h('span', {}, s.name), h('span', {}, t + (g != null ? ` · ${g}` : '') + (nf ? ` · ${nf === 1 ? 'דבר אחד' : nf + ' דברים'} לבדיקה חוזרת` : '')));
+      const fl = paperFlags(s, ex);
+      return h('button', { class: 'stu ' + c, onclick: () => go(`paper-${eid}-${s.id}`) }, h('span', {}, s.name), h('span', {}, t + (g != null ? ` · ${g}` : '') + (nf ? ` · ${nf === 1 ? 'דבר אחד' : nf + ' דברים'} לבדיקה חוזרת` : '') + (fl.length ? ' · ⚠ ' + fl.join(' · ') : '')));
     }));
     const done = st.filter(s => s.status === 'review' || s.status === 'approved').length, ok = st.filter(s => s.status === 'approved').length;
     const left = st.filter(s => s.status === 'new' || s.status === 'running').length;
@@ -737,7 +778,7 @@ async function vExam(eid) {
     const fs = [...files].filter(f => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png)$/i.test(f.name));
     if (!fs.length) return;
     await syncPeople();
-    const people = await list(path('people')).catch(() => []);
+    const people = await list(path('people')).catch(soft([]));
     const plan = fs.map(f => { const m = matchPerson(f.name, people); return { f, name: niceName(f.name), m, pid: m?.sure ? m.p.id : m ? m.p.id : 'new' }; });
     const had = new Set(st.map(s => s.pid).filter(Boolean));
     const doubt = x => !x.m?.sure || (x.pid !== 'new' && x.pid !== 'skip' && (had.has(x.pid) || (ex.units && unitsOf(people, x.pid) && unitsOf(people, x.pid) !== ex.units)));
@@ -806,7 +847,7 @@ async function vExam(eid) {
     fixesBox,
     h('div', { style: 'margin-top:40px' }, sure('מחיקת המבחן כולו (כולל הדפים הסרוקים)', async () => {
       stop(); const all = await list(path('exams', eid, 'students'));
-      for (const s of all) { if (A.assets) for (const p of s.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(path('exams', eid, 'students', s.id)); }
+      for (const s of all) { if (A.assets) for (const p of s.pages || []) await A.assets.delete(p.asset).catch(soft()); await del(path('exams', eid, 'students', s.id)); }
       await del(path('exams', eid, 'files', 'rubric')); await del(path('exams', eid)); go('exams');
     })));
   R.onChange = refresh; R.onNow = () => { const e = $('nowLine'); if (e) e.textContent = R.now; };
@@ -921,9 +962,9 @@ async function vPaper(eid, sid) {
   // a corrected name: the paper goes to the student with that name, or to a new student (her report)
   async function renamePaper(inp) {
     let n = inp.value.trim(); if (!n || n === stu.name) { inp.value = stu.name; return; }
-    const people = await list(path('people')).catch(() => []);
+    const people = await list(path('people')).catch(soft([]));
     const same = people.find(p => norm(p.name) === norm(n) && p.id !== stu.pid);
-    const mine = stu.pid ? (await papersOf(stu.pid).catch(() => [])).filter(x => !(x.ex.id === eid && x.s.id === sid)) : [];
+    const mine = stu.pid ? (await papersOf(stu.pid).catch(soft([]))).filter(x => !(x.ex.id === eid && x.s.id === sid)) : [];
     let pid = stu.pid, msg;
     if (same) { pid = same.id; msg = `✓ המבחן עבר לפרופיל של ${same.name}`; inp.value = n = same.name; }
     else if (stu.pid && !mine.length && people.some(p => p.id === stu.pid)) { await patch(path('people', stu.pid), { name: n }); msg = '✓ השם עודכן, גם בפרופיל'; }
@@ -948,7 +989,7 @@ async function vPaper(eid, sid) {
       h('div', { class: 'row', style: 'margin-top:10px' },
         sure('בדיקה מחדש מההתחלה', async () => { const { id, name, pid, order, created, pages } = stu; await put(sp, { id, name, pid: pid || '', order, created, pages: pages.map(p => ({ ...p, rotate: 0 })), status: 'new', results: {} }); go('exam-' + eid); }),
         A.assets ? rescan() : null,
-        sure('מחיקת המבחן הזה', async () => { if (A.assets) for (const p of stu.pages || []) await A.assets.delete(p.asset).catch(() => {}); await del(sp); go('exam-' + eid); })));
+        sure('מחיקת המבחן הזה', async () => { if (A.assets) for (const p of stu.pages || []) await A.assets.delete(p.asset).catch(soft()); await del(sp); go('exam-' + eid); })));
   }
 
   if (stu.status !== 'review' && stu.status !== 'approved') {
@@ -967,7 +1008,7 @@ async function vPaper(eid, sid) {
   const pages = await Promise.all(stu.pages.map(pageCanvas));
   // papers graded before G.tidy existed (or by an odd answer): put every mark on its real step and on its page
   if (Object.values(results).map(r => G.tidy(r, n => pageH(pages[n - 1]))).some(Boolean)) patch(sp, { results });
-  const S = { sel: null, adding: false, undo: [], onUndo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {} };
+  const S = { sel: null, adding: false, undo: [], onUndo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {}, whys: new Set(), findSaved: JSON.stringify(stu.findings || []) };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
@@ -980,9 +1021,38 @@ async function vPaper(eid, sid) {
   const partPage = (r, part) => r.parts.find(p => p.part === part)?.page || r.firstPage;
   const kinds = { deduct: 'הורדה', ok: 'סעיף נכון', note: 'הערה בלי הורדה', unclear: 'כתב לא ברור' };
 
-  function snapshot() { S.undo.push(JSON.stringify({ results, track: stu.track || null, acc: stu.acc || null, extra: stu.extra || null, findings: stu.findings || [] })); if (S.undo.length > 50) S.undo.shift(); }
+  function snapshot(why) { if (why) S.whys.add(why); S.undo.push(JSON.stringify({ results, track: stu.track || null, acc: stu.acc || null, extra: stu.extra || null, findings: stu.findings || [] })); if (S.undo.length > 50) S.undo.shift(); }
   function save() { clearTimeout(S.saveT); S.saveT = setTimeout(flush, 500); }
-  function flush() { clearTimeout(S.saveT); S.saveT = null; return patch(sp, { results, track: stu.track || null, acc: stu.acc || null, extra: stu.extra || null, status: stu.status, findings: stu.findings || [] }); }
+  /* every change to the grade is written down: when, why, what moved (her report: 7 points gone and no way to find where) */
+  const partGots = () => { const o = {}; for (const r of qList()) for (const p of G.score(r).parts) o[`${r.q}|${p.part}`] = p.got; return o; };
+  S.base = { parts: partGots(), grade: gradeNow().round ?? null };
+  function logChange() {
+    const now = partGots(), g = gradeNow().round ?? null, parts = [];
+    for (const k of new Set([...Object.keys(S.base.parts), ...Object.keys(now)])) {
+      const a = S.base.parts[k] ?? 0, b = now[k] ?? 0;
+      if (Math.abs(a - b) > 0.01) { const [q, part] = k.split('|'); parts.push({ q: +q, part, from: a, to: b }); }
+    }
+    if (!parts.length && g === S.base.grade) return;
+    stu.log = [...(stu.log || []), { at: Date.now(), src: [...S.whys].join(' · ') || 'שינוי ביד', from: S.base.grade, to: g, parts, approved: stu.status === 'approved' }].slice(-100);
+    S.base = { parts: now, grade: g }; S.whys.clear();
+  }
+  /* findings a second look added while this paper was open stay: the saved list is the base, and what she did here wins */
+  async function flush() {
+    clearTimeout(S.saveT); S.saveT = null; logChange();
+    const doc = { results, track: stu.track || null, acc: stu.acc || null, extra: stu.extra || null, status: stu.status, log: stu.log || [] };
+    const now = JSON.stringify(stu.findings || []);
+    if (now === S.findSaved) return patch(sp, doc);      // she did not touch a finding: what a second look added meanwhile stays as saved
+    const remote = (await getDoc(sp).catch(soft(null)))?.findings;
+    if (Array.isArray(remote)) {                         // the saved list is the base, and what she did here wins
+      const mine = new Map((stu.findings || []).map(f => [f.id, f]));
+      const merged = remote.map(f => mine.get(f.id) || f);
+      const fresh = merged.filter(f => !mine.has(f.id)).length;
+      stu.findings = merged;
+      if (fresh) setTimeout(() => { for (let n = 1; n <= pages.length; n++) drawPanel(n); drawBar(); });
+    }
+    S.findSaved = JSON.stringify(stu.findings || []);
+    return patch(sp, { ...doc, findings: stu.findings || [] });
+  }
   /* after a change to question q (or everything): redraw only the pages it touches, the first page (the grade) and the bar */
   function changed(q, alsoPage) {
     const want = new Set([firstUsed()]);
@@ -997,12 +1067,12 @@ async function vPaper(eid, sid) {
   /* how this paper is counted: the exam's tracks, an accommodation, and what is off (her rule A1) */
   function trackBox(g) {
     const sc = G.scheme(ex), many = sc.tracks.length > 1;
-    const pick = (id, acc) => { snapshot(); stu.track = id; stu.acc = acc || null; save(); changed(null); };
+    const pick = (id, acc) => { snapshot('שינוי אופן החישוב'); stu.track = id; stu.acc = acc || null; save(); changed(null); };
     const label = o => `${o.name || (o.n + ' שאלות')}: ${o.round}`;
     const why = [];
     if (g.extra.length) why.push(`${g.extra.length === 1 ? 'שאלה ' + g.extra[0] + ' לא נספרת' : 'שאלות ' + g.extra.join(', ') + ' לא נספרות'} בציון (נבדקה ללמידה)`);
     else if (g.off) why.push(`ענה על ${g.n} שאלות, ${g.name || 'המבחן'} סופר ${g.want}`);
-    const pickExtra = how => { snapshot(); stu.extra = how; save(); changed(null); };
+    const pickExtra = how => { snapshot('בחירה אילו שאלות נספרות'); stu.extra = how; save(); changed(null); };
     const extraBox = g.byHow ? h('span', { class: 'row', style: 'gap:6px' },
       h('span', { class: 'small' }, `ענה על ${g.n} שאלות. לספור:`),
       h('button', { class: 'opt' + (stu.extra && g.how === 'first' ? ' on' : ''), title: 'כמו בבגרות: השאלות הראשונות במחברת, לפי סדר הכתיבה', onclick: () => pickExtra('first') }, `הראשונות לפי סדר הכתיבה: ${g.byHow.first}`),
@@ -1025,6 +1095,8 @@ async function vPaper(eid, sid) {
     const approved = stu.status === 'approved';
     // a second look can leave findings on a paper she already approved: show them in the same place (her report)
     const found = (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
+    const lost = lostList(), lostN = lost.reduce((a, u) => a + u.gap, 0);
+    drawHist();
     set(bar,
       h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
       h('div', { class: 'qchips' }, qs.map(r => h('button', { class: 'qchip', title: 'לעמוד של השאלה', onclick: () => pgRows[r.firstPage - 1]?.scrollIntoView({ behavior: 'smooth' }) },
@@ -1033,6 +1105,8 @@ async function vPaper(eid, sid) {
       toolBox,
       h('div', { class: 'row', style: 'margin-inline-start:auto' },
         approved ? h('span', { class: 'ok' }, '✓ אושר') : null,
+        approved && stu.approvedGrade != null && g.round !== stu.approvedGrade ? h('span', { class: 'small warnc', title: 'הציון השתנה אחרי שאישרת. מה השתנה: „מה השתנה בציון”, מתחת לסרגל.' }, `שונה אחרי האישור (היה ${stu.approvedGrade})`) : null,
+        lostN ? h('button', { class: 'btn sec', title: 'בסעיף יש פחות נקודות ממה שהסימונים על הדף מראים. לחיצה מובילה לשם.', onclick: goToLost }, `${fmt(lostN)}% ירדו בלי סימון ←`) : null,
         approved && found ? h('button', { class: 'btn', title: 'הבדיקה החוזרת מצאה כאן דברים לבדוק. לחיצה מובילה לבא בתור.', onclick: goToOpen },
           found === 1 ? 'Claude מצא דבר אחד לבדוק ←' : `Claude מצא ${found} דברים לבדוק ←`) : null,
         approved ? h('button', { class: 'btn sec', onclick: async () => { stu.status = 'review'; await flush(); drawBar(); } }, 'ביטול האישור')
@@ -1045,6 +1119,27 @@ async function vPaper(eid, sid) {
   }
   function unclearMarks() { return qList().flatMap(r => (r.marks || []).map((m, i) => ({ m, key: `${r.q}:${i}` }))).filter(x => x.m.kind === 'unclear')
     .sort((a, b) => (a.m.page - b.m.page) || ((a.m.box?.[1] || 0) - (b.m.box?.[1] || 0))); }
+  function lostList() { return qList().flatMap(r => G.unmarked(r).map(u => ({ ...u, q: r.q }))).sort((a, b) => a.page - b.page || a.y - b.y); }
+  function goToLost() {
+    const u = lostList()[0]; if (!u || !pgRows[u.page - 1]) return;
+    pgRows[u.page - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => { const el = pnEls[u.page - 1]?.querySelector('.pend.lost'); if (!el) return; pnEls[u.page - 1].scrollTop = el.offsetTop - 10; el.classList.remove('blink'); void el.offsetWidth; el.classList.add('blink'); }, 500);
+  }
+  /* the history of the grade, newest first */
+  const histBox = h('div', { class: 'hist' });
+  const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  function drawHist() {
+    const log = (stu.log || []).slice().reverse();
+    if (!log.length && stu.status !== 'approved') { set(histBox); return; }
+    set(histBox, h('details', { class: 'more', open: !!S.histOpen, ontoggle: e => { S.histOpen = e.target.open; } },
+      h('summary', { class: 'small' }, log.length ? `מה השתנה בציון (${log.length === 1 ? 'שינוי אחד' : log.length + ' שינויים'})` : 'מה השתנה בציון'),
+      stu.approvedAt ? h('p', { class: 'small' }, `אושר ב־${when(stu.approvedAt)}${stu.approvedGrade != null ? ` עם ציון ${stu.approvedGrade}` : ''}.`) : null,
+      log.length ? h('ul', { class: 'hlist' }, log.map(e => h('li', {},
+        h('span', { class: 'small' }, when(e.at) + (e.approved ? ' · אחרי האישור' : '')), ' ',
+        e.from !== e.to ? h('b', {}, `ציון ${e.from ?? '?'} ← ${e.to ?? '?'}`) : null, ' ', h('span', {}, G.iso(e.src)),
+        e.parts.length ? h('div', { class: 'small' }, e.parts.map(x => `שאלה ${x.q} סעיף ${x.part}: ${fmt(x.from)}% ← ${fmt(x.to)}%`).join(' · ')) : null)))
+        : h('p', { class: 'small' }, 'עוד לא נרשמו שינויים. מעכשיו כל שינוי בציון נרשם כאן: מתי, למה, ובאיזה סעיף.')));
+  }
   function goToOpen() {      // the next thing that waits for her: scroll to it and make it blink
     let p = null;
     for (const r of qList()) { const d = (r.pending || []).find(x => x.chosen == null); if (d) { p = partPage(r, d.part); break; } }
@@ -1066,7 +1161,7 @@ async function vPaper(eid, sid) {
   function undo() {
     const j = S.undo.pop(); if (!j) return;
     const o = JSON.parse(j); for (const k of Object.keys(results)) delete results[k]; Object.assign(results, o.results); stu.track = o.track || null; stu.acc = o.acc || null; stu.extra = o.extra || null; stu.findings = o.findings || [];
-    S.sel = null; save(); changed(null);
+    S.whys.add('ביטול (↶)'); S.sel = null; save(); changed(null);
     S.onUndo = S.onUndo.filter(f => !f());
   }
 
@@ -1279,11 +1374,25 @@ async function vPaper(eid, sid) {
       }
       kids.push(h('div', { class: 'pend' + (d.chosen == null ? '' : ' done') }, h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${d.part}: `), G.iso(d.text)),
         h('div', { class: 'opts' }, (d.options || []).map((op, j) => h('button', { class: 'opt' + (d.chosen === j ? ' on' : ''),
-          onclick: () => { snapshot(); d.chosen = j; d.by = 'her'; G.applyDecision(r, d); G.tidy(r, n => pageH(pages[n - 1])); delete S.reopen[id]; save(); changed(r.q); } }, G.iso(op.label), (() => { const w = G.partWith(r, d, j); return h('small', {}, w ? `הסעיף יקבל ${fmt(w.got)}% מתוך ${fmt(w.max)}%` : `${fmt(op.score)}%`); })()))),
+          onclick: () => { snapshot(`החלטה בשאלה ${r.q} סעיף ${d.part}: ${op.label || ''}`); d.chosen = j; d.by = 'her'; G.applyDecision(r, d); G.tidy(r, n => pageH(pages[n - 1])); delete S.reopen[id]; save(); changed(r.q); } }, G.iso(op.label), (() => { const w = G.partWith(r, d, j); return h('small', {}, w ? `הסעיף יקבל ${fmt(w.got)}% מתוך ${fmt(w.max)}%` : `${fmt(op.score)}%`); })()))),
         // none of the options fits: tell Claude in her own words, and it decides this one her way
         h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
           askForm(id, 'למשל: הנימוק מלא, לא מורידים כאן כלום', (t, say) => sendFeedback(r.q, t, null, say, { index: di, decision: d })))));
     });
+    // points that left a part with nothing on the page to show where (her report: 7 points, nowhere to be seen)
+    for (const r of rs) for (const u of G.unmarked(r)) {
+      if (u.page !== n) continue;
+      const cause = (stu.log || []).slice().reverse().find(e => e.parts.some(x => x.q === r.q && x.part === u.part && x.to < x.from));
+      const st = r.parts.find(p => p.part === u.part)?.steps?.[u.step];
+      kids.push(h('div', { class: 'pend find lost' },
+        h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${u.part}: `), `ירדו ${fmt(u.gap)}% שאין להם סימון על הדף.`),
+        h('p', { class: 'small' }, cause ? `זה ירד ב־${when(cause.at)}: ${cause.src}.` : 'הניקוד של הסעיף נמוך ממה שההורדות על הדף מראות (שינוי ניקוד ביד, או בדיקה חוזרת מלפני שזה נרשם).',
+          st?.why ? ' ההסבר בשוליים: ' + st.why : ''),
+        h('div', { class: 'opts' },
+          h('button', { class: 'opt', onclick: () => { snapshot('סימון להורדה שלא הייתה מסומנת'); G.markFor(r, u.part, u.step, u.gap, null, { edited: true }); save(); changed(r.q); toast(`נוסף סימון של −${fmt(u.gap)}%. אפשר להזיז אותו למקום הטעות ולכתוב תיקון.`); } }, `להוסיף סימון של −${fmt(u.gap)}% כאן`),
+          h('button', { class: 'opt', onclick: () => { snapshot('ההורדה בלי סימון נשארת'); r.unmarkedOk = { ...(r.unmarkedOk || {}), [u.part]: u.gap }; save(); changed(r.q); } }, 'זה בסדר כך'),
+          h('button', { class: 'opt', onclick: () => { const s0 = r.parts.find(p => p.part === u.part); snapshot(`החזרת ${fmt(u.gap)}% שירדו בלי סימון`); let give = u.gap; for (const x of s0.steps) { const t = Math.min(give, (+x.weight || 0) - (+x.score || 0)); x.score = (+x.score || 0) + t; give -= t; } save(); changed(r.q); } }, `להחזיר את ה־${fmt(u.gap)}%`))));
+    }
     // the second look: things Claude found when it went over the whole class again
     for (const f of stu.findings || []) {
       const r = results[f.q]; if (!r) continue;
@@ -1301,7 +1410,7 @@ async function vPaper(eid, sid) {
         f.why ? h('p', { class: 'small' }, f.why) : null,
         open ? h('div', { class: 'opts' },
           proposal ? h('button', { class: 'opt', onclick: () => {
-            snapshot();
+            snapshot(`בדיקה חוזרת: ${f.what}`);
             if (!applyFinding(r, f)) { S.undo.pop(); toast('המבחן השתנה מאז שזה נמצא. אפשר לתקן ביד, ואז „להשאיר כמו שהיה”.'); return; }
             f.state = 'fixed'; save(); changed(f.q); drawBar(); toast('תוקן. אפשר לבטל עם ↶');
           } }, 'לתקן: ' + proposal) : null,
@@ -1363,7 +1472,7 @@ async function vPaper(eid, sid) {
           pt.steps.map((st, j) => h('label', { class: 'sstep' }, h('span', {}, st.name || `שלב ${j + 1}`),
             byDecision.has(`${pt.part}|${j}`) ? h('span', { class: 'small' }, 'לפי ההחלטה הצהובה')
               : h('span', { class: 'snum' }, h('input', { type: 'number', min: 0, max: +st.weight || 0, step: 0.5, value: +st.score || 0, 'data-f': `s:${r.q}:${pt.part}:${j}`, 'aria-label': `ניקוד: ${st.name || ''}`,
-                  onchange: e => { const raw = +e.target.value || 0, v = Math.max(0, Math.min(+st.weight || 0, raw)); e.target.value = v; if (raw !== v) toast(raw > v ? `השלב הזה שווה ${fmt(+st.weight || 0)}% לכל היותר, אז נשמר ${fmt(v)}%.` : 'ניקוד לא יכול להיות שלילי, אז נשמר 0.'); if (v === +st.score) return; snapshot(); st.score = v; save(); setTimeout(() => changed(r.q)); if (st.why) toast('הניקוד השתנה. כדאי לבדוק שההסבר לתלמיד בשוליים עדיין מתאים: לוחצים על הסימון של השלב.'); } }),
+                  onchange: e => { const raw = +e.target.value || 0, v = Math.max(0, Math.min(+st.weight || 0, raw)); e.target.value = v; if (raw !== v) toast(raw > v ? `השלב הזה שווה ${fmt(+st.weight || 0)}% לכל היותר, אז נשמר ${fmt(v)}%.` : 'ניקוד לא יכול להיות שלילי, אז נשמר 0.'); if (v === +st.score) return; snapshot(`ניקוד ביד בשאלה ${r.q} סעיף ${pt.part}`); st.score = v; save(); setTimeout(() => changed(r.q)); if (st.why) toast('הניקוד השתנה. כדאי לבדוק שההסבר לתלמיד בשוליים עדיין מתאים: לוחצים על הסימון של השלב.'); } }),
                 h('span', { class: 'small ltr' }, `/ ${fmt(st.weight)}%`)))))),
         h('p', { class: 'small' }, 'שינוי כאן משנה רק את הניקוד. הסימונים על הדף נשארים כמו שהם.')));
     }
@@ -1426,7 +1535,7 @@ async function vPaper(eid, sid) {
       mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
       decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick);
     if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
-    snapshot();
+    snapshot(`תשובה של Claude להערה שלך על שאלה ${q}`);
     const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
     healPositions(out.result, previous, used, markIndex);
     const before = JSON.stringify(res), pctBefore = G.score(res).pct;
@@ -1445,7 +1554,7 @@ async function vPaper(eid, sid) {
     const ansPage = pages[at - 1] ? at : res.firstPage;
     const pctAfter = G.score(nr).pct;
     const putBack = h('button', { class: 'btn sec', onclick: () => {
-      snapshot(); const depth = S.undo.length; results[q] = JSON.parse(before); S.sel = null; save(); changed(q);
+      snapshot(`החזרה כמו שהיה לפני התשובה של Claude`); const depth = S.undo.length; results[q] = JSON.parse(before); S.sel = null; save(); changed(q);
       putBack.closest('.answer')?.querySelector('.msg')?.remove();
       const row = putBack.parentNode, done = h('p', { class: 'small' }, '✓ חזר כמו שהיה לפני התגובה. אפשר לבטל עם ↶.');
       putBack.hidden = true; row.append(done);
@@ -1466,7 +1575,7 @@ async function vPaper(eid, sid) {
   }
 
   async function approve() {
-    stu.status = 'approved'; await flush(); await patch(sp, { approvedAt: Date.now() });
+    stu.status = 'approved'; await flush(); stu.approvedGrade = gradeNow().round ?? null; await patch(sp, { approvedAt: Date.now(), approvedGrade: stu.approvedGrade });
     const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
     const at = fresh.findIndex(s => s.id === sid), after = fresh.slice(at + 1).find(s => s.status === 'review'), nx = after || fresh.find(s => s.status === 'review' && s.id !== sid);
     toast(nx && !after ? `המבחן אושר ✓ זה היה האחרון ברשימה, אז חוזרים ל${nx.name}, שעוד מחכה לך.` : nx ? `המבחן אושר ✓ עוברים ל${nx.name}.` : 'המבחן אושר ✓ אין עוד מבחנים שמחכים לך.'); confetti(nx ? 40 : 110);
@@ -1494,7 +1603,7 @@ async function vPaper(eid, sid) {
   const notes = [stu.map?.notes, stu.skipped?.length ? `שאלות שלא נמצאו במחוון ולא נבדקו: ${stu.skipped.join(', ')}` : ''].filter(Boolean);
   set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
     notes.length ? h('p', { class: 'small' }, notes.join(' · ')) : null,
-    bar, h('div', { class: 'rows' }, pgRows),
+    bar, histBox, h('div', { class: 'rows' }, pgRows),
     h('p', { class: 'small', style: 'margin-top:18px' }, `קיצורים: ${MAC ? 'Delete (⌫)' : 'Delete'} מוחק את הסימון שנבחר, ${KEY}Z מבטל, Esc סוגר.`), dangerZone());
   drawTools(); drawBar();
   for (let n = 1; n <= pages.length; n++) drawPage(n);
@@ -1533,9 +1642,9 @@ async function vTable(eid) {
   const ex = await getDoc(path('exams', eid));
   if (!ex) return go('exams');
   await syncPeople();
-  const people = new Map((await list(path('people')).catch(() => [])).map(p => [p.id, p]));
+  const people = new Map((await list(path('people')).catch(soft([]))).map(p => [p.id, p]));
   const home = s => people.get(s.pid)?.homeroom || '';
-  const ui = await getDoc(path('settings', 'table')).catch(() => null);
+  const ui = await getDoc(path('settings', 'table')).catch(soft(null));
   const byHome = ui?.order === 'home';
   const abc = (a, b) => a.name.localeCompare(b.name, 'he');
   const st = (await list(path('exams', eid, 'students'))).sort(byHome ? (a, b) => (home(a) || 'תתת').localeCompare(home(b) || 'תתת', 'he') || abc(a, b) : abc);
@@ -1677,7 +1786,7 @@ ${JSON.stringify(data)}`);
       h('tbody', {}, st.map(s => h('tr', {},
         h('td', {}, h('a', { href: `#paper-${eid}-${s.id}` }, s.name)), byHome ? h('td', { 'data-l': 'כיתת אם' }, home(s)) : null,
         qn.map(q => h('td', { class: 'ltr' }, s.results?.[q]?.parts ? fmt(G.score(s.results[q]).pct) + '%' : '')),
-        h('td', {}, h('b', {}, g(s) ?? '')), h('td', {}, (ST[s.status] || ST.new)[1])))),
+        h('td', {}, h('b', {}, g(s) ?? '')), h('td', {}, (ST[s.status] || ST.new)[1], paperFlags(s, ex).map(t => h('div', { class: 'small warnc' }, '⚠ ' + t)))))),
       avgRow())),
     h('p', { class: 'small' }, `הממוצע מחושב מ־${graded.length} מבחנים שנבדקו${graded.length < st.length ? ` (מתוך ${st.length})` : ''}, לפי הציונים המעוגלים.`),
     h('div', { class: 'row', style: 'margin-top:20px' },
@@ -1733,7 +1842,7 @@ async function replaceScan(sp, old, f, say) {
   const pages = await scanPages(f, say);
   const { id, name, pid, order, created } = old;
   await put(sp, { id, name, pid: pid || '', order, created, replaced: Date.now(), status: 'new', pages, results: {} });
-  if (A.assets) for (const p of old.pages || []) await A.assets.delete(p.asset).catch(() => {});
+  if (A.assets) for (const p of old.pages || []) await A.assets.delete(p.asset).catch(soft());
 }
 async function newPerson(d) {
   const id = newId();
@@ -1742,25 +1851,41 @@ async function newPerson(d) {
 }
 // papers from before profiles existed: give each one its person, by exact name, or a new person
 let synced = 0;
+/* One name for a student: the person's. A paper whose name says otherwise was renamed before renaming moved it
+ * (the old way kept it in the old profile). Clear cases are fixed here, by the same rule as a rename now:
+ * another person has that name → the paper goes there; the paper is the person's only one → the person is renamed.
+ * Anything else is hers to decide: A.nameCheck lists it on the students screen. */
 async function syncPeople(force) {
   if (!force && Date.now() - synced < 15000) return;
   synced = Date.now();
-  const people = await list(path('people')).catch(() => []);
-  const byName = new Map(people.map(p => [norm(p.name), p]));
-  for (const ex of await list(path('exams')).catch(() => [])) {
-    for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) {
-      if (s.pid) continue;
-      let p = byName.get(norm(s.name));
-      if (!p) { const id = await newPerson({ name: s.name, units: ex.units || '' }); p = { id, name: s.name }; byName.set(norm(s.name), p); }
-      await patch(path('exams', ex.id, 'students', s.id), { pid: p.id });
-    }
+  const people = await list(path('people')).catch(soft([]));
+  const byName = new Map(people.map(p => [norm(p.name), p])), byId = new Map(people.map(p => [p.id, p]));
+  const papers = [];
+  for (const ex of await list(path('exams')).catch(soft([])))
+    for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) papers.push({ ex, s, sp: path('exams', ex.id, 'students', s.id) });
+  for (const x of papers) {
+    if (x.s.pid && byId.has(x.s.pid)) continue;
+    let p = byName.get(norm(x.s.name));
+    if (!p) { const id = await newPerson({ name: x.s.name, units: x.ex.units || '' }); p = { id, name: x.s.name }; byName.set(norm(x.s.name), p); byId.set(id, p); }
+    x.s.pid = p.id; await patch(x.sp, { pid: p.id });
   }
+  const check = [];
+  for (const x of papers) {
+    const p = byId.get(x.s.pid); if (!p || norm(p.name) === norm(x.s.name)) continue;
+    const other = byName.get(norm(x.s.name));
+    const rest = papers.filter(y => y !== x && y.s.pid === p.id);
+    if (other && other.id !== p.id) { x.s.pid = other.id; await patch(x.sp, { pid: other.id }); }
+    else if (!rest.length) { byName.delete(norm(p.name)); p.name = x.s.name; byName.set(norm(p.name), p); await patch(path('people', p.id), { name: p.name }); }
+    else if (rest.every(y => norm(y.s.name) === norm(x.s.name))) { p.name = x.s.name; await patch(path('people', p.id), { name: p.name }); }   // all its papers agree on the new name
+    else check.push({ eid: x.ex.id, exam: x.ex.title, sid: x.s.id, name: x.s.name, pid: p.id, pname: p.name });
+  }
+  A.nameCheck = check;
 }
 // every paper of one person, newest first, with what is needed to show it
 async function papersOf(pid) {
   const out = [];
-  for (const ex of await list(path('exams')).catch(() => [])) {
-    for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) {
+  for (const ex of await list(path('exams')).catch(soft([]))) {
+    for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) {
       if (s.pid !== pid) continue;
       const done = s.status === 'review' || s.status === 'approved';
       const gr = done ? G.grade(s.results, s, ex) : null;
@@ -1772,13 +1897,22 @@ async function papersOf(pid) {
   return out.sort((a, b) => (b.ex.date || '').localeCompare(a.ex.date || '') || (b.ex.created || 0) - (a.ex.created || 0));
 }
 
+/* a paper whose name is not its profile's, and it is not clear which is right */
+function nameChecks() {
+  const xs = A.nameCheck || []; if (!xs.length) return null;
+  return h('div', { class: 'msg warn', style: 'margin:14px 0' }, h('p', {}, h('b', {}, xs.length === 1 ? 'מבחן אחד רשום בשם אחר מהפרופיל שלו:' : `${xs.length} מבחנים רשומים בשם אחר מהפרופיל שלהם:`)),
+    xs.map(x => h('div', { class: 'row', style: 'margin:6px 0;gap:8px' },
+      h('span', {}, `במבחן „${x.exam}” כתוב `, h('b', {}, x.name), ', והוא בפרופיל של ', h('a', { href: '#student-' + x.pid }, x.pname), '.'),
+      h('button', { class: 'opt', onclick: async () => { const id = await newPerson({ name: x.name }); await patch(path('exams', x.eid, 'students', x.sid), { pid: id }); toast(`✓ נפתח פרופיל חדש: ${x.name}`); synced = 0; route(); } }, `אלה שני תלמידים: פרופיל חדש ל${x.name}`),
+      h('button', { class: 'opt', onclick: async () => { await patch(path('exams', x.eid, 'students', x.sid), { name: x.pname }); toast(`✓ המבחן נקרא עכשיו ${x.pname}`); synced = 0; route(); } }, `זה אותו תלמיד: לקרוא למבחן ${x.pname}`))));
+}
 /* ------------------------------------------------------------ screen: my students */
 async function vStudents(tab) {
   await syncPeople(true);
   const people = (await list(path('people'))).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   const counts = new Map();
-  for (const ex of await list(path('exams')).catch(() => []))
-    for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) if (s.pid) counts.set(s.pid, (counts.get(s.pid) || 0) + 1);
+  for (const ex of await list(path('exams')).catch(soft([])))
+    for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) if (s.pid) counts.set(s.pid, (counts.get(s.pid) || 0) + 1);
   const away = tab === 'away';
   const shown = people.filter(p => (p.active === false) === away);
   const levels = [...new Set(people.filter(p => p.active !== false).map(p => p.units).filter(Boolean))].sort().reverse();
@@ -1808,6 +1942,7 @@ async function vStudents(tab) {
   set(main,
     h('div', { class: 'top' }, h('div', {}, h('h1', {}, 'התלמידים שלי'),
       h('p', { class: 'lead' }, 'כל תלמיד מופיע כאן פעם אחת, עם כל המבחנים שלו. תלמיד חדש נוסף לבד כשמעלים מבחן שלו, ואפשר גם להוסיף ידנית.'))),
+    nameChecks(),
     h('div', { class: 'seg', role: 'tablist' },
       h('a', { class: away ? '' : 'on', href: '#students' }, `בקבוצה שלי (${people.filter(p => p.active !== false).length})`),
       h('a', { class: away ? 'on' : '', href: '#students-away' }, `יצאו מהקבוצה (${people.filter(p => p.active === false).length})`)),
@@ -1837,7 +1972,7 @@ async function vStudent(pid) {
 
   const nameIn = h('input', { value: p.name, class: 'namein', 'aria-label': 'שם התלמיד', onchange: async e => {
     const n = e.target.value.trim(); if (!n || n === p.name) return;
-    const other = (await list(path('people')).catch(() => [])).find(o => o.id !== pid && norm(o.name) === norm(n));
+    const other = (await list(path('people')).catch(soft([]))).find(o => o.id !== pid && norm(o.name) === norm(n));
     if (other) {   // the same student twice: offer to join them (her report)
       e.target.closest('.top').after(h('div', { class: 'msg ask' },
         `כבר יש ברשימה תלמיד בשם ${other.name}. אם זה אותו תלמיד, אפשר לאחד: כל המבחנים יעברו לפרופיל שלו, והפרופיל הזה יימחק.`,
@@ -1888,7 +2023,7 @@ async function vStudent(pid) {
   function paperFix(x) {
     const sp2 = path('exams', x.ex.id, 'students', x.s.id), box = h('div', { class: 'pfix' });
     const pick = async () => {
-      const people = (await list(path('people')).catch(() => [])).filter(o => o.id !== pid).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+      const people = (await list(path('people')).catch(soft([]))).filter(o => o.id !== pid).sort((a, b) => a.name.localeCompare(b.name, 'he'));
       const sel = h('select', { 'aria-label': 'לאיזה תלמיד להעביר' }, h('option', { value: '' }, 'לבחור תלמיד…'), h('option', { value: 'new' }, 'תלמיד חדש…'), people.map(o => h('option', { value: o.id }, o.name)));
       const nm = h('input', { placeholder: 'שם התלמיד', 'aria-label': 'שם התלמיד החדש', hidden: true });
       sel.onchange = () => { nm.hidden = sel.value !== 'new'; if (!nm.hidden) nm.focus(); };
@@ -1904,7 +2039,7 @@ async function vStudent(pid) {
     const open = () => h('details', { class: 'more' }, h('summary', { class: 'small' }, 'זה לא המבחן שלו?'),
       h('div', { class: 'row', style: 'margin-top:6px' },
         h('button', { class: 'btn sec mini', onclick: pick }, 'להעביר לתלמיד אחר'),
-        sure('מחיקת המבחן', async () => { if (A.assets) for (const pg of x.s.pages || []) await A.assets.delete(pg.asset).catch(() => {}); await del(sp2); toast('✓ המבחן נמחק'); route(); }, 'btn sec mini')));
+        sure('מחיקת המבחן', async () => { if (A.assets) for (const pg of x.s.pages || []) await A.assets.delete(pg.asset).catch(soft()); await del(sp2); toast('✓ המבחן נמחק'); route(); }, 'btn sec mini')));
     set(box, open()); return box;
   }
 
@@ -1996,9 +2131,9 @@ function copyText(text, okMsg, out) {
 // every time. After an exam is fully approved Claude looks at that, once, and suggests rules; she decides.
 async function correctionsOf(eids) {
   const out = [];
-  for (const ex of await list(path('exams')).catch(() => [])) {
+  for (const ex of await list(path('exams')).catch(soft([]))) {
     if (eids && !eids.includes(ex.id)) continue;
-    for (const s of await list(path('exams', ex.id, 'students')).catch(() => [])) {
+    for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) {
       for (const f of s.feedback || []) out.push({ type: 'comment', q: f.q, her_words: f.comment, about_decision: f.decision || undefined, as_a_rule: f.rule || undefined });
       for (const r of Object.values(s.results || {})) {
         if (!r?.parts) continue;
@@ -2015,7 +2150,7 @@ async function suggestRules(eids, quiet) {
   const data = await correctionsOf(eids);
   if (!data.length) return 0;
   const sg = (await getDoc(path('settings', 'suggest'))) || { items: [], dismissed: [] };
-  const mine = (await list(path('rules')).catch(() => [])).map(r => r.text);
+  const mine = (await list(path('rules')).catch(soft([]))).map(r => r.text);
   const out = await ask(`You help a high-school math teacher in Israel keep her grading rules up to date.
 Below are the corrections she made by hand while reviewing exams Claude graded: her comments to Claude, the decisions she chose, and marks she changed.
 Find GENERAL rules hiding in them: something she would want applied the same way on every paper (how much to deduct for a kind of mistake, when to give partial credit, what not to deduct for).
@@ -2050,7 +2185,7 @@ ${JSON.stringify(data)}`);
   return add.length;
 }
 async function ruleBadge() {
-  const n = ((await getDoc(path('settings', 'suggest')).catch(() => null))?.items || []).length;
+  const n = ((await getDoc(path('settings', 'suggest')).catch(soft(null)))?.items || []).length;
   const a = document.querySelector('nav a[data-n="rules"]'); if (!a) return;
   a.querySelector('.badge')?.remove();
   if (n) a.append(h('span', { class: 'badge', title: n === 1 ? 'הצעה אחת לכלל חדש' : `${n} הצעות לכללים חדשים` }, String(n)));
@@ -2124,7 +2259,7 @@ async function vRules() {
     try {
       const text = await skillRules(f), before = new Set(ruleTitles(A.rules)), now = ruleTitles(text), added = now.filter(t => !before.has(t));
       const doc = { text, name: f.name, at: Date.now() };
-      await put(path('settings', 'skill'), doc); A.skill = doc; A.rules = text;
+      await put(path('settings', 'skill'), doc); A.skill = doc; pickRules();
       const mine = (await list(path('rules'))).filter(r => r.on !== false);
       set(skillOut, h('div', { class: 'msg' }, h('p', {}, h('b', {}, `✓ הכללים עודכנו מהסקיל: ${now.length} כללים.`), ' מבחנים שייבדקו מעכשיו ייבדקו לפיהם.'),
         added.length ? h('div', {}, h('p', {}, 'כללים חדשים:'), h('ul', {}, added.map(t => h('li', {}, t)))) : h('p', { class: 'small' }, 'אין כותרות כללים חדשות. ייתכן ששונו כללים קיימים.'),
@@ -2142,7 +2277,8 @@ async function vRules() {
   };
   function drawSync(rs) {
     const active = rs.filter(r => r.on !== false).length;
-    const since = A.skill ? `עודכנו מהקובץ ${A.skill.name} ב־${new Date(A.skill.at).toLocaleDateString('he-IL')}` : 'הגרסה שהגיעה עם בודקת';
+    const since = A.rulesFrom === 'skill' ? `עודכנו מהקובץ ${A.skill.name} ב־${new Date(A.skill.at).toLocaleDateString('he-IL')}`
+      : A.skill ? `הגרסה של בודקת מ־${new Date(A.bundledAt).toLocaleDateString('he-IL')}, חדשה יותר מהקובץ שהעלית ב־${new Date(A.skill.at).toLocaleDateString('he-IL')}` : 'הגרסה שהגיעה עם בודקת';
     set(syncBox, h('details', { class: 'box sync', open: !!skillOut.childNodes.length || !!copyOut.childNodes.length },
       h('summary', {}, h('b', {}, 'הסקיל ובודקת'), h('span', { class: 'small' }, ` · ${ruleTitles(A.rules).length} כללים מהסקיל · ${since}`)),
       h('p', {}, 'הסקיל הוא הקובץ שבו Claude שומר את כללי הבדיקה שלך, גם כשבודקים בשיחה רגילה. כדי ששני המקומות יהיו זהים:'),
@@ -2154,6 +2290,15 @@ async function vRules() {
           h('button', { class: 'btn sec', disabled: !active, onclick: toSkill }, 'העתקת הכללים שלי'), copyOut)),
       h('details', { style: 'margin-top:16px' }, h('summary', {}, 'להציג את כל הכללים מהסקיל'), h('pre', { class: 'rules' }, A.rules))));
   }
+  /* every rule in one place: also the ones she kept for one exam only ("רק למבחן הזה") */
+  const examBox = h('div');
+  async function drawExamRules() {
+    const exs = (await list(path('exams')).catch(soft([]))).filter(e => (e.notes || []).length).sort((a, b) => (b.created || 0) - (a.created || 0));
+    set(examBox, exs.length ? [h('h2', { style: 'margin:28px 0 6px' }, 'כללים למבחן אחד'),
+      h('p', { class: 'small' }, 'כללים ששמרת „רק למבחן הזה”. הם חלים רק על המבחן שלהם.'),
+      exs.map(e => h('div', { class: 'box', style: 'margin-top:10px' }, h('h3', {}, h('a', { href: '#exam-' + e.id }, e.title || 'מבחן')),
+        h('ul', { class: 'fixlist' }, e.notes.map((n, i) => h('li', {}, n, ' ', sure('מחיקה', async () => { await patch(path('exams', e.id), { notes: e.notes.filter((_, j) => j !== i) }); drawExamRules(); }))))))] : null);
+  }
   const ta = h('textarea', { id: 'newRule', rows: 3, placeholder: 'למשל: על חוסר ביחידות מידה לא מורידים נקודות' });
   set(main,
     h('h1', {}, 'הכללים שלי'),
@@ -2163,8 +2308,9 @@ async function vRules() {
       h('p', { class: 'small' }, 'כותבים כמו שהיית מסבירה למורה אחרת. אפשר לכתוב גם מתי זה חל, למשל: „בשאלות חדו״א, על שכחת תחום הגדרה מורידים 2%”.'),
       ta, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: async () => { if (!ta.value.trim()) { ta.focus(); return; } await addRule(ta.value.trim(), 'נכתב ידנית'); ta.value = ''; toast('✓ נוסף'); draw(); } }, 'הוספה'))),
     h('h2', { style: 'margin:28px 0 12px' }, 'הכללים שהוספת'), listBox,
+    examBox,
     h('div', { style: 'margin-top:28px' }, syncBox));
-  await draw();
+  await draw(); drawExamRules();
 }
 
 /* a paper with a red tick and a pencil, for empty screens */
@@ -2254,7 +2400,7 @@ function showTheme() {
 function setTheme(t, keep = true) {
   if (t) document.documentElement.dataset.mytheme = t; else delete document.documentElement.dataset.mytheme;
   try { t ? localStorage.setItem('bodeket-theme', t) : localStorage.removeItem('bodeket-theme'); } catch {}
-  if (keep && A.db) put(path('settings', 'ui'), { theme: t }).catch(() => {});
+  if (keep && A.db) put(path('settings', 'ui'), { theme: t }).catch(soft());
   showTheme();
 }
 /* a little celebration */
@@ -2290,7 +2436,7 @@ function watchUpdates() {
 
 /* ------------------------------------------------------------ start */
 (async () => {
-  fetch('rules.md').then(r => r.text()).then(t => { A.bundled = t; if (!A.skill) A.rules = t; }).catch(() => {});
+  const bundled = fetch('rules.md').then(r => r.text()).then(t => { A.bundled = t; A.bundledAt = Date.parse((t.match(/^<!-- updated: ([\d-]+T[\d:]+) -->/) || [])[1] || '') || 0; }).catch(soft());
   try { await document.fonts.load('700 20px Assistant'); } catch {}
   const ok = await connect();
   if (!ok) { set(main, h('div', { class: 'msg err' }, 'צריך לפתוח את הדף מתוך Claude, כשאת מחוברת לחשבון שלך.')); return; }
@@ -2302,7 +2448,8 @@ function watchUpdates() {
   try { A.lastUnits = (await getDoc(path('settings', 'units')))?.last || ''; } catch {}
   ruleBadge();
   try { const ui = await getDoc(path('settings', 'ui')); if (ui && ui.theme !== undefined && (ui.theme || '') !== (document.documentElement.dataset.mytheme || '')) setTheme(ui.theme || '', false); } catch {}
-  try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) { A.skill = sk; A.rules = sk.text; } } catch {}
+  try { const sk = await getDoc(path('settings', 'skill')); if (sk?.text) A.skill = sk; } catch (e) { soft()(e); }
+  bundled.then(pickRules);
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
   window.addEventListener('beforeunload', e => { if (R.running) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('pagehide', () => { for (const f of leaves) { try { f(); } catch {} } });   // an update reloads the page: what she just did is saved first
