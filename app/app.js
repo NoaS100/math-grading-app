@@ -169,11 +169,10 @@ async function vExams() {
 
 /* Her saved rules on how to write formulas in the notes (they piled up, one per correction) are replaced by one
  * rule in the skill: math inside the Hebrew sentence, as in Word. Offer once to turn the old ones off. */
-const looksLikeMathStyle = t => /כתיב|לכתוב|נכתב|כתיבה|להציג|מוצג|תצוגה|שורה|וורד|word|רווח|עיצוב/i.test(t)
-  && /נוסח|משווא|אינטגרל|שבר|חזק|אינדקס|שורש|מונה|מכנה|עילי|תחתי|מתמטי|\^|_|∫/.test(t)
+const looksLikeMathStyle = t => /נוסח|משווא|וורד|word|אינטגרל|שבר|חזק|אינדקס|שורש|מונה|מכנה|עילי|תחתי|כתיב מתמטי|סימון מתמטי|שורה נפרדת|לרדת שורה|ירידת שורה|שורה חדשה|רווח|latex|\^|_|∫|√/i.test(t)
   && !/%|להוריד|מורידים|יורד|ניקוד|נקודות|ציון/.test(t);
 async function oldMathRules() {
-  if (localStorage.getItem('bodeket-mathrules') === 'done') return;
+  if (localStorage.getItem('bodeket-mathrules2') === 'done') return;
   const rs = (await list(path('rules')).catch(() => [])).filter(r => r.on !== false && looksLikeMathStyle(r.text || ''));
   if (!rs.length || !$('main') || !main.querySelector('.top')) return;
   const picks = rs.map(r => ({ r, on: true }));
@@ -187,9 +186,9 @@ async function oldMathRules() {
       h('button', { class: 'btn', onclick: async e => {
         e.target.disabled = true;
         for (const x of picks) if (x.on) await patch(path('rules', x.r.id), { on: false, oldMath: true });
-        localStorage.setItem('bodeket-mathrules', 'done'); box.remove(); toast('✓ הכללים הישנים כובו. אפשר להחזיר כל אחד מהם בעמוד „הכללים שלי”.');
+        localStorage.setItem('bodeket-mathrules2', 'done'); box.remove(); toast('✓ הכללים הישנים כובו. אפשר להחזיר כל אחד מהם בעמוד „הכללים שלי”.');
       } }, 'לכבות אותם'),
-      h('button', { class: 'lnk', onclick: () => { localStorage.setItem('bodeket-mathrules', 'done'); box.remove(); } }, 'לא עכשיו')));
+      h('button', { class: 'lnk', onclick: () => { localStorage.setItem('bodeket-mathrules2', 'done'); box.remove(); } }, 'לא עכשיו')));
   main.querySelector('.top').after(box);
 }
 

@@ -198,6 +198,7 @@ const fmt = n => (Math.round(n * 100) / 100).toString().replace(/^-/, '−');
 const extra = ({ sessionRules, examNotes }) => `${sessionRules?.length ? `
 THE TEACHER'S NEWEST RULES (they win over everything above when they conflict):
 ${sessionRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}
+(How formulas are written in notes, tips and margins is set by her rule on math in notes, not by these.)
 ` : ''}${examNotes?.length ? `
 THE TEACHER'S DECISIONS FOR THIS EXAM:
 ${examNotes.map(r => `- ${r}`).join('\n')}
@@ -209,7 +210,9 @@ const NOTE_STYLE = `- Math in "why", notes and tips (the teacher's rule): a stud
   of a Hebrew sentence, and the app sets it as in Word: fractions a/b and (x+1)/(x−1), powers q^4 and e^(x+1),
   indices a_1 and a_(n+1), roots √x and √(x+1), integrals ∫_(0)^(3) f(x)dx; use − × · ± ≤ ≥ ≈. Keep each
   expression whole, with no Hebrew inside it, and go on with the Hebrew right after it ("לכן e^x = 1 ומכאן x = 0").
-  No special line breaks are needed: the app moves a formula to the next line when it does not fit.`;
+  No special line breaks are needed: the app moves a formula to the next line when it does not fit.
+  This rule replaces every other instruction on how formulas are written in notes (own lines, line breaks,
+  spacing, notation), in her general rules and in her newest rules alike: where they differ, follow this one.`;
 G.understandPrompt = function ({ rubricText, rules, examText, examImages = 0 }) {
   return `You help a high school math teacher in Israel grade exams. Before any paper is graded, read her rubric
 (מחוון) for this exam and tell her, in Hebrew, how you understood it, so she can confirm.

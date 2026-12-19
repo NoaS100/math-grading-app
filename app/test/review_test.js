@@ -582,7 +582,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       window.__dbSet(r + '/rules/zm1', { id: 'zm1', text: 'נוסחה ארוכה כותבים בשורה נפרדת בהערה, עם שבר כמו בוורד', on: true, created: 1 });
       window.__dbSet(r + '/rules/zm2', { id: 'zm2', text: 'בכתיב של אינטגרל לשים את הגבולות מעל ומתחת לסימן', on: true, created: 2 });
       window.__dbSet(r + '/rules/zm3', { id: 'zm3', text: 'על כתיבה לא נכונה של שבר בפתרון מורידים 5%', on: true, created: 3 });
-      localStorage.removeItem('bodeket-mathrules'); });
+      localStorage.removeItem('bodeket-mathrules2'); });
     await p.evaluate(() => { location.hash = 'exams'; }); await W(1200);
     const B = 'button:has-text("לכבות אותם")';
     if (!await p.$(B)) bad(tag, 'no offer to turn off the old formula rules');
