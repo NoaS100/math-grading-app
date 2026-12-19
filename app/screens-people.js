@@ -226,7 +226,7 @@ async function syncPeople(force) {
   const people = await list(path('people')).catch(soft([]));
   const byName = new Map(people.map(p => [norm(p.name), p])), byId = new Map(people.map(p => [p.id, p]));
   const papers = [];
-  for (const ex of await list(path('exams')).catch(soft([])))
+  for (const ex of await examList().catch(soft([])))
     for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) papers.push({ ex, s, sp: path('exams', ex.id, 'students', s.id) });
   for (const x of papers) {
     if (x.s.pid && byId.has(x.s.pid)) continue;
@@ -249,7 +249,7 @@ async function syncPeople(force) {
 // every paper of one person, newest first, with what is needed to show it
 async function papersOf(pid) {
   const out = [];
-  for (const ex of await list(path('exams')).catch(soft([]))) {
+  for (const ex of await examList().catch(soft([]))) {
     for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) {
       if (s.pid !== pid) continue;
       const done = s.status === 'review' || s.status === 'approved';
@@ -277,7 +277,7 @@ async function vStudents(tab) {
   await syncPeople(true);
   const people = (await list(path('people'))).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   const counts = new Map();
-  for (const ex of await list(path('exams')).catch(soft([])))
+  for (const ex of await examList().catch(soft([])))
     for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) if (s.pid) counts.set(s.pid, (counts.get(s.pid) || 0) + 1);
   const away = tab === 'away';
   const shown = people.filter(p => (p.active === false) === away);
@@ -406,7 +406,7 @@ async function vStudent(pid) {
     const open = () => h('details', { class: 'more' }, h('summary', { class: 'small' }, 'זה לא המבחן שלו?'),
       h('div', { class: 'row', style: 'margin-top:6px' },
         h('button', { class: 'btn sec mini', onclick: pick }, 'להעביר לתלמיד אחר'),
-        sure('מחיקת המבחן', async () => { if (A.assets) for (const pg of x.s.pages || []) await A.assets.delete(pg.asset).catch(soft()); await del(sp2); toast('✓ המבחן נמחק'); route(); }, 'btn sec mini')));
+        sure('מחיקת המבחן', async () => { await trashPaper(x.ex.id, x.s); toast('המבחן נמחק. אפשר להחזיר אותו מדף המבחן עד 30 יום.'); route(); }, 'btn sec mini')));
     set(box, open()); return box;
   }
 

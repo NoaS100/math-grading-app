@@ -50,7 +50,7 @@ async function mapPaper(stu, pages, ex) {
   if (pages.length > n) out.notes = out.notes.split(/(?<=[.!?])\s+/).filter(x => !/לא נמצא|לא נמצאו|אין תשוב|לא ענ|חסר/.test(x)).join(' ');
   return out;
 }
-async function gradeStudent(ex, rubric, stu, rules) {
+async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
   const sp = path('exams', ex.id, 'students', stu.id);
   await patch(sp, { status: 'running', error: '' });
   let pages = await Promise.all(stu.pages.map(pageCanvas));
@@ -76,7 +76,7 @@ async function gradeStudent(ex, rubric, stu, rules) {
     for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
     const used = vs.slice(0, maxImages());
     const statement = (ex.understanding?.questions || []).find(x => x.q === q.q)?.statement;
-    const res = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
+    const res = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
       n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); });
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
     G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
@@ -87,6 +87,74 @@ async function gradeStudent(ex, rubric, stu, rules) {
     await patch(sp, { results });
   }
   await patch(sp, { status: 'review', gradedAt: Date.now(), skipped });
+}
+/* What she changed by hand on the papers of this exam she already went over, for one question: the next papers are
+ * graded the same way (her wish: corrections roll forward, so she does not fix the same thing on every paper). */
+function herWay(sts, q, except) {
+  const lines = [];
+  for (const s of sts) {
+    if (s.id === except || !(s.status === 'approved' || s.seen)) continue;
+    const r = s.results?.[q]; if (!r?.parts) continue;
+    const stepName = m => r.parts.find(p => p.part === m.part)?.steps?.[m.step ?? 0]?.name || '';
+    for (const m of r.marks || []) if (m.edited && m.kind !== 'ok') {
+      const st = r.parts.find(p => p.part === m.part)?.steps?.[m.step ?? 0];
+      lines.push(`part ${m.part}${stepName(m) ? ' (' + stepName(m) + ')' : ''}: she set ${m.kind === 'deduct' ? (+m.amount ? '−' + fmt(m.amount) + '%' : 'no deduction') : 'a note'}`
+        + (m.fix ? ` · beside it: ${m.fix}` : '') + (G.reasonOf(r, m) ? ` · reason: ${G.reasonOf(r, m)}` : '') + (st?.read ? ` · the student wrote: ${String(st.read).slice(0, 80)}` : ''));
+    }
+    for (const d of r.pending || []) if (d.chosen != null && d.by === 'her') lines.push(`part ${d.part}: on "${d.text}" she chose "${d.options?.[d.chosen]?.label}"`);
+    for (const e of s.log || []) if (/ביד/.test(e.src || '')) for (const x of e.parts || []) if (+x.q === +q) lines.push(`part ${x.part}: she changed the score by hand from ${fmt(x.from)}% to ${fmt(x.to)}%`);
+    for (const f of s.feedback || []) if (+f.q === +q && f.comment) lines.push(`her comment: "${String(f.comment).slice(0, 200)}"${f.answer ? ` → done: ${String(f.answer).slice(0, 160)}` : ''}`);
+    for (const f of s.findings || []) if (+f.q === +q && f.state === 'fixed') lines.push(`after the class check she accepted: ${f.what}${f.why ? ' (' + f.why + ')' : ''}`);
+  }
+  return [...new Set(lines)].slice(-60).join('\n');
+}
+/* Rolling grading: Claude stays 2 papers ahead of her. When she opens or approves a paper, the next one starts, graded
+ * with everything she corrected so far. "בדיקת כל השאר" still grades everything at once (for the evening). */
+const AHEAD = 2;
+async function keepAhead(eid) {
+  if (R.running || R.resumeAt || !A.sample || !eid) return;
+  const ex = await getDoc(path('exams', eid)).catch(soft(null)); if (!ex || ex.status !== 'ready' || ex.rolling === false) return;
+  const st = await list(path('exams', eid, 'students')).catch(soft([]));
+  if (!st.some(s => s.status === 'review' || s.status === 'approved')) return;   // the first two start by her button
+  const ahead = st.filter(s => s.status === 'review' && !s.seen).length, left = st.filter(s => s.status === 'new').length;
+  if (left && ahead < AHEAD) run(eid, AHEAD - ahead);
+}
+/* After a new correction (a rule, a rubric fix): graded papers she has not opened yet are brought up to it, without
+ * reading the pages again. She sees on the paper that it was updated, and can put it back. */
+async function refreshUnseen(eid, text, q) {
+  if (!A.sample || !text) return 0;
+  const ex = await getDoc(path('exams', eid)).catch(soft(null)); if (!ex) return 0;
+  const sts = (await list(path('exams', eid, 'students')).catch(soft([]))).filter(s => s.status === 'review' && !s.seen && s.results);
+  if (!sts.length) return 0;
+  const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+  const rules = await activeRules(), examNotes = [...(ex.setupNotes || []), ...(ex.notes || [])];
+  let n = 0;
+  for (const s0 of sts) {
+    const sp = path('exams', eid, 'students', s0.id), s = await getDoc(sp); if (!s?.results || s.seen || s.status !== 'review') continue;
+    let changedAny = false; const log = [], keys = [];
+    for (const k of (q ? [q] : Object.keys(s.results).map(Number))) {
+      const res = s.results[k]; if (!res?.parts) continue;
+      try {
+        const o = await ask(G.fixPrompt({ q: k, rules: G.rulesFor(A.rules, topicOf(ex, k)), rubric: G.rubricSection(rubric, k), sessionRules: rules, examNotes,
+          statement: (ex.understanding?.questions || []).find(x => x.q === k)?.statement, previous: res, correction: text }), []);
+        if (o?.changed && Array.isArray(o.result?.parts)) {
+          const nr = o.result; nr.q = k; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
+          G.keepHerDecisions(res, nr); G.syncMarks(nr); G.tidy(nr, pageHeightOf(s));
+          log.push({ q: k, part: '', from: G.score(res).pct, to: G.score(nr).pct });
+          const key = 'u' + Date.now() + '-' + k; keys.push(key);
+          s.fixUndo = { ...(s.fixUndo || {}), [key]: res };
+          s.results[k] = nr; changedAny = true;
+        }
+      } catch (e) { soft()(e); if (e?.code === 'rate_limited') return n; }
+    }
+    if (changedAny && !(await getDoc(sp).catch(soft(null)))?.seen) {   // she opened it meanwhile: hers wins
+      n++;
+      const upd = [...(s.updates || []), { at: Date.now(), text, qs: log.map(x => x.q), keys }].slice(-20);
+      await patch(sp, { results: s.results, fixUndo: s.fixUndo, updates: upd, log: [...(s.log || []), { at: Date.now(), src: 'עודכן לפי התיקון: ' + text, from: null, to: null, parts: log.map(x => ({ q: x.q, part: 'כל השאלה', from: x.from, to: x.to })) }].slice(-100) });
+    }
+  }
+  tick();
+  return n;
 }
 async function run(eid, limit, auto) {
   if (R.running) return;
@@ -104,7 +172,7 @@ async function run(eid, limit, auto) {
       const st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
       const next = st.find(s => s.status === 'running') || st.find(s => s.status === 'new');
       if (!next) break;
-      try { await gradeStudent(ex, rubric, next, rules); R.left = limit; R.tries = 0; }
+      try { await gradeStudent(ex, rubric, next, rules, q => herWay(st, q, next.id)); R.left = limit; R.tries = 0; }
       catch (e) {
         if (e?.code !== 'cancelled') console.error(e);
         const sp = path('exams', eid, 'students', next.id);
@@ -141,15 +209,22 @@ function changeText(f) {
   if (c.type === 'score') return `לתת לשלב ${fmt(c.score)}% במקום ${fmt(c.from ?? 0)}%`;
   return '';
 }
-/* Points a part lost with no mark on the page, only where the score changed after Claude graded it: a second look
- * that set a score (her −7), a score she changed by hand, anything in the paper's history. A part Claude graded 0
- * from the start (a part the student skipped) has its explanation in the margin and is not counted. */
-function lostOf(s, r) {
-  if (!r?.parts) return [];
-  const q = +r.q, touched = new Set();
-  for (const f of s?.findings || []) if (f.state === 'fixed' && +f.q === q && f.change?.type === 'score') touched.add(f.part);
-  for (const e of s?.log || []) for (const x of e.parts || []) if (+x.q === q && x.to < x.from) touched.add(x.part);
-  return G.unmarked(r).filter(u => touched.has(u.part));
+/* Her papers from before the one rule (her report: a −7 she could not find): once, every paper's marks are made
+ * to show every lost point. Only marks change, never a score, so no grade moves. Marks added here are "auto". */
+async function fixOldPapers() {
+  const flag = await getDoc(path('settings', 'migr')).catch(soft(null));
+  if (flag?.marks >= 1) return 0;
+  let n = 0;
+  for (const ex of await examList().catch(soft([])))
+    for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) {
+      if (!s.results) continue;
+      const changed = Object.values(s.results).filter(r => r?.parts).map(r => G.normalize(r)).some(Boolean);
+      const seen = !s.seen && (s.status === 'review' || s.status === 'approved') ? { seen: Date.now() } : {};
+      if (changed) { await patch(path('exams', ex.id, 'students', s.id), { results: s.results, fixedOld: Date.now(), ...seen }); n++; }
+      else if (seen.seen) await patch(path('exams', ex.id, 'students', s.id), seen);
+    }
+  await put(path('settings', 'migr'), { ...(flag || {}), marks: 1, marksAt: Date.now(), marksPapers: n });
+  return n;
 }
 /* the change a finding suggests, applied to one result. false = the paper changed since: she decides by hand */
 function applyFinding(r, f) {
@@ -330,18 +405,18 @@ function stopRun() { if (R.running) { R.running = false; R.ctl?.abort(); } cance
 /* everything on one paper that waits for her, counted the same way everywhere */
 function waitingOf(s, ex) {
   const rs = Object.values(s?.results || {}).filter(r => r?.parts);
-  const w = { decide: 0, found: 0, unclear: 0, lost: 0, review: s?.status === 'review' };
+  const w = { decide: 0, found: 0, unclear: 0, nowhy: 0, review: s?.status === 'review' };
   if (s?.status !== 'review' && s?.status !== 'approved') return { ...w, n: 0, parts: [] };
   for (const r of rs) {
     w.decide += (r.pending || []).filter(d => d.chosen == null).length;
     w.unclear += (r.marks || []).filter(m => m.kind === 'unclear').length;
-    w.lost += lostOf(s, r).length;
+    w.nowhy += G.noReason(r).length;
   }
   w.found = (s.findings || []).filter(f => f.state === 'open' && s.results?.[f.q]).length;
-  w.n = w.decide + w.found + w.unclear + w.lost;
+  w.n = w.decide + w.found + w.unclear + w.nowhy;
   const one = (k, a, b) => k ? (k === 1 ? a : `${k} ${b}`) : '';
   w.parts = [one(w.decide, 'החלטה אחת', 'החלטות'), one(w.found, 'דבר אחד מהבדיקה החוזרת', 'דברים מהבדיקה החוזרת'), one(w.unclear, 'כתב לא ברור אחד', 'מקומות עם כתב לא ברור'),
-    one(w.lost, 'הורדה אחת בלי סימון', 'הורדות בלי סימון')].filter(Boolean);
+    one(w.nowhy, 'הורדה אחת בלי הסבר', 'הורדות בלי הסבר')].filter(Boolean);
   return w;
 }
 /* what a paper's grade hides: changed after she approved it, points lost with no mark on the page */
@@ -350,7 +425,5 @@ function paperFlags(s, ex) {
   if (!s?.results || (s.status !== 'review' && s.status !== 'approved')) return out;
   const g = G.grade(s.results, s, ex).round;
   if (s.status === 'approved' && s.approvedGrade != null && g !== s.approvedGrade) out.push(`שונה אחרי האישור (היה ${s.approvedGrade})`);
-  const um = Object.values(s.results).reduce((a, r) => a + lostOf(s, r).reduce((x, u) => x + u.gap, 0), 0);
-  if (um) out.push(`${fmt(um)}% ירדו בלי סימון על הדף`);
   return out;
 }

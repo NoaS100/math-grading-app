@@ -38,7 +38,9 @@ marks to other steps, edits texts (Hebrew, empty, long, markup), drags and resiz
 deletes with the button and the keys, adds deductions, decides, changes decisions, switches 3/5 questions,
 does 40 random actions, undoes everything, leaves and comes back. It also tries the step points by hand,
 "Claude read it right", "put it back" after a comment, a decision answered in her own words, approve and
-cancel, the keyboard, a phone-sized window, and an axe-core accessibility scan in both themes.
+cancel, the keyboard, a phone-sized window, and an axe-core accessibility scan in both themes. Its last sections
+cover score changes and their marks, old renames, and the bin: a deleted paper or exam comes back, a paper
+moves to another exam, and the app warns when it is open in two windows.
 
 After every action it checks that the grade on screen, the saved paper and the panels agree, that no step
 is below 0 or above its weight, that deductions on a step do not add up to more than it is worth, and that
@@ -73,3 +75,13 @@ node app/test/reports_test.js
 
 To run only some sections after the setup: `ONLY='score changes|names'` (a regular expression on the section titles).
 The other sections print as skipped.
+
+## marks_rule_test.js
+
+The one rule for lost points: every point lost has a deduct mark on the page and a reason in the margin.
+`G.normalize` adds a mark (flagged `auto`) where a score dropped with no mark, shrinks marks that took more
+than the step lost, and the margin lines are numbered ①, ② in reading order.
+
+```bash
+node app/test/marks_rule_test.js
+```

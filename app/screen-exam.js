@@ -8,10 +8,10 @@ const ST = {
 async function vExam(eid) {
   const main = VIEW;
   const ex = await getDoc(path('exams', eid));
-  if (!ex) return go('exams');
+  if (!ex || ex.deleted) return go('exams');
   if (ex.status !== 'ready') return go('setup-' + eid);
   let st = [];
-  const fixesBox = h('div');
+  const fixesBox = h('div'), binBox = h('div');
   const missBox = h('div'), listBox = h('div', { class: 'students' }), progBox = h('div', { class: 'prog' }), upMsg = h('div', { class: 'msg' });
   const grade = s => G.grade(s.results, s, ex).round;
   async function refresh() {
@@ -19,6 +19,12 @@ async function vExam(eid) {
     Object.assign(ex, await getDoc(path('exams', eid)) || {});
     const y0 = scrollY; draw(); if (Math.abs(scrollY - y0) > 2) scrollTo(0, y0);
     if (!fixesBox.contains(document.activeElement)) set(fixesBox, rubricFixes(ex, eid, st, refresh));
+    const bin = (await purgeTrash(eid)).sort((a, b) => b.trashedAt - a.trashedAt);
+    set(binBox, !bin.length ? null : h('details', { class: 'more', style: 'margin-top:22px' },
+      h('summary', { class: 'small' }, `מבחנים של תלמידים שנמחקו (${bin.length}): אפשר להחזיר עד 30 יום`),
+      h('div', { class: 'slist', style: 'margin-top:8px' }, bin.map(t => h('div', { class: 'srow binrow' },
+        h('span', { class: 'nm' }, t.name || 'בלי שם'), h('span', { class: 'nt' }, 'נמחק ב־' + new Date(t.trashedAt).toLocaleDateString('he-IL')),
+        h('button', { class: 'btn sec mini', onclick: async e => { e.target.disabled = true; await restorePaper(eid, t); toast('✓ המבחן של ' + (t.name || 'התלמיד') + ' חזר'); refresh(); } }, 'להחזיר'))))));
     const people = await list(path('people')).catch(soft([])), has = new Set(st.map(s => s.pid));
     const miss = ex.units ? people.filter(p => p.active !== false && p.units === ex.units && !has.has(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'he')) : [];
     set(missBox, !ex.units ? h('div', { class: 'msg warn', style: 'margin-top:14px' }, 'לאיזו רמה השאלון הזה? כך בודקת יודעת אילו תלמידים צריכים להיות כאן. ',
@@ -27,7 +33,7 @@ async function vExam(eid) {
         miss.map((p, i) => [i ? ', ' : '', h('a', { href: '#student-' + p.id }, p.name)]), '. אם מישהו לא נבחן, אפשר להתעלם.') : null);
   }
   /* the exam in steps: what is done, what is now */
-  const stepsBox = h('ol', { class: 'xsteps' }), waitBox = h('div');
+  const stepsBox = h('ol', { class: 'xsteps' }), waitBox = h('div'), S_open = {};
   function drawSteps() {
     const graded = st.filter(s => s.status === 'review' || s.status === 'approved'), ok = st.filter(s => s.status === 'approved');
     const ck = ex.check, checked = ck?.finished && !ck.running;
@@ -43,18 +49,32 @@ async function vExam(eid) {
       i === 4 && st.length ? h('a', { class: 'lnk', href: '#table-' + eid }, ' לטבלה') : null)));
     // the upload area is the first step: once papers are in, it folds away (she can open it)
     if (!upFold.dataset.touched) upFold.open = !st.length;
-    // one list of everything that waits for her
-    const ws = st.map(s => ({ s, w: waitingOf(s, ex) })).filter(x => x.w.n || x.s.status === 'review');
-    set(waitBox, ws.length ? h('div', { class: 'box waitl' }, h('h3', {}, 'מה מחכה לך'),
-      h('ul', {}, ws.map(({ s, w }) => h('li', {}, h('a', { href: `#paper-${eid}-${s.id}` }, s.name), ': ', w.n ? w.parts.join(', ') : 'לעבור ולאשר')))) : null);
   }
   function draw() {
     drawSteps();
-    set(listBox, st.map(s => {
-      const [c, t] = ST[s.status] || ST.new, g = (s.status === 'review' || s.status === 'approved') ? grade(s) : null;
-      const w = waitingOf(s, ex), fl = paperFlags(s, ex).filter(x => !/בלי סימון/.test(x));
-      return h('button', { class: 'stu ' + c, onclick: () => go(`paper-${eid}-${s.id}`) }, h('span', {}, s.name), h('span', {}, t + (g != null ? ` · ${g}` : '') + (w.n ? ` · מחכים לך: ${w.parts.join(', ')}` : '') + (fl.length ? ' · ⚠ ' + fl.join(' · ') : '')));
-    }));
+    /* the students in groups by what she does next: one line each, a name, the grade, and one short note */
+    const row = s => {
+      const [c] = ST[s.status] || ST.new, done = s.status === 'review' || s.status === 'approved';
+      const w = waitingOf(s, ex), fl = paperFlags(s, ex), g = done ? grade(s) : null;
+      const note = s.status === 'error' ? 'לא הצליח' : s.status === 'running' ? 'נבדק עכשיו…' : s.status === 'uploading' ? 'עולה…' : s.status === 'new' ? 'בתור'
+        : w.n ? (w.parts.length === 1 ? w.parts[0] : `${w.n} דברים מחכים לך`) : s.status === 'review' ? (s.seen ? 'לאשר' : 'חדש, מוכן לך') : '';
+      return h('button', { class: `stu srow ${c}${w.n ? ' has' : ''}${s.status === 'review' && !s.seen ? ' fresh' : ''}`, onclick: () => go(`paper-${eid}-${s.id}`), title: [...w.parts, ...fl].join(' · ') },
+        h('span', { class: 'nm' }, s.name),
+        h('span', { class: 'nt' }, note, fl.length ? h('span', { class: 'fl', title: fl.join(' · ') }, ' ⚠') : null),
+        h('span', { class: 'gr' }, g != null ? String(g) : s.status === 'approved' ? '' : ''),
+        h('span', { class: 'ck', 'aria-label': s.status === 'approved' ? 'אושר' : '' }, s.status === 'approved' ? '✓' : ''));
+    };
+    const mineNow = st.filter(s => s.status === 'review' || (s.status === 'approved' && waitingOf(s, ex).n));
+    const inLine = st.filter(s => s.status === 'new' || s.status === 'running' || s.status === 'uploading');
+    const failed = st.filter(s => s.status === 'error');
+    const okd = st.filter(s => s.status === 'approved' && !waitingOf(s, ex).n);
+    const group = (title, xs, cls, closed) => xs.length ? h('details', { class: 'sgroup ' + cls, open: !closed || !!S_open[cls], ontoggle: e => { S_open[cls] = e.target.open; } },
+      h('summary', {}, h('b', {}, title), h('span', { class: 'cnt' }, String(xs.length))), h('div', { class: 'slist' }, xs.map(row))) : null;
+    set(listBox,
+      group('מחכים לך', mineNow, 'g-mine'),
+      group('לא הצליחו', failed, 'g-bad'),
+      group(R.running && R.eid === eid ? 'Claude בודק' : 'עוד לא נבדקו', inLine, 'g-line'),
+      group('אושרו', okd, 'g-ok', mineNow.length + inLine.length > 0));
     const done = st.filter(s => s.status === 'review' || s.status === 'approved').length, ok = st.filter(s => s.status === 'approved').length;
     const left = st.filter(s => s.status === 'new' || s.status === 'running').length;
     const mine = R.eid === eid;
@@ -67,14 +87,20 @@ async function vExam(eid) {
     else if (!st.length) kids.push(h('p', { class: 'small' }, 'קודם מעלים את המבחנים הסרוקים, למטה.'));
     else if (left) {
       const pilot = done === 0;
-      if (pilot) kids.push(h('p', {}, 'נתחיל בשני מבחנים בלבד. תעברי עליהם ותתקני מה שצריך. ההערות שלך ייכנסו לבדיקה של כל השאר.'));
-      else if (ok < Math.min(2, done)) kids.push(h('p', {}, 'כדאי קודם לעבור על המבחנים שנבדקו ולתקן, כדי ש־Claude ילמד מההערות שלך.'));
+      if (pilot) kids.push(h('p', {}, 'נתחיל בשני מבחנים. תעברי עליהם ותתקני מה שצריך.'));
+      else kids.push(h('p', {}, 'Claude בודק כל פעם 2 מבחנים לפנייך. כשאת פותחת או מאשרת מבחן, הבא בתור נבדק, לפי כל מה שתיקנת עד עכשיו.'),
+        h('p', { class: 'small' }, 'בערב, או כשלא עוברים על מבחנים, אפשר לבדוק את כל השאר בבת אחת.'));
       if (!(R.resumeAt && mine)) kids.push(h('div', { class: 'row' }, pilot
         ? h('button', { class: 'btn', onclick: () => run(eid, 2) }, 'בדיקת 2 מבחנים ראשונים')
-        : h('button', { class: 'btn' + (ok < Math.min(2, done) ? ' sec' : ''), onclick: () => { R.autoOn = true; run(eid, 1e9); } }, R.paused && mine ? `המשך בדיקה (${left})` : `בדיקת כל השאר (${left})`)));
+        : h('button', { class: 'btn sec', onclick: () => { R.autoOn = true; run(eid, 1e9); } }, R.paused && mine ? `המשך בדיקה (${left})` : `בדיקת כל השאר עכשיו (${left})`)));
     } else { if (ok === st.length && st.length && !ex.learned) learnFrom(ex); } if (!R.running && !left && st.length) kids.push(ok === st.length
       ? h('div', { class: 'party' }, h('span', { class: 'stamp', 'aria-hidden': 'true' }, 'A+'), h('div', {}, h('b', {}, 'כל המבחנים אושרו. כל הכבוד! 🎉'), h('div', { class: 'small' }, 'אפשר להעתיק את הציונים למשוב ולהוריד את המבחנים המתוקנים.')))
-      : h('p', { class: 'ok' }, 'כל המבחנים נבדקו.'), h('div', { class: 'row', style: 'margin-top:12px' }, h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים')));
+      : h('p', { class: 'ok' }, 'כל המבחנים נבדקו.'), (() => {
+        const w = st.filter(s => s.status === 'review');
+        return h('div', { class: 'row', style: 'margin-top:12px' }, w.length
+          ? [h('a', { class: 'btn', href: `#paper-${eid}-${w[0].id}` }, w.length === 1 ? 'לעבור על המבחן האחרון שנשאר' : `לעבור על ${w.length} המבחנים שנשארו`), h('a', { class: 'btn sec', href: '#table-' + eid }, 'טבלת הציונים')]
+          : h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים'));
+      })());
     // the second look, once the class is graded
     const gradedN = st.filter(s => s.results && (s.status === 'review' || s.status === 'approved')).length;
     if (!left && gradedN >= 2 && !(R.running && mine)) {
@@ -82,8 +108,10 @@ async function vExam(eid) {
       const openN = flagged.reduce((a, s) => a + s.findings.filter(f => f.state === 'open').length, 0);
       const ck = ex.check, names = { compare: 'ההשוואה', reread: 'הקריאה החוזרת' };
       const unfinished = ck?.running && (!R.running);
-      kids.push(h('div', { class: 'recheck' },
-        h('h3', {}, 'בדיקה חוזרת: לוודא שלא התפספס כלום'),
+      // folded to one line while papers still wait for her, unless it has news
+      const unfold = ok === st.length || openN || unfinished || ck?.running || ck?.finished > Date.now() - 864e5;
+      kids.push(h('details', { class: 'recheck', open: unfold || S_open.recheck || null, ontoggle: e => { S_open.recheck = e.target.open; } },
+        h('summary', {}, h('h3', { style: 'display:inline' }, 'בדיקה חוזרת: לוודא שלא התפספס כלום'), unfold ? null : h('span', { class: 'small' }, ' · אחרי שעוברים על כל המבחנים')),
         h('p', {}, 'אחרי שכל המבחנים נבדקו, אפשר לבקש מ־Claude לעבור עליהם שוב ולחפש טעויות בבדיקה.'),
         h('p', {}, 'Claude ', h('b', {}, 'לא משנה שום ציון לבד'), '. כשהוא מוצא משהו, הוא משאיר לך הודעה כתומה ליד הדף במבחן, ואת מחליטה: לתקן או להשאיר. ברשימת התלמידים כתוב אצל מי יש מה לבדוק. מבחן שכבר אישרת נשאר מאושר.'),
         unfinished ? h('div', { class: 'pause' }, `${names[ck.mode] || 'הבדיקה החוזרת'} נעצרה באמצע. `, h('button', { class: 'lnk', onclick: () => runCheck(eid, ck.mode, ck.who, true) }, 'להמשיך מאיפה שנעצרה')) : null,
@@ -172,6 +200,7 @@ async function vExam(eid) {
       await refresh();
     }
     set(upMsg, `✓ הועלו ${fs.length} מבחנים.`);
+    keepAhead(eid).catch(soft());
   }
   const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); upload(e.dataTransfer.files); } },
     h('div', { class: 'big' }, 'מבחנים סרוקים'), h('div', {}, `קובץ PDF אחד לכל תלמיד, בשם התלמיד.${ex.units ? ` רק תלמידים של ${unitsText(ex.units)}.` : ''}`),
@@ -186,13 +215,13 @@ async function vExam(eid) {
     h('div', { class: 'top' }, h('div', {}, h('h1', {}, ex.title), h('p', { class: 'lead' }, [/\d\s*יח/.test(ex.cls || '') ? '' : unitsText(ex.units), ex.cls, heDate(ex.date), G.scheme(ex).tracks.map(t => t.name || G.trackText(t)).join(' או ')].filter(Boolean).join(' · '))),
       h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#setup-' + eid }, 'המחוון'), h('a', { class: 'btn sec', href: '#table-' + eid }, 'טבלת ציונים'))),
     stepsBox, upFold, upMsg,
-    progBox, waitBox,
+    progBox,
     h('h2', { style: 'margin:26px 0 12px' }, 'התלמידים'), listBox, missBox,
     fixesBox,
-    h('div', { style: 'margin-top:40px' }, sure('מחיקת המבחן כולו (כולל הדפים הסרוקים)', async () => {
-      stopRun(); const all = await list(path('exams', eid, 'students'));
-      for (const s of all) { if (A.assets) for (const p of s.pages || []) await A.assets.delete(p.asset).catch(soft()); await del(path('exams', eid, 'students', s.id)); }
-      await del(path('exams', eid, 'files', 'rubric')); await del(path('exams', eid)); go('exams');
+    binBox,
+    h('div', { style: 'margin-top:40px' }, sure('מחיקת המבחן כולו', async () => {
+      stopRun(); await patch(path('exams', eid), { deleted: Date.now() });
+      toast('המבחן נמחק. אפשר להחזיר אותו ממסך „המבחנים שלי” עד 30 יום.'); go('exams');
     })));
   if (!main.isConnected) return;     // she left while it loaded
   R.onChange = refresh; R.onNow = () => { const e = $('nowLine'); if (e) e.textContent = R.now; };
@@ -217,7 +246,8 @@ function rubricFixes(ex, eid, st, refresh) {
     const text = ta.value.trim(); if (!text) { ta.focus(); return; }
     const q = qSel.value ? +qSel.value : null, line = (q ? `שאלה ${q}: ` : '') + text;
     ex.notes = [...notes, line]; await patch(path('exams', eid), { notes: ex.notes });
-    const n = graded(q).length;
+    refreshUnseen(eid, line, q).then(k => { if (k) toast(`✓ ${k === 1 ? 'מבחן אחד שעוד לא פתחת עודכן' : k + ' מבחנים שעוד לא פתחת עודכנו'} לפי התיקון.`); }).catch(soft());
+    const n = graded(q).filter(s => s.seen || s.status === 'approved').length;
     if (!n) { toast('✓ נשמר. כל מבחן שייבדק מעכשיו ייבדק לפי התיקון.'); again(); return; }
     set(out, h('div', { class: 'msg' }, h('p', {}, '✓ נשמר. כל מבחן שייבדק מעכשיו ייבדק לפי התיקון.'),
       h('p', {}, h('b', {}, `${n === 1 ? 'מבחן אחד כבר נבדק' : n + ' מבחנים כבר נבדקו'}. לתקן גם ${n === 1 ? 'אותו' : 'אותם'}?`)),

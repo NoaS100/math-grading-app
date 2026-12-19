@@ -94,6 +94,28 @@ function write(p, fn) {                       // one write at a time per documen
 const put = (p, data) => write(p, () => A.db.doc(p).set(data));
 const patch = (p, data) => write(p, () => A.db.doc(p).update(data));
 const del = p => write(p, () => A.db.doc(p).delete());
+/* deleting is never final at once: an exam gets a deleted mark, a paper moves to its exam's trash.
+ * Both come back from the exam lists; after 30 days they go for good. */
+const TRASH_DAYS = 30, trashOld = at => Date.now() - (at || 0) > TRASH_DAYS * 864e5;
+async function examList() { return (await list(path('exams'))).filter(e => !e.deleted); }
+async function trashPaper(eid, s) {
+  const { id } = s; await put(path('exams', eid, 'trash', id), { ...s, trashedAt: Date.now() });
+  await del(path('exams', eid, 'students', id));
+}
+async function restorePaper(eid, t) {
+  const { trashedAt, ...s } = t; await put(path('exams', eid, 'students', t.id), s);
+  await del(path('exams', eid, 'trash', t.id));
+}
+async function dropAssets(s) { if (A.assets) for (const p of s.pages || []) await A.assets.delete(p.asset).catch(soft()); }
+async function purgeTrash(eid) {        // papers in the trash for 30 days: gone for good
+  const t = await list(path('exams', eid, 'trash')).catch(soft([]));
+  for (const s of t.filter(x => trashOld(x.trashedAt))) { await dropAssets(s); await del(path('exams', eid, 'trash', s.id)); }
+  return t.filter(x => !trashOld(x.trashedAt));
+}
+async function purgeExam(eid) {         // an exam deleted 30 days ago, with all its papers
+  for (const c of ['students', 'trash']) for (const s of await list(path('exams', eid, c)).catch(soft([]))) { await dropAssets(s); await del(path('exams', eid, c, s.id)); }
+  await del(path('exams', eid, 'files', 'rubric')); await del(path('exams', eid));
+}
 const blobUrl = id => A.urls.get(id) || '/_blob/' + id;
 
 /* page images: load once, keep a few in memory */

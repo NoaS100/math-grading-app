@@ -103,7 +103,7 @@ function showTheme() {
 function setTheme(t, keep = true) {
   if (t) document.documentElement.dataset.mytheme = t; else delete document.documentElement.dataset.mytheme;
   try { t ? localStorage.setItem('bodeket-theme', t) : localStorage.removeItem('bodeket-theme'); } catch {}
-  if (keep && A.db) put(path('settings', 'ui'), { theme: t }).catch(soft());
+  if (keep && A.db) getDoc(path('settings', 'ui')).catch(soft(null)).then(u => put(path('settings', 'ui'), { ...(u || {}), theme: t })).catch(soft());
   showTheme();
 }
 /* a little celebration */
@@ -156,7 +156,20 @@ function watchUpdates() {
   if (!A.sample) $('bar').textContent = 'אין חיבור ל־Claude בתצוגה הזו, אז אי אפשר לבדוק מבחנים חדשים. אפשר לראות ולתקן מבחנים שכבר נבדקו.';
   window.addEventListener('beforeunload', e => { if (R.running) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('pagehide', () => { for (const f of leaves) { try { f(); } catch {} } });   // an update reloads the page: what she just did is saved first
-  watchUpdates();
+  watchUpdates(); twoWindows();
+  await fixOldPapers().catch(soft(0));
   route();
 })();
 window.__A = A; window.__R = R;
+/* the app open in two windows: both grade and save, and one can write over the other. Say so, once, in each. */
+function twoWindows() {
+  let ch; try { ch = new BroadcastChannel('bodeket'); } catch { return; }
+  const warn = () => {
+    if ($('twowin')) return;
+    const b = h('div', { id: 'twowin', class: 'wrap' }, h('div', { class: 'msg warn twowin', role: 'status' }, 'בודקת פתוחה גם בחלון או בלשונית אחרת. כדאי לעבוד רק באחד מהם, ולסגור את השני, כדי ששינויים לא יידרסו. ',
+      h('button', { class: 'lnk', onclick: () => b.remove() }, 'הבנתי')));
+    outlet.before(b);
+  };
+  ch.onmessage = e => { if (e.data === 'hi') ch.postMessage('here'); if (e.data === 'hi' || e.data === 'here') warn(); };
+  ch.postMessage('hi');
+}

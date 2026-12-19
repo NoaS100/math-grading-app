@@ -27,7 +27,7 @@ function copyText(text, okMsg, out) {
 // every time. After an exam is fully approved Claude looks at that, once, and suggests rules; she decides.
 async function correctionsOf(eids) {
   const out = [];
-  for (const ex of await list(path('exams')).catch(soft([]))) {
+  for (const ex of await examList().catch(soft([]))) {
     if (eids && !eids.includes(ex.id)) continue;
     for (const s of await list(path('exams', ex.id, 'students')).catch(soft([]))) {
       for (const f of s.feedback || []) out.push({ type: 'comment', q: f.q, her_words: f.comment, about_decision: f.decision || undefined, as_a_rule: f.rule || undefined });
@@ -118,7 +118,7 @@ async function vRules() {
           h('button', { class: 'lnk', onclick: edit }, 'עריכה'),
           sure('מחיקה', async () => { await del(path('rules', r.id)); draw(); })));
       return card;
-    }) : h('p', { class: 'empty' }, 'עוד אין כאן כללים משלך. הם נוספים כשאת כותבת כאן כלל, כשאת מאשרת הצעה של Claude, או כשאת עונה „כן, לכל המבחנים” אחרי הערה על מבחן.'));
+    }) : h('p', { class: 'empty' }, 'עוד אין כאן כללים משלך. הם נוספים כשאת כותבת כאן כלל, כשאת מאשרת הצעה של Claude, או כשאת עונה „על כל המבחנים” אחרי הערה על מבחן.'));
     await drawSug();
     drawSync(rs);
   }
@@ -190,7 +190,7 @@ async function vRules() {
   /* every rule in one place: also the ones she kept for one exam only ("רק למבחן הזה") */
   const examBox = h('div');
   async function drawExamRules() {
-    const exs = (await list(path('exams')).catch(soft([]))).filter(e => (e.notes || []).length).sort((a, b) => (b.created || 0) - (a.created || 0));
+    const exs = (await examList().catch(soft([]))).filter(e => (e.notes || []).length).sort((a, b) => (b.created || 0) - (a.created || 0));
     set(examBox, exs.length ? [h('h2', { style: 'margin:28px 0 6px' }, 'כללים למבחן אחד'),
       h('p', { class: 'small' }, 'כללים ששמרת „רק למבחן הזה”. הם חלים רק על המבחן שלהם.'),
       exs.map(e => h('div', { class: 'box', style: 'margin-top:10px' }, h('h3', {}, h('a', { href: '#exam-' + e.id }, e.title || 'מבחן')),
@@ -199,7 +199,13 @@ async function vRules() {
   const ta = h('textarea', { id: 'newRule', rows: 3, placeholder: 'למשל: על חוסר ביחידות מידה לא מורידים נקודות' });
   set(main,
     h('h1', {}, 'הכללים שלי'),
-    h('p', { class: 'lead' }, 'Claude בודק לפי הכללים שבסקיל שלך, ועוד לפי הכללים שכאן. כלל חל על מבחנים שייבדקו מעכשיו. מבחנים שכבר נבדקו לא משתנים.'),
+    h('p', { class: 'lead' }, 'כל מה ש־Claude בודק לפיו, במקום אחד.'),
+    h('details', { class: 'box explain' }, h('summary', {}, h('b', {}, 'מה ההבדל בין הסקיל, הכללים שלי ותיקון במחוון?')),
+      h('dl', {},
+        h('dt', {}, 'הסקיל'), h('dd', {}, 'ההוראות הקבועות של Claude לבדיקת מבחנים, עם כל הכללים שקבעת לאורך הזמן. הוא עובד גם בשיחות רגילות עם Claude, לא רק כאן. חל על כל מבחן.'),
+        h('dt', {}, 'הכללים שלי'), h('dd', {}, 'כללים שהוספת כאן ועוד לא נכנסו לסקיל. חלים על כל המבחנים מעכשיו.'),
+        h('dt', {}, 'כללים למבחן אחד'), h('dd', {}, 'תיקון או הבהרה במחוון של מבחן מסוים, למשל ניקוד של סעיף או עוד תשובה נכונה. חלים רק על המבחן ההוא.'),
+        h('dt', {}, 'ומה עושים בפועל?'), h('dd', {}, 'לא צריך לבחור מראש. במבחן, כשמשהו לא נכון, כותבים ל־Claude ב„משהו לא נכון בשאלה…”. הוא מתקן ושואל על מי זה חל, ושומר במקום הנכון. מבחנים שנבדקו ועוד לא פתחת מתעדכנים לבד, ומבחנים שעוד לא נבדקו נבדקים לפי התיקונים שלך.'))),
     sugBox,
     h('div', { class: 'box', style: 'margin-top:18px' }, h('h3', {}, 'להוסיף כלל במילים שלך'),
       h('p', { class: 'small' }, 'כותבים כמו שהיית מסבירה למורה אחרת. אפשר לכתוב גם מתי זה חל, למשל: „בשאלות חדו״א, על שכחת תחום הגדרה מורידים 2%”.'),

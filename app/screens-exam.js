@@ -3,7 +3,9 @@
 /* ------------------------------------------------------------ screen: my exams */
 async function vExams() {
   const main = VIEW;
-  const exams = (await list(path('exams'))).sort((a, b) => (b.created || 0) - (a.created || 0));
+  const everything = (await list(path('exams'))).sort((a, b) => (b.created || 0) - (a.created || 0));
+  for (const e of everything.filter(e => e.deleted && trashOld(e.deleted))) await purgeExam(e.id).catch(soft());
+  const exams = everything.filter(e => !e.deleted), gone = everything.filter(e => e.deleted && !trashOld(e.deleted));
   const counts = await Promise.all(exams.map(e => list(path('exams', e.id, 'students')).catch(soft([]))));
   const cards = exams.map((e, i) => {
     const st = counts[i], wait = st.filter(s => s.status === 'review').length, ok = st.filter(s => s.status === 'approved').length;
@@ -17,15 +19,49 @@ async function vExams() {
       h('div', { class: 'status' }, h('span', { class: 'dot' }), text),
       h('a', { class: 'btn', href: '#' + to }, btn));
   });
+  const waitAll = counts.reduce((n, st) => n + st.filter(s => s.status === 'review').length, 0);
+  const binBox = !gone.length ? null : h('details', { class: 'more', style: 'margin-top:28px' },
+    h('summary', { class: 'small' }, `מבחנים שנמחקו (${gone.length}): אפשר להחזיר עד 30 יום`),
+    h('div', { class: 'slist', style: 'margin-top:8px' }, gone.map(e => h('div', { class: 'srow binrow' },
+      h('span', { class: 'nm' }, e.title || 'מבחן'), h('span', { class: 'nt' }, 'נמחק ב־' + new Date(e.deleted).toLocaleDateString('he-IL')),
+      h('button', { class: 'btn sec mini', onclick: async ev => { ev.target.disabled = true; await patch(path('exams', e.id), { deleted: null }); toast('✓ המבחן חזר'); route(); } }, 'להחזיר')))));
   set(main,
     h('div', { class: 'top' },
-      h('div', {}, h('p', { class: 'hello' }, hello()[0] + ' ', h('span', { class: 'wave' }, hello()[1])), h('h1', {}, 'המבחנים שלך'), h('p', { class: 'lead' }, 'כל מבחן אומר לך מה השלב הבא. לחצי על הכפתור בכרטיס.')),
+      h('div', {}, h('p', { class: 'hello' }, hello()[0] + ' ', h('span', { class: 'wave' }, hello()[1])), h('h1', {}, 'המבחנים שלך'),
+        h('p', { class: 'lead' }, waitAll ? `היום מחכים לך ${waitAll === 1 ? 'מבחן אחד' : waitAll + ' מבחנים'} לאישור. הכרטיס של המבחן מראה איפה.` : 'כל מבחן אומר לך מה השלב הבא. לחצי על הכפתור בכרטיס.')),
       h('a', { class: 'btn', href: '#new' }, '+ מבחן חדש')),
     cards.length ? h('div', { class: 'cards' }, cards)
       : h('div', { class: 'box', style: 'text-align:center' }, emptyArt(), h('h2', {}, 'עוד אין כאן מבחנים'), h('p', { class: 'lead' }, 'מתחילים ב„מבחן חדש”: מעלים את המחוון, Claude קורא אותו ומסביר איך הבין, ואחר כך מעלים את המבחנים הסרוקים.')),
-    h('p', { class: 'small', id: 'usage' }));
+    binBox, h('p', { class: 'small', id: 'usage' }));
+  newsCard(exams, counts);
   oldMathRules();
   if (A.assets) A.assets.list().then(r => { const mb = (r?.usage?.bytes ?? r?.usage?.usedBytes); if (mb != null && $('usage')) $('usage').textContent = `נפח תמונות שמור: ${Math.round(mb / 1048576)} MB`; }).catch(soft());
+}
+
+/* What changed in the update of 20.12, said once on the home screen: the new rules on the page, and the papers she
+ * checked before it that got marks for points lost with none (their grades did not change). */
+const NEWS = 'v2612';
+async function newsCard(exams, counts) {
+  const main = VIEW;
+  const ui = await getDoc(path('settings', 'ui')).catch(soft(null));
+  if (ui?.news === NEWS || !main.isConnected || !main.querySelector('.top')) return;
+  const fixed = exams.flatMap((e, i) => counts[i].filter(s => s.fixedOld && (s.status === 'review' || s.status === 'approved')).map(s => ({ e, s })));
+  const done = async () => { box.remove(); const u = (await getDoc(path('settings', 'ui')).catch(soft(null))) || {}; await put(path('settings', 'ui'), { ...u, news: NEWS }); };
+  const box = h('div', { class: 'box news' },
+    h('h2', {}, 'מה חדש בבודקת'),
+    h('ul', { class: 'newsl' },
+      h('li', {}, h('b', {}, 'כל נקודה שירדה מסומנת על הדף במספר'), ' (①, ②…), ובשוליים, ליד המספר, כתוב למה. אין יותר הורדה בלי סימון.'),
+      h('li', {}, h('b', {}, 'סימון במסגרת כתומה מקווקוות'), ' בודקת הוסיפה לבד, כי ירדו שם נקודות בלי סימון. גררי אותו למקום הנכון, או לחצי עליו ו„הוא במקום הנכון”.'),
+      h('li', {}, h('b', {}, 'אי אפשר לאשר מבחן עם הורדה בלי הסבר.'), ' כפתור האישור לוקח אותך ישר אליה.'),
+      h('li', {}, h('b', {}, 'Claude בודק שני מבחנים קדימה'), ' בזמן שאת עוברת על מבחן, ולומד מהתיקונים שלך במבחנים שכבר ראית.'),
+      h('li', {}, h('b', {}, 'משהו לא נכון בשאלה?'), ' כותבים ל־Claude בשדה אחד מתחת לשאלה, ובוחרים אם זה חל על כל המבחנים, רק על המבחן הזה או רק על התלמיד הזה.'),
+      h('li', {}, h('b', {}, 'מחקת בטעות?'), ' מבחן שנמחק אפשר להחזיר עד 30 יום, מתחתית המסך.')),
+    fixed.length ? h('div', { class: 'msg warn', style: 'margin-top:12px' },
+      h('p', { style: 'margin:0 0 6px' }, `במבחנים שכבר בדקת היו נקודות שירדו בלי סימון. הוספתי להם סימונים (${fixed.length === 1 ? 'במבחן אחד' : 'ב־' + fixed.length + ' מבחנים'}). הציונים לא השתנו. כדאי לפתוח כל אחד ולבדוק שהסימונים הכתומים במקום הנכון:`),
+      h('div', { class: 'row' }, fixed.map(x => h('a', { class: 'btn sec mini', href: `#paper-${x.e.id}-${x.s.id}` }, x.s.name || 'בלי שם', x.s.status === 'approved' ? ' ✓' : ''))),
+      fixed.some(x => x.s.status === 'approved') ? h('p', { class: 'small', style: 'margin:8px 0 0' }, '✓ = מבחן שכבר אישרת. אם כבר הורדת ממנו PDF, אפשר להוריד אותו שוב עם הסימונים החדשים.') : null) : null,
+    h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: done }, 'הבנתי')));
+  main.querySelector('.top').after(box);
 }
 
 /* Her saved rules on how to write formulas in the notes (they piled up, one per correction) are replaced by one

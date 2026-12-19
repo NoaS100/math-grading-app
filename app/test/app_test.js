@@ -33,6 +33,8 @@ const step = m => console.log('▶', m);
   await p.waitForFunction(() => !window.__R.running && window.__calls.filter(c => c.kind === 'grade').length >= 6, null, { timeout: 120000 });
   await p.waitForTimeout(500); await shot('4-pilot-done');
   console.log('calls', JSON.stringify(await p.evaluate(() => window.__calls.map(c => `${c.kind}:${c.images}img:${c.len}ch`))));
+  // this test checks "check all the rest" and a usage limit midway: rolling grading (two ahead) is off here
+  await p.evaluate(() => { for (const [k, v] of window.__store) if (/\/exams\/[^/]+$/.test(k)) window.__dbSet(k, { ...v, rolling: false }); });
   step('open first paper'); await p.click('.stu >> nth=0'); await p.waitForSelector('.pg canvas', { timeout: 60000 }); await p.waitForTimeout(800); await shot('5-paper');
   const grade = () => p.textContent('.rvbar .gr strong');
   console.log('grade shown', await grade());
@@ -90,14 +92,20 @@ const step = m => console.log('▶', m);
   await shot('6b-reply');
   await p.click('.answer .lnk >> text=סגירה');
   step('feedback to Claude on a whole question'); await p.click('.qfb summary >> nth=0'); await p.fill('.qfb textarea >> nth=0', 'בסעיף הראשון אין ניקוד'); await p.locator('.qfb >> text=שליחה ל־Claude').first().click();
-  await p.waitForSelector('text=לשמור את זה ככלל', { timeout: 20000 }); await p.click('text=כן, לכל המבחנים'); await p.waitForSelector('text=נשמר ב„הכללים שלי”');
+  await p.waitForSelector('text=על מי זה חל', { timeout: 20000 }); await p.click('.answer button:has-text("על כל המבחנים")'); await p.waitForSelector('text=נשמר ב„הכללים שלי”');
   console.log('grade after feedback', await grade());
   step('scroll: panel stays with its page'); await p.evaluate(() => window.scrollTo(0, document.querySelectorAll('.prow')[1]?.offsetTop + 300 || 0)); await p.waitForTimeout(300);
   await p.screenshot({ path: OUT + '6c-scrolled.png' });
   step('download'); await p.click('.dl summary'); await p.click('text=המבחן המתוקן (לתלמיד)'); await p.waitForFunction(() => window.__dl.length >= 1, null, { timeout: 60000 });
   const pdf = await p.evaluate(async () => Array.from(new Uint8Array(await window.__dl[0].data.arrayBuffer()))); fs.writeFileSync(OUT + 'paper.pdf', Buffer.from(pdf));
   console.log('download', await p.evaluate(() => window.__dl[0].filename + ' ' + window.__dl[0].size));
-  step('approve'); await p.click('text=✓ אישור המבחן'); await p.waitForSelector('text=המבחן אושר', { timeout: 10000 }); await p.waitForTimeout(1500);
+  step('approve');
+  // a deduction with no reason holds the approval: the button takes her to it, she writes the reason
+  for (let k = 0; k < 10 && await p.$('.rvbar button:has-text("בלי הסבר")'); k++) {
+    await p.click('.rvbar button:has-text("בלי הסבר")'); await p.waitForSelector('.card.on textarea[data-f="why"]', { timeout: 5000 });
+    await p.fill('.card.on textarea[data-f="why"]', 'חסר נימוק בחישוב'); await p.keyboard.press('Tab'); await p.waitForTimeout(400);
+  }
+  await p.click('text=✓ אישור המבחן'); await p.waitForSelector('text=המבחן אושר', { timeout: 10000 }); await p.waitForTimeout(1500);
   console.log('after approve url', p.url());
   step('rest of class, with a usage limit midway');
   await p.evaluate(() => { location.hash = 'exams'; }); await p.waitForSelector('.exam'); await shot('7-home');
@@ -113,6 +121,7 @@ const step = m => console.log('▶', m);
   const gradeOf = () => p.textContent('.rvbar .gr strong');
   await p.waitForSelector('text=בדיקה חוזרת: לוודא'); await shot('12-recheck');
   const c1 = await p.evaluate(() => window.__calls.length);
+  await p.evaluate(() => document.querySelectorAll('details.recheck').forEach(d => { d.open = true; }));
   await p.click('button:has-text("להשוות בין המבחנים")'); await p.waitForFunction(() => !window.__R.running && document.querySelector('.recheck'), null, { timeout: 60000 }); await p.waitForTimeout(500);
   console.log('compare calls:', await p.evaluate(n => window.__calls.slice(n).map(c => c.kind + ':' + c.images + 'img').join(','), c1));
   console.log('box:', (await p.textContent('.recheck')).slice(0, 200));
@@ -153,7 +162,7 @@ const step = m => console.log('▶', m);
   await file('input[accept=".docx,.txt,.md"]', 'rubric.docx', 'מחוון חדש.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   await p.waitForFunction(n => window.__calls.length > n && document.querySelector("h1")?.textContent.includes("כך Claude הבין"), c0, { timeout: 30000 }); await p.waitForTimeout(500);
   console.log('after replace: last call', await p.evaluate(() => window.__calls.at(-1).kind), '| fix kept:', await p.inputValue('.box textarea'));
-  await p.click('text=הכל נכון, אפשר להתחיל'); await p.waitForSelector('text=מבחנים סרוקים'); console.log('exam back to ready; papers:', await p.$$eval('.stu', x => x.length));
+  await p.click('text=הכל נכון, אפשר להתחיל'); await p.waitForSelector('.students'); console.log('exam back to ready; papers:', await p.$$eval('.stu', x => x.length));
   step('rules'); await p.click('nav >> text=הכללים שלי'); await p.waitForSelector('.rule'); await shot('10-rules');
   step('rules: Claude suggests rules from her corrections');
   await p.click('text=לחפש עכשיו בכל המבחנים'); await p.waitForSelector('.sitem', { timeout: 15000 });

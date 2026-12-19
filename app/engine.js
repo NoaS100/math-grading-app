@@ -280,7 +280,7 @@ In "questions", list each answered question's pages in READING order (follow "ה
 };
 
 /* 3. Grade one question. */
-G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement }) {
+G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay }) {
   const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, page ${v.page}, ${v.y0 < 1 ? 'top' : 'bottom'} part of the page`).join('\n');
   return `You grade one question of a scanned Hebrew high school math exam for a teacher in Israel.
 Grade exactly as the teacher's rules and the rubric say. Write every text for the student in Hebrew,
@@ -317,6 +317,13 @@ ${rubric.log ? 'יומן החלטות:\n' + rubric.log : ''}
 ${statement ? `
 QUESTION ${q} AS GIVEN IN THE EXAM:
 ${statement}
+` : ''}${herWay ? `
+HOW THE TEACHER CORRECTED QUESTION ${q} ON PAPERS OF THIS EXAM SHE ALREADY WENT OVER (her own changes to the
+grading; the same mistake gets the same treatment here: the same deduction, the same decision, the same kind of
+explanation. Her explicit rules above come first; this comes before your own judgment):
+<her_corrections>
+${herWay}
+</her_corrections>
 ` : ''}
 TASK: grade question ${q} of this paper (${studentLabel}). The question is worth ${fmt(points)} points of the exam;
 all scores are percent OF THIS QUESTION (its rubric weights add up to 100).
@@ -341,7 +348,7 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
               "why":"Hebrew, for the student: the verdict and why; the correct answer if wrong"}]} ],
  "marks": [
    {"kind":"ok","img":1,"part":"א(1)","pct":15,"box":[x1,y1,x2,y2]},
-   {"kind":"deduct","img":2,"part":"ג","step":0,"amount":6,"box":[x1,y1,x2,y2],"fix":"the correct form","fixDir":"ltr"},
+   {"kind":"deduct","img":2,"part":"ג","step":0,"amount":6,"box":[x1,y1,x2,y2],"fix":"the correct form","fixDir":"ltr","why":"Hebrew, for the student: why these points were taken"},
    {"kind":"note","img":2,"part":"ד","box":[x1,y1,x2,y2],"fix":"short Hebrew note","fixDir":"rtl"},
    {"kind":"unclear","img":1,"part":"ב","box":[x1,y1,x2,y2],"fix":"? פוענח כ: …","fixDir":"rtl"} ],
  "pageNotes": [ {"img":1,"y":640,"text":"Hebrew note for the margin that belongs to no step"} ],
@@ -360,7 +367,10 @@ Rules for the JSON:
 - "ok": one per part that earns marks, box = the line that earns them (its final answer); "pct" = what the
   part earned.
 - "deduct": one per deduction; "step" = index of the step inside its part; "amount" = percent deducted (the
-  step's score already reflects it); "fix" = the correct form, short; "fixDir" "ltr" for math, "rtl" for Hebrew.
+  step's score already reflects it); "fix" = the correct form, short; "fixDir" "ltr" for math, "rtl" for Hebrew;
+  "why" = one short Hebrew sentence for the student: why these points were taken (it shows in the margin beside
+  the deduction's number). EVERY point a step lost has a "deduct" mark with its "why" (the teacher's rule: no
+  deduction without a mark and a reason); a part left empty gets one "deduct" on its place, "why": "הסעיף לא נפתר".
   Write math in "fix" in this linear form; the app sets it as in Word: a fraction a/b, with parentheses around
   a longer numerator or denominator (x+1)/(x−1); powers x^2, e^(x+1); indices a_n, a_(n+1); roots √x, √(x+1);
   integrals ∫_(0)^(2) f(x)dx. Use − × · ± ≈ ≤ ≥. No Hebrew inside a formula.
@@ -693,6 +703,7 @@ G.tidy = function (res, heightOf) {
     const nb = [x0, y0, x0 + w, y0 + hh].map(Math.round);
     if (nb.some((v, i) => v !== m.box[i])) { m.box = nb; changed = true; }
   }
+  if (G.normalize(res)) changed = true;     // every lost point shows on the page
   return changed;
 };
 
@@ -725,6 +736,75 @@ G.markFor = function (res, part, step, amount, why, extra) {
   const s = p.steps?.[step ?? 0]; if (s && why) s.why = why;
   return m;
 };
+/* ONE RULE for every result, applied on every save (her wish: never a deduction without a mark, never without a reason).
+ * The scores are the truth (with her decisions); the deduction marks are made to show exactly what each part lost:
+ * - a part lost more than its marks show → a mark for the rest, at the part's place (auto: she may move it)
+ * - its marks show more than it lost → the marks shrink (the auto ones first); a mark at 0 becomes a note
+ * Returns true if anything changed. */
+G.normalize = function (res) {
+  if (!res || !Array.isArray(res.parts)) return false;
+  let changed = false;
+  res.marks = (res.marks || []).filter(m => m && typeof m === 'object');
+  const sc = G.score(res);
+  for (const p of res.parts) {
+    const eff = sc.parts.find(x => x.part === p.part); if (!eff) continue;
+    const lost = Math.max(0, eff.max - eff.got);
+    const ds = res.marks.filter(m => m.part === p.part && m.kind === 'deduct');
+    const gap = Math.round((lost - ds.reduce((a, m) => a + (+m.amount || 0), 0)) * 2) / 2;
+    if (gap >= 0.5) {
+      // the missing points go to the steps that lost them and have no mark for them; a step never shows more than it is worth
+      let left = gap;
+      eff.steps.forEach((st, k) => {
+        if (left < 0.5) return;
+        const need = Math.max(0, (+st.weight || 0) - (+st.score || 0) - ds.filter(m => (m.step ?? 0) === k).reduce((a, m) => a + (+m.amount || 0), 0));
+        const t = Math.min(left, Math.round(need * 2) / 2); if (t < 0.5) return;
+        const twin = ds.find(m => m.auto && (m.step ?? 0) === k);
+        if (twin) twin.amount = (+twin.amount || 0) + t; else G.markFor(res, p.part, k, t, null, { auto: true });
+        left -= t;
+      });
+      if (left >= 0.5) {      // the part's marks sit on other steps (a mark on the first step for the whole part): one more on the part
+        const k = Math.max(0, eff.steps.findIndex(st => (+st.score || 0) < (+st.weight || 0)));
+        const twin = ds.find(m => m.auto && (m.step ?? 0) === k);
+        if (twin) twin.amount = (+twin.amount || 0) + left; else G.markFor(res, p.part, k, left, null, { auto: true });
+      }
+      changed = true;
+    } else if (gap <= -0.5) {
+      let over = -gap;
+      const order = [...ds].sort((a, b) => (!!b.auto - !!a.auto) || (!!b.fromCheck - !!a.fromCheck));
+      for (const m of order) {
+        if (over <= 0) break;
+        const t = Math.min(over, +m.amount || 0); if (!t) continue;
+        m.amount = (+m.amount || 0) - t; over -= t;
+        if (!m.amount) { if (m.auto) res.marks.splice(res.marks.indexOf(m), 1); else { m.kind = 'note'; delete m.amount; } }
+      }
+      changed = true;
+    }
+  }
+  return changed;
+};
+const SAYS_RIGHT = /^\s*(נכון|תשובה נכונה)[.!]?\s*$/;
+/* the reason a deduction shows in the margin: its own, else the explanation of the step that lost the points */
+G.reasonOf = function (res, m) {
+  if (m?.why && String(m.why).trim()) return String(m.why).trim();
+  const p = (res.parts || []).find(x => x.part === m?.part); if (!p) return '';
+  const lostSteps = (p.steps || []).map((st, k) => ({ st, k })).filter(x => (+x.st.score || 0) < (+x.st.weight || 0));
+  const own = p.steps?.[m.step ?? 0];
+  const cands = [...(lostSteps.some(x => x.k === (m.step ?? 0)) ? [own] : []), ...lostSteps.map(x => x.st)];
+  for (const st of cands) if (st?.why && String(st.why).trim() && !SAYS_RIGHT.test(st.why) && !/^\s*נכון[,.]/.test(st.why)) return String(st.why).trim();
+  if (m.fixDir === 'rtl' && m.fix && /[\u0590-\u05FF]/.test(m.fix)) return m.fix;
+  return '';
+};
+/* deductions with no reason anywhere: she writes one before approving */
+G.noReason = function (res) {
+  return (res?.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.kind === 'deduct' && +x.m.amount > 0 && !G.reasonOf(res, x.m));
+};
+/* the numbers of a question's deductions, in reading order (page, then top to bottom): ① on the page, ① in the margin */
+G.deductNums = function (res) {
+  const ds = (res?.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.kind === 'deduct' && +x.m.amount > 0)
+    .sort((a, b) => (a.m.page || 0) - (b.m.page || 0) || (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0));
+  return new Map(ds.map((x, k) => [x.i, k + 1]));
+};
+G.circled = n => n >= 1 && n <= 20 ? String.fromCharCode(0x245F + n) : `(${n})`;
 G.applyDecision = function (res, d) {
   const p = (res.parts || []).find(x => x.part === d.part), st = p?.steps?.[d.step ?? 0];
   if (!st) return;
@@ -736,7 +816,7 @@ G.applyDecision = function (res, d) {
   if (!o) { for (const m of ms) { m.kind = m.kind0; m.amount = m.amount0; } return; }
   const target = Math.max(0, Math.round(((+st.weight || 0) - (+o.score || 0)) * 2) / 2);
   if (!ms.length) {
-    if (target > 0) G.markFor(res, d.part, step, target, null, { why: o.label || '', fromDecision: true });
+    if (target > 0) G.markFor(res, d.part, step, target, null, { fromDecision: true });
     return;
   }
   const sum0 = ms.reduce((a, m) => a + m.amount0, 0);
@@ -756,9 +836,17 @@ G.applyDecision = function (res, d) {
 /* the text beside a part in the margin: the steps that lost points, and every step she put a mark on herself
  * (her text there must show, also with no deduction); nothing of that kind → the first explanation, or "נכון." */
 G.marginLines = function (res, p) {
-  const hers = new Set((res.marks || []).filter(m => m.edited && m.kind !== 'ok' && m.part === p.part).map(m => +(m.step ?? 0)));
-  const wrong = p.steps.filter((s, j) => s.score < s.weight || hers.has(j)).map(s => s.why).filter(Boolean);
-  return wrong.length ? [...new Set(wrong)] : [p.steps.map(s => s.why).filter(Boolean)[0] || 'נכון.'];
+  const nums = G.deductNums(res);
+  const ds = (res.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.part === p.part && nums.has(x.i)).sort((a, b) => nums.get(a.i) - nums.get(b.i));
+  const lines = ds.map(x => `${G.circled(nums.get(x.i))} −${fmt(x.m.amount)}%: ${G.reasonOf(res, x.m) || '…'}`);
+  // her own text on a mark with no deduction (a note she wrote) shows too
+  for (const m of res.marks || []) if (m.part === p.part && m.edited && m.why && !(m.kind === 'deduct' && +m.amount > 0)) lines.push(String(m.why));
+  const hers = new Set((res.marks || []).filter(m => m.edited && m.kind !== 'ok' && m.part === p.part && !m.why).map(m => +(m.step ?? 0)));
+  if (!ds.length) {
+    const wrong = p.steps.filter((s, j) => s.score < s.weight || hers.has(j)).map(s => s.why).filter(Boolean);
+    lines.push(...(wrong.length ? wrong : (lines.length ? [] : [p.steps.map(s => s.why).filter(Boolean)[0] || 'נכון.'])));
+  }
+  return [...new Set(lines)];
 };
 G.keepHerMarks = function (before, after, except) {
   after.marks = after.marks || []; let n = 0;
@@ -1156,7 +1244,7 @@ G.render = function (page, pageNo, ress, opts = {}) {
   const font = (s, b) => `${b ? 700 : 500} ${s * U}px ${FONT}`;
   const tw = (t, s, b) => { x.font = font(s, b); return x.measureText(t).width / U; };
   const all = [];
-  for (const res of ress) { const sc = G.score(res); (res.marks || []).forEach((m, i) => { if (m.page === pageNo && Array.isArray(m.box)) all.push({ m, key: `${res.q}:${i}`, got: sc.parts.find(p => p.part === m.part)?.got }); }); }
+  for (const res of ress) { const sc = G.score(res), nums = G.deductNums(res); (res.marks || []).forEach((m, i) => { if (m.page === pageNo && Array.isArray(m.box)) all.push({ m, key: `${res.q}:${i}`, got: sc.parts.find(p => p.part === m.part)?.got, num: nums.get(i) }); }); }
   const boxes = all.filter(a => a.m.kind !== 'ok').map(a => a.m.box);
   const held = new Map();
   for (const { m, key } of all) for (const kind of ['fix', 'amt', 'ok']) {
@@ -1211,7 +1299,7 @@ G.render = function (page, pageNo, ress, opts = {}) {
   }
   const join = rs => rs.filter(Boolean).reduce((a, r) => [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])]);
 
-  for (const { m, key, got } of all) {
+  for (const { m, key, got, num } of all) {
     const rs = [];
     if (m.kind === 'ok') { if (got === 0) continue; rs.push(label(`✓ ${fmt(got ?? m.pct)}%`, 30, GREEN, m.box, { bold: 1, bg: false, ck: key + '|ok' })); }
     else {
@@ -1219,8 +1307,9 @@ G.render = function (page, pageNo, ress, opts = {}) {
       rect(m.box, col); rs.push(m.box);
       let fr = null;
       if (m.fix) { fr = label(m.fix, m.fixDir === 'rtl' ? 17 : 19, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl', math: m.fixDir !== 'rtl' && G.isMath(m.fix), arrow: 1, far: 1, ck: key + '|fix' }); rs.push(fr); }
-      if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`−${fmt(m.amount)}%`, 24, RED, m.box, { bold: 1, bg: false, ring: 1, ck: key + '|amt' }));   // no circle until she chooses an amount
+      if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`${num ? G.circled(num) + ' ' : ''}−${fmt(m.amount)}%`, 24, RED, m.box, { bold: 1, bg: false, ring: 1, ck: key + '|amt' }));   // no circle until she chooses an amount
     }
+    if (m.auto && opts.review) { const [p0, p1] = P(m.box[0] - 12, m.box[1] - 12); x.strokeStyle = ORANGE; x.lineWidth = 2 * U; x.setLineDash([6 * U, 5 * U]); x.strokeRect(p0, p1, (m.box[2] - m.box[0] + 24) * U, (m.box[3] - m.box[1] + 24) * U); x.setLineDash([]); }
     const r = join(rs); layout.push({ key, rect: r });
     if (opts.sel === key) { const [p0, p1] = P(r[0] - 12, r[1] - 12); x.strokeStyle = 'rgba(31,95,191,.85)'; x.lineWidth = 3 * U; x.setLineDash([8 * U, 6 * U]); x.strokeRect(p0, p1, (r[2] - r[0] + 24) * U, (r[3] - r[1] + 24) * U); x.setLineDash([]); }
   }

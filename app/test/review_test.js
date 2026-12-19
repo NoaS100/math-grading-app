@@ -246,8 +246,9 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
 
     // 8. how the paper counts: every track of the exam, an accommodation (also 2 questions), then back
     {
+      if (await p.$('.rvbar .trkmini')) { await p.click('.rvbar .trkmini'); await W(150); }   // folded into one link unless she must choose
       const n = await p.$$eval('.rvbar .trk button.opt', b => b.length);
-      for (let o = 0; o < n; o++) { await p.click(`.rvbar .trk button.opt >> nth=${o}`); await W(100); await check(tag + ' · track ' + o, sid); }
+      for (let o = 0; o < n; o++) { if (await p.$(".rvbar .trkmini")) { await p.click(".rvbar .trkmini"); await W(150); } await p.click(`.rvbar .trk button.opt >> nth=${o}`); await W(100); await check(tag + ' · track ' + o, sid); }
       if (await p.$('.rvbar .trk input[type=number]')) {
         await p.fill('.rvbar .trk input[type=number]', '2'); await p.press('.rvbar .trk input[type=number]', 'Tab'); await W(100);
         const st = await saved(sid); await W(600); const st2 = await saved(sid);
@@ -273,6 +274,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
           else if (a === 'undo' && await p.$eval(undoBtn, b => !b.disabled)) await p.click(undoBtn);
           else if (a === 'drag' && await p.$('.bx')) await drag('.bx', rnd(80) - 40, rnd(80) - 40);
           else if (a === 'fix' && await p.$('.card.on .ed > input')) { await p.fill('.card.on .ed > input', 'y = ' + j); await p.press('.card.on .ed > input', 'Tab'); }
+          else if (a === 'track' && await p.$('.rvbar .trkmini')) await p.click('.rvbar .trkmini');
           else if (a === 'track') await p.click(`.rvbar .trk button >> nth=${rnd(await p.$$eval('.rvbar .trk button', b => b.length))}`);
         } catch (e) { bad(tag, `random action ${a} failed: ${e.message.split('\n')[0]}`); }
         await W(40);
@@ -517,7 +519,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     const b1 = await saved(sb);
     await open(sb);
     await p.click('details.more summary'); await W(200);
-    const R_ = p.locator('details.more button.sec');   // its text changes to "בטוח? לחצי שוב" after the first click
+    const R_ = p.locator('details.more button.sec').first();   // its text changes to "בטוח? לחצי שוב" after the first click
     if (!/החלפת הסריקה/.test(await R_.textContent())) bad(tag, 'no button for a new scan');
     await R_.click(); await W(150);
     const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null), R_.click()]);
@@ -674,17 +676,13 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       await edit(sid, new Function('d', `const st = d.results[${pick.q}].parts.find(x => x.part === ${JSON.stringify(pick.part)}).steps[${pick.step}]; st.score = Math.max(0, st.score - 2);
         d.findings = [...d.findings, { id: 'zs2', source: 'compare', state: 'fixed', at: Date.now(), q: ${pick.q}, part: ${JSON.stringify(pick.part)}, what: 'ישן', change: { type: 'score', step: ${pick.step}, score: 0, from: 2 } }];`));
       await reopen(sid);
-      const LB = '.rvbar button:has-text("בלי סימון")';
-      if (!await p.$(LB)) bad(tag, 'points lost with no mark: nothing in the bar');
-      else {
-        await p.click(LB); await W(900);
-        if (!await p.$('.pend.lost')) bad(tag, 'the bar button did not lead to the card');
-        if (process.env.SHOTS) await p.locator('.pend.lost').first().screenshot({ path: process.env.SHOTS + 'lost.png' });
-        await p.click('.pend.lost button:has-text("להוסיף סימון") >> nth=0'); await W(1200);
-        if (await p.$(LB)) bad(tag, 'after adding the mark the bar still shows points with no mark');
-        const r = (await saved(sid)).results[pick.q];
-        if (!(r.marks || []).some(m => m.edited && m.amount === 2 && m.part === pick.part)) bad(tag, 'no −2% mark was added');
-      }
+      // now: the lost points get a mark by themselves (dashed, "added by itself"), with a reason, and the grade stays
+      await W(800);
+      { const r = (await saved(sid)).results[pick.q];
+        const am = (r.marks || []).filter(m => m.auto && m.kind === 'deduct' && m.part === pick.part);
+        if (!am.some(m => m.amount >= 2)) bad(tag, 'points lost with no mark got no mark by themselves: ' + JSON.stringify(am));
+        if (!await p.$('.card.auto')) bad(tag, 'the added mark is not shown as added by itself');
+        if (await p.$('.rvbar button:has-text("בלי הסבר")')) bad(tag, 'the added mark has no reason'); }
       // 3. the table and the bar show a paper changed after approval
       if (process.env.DBG) console.log('DBG 7', Date.now() % 100000);
       const g = await p.evaluate(() => +document.querySelector('.rvbar .gr strong').textContent);
@@ -709,14 +707,16 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     if ((await p.$$eval('.xsteps li', l => l.length)) !== 5) bad(tag, 'the exam page has no 5 steps');
     if (!await p.$('.xsteps li.now')) bad(tag, 'no step is marked as now');
     if (await p.$eval('details.upfold', d => d.open)) bad(tag, 'the upload box is still open after the papers are in');
-    if (!/מה מחכה לך/.test(await p.textContent('main'))) bad(tag, 'no "what waits for you" list');
+    if (!await p.$('.sgroup.g-mine')) bad(tag, 'no "waiting for you" group in the student list');
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'exam-steps.png' });
     // 6. a cut-off call to Claude during the second look: a pause that keeps what was done, not a failure
     if (process.env.DBG) console.log('DBG 2', Date.now() % 100000);
+    await p.waitForFunction(() => !window.__R.running, null, { timeout: 120000 });   // rolling grading may be on its way
     const MORE = 'button:has-text("בדיקת כל השאר")';      // a paper scanned again in an earlier section waits to be graded
     if (await p.$(MORE)) { await p.click(MORE); await p.waitForFunction(() => !window.__R.running, null, { timeout: 120000 }); await W(800); }
     await p.evaluate(() => { window.__cut = window.__calls.length + 1; });
     const CMP = 'button:has-text("להשוות בין המבחנים")';
+    await p.evaluate(() => document.querySelectorAll('details.recheck').forEach(d => { d.open = true; }));
     if (await p.$(CMP)) {
       await p.click(CMP); await p.waitForFunction(() => !window.__R.running, null, { timeout: 60000 }); await W(500);
       const t = await p.textContent('main');
@@ -750,6 +750,49 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     await p.evaluate(() => { location.hash = 'exams'; }); await W(300); await p.evaluate(() => { location.hash = 'students'; }); await W(2500);
     const pc = (await people()).find(x => x.id === c.pid);
     if (pc?.name !== 'שם מתוקן בבדיקה') bad(tag, 'a profile with one paper did not take the paper\'s corrected name: ' + pc?.name);
+    errCheck(tag);
+  }
+
+  if (sec('the bin: a deleted paper and exam come back; a paper moves to another exam; two windows')) {
+    const tag = 'bin';
+    const root = await p.evaluate(() => window.__A.root);
+    const sid = ids.sids[ids.sids.length - 1], before = await saved(sid);
+    const twice = async t => { const b = p.locator(`button:has-text("${t}")`).first(); await b.click(); await W(150); await p.locator('button:has-text("בטוח? לחצי שוב")').first().click(); };
+    await open(sid); await p.click('summary:has-text("עוד אפשרויות")'); await twice('מחיקת המבחן הזה');
+    await p.waitForSelector('.students', { timeout: 15000 }); await W(1500);
+    if (await p.evaluate(([r, e, s]) => window.__store.has(`${r}/exams/${e}/students/${s}`), [root, ids.eid, sid])) bad(tag, 'the deleted paper is still in the exam');
+    if (!await p.$('summary:has-text("שנמחקו")')) bad(tag, 'no bin on the exam page after deleting a paper');
+    else {
+      await p.click('summary:has-text("שנמחקו")'); await p.click('.binrow button:has-text("להחזיר")'); await W(1500);
+      const back = await saved(sid);
+      if (!back || back.status !== before.status || JSON.stringify(back.results) !== JSON.stringify(before.results)) bad(tag, 'the restored paper is not as it was');
+      if (back?.trashedAt) bad(tag, 'the restored paper still has its trash date');
+    }
+    // another exam to move to
+    const ex = await p.evaluate(([r, e]) => window.__store.get(`${r}/exams/${e}`), [root, ids.eid]);
+    await p.evaluate(([r, d]) => window.__dbSet(`${r}/exams/ex2`, d), [root, { ...ex, id: 'ex2', title: 'מבחן שני', created: Date.now() }]);
+    await p.evaluate(([r, t]) => window.__dbSet(`${r}/exams/ex2/files/rubric`, { text: t }), [root, 'מחוון']);
+    const msid = ids.sids[ids.sids.length - 2], m0 = await saved(msid);
+    await p.evaluate(() => { if (window.__R) window.__R.running = false; });
+    await open(msid); await p.click('summary:has-text("עוד אפשרויות")'); await p.click('button:has-text("זה מבחן אחר? להעביר")'); await W(400);
+    await p.selectOption('.more select', 'ex2'); await p.click('.more button:has-text("להעביר")'); await W(2000);
+    const moved = await p.evaluate(([r, s]) => window.__store.get(`${r}/exams/ex2/students/${s}`), [root, msid]);
+    if (!moved) bad(tag, 'the paper did not reach the other exam');
+    else { if (moved.status !== 'new' && moved.status !== 'running' && moved.status !== 'review') bad(tag, 'the moved paper is not checked again: ' + moved.status); if (moved.pid !== m0.pid || moved.name !== m0.name) bad(tag, 'the moved paper lost its student'); if ((moved.pages || []).length !== (m0.pages || []).length) bad(tag, 'the moved paper lost pages'); }
+    if (await p.evaluate(([r, e, s]) => window.__store.has(`${r}/exams/${e}/students/${s}`), [root, ids.eid, msid])) bad(tag, 'the moved paper is still in the old exam');
+    // the other exam deleted, then back from the home screen
+    await p.evaluate(() => { location.hash = 'exam-ex2'; }); await p.waitForSelector('.students', { timeout: 15000 }); await W(800);
+    await twice('מחיקת המבחן כולו'); await p.waitForSelector('.cards', { timeout: 15000 }); await W(800);
+    if (await p.$('.exam h3:has-text("מבחן שני")')) bad(tag, 'a deleted exam is still on the home screen');
+    if (!await p.$('summary:has-text("מבחנים שנמחקו")')) bad(tag, 'no bin on the home screen after deleting an exam');
+    else { await p.click('summary:has-text("מבחנים שנמחקו")'); await p.click('.binrow button:has-text("להחזיר")'); await W(1500); if (!await p.$('.exam h3:has-text("מבחן שני")')) bad(tag, 'the restored exam is not back'); }
+    // the second exam gets deleted again so the rest of the test sees one exam
+    await p.evaluate(([r]) => { for (const k of [...window.__store.keys()]) if (k.startsWith(`${r}/exams/ex2`)) window.__store.delete(k); }, [root]);
+    // two windows
+    // another window of the app says hello on the same channel (a second window of this test would have no mock)
+    await p.evaluate(() => { const c = new BroadcastChannel('bodeket'); c.postMessage('hi'); setTimeout(() => c.close(), 500); }); await W(800);
+    if (!await p.$('#twowin')) bad(tag, 'no warning with the app open in two windows');
+    await p.screenshot({ path: OUT + 'bin.png' });
     errCheck(tag);
   }
 
