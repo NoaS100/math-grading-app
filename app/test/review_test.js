@@ -575,6 +575,30 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     }
   } else console.log('  (axe-core not installed: skipped)');
 
+  step('old rules on writing formulas: offered once on the home screen, turned off in one click');
+  {
+    const tag = 'old math rules';
+    await p.evaluate(() => { const r = window.__A.root;
+      window.__dbSet(r + '/rules/zm1', { id: 'zm1', text: 'נוסחה ארוכה כותבים בשורה נפרדת בהערה, עם שבר כמו בוורד', on: true, created: 1 });
+      window.__dbSet(r + '/rules/zm2', { id: 'zm2', text: 'בכתיב של אינטגרל לשים את הגבולות מעל ומתחת לסימן', on: true, created: 2 });
+      window.__dbSet(r + '/rules/zm3', { id: 'zm3', text: 'על כתיבה לא נכונה של שבר בפתרון מורידים 5%', on: true, created: 3 });
+      localStorage.removeItem('bodeket-mathrules'); });
+    await p.evaluate(() => { location.hash = 'exams'; }); await W(1200);
+    const B = 'button:has-text("לכבות אותם")';
+    if (!await p.$(B)) bad(tag, 'no offer to turn off the old formula rules');
+    else {
+      const shown = await p.$$eval('.box details label', ls => ls.length);
+      if (shown !== 2) bad(tag, `the offer lists ${shown} rules, not the 2 on writing formulas`);
+      if (process.env.SHOTS) await p.locator('.box:has(button:has-text("לכבות אותם"))').screenshot({ path: process.env.SHOTS + 'oldmath.png' });
+      await p.click(B); await W(800);
+      const on = await p.evaluate(() => ['zm1', 'zm2', 'zm3'].map(k => window.__store.get(window.__A.root + '/rules/' + k)?.on));
+      if (JSON.stringify(on) !== '[false,false,true]') bad(tag, 'after the click the rules are ' + JSON.stringify(on) + ' (the deduction rule must stay on)');
+      await p.evaluate(() => { location.hash = 'new'; }); await W(400); await p.evaluate(() => { location.hash = 'exams'; }); await W(1000);
+      if (await p.$(B)) bad(tag, 'the offer came back after it was done');
+    }
+    errCheck(tag);
+  }
+
   step('a phone-sized window');
   await p.setViewportSize({ width: 390, height: 844 }); await open(ids.sids[0]); await check('phone · open', ids.sids[0]);
   await p.screenshot({ path: OUT + 'phone-top.png' });

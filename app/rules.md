@@ -487,7 +487,15 @@ the margin:
 - One note per rubric step, placed at about the height of that step on the page.
   Heading format: "<step name>: <verdict>. X% מתוך Y%", e.g.
   "סעיף ג: 0% מתוך 15%", "מציאת C2: נכון. 20% מתוך 20%".
-- Body: what is wrong, why, and the correct answer (formulas on their own line).
+- Body: what is wrong, why, and the correct answer.
+- **Math in comments, explanations and tips (the teacher's rule, 19.12.26):** a student who
+  reads Hebrew must recognize every math expression at once and read it right, as in a Word
+  equation: a fraction with the numerator over the denominator, a raised power, a lowered
+  index, a root over the whole expression, an integral with its limits. The expression sits
+  inside the Hebrew sentence and the Hebrew goes on right after it ("לכן eˣ = 1 ומכאן x = 0").
+  An expression is never cut: if it does not fit on the line, all of it moves to the next
+  line. Apart from that, no line break is needed before or after a formula. This one rule
+  replaces every earlier note on spacing, line breaks or notation of formulas in comments.
 - Addressed to the student, in natural Hebrew, at eye level, short sentences.
 - Gender-neutral where possible ("הסקת", "כתבת", "יש לסמן"); avoid imperatives that
   carry gender such as "שים לב".

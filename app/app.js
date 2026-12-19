@@ -163,7 +163,34 @@ async function vExams() {
     cards.length ? h('div', { class: 'cards' }, cards)
       : h('div', { class: 'box', style: 'text-align:center' }, emptyArt(), h('h2', {}, 'עוד אין כאן מבחנים'), h('p', { class: 'lead' }, 'מתחילים ב„מבחן חדש”: מעלים את המחוון, Claude קורא אותו ומסביר איך הבין, ואחר כך מעלים את המבחנים הסרוקים.')),
     h('p', { class: 'small', id: 'usage' }));
+  oldMathRules();
   if (A.assets) A.assets.list().then(r => { const mb = (r?.usage?.bytes ?? r?.usage?.usedBytes); if (mb != null && $('usage')) $('usage').textContent = `נפח תמונות שמור: ${Math.round(mb / 1048576)} MB`; }).catch(() => {});
+}
+
+/* Her saved rules on how to write formulas in the notes (they piled up, one per correction) are replaced by one
+ * rule in the skill: math inside the Hebrew sentence, as in Word. Offer once to turn the old ones off. */
+const looksLikeMathStyle = t => /כתיב|לכתוב|נכתב|כתיבה|להציג|מוצג|תצוגה|שורה|וורד|word|רווח|עיצוב/i.test(t)
+  && /נוסח|משווא|אינטגרל|שבר|חזק|אינדקס|שורש|מונה|מכנה|עילי|תחתי|מתמטי|\^|_|∫/.test(t)
+  && !/%|להוריד|מורידים|יורד|ניקוד|נקודות|ציון/.test(t);
+async function oldMathRules() {
+  if (localStorage.getItem('bodeket-mathrules') === 'done') return;
+  const rs = (await list(path('rules')).catch(() => [])).filter(r => r.on !== false && looksLikeMathStyle(r.text || ''));
+  if (!rs.length || !$('main') || !main.querySelector('.top')) return;
+  const picks = rs.map(r => ({ r, on: true }));
+  const box = h('div', { class: 'box', style: 'margin-bottom:18px' },
+    h('h3', {}, 'כללים ישנים על כתיבת נוסחאות'),
+    h('p', {}, `מצאתי ${rs.length === 1 ? 'כלל אחד' : rs.length + ' כללים'} שלך על איך לכתוב נוסחאות בהערות. מעכשיו יש במקומם כלל אחד: כל נוסחה כתובה כמו בוורד, בתוך המשפט בעברית, ועוברת שורה רק כשאין לה מקום. כדאי לכבות את הישנים, כדי שלא יסתרו אותו.`),
+    h('details', {}, h('summary', { class: 'small' }, 'להציג אותם'),
+      picks.map(x => h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:flex-start;margin-top:8px' },
+        h('input', { type: 'checkbox', checked: true, onchange: e => { x.on = e.target.checked; } }), h('span', {}, x.r.text)))),
+    h('div', { class: 'row', style: 'margin-top:12px' },
+      h('button', { class: 'btn', onclick: async e => {
+        e.target.disabled = true;
+        for (const x of picks) if (x.on) await patch(path('rules', x.r.id), { on: false, oldMath: true });
+        localStorage.setItem('bodeket-mathrules', 'done'); box.remove(); toast('✓ הכללים הישנים כובו. אפשר להחזיר כל אחד מהם בעמוד „הכללים שלי”.');
+      } }, 'לכבות אותם'),
+      h('button', { class: 'lnk', onclick: () => { localStorage.setItem('bodeket-mathrules', 'done'); box.remove(); } }, 'לא עכשיו')));
+  main.querySelector('.top').after(box);
 }
 
 /* ------------------------------------------------------------ screen: new exam */
@@ -2017,7 +2044,7 @@ async function vRules() {
       };
       const card = h('div', { class: 'rule' + (off ? ' off' : '') },
         txt,
-        h('div', { class: 'why' }, [r.from ? 'מתוך: ' + r.from : '', off ? (r.inSkill ? 'מושבת כאן כי הוא כבר בסקיל' : 'מושבת: Claude לא משתמש בו') : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'why' }, [r.from ? 'מתוך: ' + r.from : '', off ? (r.inSkill ? 'מושבת כאן כי הוא כבר בסקיל' : r.oldMath ? 'מושבת: הוחלף בכלל אחד על כתיבת נוסחאות' : 'מושבת: Claude לא משתמש בו') : ''].filter(Boolean).join(' · ')),
         h('div', { class: 'row racts' },
           h('label', { class: 'switch', title: off ? 'להפעיל' : 'להשבית' }, h('input', { type: 'checkbox', checked: !off, 'aria-label': 'הכלל פעיל', onchange: async e => { await patch(path('rules', r.id), { on: e.target.checked }); draw(); } }), h('span', {}, off ? 'מושבת' : 'פעיל')),
           h('button', { class: 'lnk', onclick: edit }, 'עריכה'),
