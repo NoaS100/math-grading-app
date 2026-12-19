@@ -230,7 +230,10 @@ ${examNotes.map(r => `- ${r}`).join('\n')}
 const NOTE_STYLE = `- Note style (the teacher approved it): mixing Hebrew, English letters and math in one line is hard to read,
   because the direction jumps. Hebrew sentences carry only short symbols (x = 2, AC, k). Any longer formula goes
   on its own line: a line break (\\n) before and after it, and no Hebrew on that line. No English subscripts
-  inside Hebrew: write "השטח של B", not S_B. This applies to "why", notes and tips.`;
+  inside Hebrew: write "השטח של B", not S_B. This applies to "why", notes and tips.
+- Write a formula line in this linear form; the app sets it as in Word: fractions a/b and (x+1)/(x−1), powers
+  q^4 and e^(x+1), indices a_1 and a_(n+1), roots √x and √(x+1), integrals ∫_(0)^(3) f(x)dx. Inside a Hebrew
+  sentence use raised and lowered characters: q⁴, a₁, x² (never ^ or _ inside a Hebrew sentence).`;
 G.understandPrompt = function ({ rubricText, rules, examText, examImages = 0 }) {
   return `You help a high school math teacher in Israel grade exams. Before any paper is graded, read her rubric
 (מחוון) for this exam and tell her, in Hebrew, how you understood it, so she can confirm.
@@ -353,6 +356,7 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
  "q": ${q},
  "found": "short Hebrew: where the question's work is, what was skipped and why",
  "parts": [ {"part":"א(1)", "img":1, "y":310,
+    "path":"Hebrew, for the teacher: how the student went about this part, in plain words",
     "steps":[{"name":"short Hebrew name of the rubric step","weight":6,"score":6,
               "read":"what the student wrote for this step, as you read it (math in plain text)",
               "why":"Hebrew, for the student: the verdict and why; the correct answer if wrong"}]} ],
@@ -371,6 +375,9 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
 Rules for the JSON:
 - "parts": one entry per part, in rubric order, with ALL rubric steps of that part (weights exactly as in
   the rubric). "img" and "y" = where that part's work starts (pixels).
+- "path": 1-3 short plain Hebrew sentences on the way the student solved the part, in the order they did it
+  ("מצא את המכנה המשותף, ואז הציב x = 2 ופתר משוואה"), whether right or wrong, without grading words or scores.
+  Math only in short plain forms (x², a₁), never ^ or _. "לא ענה" when the part is empty.
 - "ok": one per part that earns marks, box = the line that earns them (its final answer); "pct" = what the
   part earned.
 - "deduct": one per deduction; "step" = index of the step inside its part; "amount" = percent deducted (the
@@ -378,6 +385,8 @@ Rules for the JSON:
   Write math in "fix" in this linear form; the app sets it as in Word: a fraction a/b, with parentheses around
   a longer numerator or denominator (x+1)/(x−1); powers x^2, e^(x+1); indices a_n, a_(n+1); roots √x, √(x+1);
   integrals ∫_(0)^(2) f(x)dx. Use − × · ± ≈ ≤ ≥. No Hebrew inside a formula.
+- "pageNotes": only for something that belongs to no part (a note on the whole page). The margin already shows
+  every part's "why": never put a part's explanation, score or "סעיף …:" text in "pageNotes" too.
 - "note": an error that costs nothing (notation, carried error, a check that contradicts a given:
   "בקרה: סותר את …").
 - "pending" "step" is the index of the step inside its part; "score" is that step's score under the option.
@@ -426,6 +435,20 @@ REPLY WITH ONLY ONE JSON OBJECT:
  "answer": "Hebrew, 1-3 sentences: what you changed (before → after), or the answer to her question",
  "rule": {"text":"Hebrew: her comment as a general grading rule, with the deduction and how it is shown", "general": true}}
 "general" is false when the comment is about this paper only (a reading, a position, this student's work).`;
+};
+
+/* For papers graded before "path" existed: describe the student's way through each part, nothing else. */
+G.pathPrompt = function ({ q, statement, parts, views }) {
+  return `You are helping a high school math teacher in Israel. The images show a student's handwritten answer to
+question ${q} of a Hebrew math exam (${views.length} image${views.length > 1 ? 's' : ''}, in order).
+${statement ? `The question:\n<statement>\n${statement}\n</statement>\n` : ''}What was read for each part when it was graded:
+<parts>
+${JSON.stringify(parts)}
+</parts>
+For each part, describe in 1-3 short plain Hebrew sentences the way the student solved it, in the order they did it
+("מצא את המכנה המשותף, ואז הציב x = 2 ופתר משוואה"), whether right or wrong, without grading words or scores.
+Math only in short plain forms (x², a₁), never ^ or _. Write "לא ענה" for a part with no work.
+REPLY WITH ONLY ONE JSON OBJECT: {"paths":[{"part":"א(1)","path":"Hebrew"}]}`;
 };
 
 /* ------------------------------------------------------------ the second look, after the whole class is graded
@@ -1031,6 +1054,24 @@ G.mathBox = function (ctx, tree, px) {
   return ROW(tree, px);
 };
 
+/* a formula set as in Word, right-aligned at (right, top) in canvas pixels; null when it is no formula or too wide */
+G.mathSize = function (ctx, text, px) {
+  if (!G.isMath(text)) return null;
+  ctx.save(); const mb = G.mathBox(ctx, G.mathParse(text), px); ctx.restore(); return mb;
+};
+G.drawMathRight = function (ctx, text, px, right, top, maxW) {
+  const mb = G.mathSize(ctx, text, px); if (!mb || mb.w > maxW) return null;
+  ctx.save(); ctx.direction = 'ltr'; ctx.strokeStyle = ctx.fillStyle; mb.draw(right - mb.w, top + mb.asc); ctx.restore();
+  return { w: mb.w, h: mb.asc + mb.desc };
+};
+/* inside a Hebrew sentence a short power or index becomes a raised or lowered character: q^4 → q⁴, a_1 → a₁, e^(−2) → e⁻² */
+const SUPC = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ', x: 'ˣ', k: 'ᵏ', m: 'ᵐ', t: 'ᵗ', a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ' };
+const SUBC = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', '(': '₍', ')': '₎', n: 'ₙ', m: 'ₘ', k: 'ₖ', i: 'ᵢ', j: 'ⱼ', x: 'ₓ', a: 'ₐ', e: 'ₑ', t: 'ₜ' };
+G.uniScripts = t => String(t ?? '').replace(/([\^_])(?:\(([^()]{1,8})\)|([−-]?[0-9]+|[a-z]))/g, (m, k, g, a) => {
+  const src = g ?? a, map = k === '^' ? SUPC : SUBC;
+  return [...src].every(c => map[c]) ? [...src].map(c => map[c]).join('') : m;
+});
+
 /* ------------------------------------------------------------ render one page */
 /* ------------------------------------------------------------ render one page
  * ress: the graded questions (results) that have anything on this page.
@@ -1145,8 +1186,12 @@ G.render = function (page, pageNo, ress, opts = {}) {
     let y = Math.max(n.y, yNext);
     const tl = n.title ? wrap(n.title, n.big ? 34 : 22, 1) : [];
     // each body text → paragraphs: Hebrew lines wrapped, formulas on their own lines (split if very long)
-    const paras = n.lines.flatMap(t => G.noteParts(t)).map(p => ({ math: p.math, rows: p.math ? wrap(p.t, 19, 0) : wrap(p.t, 19, 0) }));
-    const h = tl.length * (n.big ? 44 : 30) + paras.reduce((a, p) => a + p.rows.length * 26 + (p.math ? 2 * MATH_PAD : 0) + PARA, 0) + 10;
+    const paras = n.lines.flatMap(t => G.noteParts(t)).map(p => {
+      const mb = p.math ? G.mathSize(x, p.t, 19 * 1.3 * U) : null;          // a formula line is set as in Word when it fits
+      if (mb && mb.w / U <= Wn) return { math: 1, mb, rows: [p.t], rh: Math.max(26, (mb.asc + mb.desc) / U + 6) };
+      return { math: p.math, rows: wrap(p.math ? G.uniScripts(p.t) : G.uniScripts(p.t), 19, 0), rh: 26 };
+    });
+    const h = tl.length * (n.big ? 44 : 30) + paras.reduce((a, p) => a + p.rows.length * p.rh + (p.math ? 2 * MATH_PAD : 0) + PARA, 0) + 10;
     if (n.hl) { x.fillStyle = '#fff3a0'; x.fillRect(12 * U, (y - 4) * U, (Wn + 16) * U, (h + 4) * U); }
     x.textBaseline = 'top';
     for (const t of tl) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = RED; x.font = font(n.big ? 34 : 22, 1); x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += n.big ? 44 : 30; }
@@ -1155,7 +1200,11 @@ G.render = function (page, pageNo, ress, opts = {}) {
       x.font = font(19, 0);
       if (p.math) {
         y += MATH_PAD;
-        for (const t of p.rows) {
+        if (p.mb) {
+          const w = p.mb.w / U;
+          if (!n.hl) { x.fillStyle = MATHBG; x.fillRect((MARGIN - 30 - w) * U, (y - 3) * U, (w + 16) * U, p.rh * U); }
+          x.fillStyle = RED; G.drawMathRight(x, p.rows[0], 19 * 1.3 * U, (MARGIN - 22) * U, (y + (p.rh - 6 - (p.mb.asc + p.mb.desc) / U) / 2) * U, Infinity); y += p.rh;
+        } else for (const t of p.rows) {
           const w = x.measureText(t).width / U;
           if (!n.hl) { x.fillStyle = MATHBG; x.fillRect((MARGIN - 30 - w) * U, (y - 3) * U, (w + 16) * U, 26 * U); }
           x.direction = 'ltr'; x.textAlign = 'right'; x.fillStyle = RED; x.fillText(t, (MARGIN - 22) * U, y * U); y += 26;
@@ -1192,7 +1241,8 @@ G.summary = function (results, info) {
       let yy = y;
       for (const pp of G.noteParts(why)) {
         let line = '';
-        const put = t => { if (pp.math) { x.direction = 'ltr'; x.fillText(t, cols[3][0], yy); x.direction = 'rtl'; } else x.fillText(G.iso(t), cols[3][0], yy); yy += 24; };
+        const put = t => { if (pp.math) { x.direction = 'ltr'; x.fillText(G.uniScripts(t), cols[3][0], yy); x.direction = 'rtl'; } else x.fillText(G.iso(G.uniScripts(t)), cols[3][0], yy); yy += 24; };
+        if (pp.math) { const m = G.drawMathRight(x, pp.t, 18 * 1.3, cols[3][0], yy, 470); if (m) { yy += Math.max(24, m.h + 6); continue; } }
         for (const w of pp.t.split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > 460 && line) { put(line); line = w; } else line = t; }
         if (line) put(line);
       }
@@ -1211,7 +1261,8 @@ G.summary = function (results, info) {
     x.font = `400 20px ${FONT}`;
     for (const t of tips) {
       G.noteParts(t).forEach((pp, i) => {
-        const put = l => { if (y > H - 80) newPage(1); if (pp.math) { x.direction = 'ltr'; x.fillText(l.trim(), W - 110, y); x.direction = 'rtl'; } else x.fillText(G.iso(l), W - 80, y); y += 32; };
+        const put = l => { if (y > H - 80) newPage(1); if (pp.math) { x.direction = 'ltr'; x.fillText(G.uniScripts(l.trim()), W - 110, y); x.direction = 'rtl'; } else x.fillText(G.iso(G.uniScripts(l)), W - 80, y); y += 32; };
+        if (pp.math) { if (y > H - 120) newPage(1); const m = G.drawMathRight(x, pp.t, 20 * 1.3, W - 110, y, W - 200); if (m) { y += Math.max(32, m.h + 8); return; } }
         let line = i ? '   ' : '• ';
         for (const w of pp.t.split(' ')) { const s = line.trim() ? line + ' ' + w : line + w; if (x.measureText(s).width > W - 180 && line.trim()) { put(line); line = '   ' + w; } else line = s; }
         put(line);

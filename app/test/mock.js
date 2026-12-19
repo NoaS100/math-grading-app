@@ -49,6 +49,7 @@
       }
       if (/SUGGEST RULES FROM HER CORRECTIONS/.test(prompt)) return { rules: [{ text: 'על טעות נגררת מסעיף קודם לא מורידים שוב.', why: 'כתבת את זה בהערה על שאלה 2, ובחרת כך בהחלטה.', count: 2 }, { text: 'על סקיצה בלי חישוב לא נותנים ניקוד חלקי.', why: 'כבר קיים', count: 1 }] };
       if (/keeps going wrong/.test(prompt)) return { lines: ['בטריגונומטריה מתבלבל בין סינוס לקוסינוס.', 'בסדרות שוכח לבדוק את התשובה הסופית.', 'שיפור: הנימוקים בגאומטריה מלאים יותר.'] };
+      if (/\{"paths":/.test(prompt)) return { paths: JSON.parse(prompt.match(/<parts>\n([\s\S]*?)\n<\/parts>/)[1]).map(p => ({ part: p.part, path: `בסעיף ${p.part} התלמיד פתר משוואה ובדק את התשובה.` })) };
       if (/Before any paper/.test(prompt)) return structuredClone(UNDERSTAND);
       if (/ONE student/.test(prompt)) {
         const n = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);

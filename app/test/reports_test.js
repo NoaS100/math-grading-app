@@ -45,5 +45,9 @@ const res = () => ({ q: 3, parts: [{ part: 'ה', steps: [{ name: 'a', weight: 15
   is('a minus between terms is not', G.mathParse('a − b').find(n => n.s === '−').un, undefined);
   is('only math goes to the typesetter', [G.isMath('x = 1/2'), G.isMath('x = 3'), G.isMath('חסר 1/2')], [true, false, false]);
 }
+// her report: powers and indices in the margin, for every paper at once
+is('powers and indices in a Hebrew sentence', G.uniScripts('לכן q^4 = 16 ו־a_1 = 2, וגם e^(−2)'), 'לכן q⁴ = 16 ו־a₁ = 2, וגם e⁻²');
+is('a long power stays as it is', G.uniScripts('e^(x+1/2)'), 'e^(x+1/2)');
+is('a formula line is set as in Word', [G.isMath('q^4 = 16 ⇒ q = ±2'), G.isMath('q⁴ = 16')], [true, false]);
 console.log(bad ? `${bad} problem(s)` : 'no problems found');
 process.exit(bad ? 1 : 0);

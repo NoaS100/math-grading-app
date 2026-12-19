@@ -85,8 +85,11 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       // every mark has a line in the panel beside its page
       document.querySelectorAll('.prow').forEach((row, i) => {
         const want = Object.values(st.results || {}).flatMap(r => (r?.marks || []).filter(m => m.page === i + 1)).length;
-        const got = row.querySelectorAll('.ppanel .card').length;
+        const got = row.querySelectorAll('.ppanel .card:not(.pnote)').length;
         if (want !== got) issues.push(`page ${i + 1}: ${want} marks saved, ${got} in the panel`);
+        const notes = Object.values(st.results || {}).flatMap(r => (r?.pageNotes || []).filter(x => x.page === i + 1)).length;
+        const ncards = row.querySelectorAll('.ppanel .card.pnote').length;
+        if (notes !== ncards) issues.push(`page ${i + 1}: ${notes} margin notes saved, ${ncards} in the panel`);
       });
       if (document.documentElement.scrollWidth > innerWidth + 2) issues.push(`page wider than the window (${document.documentElement.scrollWidth} > ${innerWidth})`);
       return { issues, grade: g.round };
@@ -95,7 +98,11 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     errCheck(where);
     return { st, grade: out.grade };
   }
-  const open = async sid => { await p.evaluate(h => { location.hash = h; }, `paper-${ids.eid}-${sid}`); await p.waitForSelector('.rvbar', { timeout: 20000 }); await W(500); };
+  // a handle keeps its element, and with it the whole screen it was on, alive: let go of them all before the next paper
+  const held = [];
+  for (const k of ['$', 'waitForSelector']) { const f = p[k].bind(p); p[k] = async (...a) => { const el = await f(...a); if (el) held.push(el); return el; }; }
+  const letGo = async () => { for (const el of held.splice(0)) await el.dispose().catch(() => {}); };
+  const open = async sid => { await letGo(); await p.evaluate(h => { location.hash = h; }, `paper-${ids.eid}-${sid}`); await p.waitForSelector('.rvbar', { timeout: 20000 }); await W(500); };
   const keys = kind => p.$$eval('.pg .hit', (bs, kind) => bs.filter(b => !kind || (b.getAttribute('aria-label') || '').startsWith(kind)).map(b => b.dataset.key), kind);
   const sel = async key => { await p.$eval(`.hit[data-key="${key}"]`, e => e.scrollIntoView({ block: 'center' })); await p.click(`.hit[data-key="${key}"]`, { force: true }); await p.waitForSelector('.card.on .ed', { timeout: 3000 }).catch(() => {}); };
   const undoBtn = '.tools button:has-text("↶")';
@@ -315,6 +322,24 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
         done_.add('steps');
       }
     }
+    // the student's way through each part, for a paper graded before it existed
+    if (!done_.has('path') && await p.$('details.spath')) {
+      await p.click('details.spath >> nth=0 >> summary'); await W(150);
+      const B = 'details.spath[open] button:has-text("לתאר את דרך הפתרון")';
+      if (await p.$(B)) {
+        const g0 = (await check(tag + ' · path open', sid)).grade;
+        await p.click(B); await p.waitForSelector('details.spath[open] .spart', { timeout: 15000 }).catch(() => {});
+        await W(800);
+        const n = await p.$$eval('details.spath[open] .spart', els => els.length);
+        const { st, grade } = await check(tag + ' · path described', sid);
+        const got = Object.values(st.results || {}).flatMap(r => (r?.parts || []).filter(x => x.path)).length;
+        console.log(`  solution path: ${n} parts shown, ${got} saved`);
+        if (!n || !got) bad(tag, `the solution path was not shown (${n}) or not saved (${got})`);
+        if (grade !== g0) bad(tag, `describing the solution path changed the grade ${g0} → ${grade}`);
+        await (await p.$('details.spath[open]')).screenshot({ path: OUT + 'tool-path.png' });
+        done_.add('path');
+      }
+    }
     // unclear handwriting that Claude read right
     const uk = await keys('כתב לא ברור');
     if (!done_.has('unclear') && uk.length) {
@@ -347,7 +372,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       await check(tag + ' · decision in her words', sid); done_.add('other');
     }
   }
-  for (const x of ['steps', 'unclear', 'putback', 'other']) if (!done_.has(x)) bad('new tools', `no paper to try "${x}" on`);
+  for (const x of ['steps', 'path', 'unclear', 'putback', 'other']) if (!done_.has(x)) bad('new tools', `no paper to try "${x}" on`);
 
   step('approve, next, cancel approval');
   {
@@ -456,6 +481,78 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     if (await p.evaluate(() => !document.querySelector('header .upnote').hidden)) bad(tag, 'closing the notice did not hide it');
     await p.evaluate(() => window.__dbSet('notices/update', { state: 'done', at: Date.now() - 13 * 3600e3, text: 'ישן' })); await W(200);
     if (await p.evaluate(() => !document.querySelector('header .upnote').hidden)) bad(tag, 'an old notice still shows');
+    errCheck(tag);
+  }
+
+  step('students: a corrected name goes to the right student, two profiles of one student join, a new scan replaces the old');
+  {
+    const tag = 'students';
+    const people = () => p.evaluate(() => [...window.__store.entries()].filter(([k]) => /\/people\/[^/]+$/.test(k)).map(([, v]) => JSON.parse(JSON.stringify(v))));
+    const [sa, sb, sc] = [ids.sids[5], ids.sids[6], ids.sids[1]];
+    const b0 = await saved(sb), c0 = await saved(sc);
+    const rename = async (sid, n) => { await open(sid); await p.fill('input.namein', n); await p.press('input.namein', 'Tab'); await W(900); return saved(sid); };
+    // 1. the name of a student who is already in the list: the paper goes to that student
+    let a1 = await rename(sa, b0.name);
+    if (a1.pid !== b0.pid) bad(tag, `a paper renamed to "${b0.name}" did not go to that student (${a1.pid} vs ${b0.pid})`);
+    if (!/כבר יש מבחן/.test(await p.textContent('#toast').catch(() => ''))) bad(tag, 'no warning that this student already has a paper in this exam');
+    // 2. a name nobody has: a new student, and the other student keeps the name
+    const a2 = await rename(sa, 'תלמיד בדיקה');
+    const ps2 = await people();
+    if (a2.pid === b0.pid || !ps2.some(x => x.id === a2.pid && x.name === 'תלמיד בדיקה')) bad(tag, 'a new name did not open a new student');
+    if (ps2.find(x => x.id === b0.pid)?.name !== b0.name) bad(tag, 'renaming one paper renamed another student');
+    // 3. a typo in a student with only this paper: the student is renamed, no new profile
+    const a3 = await rename(sa, 'תלמיד בדיקה ב');
+    const ps3 = await people();
+    if (a3.pid !== a2.pid || ps3.find(x => x.id === a3.pid)?.name !== 'תלמיד בדיקה ב' || ps3.length !== ps2.length) bad(tag, 'fixing a typo did not just rename the student');
+    // 4. on the profile: the name of another student → join them
+    await p.evaluate(h => { location.hash = h; }, 'student-' + a3.pid); await W(900);
+    await p.fill('input.namein', c0.name); await p.press('input.namein', 'Tab'); await W(700);
+    if (!await p.$('button:has-text("לאחד לתלמיד אחד")')) bad(tag, 'renaming a profile to an existing name did not offer to join them');
+    else {
+      if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'join.png' });
+      await p.click('button:has-text("לאחד לתלמיד אחד")'); await W(1200);
+      const a4 = await saved(sa), ps4 = await people();
+      if (a4.pid !== c0.pid || a4.name !== c0.name) bad(tag, 'after joining, the paper is not on the other profile');
+      if (ps4.some(x => x.id === a3.pid)) bad(tag, 'after joining, the empty profile is still in the list');
+      if (!(await p.evaluate(() => location.hash)).endsWith(c0.pid)) bad(tag, 'after joining, the screen is not the joined profile');
+    }
+    // 5. a new scan from the paper's own screen
+    const b1 = await saved(sb);
+    await open(sb);
+    await p.click('details.more summary'); await W(200);
+    const R_ = p.locator('details.more button.sec');   // its text changes to "בטוח? לחצי שוב" after the first click
+    if (!/החלפת הסריקה/.test(await R_.textContent())) bad(tag, 'no button for a new scan');
+    await R_.click(); await W(150);
+    const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null), R_.click()]);
+    if (!fc) bad(tag, 'the new scan button did not open a file choice: ' + JSON.stringify(await p.$$eval('details.more button', bs => bs.map(b => [b.textContent, b.disabled, b.className]))) + ' open:' + await p.$$eval('details.more', d => d.map(x => x.open)));
+    else {
+      const file = OUT + 'rescan.pdf';   // Playwright here cannot hand over a file with Hebrew in its path
+      fs.copyFileSync(require('path').join(__dirname, '../../private/fake/', FAKE[0]), file);
+      await fc.setFiles(file);
+      await p.waitForFunction(e => location.hash === '#exam-' + e, ids.eid, { timeout: 30000 }).catch(async () => bad(tag, 'a new scan did not finish: ' + await p.$$eval('details.more .small, details.more .msg', d => d.map(x => x.textContent).join(' | '))));
+      await W(500);
+      const b2 = await saved(sb);
+      if (b2.id !== b1.id || b2.pid !== b1.pid || b2.name !== b1.name) bad(tag, 'a new scan changed the paper\'s student');
+      if (b2.pages?.[0]?.asset === b1.pages?.[0]?.asset) bad(tag, 'a new scan did not change the pages');
+      if (!b2.replaced) bad(tag, 'a new scan is not marked as replaced');
+    }
+    // 6. uploading a student who already has a paper: offer to replace it, and no second paper
+    await p.evaluate(h => { location.hash = h; }, 'exam-' + ids.eid); await W(1200);
+    const n0 = (await p.evaluate(e => [...window.__store.keys()].filter(k => k.includes(`/exams/${e}/students/`)).length, ids.eid));
+    const c1 = await saved(sc);
+    await p.evaluate(async n => { const dt = new DataTransfer(); const b = await (await fetch('fake/' + n)).blob(); dt.items.add(new File([b], n, { type: 'application/pdf' })); const i = document.querySelector('input[type=file]'); i.files = dt.files; i.dispatchEvent(new Event('change')); }, FAKE[1]);
+    await W(1500);
+    const rp = '.mrow .rpl input';
+    if (!await p.$(rp) || !await p.isVisible(rp)) bad(tag, 'uploading a student who already has a paper did not offer to replace it');
+    else {
+      await p.check(rp);
+      if (process.env.SHOTS) await p.locator('.match').screenshot({ path: process.env.SHOTS + 'replace.png' });
+      await p.click('.match button:has-text("להעלות")'); await W(5000);
+      const n1 = (await p.evaluate(e => [...window.__store.keys()].filter(k => k.includes(`/exams/${e}/students/`)).length, ids.eid));
+      const c2 = await saved(sc);
+      if (n1 !== n0) bad(tag, `replacing a scan made ${n1 - n0} more papers`);
+      if (c2.pages?.[0]?.asset === c1.pages?.[0]?.asset || c2.pid !== c1.pid) bad(tag, 'the upload did not replace the old scan of the same student');
+    }
     errCheck(tag);
   }
 
