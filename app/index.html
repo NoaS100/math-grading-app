@@ -106,6 +106,8 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 .srow .fl{color:var(--orange)}
 .pg .zm{position:absolute;top:8px;inset-inline-end:8px;z-index:3;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);opacity:.85;cursor:pointer}.pg .zm:hover{opacity:1}
 .zoomdlg{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg)}.zoomdlg[open]{display:flex;flex-direction:column}.zbar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}.zbar b{margin-inline-end:auto}.zbox{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom}.zbox img{display:block;max-width:none;background:#fff}
+.updlg{max-width:620px;width:calc(100% - 32px);border:0;border-radius:18px;padding:26px 28px 22px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0007;border-top:6px solid var(--green)}.updlg::backdrop,.repdlg::backdrop{background:#0008}.updlg h2{margin:0 0 10px}
+.autolnk{color:var(--orange);font-weight:700}
 .binrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line)}
 .twowin{margin:12px 0 0}
 .news{margin-bottom:18px;border-color:var(--blue)}.newsl{margin:6px 0 0;padding-inline-start:20px;line-height:1.7}.newsl li{margin:3px 0}
@@ -174,7 +176,7 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 .dl{position:relative}.dl summary{list-style:none}.dl summary::-webkit-details-marker{display:none}
 .dl .menu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);display:grid;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;min-width:230px;box-shadow:0 8px 24px #0003;z-index:6}
 .rows{display:grid;gap:26px}
-.prow{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+.prow{--pgw:calc((100vh - var(--hdrh,64px) - var(--barh,70px) - 24px) * 1.45);display:grid;grid-template-columns:minmax(0,var(--pgw)) minmax(380px,520px);justify-content:center;gap:20px;align-items:start}
 .ppanel{position:sticky;top:calc(var(--hdrh,0px) + var(--barh,70px) + 12px);max-height:calc(100vh - var(--hdrh,0px) - var(--barh,70px) - 24px);overflow:auto;overscroll-behavior:contain;display:grid;gap:10px;align-content:start;padding:2px}
 @media(max-width:1000px){.prow{grid-template-columns:1fr}.ppanel{position:static;max-height:none}.rvbar{position:static}}
 .phead{color:var(--mute);font-size:15px}
@@ -257,7 +259,7 @@ td.ltr{text-align:right}
 .repshot img{display:block;max-width:100%;max-height:200px;margin-top:8px;border:1px solid var(--line);border-radius:8px}
 .upnote{position:relative;z-index:1;padding:8px 20px;text-align:center;font-size:16px;line-height:1.45}.upnote[hidden]{display:none}.upnote.soon{background:#fff3a0;color:#3a2f00}.upnote.done{background:#caecc8;color:#0b3d1a}.upnote .lnk{margin-inline-start:12px;color:inherit;font-weight:600}
 /* the grades table scrolls inside its box, so the column names stay in view (her report) */
-.gtab{max-height:calc(100vh - var(--hdrh,64px) - 40px);overflow:auto;padding-top:0}.gtab thead th{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:inset 0 -1px 0 var(--line)}.gtab tfoot td{position:sticky;bottom:0;background:var(--card);box-shadow:inset 0 1px 0 var(--line)}
+.gtab{max-height:calc(100vh - var(--hdrh,64px) - 40px);overflow:auto;padding:0 12px}.gtab td,.gtab th{padding:6px 12px;line-height:1.35}.gtab td .small{margin-top:1px}.gtab tbody tr:hover{background:var(--card)}.gtab td:first-child a{font-weight:600}.gtab thead th{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:inset 0 -1px 0 var(--line)}.gtab tfoot td{position:sticky;bottom:0;background:var(--card);box-shadow:inset 0 1px 0 var(--line)}
 .mathkeys{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;direction:ltr;justify-content:flex-end}.mathkeys .chip{min-width:34px;min-height:32px;padding:0 8px;font:500 17px "Cambria Math","STIX Two Math","Times New Roman",serif}
 .repshot label{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;font-weight:400;width:auto}.repshot input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0;padding:0;flex:none;order:-1}
 /* a few friendly touches */

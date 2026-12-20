@@ -137,10 +137,13 @@ ${JSON.stringify(data)}`);
       h('div', { class: 'box', style: 'margin-top:16px' }, h('h3', {}, 'טעויות נפוצות, לקחים לתלמידים ומה לשפר'), sumOut),
     ] : null);
   }
+  if (!main.isConnected) return;
+  outlet.classList.add('wide'); leaveWide = true;     // the whole width of the screen, so more of the class fits
   set(main,
     h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ טבלת ציונים'),
-    h('h1', {}, 'טבלת ציונים וסיכום'),
-    h('p', { class: 'lead' }, 'הציון מעוגל כלפי מעלה. בחרי את הסדר שבו התלמידים מופיעים במשוב, כדי שההדבקה תתאים.'),
+    h('div', { class: 'top' }, h('div', {}, h('h1', {}, 'טבלת ציונים וסיכום'),
+      h('p', { class: 'lead' }, 'הציון מעוגל כלפי מעלה. לחיצה על שם פותחת את המבחן לעריכה. בחרי את הסדר שבו התלמידים מופיעים במשוב, כדי שההדבקה תתאים.')),
+      h('a', { class: 'btn sec', href: '#exam-' + eid }, '← לעמוד המבחן (עריכה, תלמידים)')),
     h('div', { class: 'seg', role: 'group', 'aria-label': 'סדר התלמידים' }, h('span', {}, 'סדר: '),
       h('button', { class: byHome ? '' : 'on', 'aria-pressed': String(!byHome), onclick: () => setOrder('abc') }, 'כל הקבוצה לפי א״ב'),
       h('button', { class: byHome ? 'on' : '', 'aria-pressed': String(byHome), onclick: () => setOrder('home') }, 'לפי כיתת אם, ובתוכה א״ב')),
@@ -149,7 +152,7 @@ ${JSON.stringify(data)}`);
     h('div', { class: 'box scroll gtab', style: 'margin-top:20px' }, h('table', { class: 'stack' },
       h('thead', {}, h('tr', {}, h('th', {}, 'שם'), byHome ? h('th', {}, 'כיתת אם') : null, qn.map(q => h('th', {}, 'שאלה ' + q)), h('th', {}, 'ציון'), h('th', {}, 'מצב'))),
       h('tbody', {}, st.map(s => h('tr', {},
-        h('td', {}, h('a', { href: `#paper-${eid}-${s.id}` }, s.name)), byHome ? h('td', { 'data-l': 'כיתת אם' }, home(s)) : null,
+        h('td', {}, h('a', { href: `#paper-${eid}-${s.id}`, title: 'לפתוח את המבחן לעריכה' }, s.name)), byHome ? h('td', { 'data-l': 'כיתת אם' }, home(s)) : null,
         qn.map(q => h('td', { class: 'ltr' }, s.results?.[q]?.parts ? fmt(G.score(s.results[q]).pct) + '%' : '')),
         h('td', {}, h('b', {}, g(s) ?? '')), h('td', {}, (ST[s.status] || ST.new)[1], paperFlags(s, ex).map(t => h('div', { class: 'small warnc' }, '⚠ ' + t)))))),
       avgRow())),

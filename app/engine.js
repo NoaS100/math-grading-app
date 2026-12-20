@@ -1341,19 +1341,32 @@ G.render = function (page, pageNo, ress, opts = {}) {
   const wrap = (t, s, b) => { x.font = font(s, b); const out = []; let cur = '';
     for (const word of String(t).split(/\s+/)) { const tst = cur ? cur + ' ' + word : word; if (x.measureText(tst).width / U > Wn && cur) { out.push(cur); cur = word; } else cur = tst; }
     if (cur) out.push(cur); return out; };
-  const PARA = 8;                         // space between paragraphs of a note
-  let yNext = 0;
-  for (const n of notes) {
-    let y = Math.max(n.y, yNext);
-    const tl = n.title ? wrap(n.title, n.big ? 34 : 22, 1) : [];
-    // each body text: Hebrew with each formula inside it, set as in Word (her wish)
-    const flows = n.lines.map(t => G.flow(x, t, { font: font(19, 0), size: 19 * U, lineH: 26 * U, mathPx: 19 * 1.15 * U, width: Wn * U }));
-    const h = tl.length * (n.big ? 44 : 30) + flows.reduce((a, f) => a + f.h / U + PARA, 0) + 10;
-    if (n.hl) { x.fillStyle = '#fff3a0'; x.fillRect(12 * U, (y - 4) * U, (Wn + 16) * U, (h + 4) * U); }
+  const PARA = 8, GAP = 34, BOTTOM = Hu - 16;   // space between paragraphs; between notes (she asked for it); the page's end
+  /* Lay out the notes at a text size k: each starts beside its part, below the one before. When the last ends past
+   * the page (her report: a long column cut off at the bottom), they move up into the room above them; only when
+   * that is not enough does the text get smaller, down to 60%. */
+  const lay = k => {
+    const items = notes.map(n => {
+      const tl = n.title ? wrap(n.title, (n.big ? 34 : 22) * k, 1) : [];
+      const flows = n.lines.map(t => G.flow(x, t, { font: font(19 * k, 0), size: 19 * k * U, lineH: 26 * k * U, mathPx: 19 * k * 1.15 * U, width: Wn * U }));
+      const ht = tl.length * (n.big ? 44 : 30) * k + flows.reduce((a, f) => a + f.h / U + PARA * k, 0) + 10;
+      return { n, tl, flows, ht, y: 0 };
+    });
+    let yNext = 0;
+    for (const it of items) { it.y = Math.max(it.n.y, yNext); yNext = it.y + it.ht + GAP * k; }
+    let limit = BOTTOM;
+    for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; if (it.y + it.ht > limit) it.y = limit - it.ht; limit = it.y - GAP * k; }
+    return items;
+  };
+  let k = 1, items = lay(1);
+  while (items.length && items[0].y < 0 && k > 0.61) { k = Math.round((k - 0.1) * 10) / 10; items = lay(k); }
+  if (items.length && items[0].y < 0) { const d = -items[0].y; items.forEach(it => { it.y += d; }); }   // still too long: from the top, as before
+  for (const { n, tl, flows, ht, y: y0 } of items) {
+    let y = y0;
+    if (n.hl) { x.fillStyle = '#fff3a0'; x.fillRect(12 * U, (y - 4) * U, (Wn + 16) * U, (ht + 4) * U); }
     x.textBaseline = 'top';
-    for (const t of tl) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = RED; x.font = font(n.big ? 34 : 22, 1); x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += n.big ? 44 : 30; }
-    flows.forEach((f, i) => { if (i) y += PARA; x.fillStyle = RED; y += G.drawFlow(x, f, (MARGIN - 22) * U, y * U) / U; });
-    yNext = y + 34;                         // she asked for space between notes
+    for (const t of tl) { x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = RED; x.font = font((n.big ? 34 : 22) * k, 1); x.fillText(G.iso(t), (MARGIN - 22) * U, y * U); y += (n.big ? 44 : 30) * k; }
+    flows.forEach((f, i) => { if (i) y += PARA * k; x.fillStyle = RED; y += G.drawFlow(x, f, (MARGIN - 22) * U, y * U) / U; });
   }
   return { canvas: c, layout, units: { W: Wm, H: Hu } };
 };

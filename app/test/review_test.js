@@ -474,13 +474,13 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     if (pos.bar != null && pos.bar < pos.hd - 2) bad(tag, 'the notice pushes the menu over the paper bar');
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'update-soon.png', clip: { x: 0, y: 0, width: 1400, height: 220 } });
     await p.evaluate(() => window.__dbSet('notices/update', { state: 'done', at: Date.now(), text: 'נוסחאות ליד הסימון מוצגות כמו בוורד.' })); await W(300);
-    const done = await p.evaluate(() => { const b = document.querySelector('header .upnote'); return b && !b.hidden ? b.textContent : ''; });
+    const done = await p.evaluate(() => document.querySelector('dialog.updlg[open]')?.textContent || '');
     if (!/בודקת עודכנה.*כמו בוורד/.test(done)) bad(tag, 'the notice after an update did not show: ' + done);
-    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'update-done.png', clip: { x: 0, y: 0, width: 1400, height: 220 } });
-    await p.click('header .upnote .lnk'); await W(200);
-    if (await p.evaluate(() => !document.querySelector('header .upnote').hidden)) bad(tag, 'closing the notice did not hide it');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'update-done.png', });
+    await p.click('dialog.updlg .repx'); await W(200);
+    if (await p.$('dialog.updlg')) bad(tag, 'closing the notice did not close it');
     await p.evaluate(() => window.__dbSet('notices/update', { state: 'done', at: Date.now() - 13 * 3600e3, text: 'ישן' })); await W(200);
-    if (await p.evaluate(() => !document.querySelector('header .upnote').hidden)) bad(tag, 'an old notice still shows');
+    if (await p.$('dialog.updlg')) bad(tag, 'an old notice still shows');
     errCheck(tag);
   }
 
@@ -604,7 +604,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
       d.status = 'approved'; d.findings = [...(d.findings || []).filter(f => f.state !== 'open'), { id: 'zf1', source: 'reread', state: 'open', at: Date.now(), q: +q, part: d.results[q].parts[0].part, kind: 'check', what: 'בדיקה של ממצא אחרי אישור', why: '', sure: 'medium', change: null }];
       window.__dbSet(k, d); }, [ids.eid, sid, q]);
     await open(sid);
-    const FB = '.rvbar button:has-text("Claude מצא")';
+    const FB = '.rvbar button:has-text("מהבדיקה החוזרת")';
     if (!await p.$(FB)) bad(tag, 'an approved paper with an open finding shows nothing in the bar');
     else {
       if (process.env.SHOTS) await p.locator('.rvbar').screenshot({ path: process.env.SHOTS + 'found-approved.png' });

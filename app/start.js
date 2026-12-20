@@ -130,8 +130,17 @@ function watchUpdates() {
       set(box, h('span', {}, '⏳ ', h('b', {}, 'עדכון לבודקת בעוד כמה דקות.'), ' ', d.text ? d.text + ' ' : '',
         'העבודה שלך נשמרת לבד. העמוד ייטען מחדש מעצמו, ואם Claude בודק עכשיו מבחנים, אחרי הטעינה לוחצים שוב על „בדיקת כל השאר”.'));
     } else if (d?.state === 'done' && age < 12 * 3600e3 && SEEN.v !== String(d.at)) {
-      box.className = 'upnote done'; box.hidden = false;
-      set(box, h('span', {}, '✓ ', h('b', {}, 'בודקת עודכנה.'), ' ', d.text || ''), h('button', { class: 'lnk', onclick: close }, 'סגירה'));
+      box.hidden = true;
+      /* a window in the middle of the screen: she closes it with ✕ or the button, and goes on */
+      if (document.querySelector('.updlg')) return;
+      const lines = String(d.text || '').split(/(?<=\.)\s+/).map(x => x.trim()).filter(Boolean);
+      const dlg = h('dialog', { class: 'updlg', 'aria-labelledby': 'updH' },
+        h('button', { class: 'repx', type: 'button', title: 'סגירה', 'aria-label': 'סגירה', onclick: () => dlg.close() }, '✕'),
+        h('h2', { id: 'updH' }, '✓ בודקת עודכנה'),
+        lines.length > 1 ? h('ul', { class: 'newsl' }, lines.map(x => h('li', {}, x))) : h('p', {}, d.text || 'יש גרסה חדשה.'),
+        h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'הבנתי, להמשיך')));
+      dlg.addEventListener('close', () => { close(); dlg.remove(); });
+      document.body.append(dlg); dlg.showModal();
     } else box.hidden = true;
   };
   try { A.db.doc('notices/update').onSnapshot(snap => show(snap.exists ? copy(snap.data()) : null), () => {}); } catch {}

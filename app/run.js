@@ -405,18 +405,22 @@ function stopRun() { if (R.running) { R.running = false; R.ctl?.abort(); } cance
 /* everything on one paper that waits for her, counted the same way everywhere */
 function waitingOf(s, ex) {
   const rs = Object.values(s?.results || {}).filter(r => r?.parts);
-  const w = { decide: 0, found: 0, unclear: 0, nowhy: 0, review: s?.status === 'review' };
+  const w = { decide: 0, found: 0, unclear: 0, nowhy: 0, auto: 0, review: s?.status === 'review' };
   if (s?.status !== 'review' && s?.status !== 'approved') return { ...w, n: 0, parts: [] };
   for (const r of rs) {
     w.decide += (r.pending || []).filter(d => d.chosen == null).length;
     w.unclear += (r.marks || []).filter(m => m.kind === 'unclear').length;
     w.nowhy += G.noReason(r).length;
+    w.auto += (r.marks || []).filter(m => m.auto && m.kind === 'deduct').length;   // added by itself: is it in the right place?
   }
   w.found = (s.findings || []).filter(f => f.state === 'open' && s.results?.[f.q]).length;
-  w.n = w.decide + w.found + w.unclear + w.nowhy;
+  w.n = w.decide + w.found + w.unclear + w.nowhy + w.auto;
   const one = (k, a, b) => k ? (k === 1 ? a : `${k} ${b}`) : '';
-  w.parts = [one(w.decide, 'החלטה אחת', 'החלטות'), one(w.found, 'דבר אחד מהבדיקה החוזרת', 'דברים מהבדיקה החוזרת'), one(w.unclear, 'כתב לא ברור אחד', 'מקומות עם כתב לא ברור'),
-    one(w.nowhy, 'הורדה אחת בלי הסבר', 'הורדות בלי הסבר')].filter(Boolean);
+  w.parts = [one(w.decide, 'החלטה אחת', 'החלטות'), one(w.found, 'הצעה אחת מהבדיקה החוזרת', 'הצעות מהבדיקה החוזרת'), one(w.unclear, 'כתב לא ברור אחד', 'מקומות עם כתב לא ברור'),
+    one(w.nowhy, 'הורדה אחת בלי הסבר', 'הורדות בלי הסבר'), one(w.auto, 'סימון אחד שנוסף לבד', 'סימונים שנוספו לבד')].filter(Boolean);
+  // the same, short, for one line in the list of students
+  w.short = [one(w.decide, 'החלטה', 'החלטות'), one(w.found, 'הצעה מהבדיקה החוזרת', 'הצעות מהבדיקה החוזרת'), one(w.unclear, 'כתב לא ברור', 'כתב לא ברור'),
+    one(w.nowhy, 'בלי הסבר', 'בלי הסבר'), one(w.auto, 'סימון חדש לבדוק', 'סימונים חדשים לבדוק')].filter(Boolean);
   return w;
 }
 /* what a paper's grade hides: changed after she approved it, points lost with no mark on the page */

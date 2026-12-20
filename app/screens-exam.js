@@ -12,7 +12,7 @@ async function vExams() {
     const [cls, text, btn, to] = e.status !== 'ready' ? ['s-draft', 'צריך לאשר איך Claude הבין את המחוון', 'להמשיך', 'setup-' + e.id]
       : !st.length ? ['s-draft', 'עוד לא הועלו מבחנים', 'להעלות מבחנים', 'exam-' + e.id]
       : wait ? ['s-wait', `${wait} מבחנים מחכים לך`, 'לעבור על המבחנים', 'exam-' + e.id]
-      : ok === st.length ? ['s-done', 'כל המבחנים אושרו', 'לטבלת הציונים', 'table-' + e.id]
+      : ok === st.length ? ['s-done', 'כל המבחנים אושרו', 'לפתוח את המבחן', 'exam-' + e.id]
       : ['s-wait', `${ok} מתוך ${st.length} אושרו`, 'להמשיך', 'exam-' + e.id];
     return h('div', { class: 'exam ' + cls },
       h('h3', {}, e.title || 'מבחן'), h('div', { class: 'meta' }, [/\d\s*יח/.test(e.cls || '') ? '' : unitsText(e.units), e.cls, heDate(e.date), st.length ? `${st.length} תלמידים` : ''].filter(Boolean).join(' · ')),
@@ -40,7 +40,7 @@ async function vExams() {
 
 /* What changed in the update of 20.12, said once on the home screen: the new rules on the page, and the papers she
  * checked before it that got marks for points lost with none (their grades did not change). */
-const NEWS = 'v2612';
+const NEWS = 'v2612b';
 async function newsCard(exams, counts) {
   const main = VIEW;
   const ui = await getDoc(path('settings', 'ui')).catch(soft(null));
@@ -55,12 +55,15 @@ async function newsCard(exams, counts) {
       h('li', {}, h('b', {}, 'אי אפשר לאשר מבחן עם הורדה בלי הסבר.'), ' כפתור האישור לוקח אותך ישר אליה.'),
       h('li', {}, h('b', {}, 'Claude בודק שני מבחנים קדימה'), ' בזמן שאת עוברת על מבחן, ולומד מהתיקונים שלך במבחנים שכבר ראית.'),
       h('li', {}, h('b', {}, 'משהו לא נכון בשאלה?'), ' כותבים ל־Claude בשדה אחד מתחת לשאלה, ובוחרים אם זה חל על כל המבחנים, רק על המבחן הזה או רק על התלמיד הזה.'),
-      h('li', {}, h('b', {}, 'מחקת בטעות?'), ' מבחן שנמחק אפשר להחזיר עד 30 יום, מתחתית המסך.')),
+      h('li', {}, h('b', {}, 'מחקת בטעות?'), ' מבחן שנמחק אפשר להחזיר עד 30 יום, מתחתית המסך.'),
+      h('li', {}, h('b', {}, 'בטלפון:'), ' בכל דף יש כפתור „🔍 הגדלה”.'),
+      h('li', {}, h('b', {}, 'תיקון במחוון שינה ציון של מבחן שאישרת?'), ' המבחן חוזר ל„מחכים לך”, ושם לוחצים „לאשר שוב”.')),
     fixed.length ? h('div', { class: 'msg warn', style: 'margin-top:12px' },
       h('p', { style: 'margin:0 0 6px' }, `במבחנים שכבר בדקת היו נקודות שירדו בלי סימון. הוספתי להם סימונים (${fixed.length === 1 ? 'במבחן אחד' : 'ב־' + fixed.length + ' מבחנים'}). הציונים לא השתנו. כדאי לפתוח כל אחד ולבדוק שהסימונים הכתומים במקום הנכון:`),
       h('div', { class: 'row' }, fixed.map(x => h('a', { class: 'btn sec mini', href: `#paper-${x.e.id}-${x.s.id}` }, x.s.name || 'בלי שם', x.s.status === 'approved' ? ' ✓' : ''))),
       fixed.some(x => x.s.status === 'approved') ? h('p', { class: 'small', style: 'margin:8px 0 0' }, '✓ = מבחן שכבר אישרת. אם כבר הורדת ממנו PDF, אפשר להוריד אותו שוב עם הסימונים החדשים.') : null) : null,
-    h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: done }, 'הבנתי')));
+    h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: done }, 'הבנתי, לא להציג שוב'),
+      h('button', { class: 'btn sec', onclick: () => box.remove() }, 'אחר כך (יופיע שוב בכניסה הבאה)')));
   main.querySelector('.top').after(box);
 }
 

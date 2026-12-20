@@ -57,7 +57,7 @@ async function vExam(eid) {
       const [c] = ST[s.status] || ST.new, done = s.status === 'review' || s.status === 'approved';
       const w = waitingOf(s, ex), fl = paperFlags(s, ex), g = done ? grade(s) : null;
       const note = s.status === 'error' ? 'לא הצליח' : s.status === 'running' ? 'נבדק עכשיו…' : s.status === 'uploading' ? 'עולה…' : s.status === 'new' ? 'בתור'
-        : w.n ? (w.parts.length === 1 ? w.parts[0] : `${w.n} דברים מחכים לך`) : fl.length ? 'הציון השתנה, לאשר שוב' : s.status === 'review' ? (s.seen ? 'לאשר' : 'חדש, מוכן לך') : '';
+        : w.n ? (w.parts.length === 1 ? w.parts[0] : w.short.slice(0, 2).join(' · ') + (w.short.length > 2 ? ' ועוד' : '')) : fl.length ? 'הציון השתנה, לאשר שוב' : s.status === 'review' ? (s.seen ? 'לאשר' : 'חדש, מוכן לך') : '';
       return h('button', { class: `stu srow ${c}${w.n ? ' has' : ''}${s.status === 'review' && !s.seen ? ' fresh' : ''}`, onclick: () => go(`paper-${eid}-${s.id}`), title: [...w.parts, ...fl].join(' · ') },
         h('span', { class: 'nm' }, s.name),
         h('span', { class: 'nt' }, note, fl.length ? h('span', { class: 'fl', title: fl.join(' · ') }, ' ⚠') : null),

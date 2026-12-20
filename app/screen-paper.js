@@ -201,22 +201,26 @@ async function vPaper(eid, sid) {
       g.ask || S.trkOpen ? trackBox(g) : h('button', { class: 'lnk small trkmini', title: 'מסלול, הקלה ואילו שאלות נספרות', onclick: () => { S.trkOpen = true; drawBar(); } },
         'איך מחושב הציון: ' + [g.name || (g.want ? g.want + ' שאלות' : ''), g.acc ? 'הקלה' : '', g.extra.length ? (g.extra.length === 1 ? 'שאלה אחת לא נספרת' : g.extra.length + ' שאלות לא נספרות') : ''].filter(Boolean).join(' · ') + ' ▾'),
       toolBox,
+      autoList().length ? h('button', { class: 'lnk small autolnk', onclick: goToAuto }, autoList().length === 1 ? '◌ סימון אחד שנוסף לבד: לבדוק ←' : `◌ ${autoList().length} סימונים שנוספו לבד: לבדוק ←`) : null,
       h('div', { class: 'row', style: 'margin-inline-start:auto' },
         approved ? h('span', { class: 'ok' }, '✓ אושר') : null,
         approved && stu.approvedGrade != null && g.round !== stu.approvedGrade ? h('span', { class: 'small warnc', title: 'הציון השתנה אחרי שאישרת. מה השתנה: „מה השתנה בציון”, מתחת לסרגל.' }, `שונה אחרי האישור (היה ${stu.approvedGrade})`) : null,
         approved && found ? h('button', { class: 'btn', title: 'הבדיקה החוזרת מצאה כאן דברים לבדוק. לחיצה מובילה לבא בתור.', onclick: goToOpen },
-          found === 1 ? 'Claude מצא דבר אחד לבדוק ←' : `Claude מצא ${found} דברים לבדוק ←`) : null,
+          found === 1 ? 'הצעה אחת מהבדיקה החוזרת ←' : `${found} הצעות מהבדיקה החוזרת ←`) : null,
         approved && stu.approvedGrade != null && g.round !== stu.approvedGrade ? h('button', { class: 'btn', onclick: async () => { stu.approvedGrade = g.round; await patch(sp, { approvedGrade: g.round, approvedAt: Date.now() }); toast(`✓ אושר שוב, עם הציון ${g.round}`); drawBar(); } }, `לאשר שוב עם ${g.round}`) : null,
         approved ? h('button', { class: 'btn sec', onclick: async () => { stu.status = 'review'; await flush(); drawBar(); } }, 'ביטול האישור')
           : h('button', { class: 'btn', disabled: g.round == null, title: open ? 'לפני האישור: כל ההחלטות הצהובות, וכל מקום שבו הכתב לא ברור. לחיצה מובילה לבא בתור.' : '', onclick: open ? goToOpen : approve }, open ? openText : '✓ אישור המבחן'),
         h('details', { class: 'dl' }, h('summary', { class: 'btn sec' }, 'הורדה'),
           h('div', { class: 'menu' },
-            h('button', { class: 'opt', onclick: () => download(false) }, 'המבחן המתוקן (לתלמיד)'),
-            h('button', { class: 'opt', onclick: () => download(true) }, 'עותק עם ההדגשות שלי')))));
+            h('button', { class: 'opt', onclick: () => download(false) }, 'המבחן המתוקן (לתלמיד)', h('span', { class: 'small', style: 'display:block' }, 'מה שהתלמיד מקבל: הסימונים, ההסברים והציון')),
+            h('button', { class: 'opt', onclick: () => download(true) }, 'עותק לעצמי', h('span', { class: 'small', style: 'display:block' }, 'אותו דבר, ובנוסף ההדגשות של הבדיקה: צהוב איפה שעוד צריך להחליט, ומסגרות כתומות'))))));
     document.documentElement.style.setProperty('--barh', bar.offsetHeight + 'px');
   }
   function unclearMarks() { return qList().flatMap(r => (r.marks || []).map((m, i) => ({ m, key: `${r.q}:${i}` }))).filter(x => x.m.kind === 'unclear')
     .sort((a, b) => (a.m.page - b.m.page) || ((a.m.box?.[1] || 0) - (b.m.box?.[1] || 0))); }
+  // marks בודקת added by itself where points were lost with no mark: she checks each is in the right place
+  function autoList() { return qList().flatMap(r => (r.marks || []).map((m, i) => ({ m, r, key: `${r.q}:${i}` })).filter(x => x.m.auto && x.m.kind === 'deduct')).sort((a, b) => a.m.page - b.m.page || (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0)); }
+  function goToAuto() { const x = autoList()[0]; if (!x) return; select(x.key, true); toast(`סימון שנוסף לבד ליד דף ${x.m.page}. אם הוא לא במקום, גררי אותו. אם הוא במקום, לחצי „הוא במקום הנכון”.`); }
   function noReasonList() { return qList().flatMap(r => G.noReason(r).map(x => ({ ...x, r, key: `${r.q}:${x.i}` }))).sort((a, b) => a.m.page - b.m.page || (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0)); }
   /* the history of the grade, newest first */
   const histBox = h('div', { class: 'hist' });
@@ -336,7 +340,7 @@ async function vPaper(eid, sid) {
       if (!st) return; const { moved } = st, dx = e.clientX - st.x, dy = e.clientY - st.y; st = null;
       if (!moved) { select(key); return; }
       const o = markOf(key);
-      if (o?.m?.box) { snapshot(); const k = toUnits(n, 1); o.m.box = keepOn(o.m.box.map((v, j) => v + (j % 2 ? dy : dx) * k), n); save(); }
+      if (o?.m?.box) { snapshot(); const k = toUnits(n, 1); o.m.box = keepOn(o.m.box.map((v, j) => v + (j % 2 ? dy : dx) * k), n); delete o.m.auto; save(); }
       S.sel = key; drawPage(n); drawBar();
     });
     b.addEventListener('pointercancel', () => { st = null; b.style.transform = ''; });
