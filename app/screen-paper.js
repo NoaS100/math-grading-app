@@ -206,6 +206,7 @@ async function vPaper(eid, sid) {
         approved && stu.approvedGrade != null && g.round !== stu.approvedGrade ? h('span', { class: 'small warnc', title: 'הציון השתנה אחרי שאישרת. מה השתנה: „מה השתנה בציון”, מתחת לסרגל.' }, `שונה אחרי האישור (היה ${stu.approvedGrade})`) : null,
         approved && found ? h('button', { class: 'btn', title: 'הבדיקה החוזרת מצאה כאן דברים לבדוק. לחיצה מובילה לבא בתור.', onclick: goToOpen },
           found === 1 ? 'Claude מצא דבר אחד לבדוק ←' : `Claude מצא ${found} דברים לבדוק ←`) : null,
+        approved && stu.approvedGrade != null && g.round !== stu.approvedGrade ? h('button', { class: 'btn', onclick: async () => { stu.approvedGrade = g.round; await patch(sp, { approvedGrade: g.round, approvedAt: Date.now() }); toast(`✓ אושר שוב, עם הציון ${g.round}`); drawBar(); } }, `לאשר שוב עם ${g.round}`) : null,
         approved ? h('button', { class: 'btn sec', onclick: async () => { stu.status = 'review'; await flush(); drawBar(); } }, 'ביטול האישור')
           : h('button', { class: 'btn', disabled: g.round == null, title: open ? 'לפני האישור: כל ההחלטות הצהובות, וכל מקום שבו הכתב לא ברור. לחיצה מובילה לבא בתור.' : '', onclick: open ? goToOpen : approve }, open ? openText : '✓ אישור המבחן'),
         h('details', { class: 'dl' }, h('summary', { class: 'btn sec' }, 'הורדה'),
@@ -273,6 +274,22 @@ async function vPaper(eid, sid) {
     pgEls.push(el); pnEls.push(pn);
     pgRows.push(h('div', { class: 'prow' }, el, pn));
   });
+  // the page large, to read small handwriting (on the phone): pinch or the buttons, drag to move
+  function zoomPage(cv, n) {
+    if (!cv) return;
+    let z = 2;
+    const img = h('img', { src: cv.toDataURL('image/jpeg', 0.92), alt: `דף ${n}, מוגדל` });
+    const box = h('div', { class: 'zbox' }, img);
+    const size = () => { img.style.width = z * 100 + '%'; };
+    const dlg = h('dialog', { class: 'zoomdlg', 'aria-label': `דף ${n}, מוגדל` },
+      h('div', { class: 'zbar' }, h('b', {}, `דף ${n}`),
+        h('button', { class: 'btn sec mini', 'aria-label': 'להקטין', onclick: () => { z = Math.max(1, z - 0.5); size(); } }, '−'),
+        h('button', { class: 'btn sec mini', 'aria-label': 'להגדיל', onclick: () => { z = Math.min(5, z + 0.5); size(); } }, '+'),
+        h('button', { class: 'btn mini', onclick: () => dlg.close() }, 'סגירה')),
+      box);
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); size(); dlg.showModal();
+  }
   function drawPage(n) {
     const first = n === firstUsed();
     const { canvas, layout, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: first ? header() : null });
@@ -285,7 +302,8 @@ async function vPaper(eid, sid) {
       dragMove(b, L.key, n);
       return b;
     });
-    const kids = [canvas, h('span', { class: 'no' }, `דף ${n}${drafts.has(n) ? ' · טיוטה' : ''}`), hits];
+    const zm = h('button', { class: 'zm', title: 'להגדיל את הדף', 'aria-label': `להגדיל את דף ${n}`, onclick: e => { e.stopPropagation(); zoomPage(el.querySelector('canvas'), n); } }, '🔍 הגדלה');
+    const kids = [canvas, h('span', { class: 'no' }, `דף ${n}${drafts.has(n) ? ' · טיוטה' : ''}`), zm, hits];
     const o = markOf(S.sel);
     if (o && o.m.page === n && Array.isArray(o.m.box)) kids.push(boxEditor(o, n, pct));     // handles to move and resize the box
     set(el, kids);

@@ -57,17 +57,18 @@ async function vExam(eid) {
       const [c] = ST[s.status] || ST.new, done = s.status === 'review' || s.status === 'approved';
       const w = waitingOf(s, ex), fl = paperFlags(s, ex), g = done ? grade(s) : null;
       const note = s.status === 'error' ? 'לא הצליח' : s.status === 'running' ? 'נבדק עכשיו…' : s.status === 'uploading' ? 'עולה…' : s.status === 'new' ? 'בתור'
-        : w.n ? (w.parts.length === 1 ? w.parts[0] : `${w.n} דברים מחכים לך`) : s.status === 'review' ? (s.seen ? 'לאשר' : 'חדש, מוכן לך') : '';
+        : w.n ? (w.parts.length === 1 ? w.parts[0] : `${w.n} דברים מחכים לך`) : fl.length ? 'הציון השתנה, לאשר שוב' : s.status === 'review' ? (s.seen ? 'לאשר' : 'חדש, מוכן לך') : '';
       return h('button', { class: `stu srow ${c}${w.n ? ' has' : ''}${s.status === 'review' && !s.seen ? ' fresh' : ''}`, onclick: () => go(`paper-${eid}-${s.id}`), title: [...w.parts, ...fl].join(' · ') },
         h('span', { class: 'nm' }, s.name),
         h('span', { class: 'nt' }, note, fl.length ? h('span', { class: 'fl', title: fl.join(' · ') }, ' ⚠') : null),
         h('span', { class: 'gr' }, g != null ? String(g) : s.status === 'approved' ? '' : ''),
         h('span', { class: 'ck', 'aria-label': s.status === 'approved' ? 'אושר' : '' }, s.status === 'approved' ? '✓' : ''));
     };
-    const mineNow = st.filter(s => s.status === 'review' || (s.status === 'approved' && waitingOf(s, ex).n));
+    const changedAfter = s => s.status === 'approved' && paperFlags(s, ex).length > 0;    // a fix changed a grade she approved: she sees it again
+    const mineNow = st.filter(s => s.status === 'review' || (s.status === 'approved' && (waitingOf(s, ex).n || changedAfter(s))));
     const inLine = st.filter(s => s.status === 'new' || s.status === 'running' || s.status === 'uploading');
     const failed = st.filter(s => s.status === 'error');
-    const okd = st.filter(s => s.status === 'approved' && !waitingOf(s, ex).n);
+    const okd = st.filter(s => s.status === 'approved' && !waitingOf(s, ex).n && !changedAfter(s));
     const group = (title, xs, cls, closed) => xs.length ? h('details', { class: 'sgroup ' + cls, open: !closed || !!S_open[cls], ontoggle: e => { S_open[cls] = e.target.open; } },
       h('summary', {}, h('b', {}, title), h('span', { class: 'cnt' }, String(xs.length))), h('div', { class: 'slist' }, xs.map(row))) : null;
     set(listBox,
@@ -284,7 +285,8 @@ function rubricFixes(ex, eid, st, refresh) {
           G.tidy(nr, pageHeightOf(s));
           const from = G.score(res).pct, to = G.score(nr).pct, gFrom = G.grade(s.results, s, ex).round;
           s.results[k] = nr; const gTo = G.grade(s.results, s, ex).round;
-          await patch(sp, { results: s.results, fixUndo: { ...(s.fixUndo || {}), [r.at + '-' + k]: res } });
+          const entry = { at: Date.now(), src: 'תיקון במחוון: ' + String(r.text || '').slice(0, 200), from: gFrom, to: gTo, parts: [{ q: k, part: '', from, to }], approved: s.status === 'approved' };
+          await patch(sp, { results: s.results, fixUndo: { ...(s.fixUndo || {}), [r.at + '-' + k]: res }, log: [...(s.log || []), entry].slice(-100) });
           r.log.push({ sid, name: s.name, q: k, from, to, gFrom, gTo, why: String(o.answer || ''), key: r.at + '-' + k });
         } else if (o?.look) r.log.push({ sid, name: s.name, q: k, look: true, why: String(o.answer || '') });
       }

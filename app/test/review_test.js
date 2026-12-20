@@ -799,6 +799,11 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
   step('a phone-sized window');
   await p.setViewportSize({ width: 390, height: 844 }); await open(ids.sids[0]); await check('phone · open', ids.sids[0]);
   await p.screenshot({ path: OUT + 'phone-top.png' });
+  { await p.click('.pg .zm >> nth=0'); await W(500);
+    const z = await p.$eval('.zoomdlg img', i => ({ w: i.getBoundingClientRect().width, vw: innerWidth })).catch(() => null);
+    if (!z) bad('phone', 'the zoom button opened no large page'); else if (z.w < z.vw * 1.5) bad('phone', `the large page is not larger (${z.w} in ${z.vw})`);
+    await p.screenshot({ path: OUT + 'phone-zoom.png' }); await p.click('.zoomdlg button:has-text("סגירה")'); await W(200);
+    if (await p.$('.zoomdlg')) bad('phone', 'the large page did not close'); }
   { const ks = await keys('הורדה'); if (ks.length) { await sel(ks[0]); await p.screenshot({ path: OUT + 'phone-edit.png' }); const vis = await p.$eval('.card.on .ed', e => { const r = e.getBoundingClientRect(); return r.width > 150 && r.height > 50; }).catch(() => false); if (!vis) bad('phone', 'the open mark editor is not visible'); } }
   await p.setViewportSize({ width: 1400, height: 1000 });
 
