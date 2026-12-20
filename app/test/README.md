@@ -57,6 +57,14 @@ Link `private/fake` into `serve/` as `fake/`, and add axe-core to `LIBS` for the
 LIBS=/path/to/node_modules URL=http://127.0.0.1:8766/ node app/test/review_test.js
 ```
 
+`line_test.js` checks the line of papers not yet checked, on a phone-sized screen: "לבדוק עכשיו" checks that
+paper only, dragging a row moves it in the line, a call that breaks while she is out of the app leaves the paper
+in line and grading goes on when she is back, and "לנסות שוב" on a failed paper checks it right away.
+
+```bash
+LIBS=/path/to/node_modules URL=http://127.0.0.1:8766/ node app/test/line_test.js
+```
+
 `grade_test.js`, `decisions_test.js` and `rules_for_test.js` need no browser. `grade_test.js` checks the grade
 under each exam's own weighting: tracks, points per question, an accommodation, and the best questions
 counting when a student answered one too many.

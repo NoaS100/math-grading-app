@@ -345,10 +345,10 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
     "path":"Hebrew, for the teacher: how the student went about this part, in plain words",
     "steps":[{"name":"short Hebrew name of the rubric step","weight":6,"score":6,
               "read":"what the student wrote for this step, as you read it (math in plain text)",
-              "why":"Hebrew, for the student, 1-3 warm sentences: what was right, what went wrong and why, how to do it next time"}]} ],
+              "why":"Hebrew, for the student, 1-3 warm sentences, one coherent note: what was right, what went wrong and why, how to do it next time"}]} ],
  "marks": [
    {"kind":"ok","img":1,"part":"א(1)","pct":15,"box":[x1,y1,x2,y2]},
-   {"kind":"deduct","img":2,"part":"ג","step":0,"amount":6,"box":[x1,y1,x2,y2],"fix":"the correct form","fixDir":"ltr","why":"Hebrew, for the student: why these points were taken"},
+   {"kind":"deduct","img":2,"part":"ג","step":0,"amount":6,"box":[x1,y1,x2,y2],"fix":"the correct form","fixDir":"ltr","why":"a few Hebrew words: what these points were taken for"},
    {"kind":"note","img":2,"part":"ד","box":[x1,y1,x2,y2],"fix":"short Hebrew note","fixDir":"rtl"},
    {"kind":"unclear","img":1,"part":"ב","box":[x1,y1,x2,y2],"fix":"? פוענח כ: …","fixDir":"rtl"} ],
  "pageNotes": [ {"img":1,"y":640,"text":"Hebrew note for the margin that belongs to no step"} ],
@@ -364,7 +364,9 @@ Rules for the JSON:
 - a step's "why" is what the student reads in the margin (the teacher's wish: detail and encouragement, not a
   label): when points were lost, say what the student did right, what exactly went wrong and why, and how to
   get it right next time ("החישוב של הנגזרת נכון, אבל שכחת לבדוק את תחום ההגדרה: x = 0 לא בתחום. בפעם הבאה
-  כדאי להתחיל מהתחום."). A full step gets a short warm verdict ("נכון, יפה מאוד.").
+  כדאי להתחיל מהתחום."). A full step gets a short warm verdict ("נכון, יפה מאוד."). It is ONE note, the way the
+  teacher would write it by hand: it covers every deduction on that step together, says each thing once, and
+  never repeats itself or the deductions' words.
 - "path": 1-3 short plain Hebrew sentences on the way the student solved the part, in the order they did it
   ("מצא את המכנה המשותף, ואז הציב x = 2 ופתר משוואה"), whether right or wrong, without grading words or scores.
   Math only in short plain forms (x², a₁), never ^ or _. "לא ענה" when the part is empty.
@@ -372,8 +374,8 @@ Rules for the JSON:
   part earned.
 - "deduct": one per deduction; "step" = index of the step inside its part; "amount" = percent deducted (the
   step's score already reflects it); "fix" = the correct form, short; "fixDir" "ltr" for math, "rtl" for Hebrew;
-  "why" = a Hebrew sentence for the student: why these points were taken (it shows in the margin beside
-  the deduction's number, followed by the step's "why"). EVERY point a step lost has a "deduct" mark with its "why" (the teacher's rule: no
+  "why" = a few Hebrew words naming what this deduction is for ("ניסוי וטעייה במקום פתרון", "חסר נימוק"):
+  the margin shows the step's "why" as the explanation, so the mark's "why" must not repeat it. EVERY point a step lost has a "deduct" mark with its "why" (the teacher's rule: no
   deduction without a mark and a reason); a part left empty gets one "deduct" on its place, "why": "הסעיף לא נפתר".
   Write math in "fix" in this linear form; the app sets it as in Word: a fraction a/b, with parentheses around
   a longer numerator or denominator (x+1)/(x−1); powers x^2, e^(x+1); indices a_n, a_(n+1); roots √x, √(x+1);
@@ -842,20 +844,26 @@ G.applyDecision = function (res, d) {
 G.marginLines = function (res, p) {
   const nums = G.deductNums(res);
   const ds = (res.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.part === p.part && nums.has(x.i)).sort((a, b) => nums.get(a.i) - nums.get(b.i));
-  /* her wish: a full explanation, not a label. The mark's own short reason, and with it the step's explanation
-   * (what was right, what went wrong, how to do it next time) when it says more */
-  const stepWhy = m => { const st = p.steps?.[m.step ?? 0]; const w = String(st?.why || '').trim();
+  /* her wish: one clear note in a person's voice, not a label and not the same thing twice. Deductions on the
+   * same step share one line: "① −3% ② −2%: <note>". The note is the step's explanation (what was right, what
+   * went wrong, how to do it next time); her own words on a mark come first; with no step explanation, the
+   * marks' own reasons. */
+  const stepWhy = st => { const w = String(st?.why || '').trim();
     return w && !SAYS_RIGHT.test(w) && !/^\s*נכון[,.]/.test(w) && (+st.score || 0) < (+st.weight || 0) ? w : ''; };
-  const told = new Set();
-  const lines = ds.map(x => {
-    const own = G.reasonOf(res, x.m) || '…', more = stepWhy(x.m);
-    let text = own;
-    if (more && !told.has(more)) {
-      if (more.includes(own) || own === '…') text = more;
-      else if (!own.includes(more)) text = own.replace(/[.\s]*$/, '. ') + more;
-      told.add(more);
-    }
-    return `${G.circled(nums.get(x.i))} −${fmt(x.m.amount)}%: ${text}`;
+  const groups = new Map();
+  for (const x of ds) {
+    const st = p.steps?.[x.m.step ?? 0], key = st && stepWhy(st) ? 's' + (x.m.step ?? 0) : 'm' + x.i;
+    if (!groups.has(key)) groups.set(key, { st, xs: [] });
+    groups.get(key).xs.push(x);
+  }
+  const same = (a, b) => { const n = t => t.replace(/[\s.,:;!?"'״׳()−-]/g, ''); return n(a).includes(n(b)) || n(b).includes(n(a)); };
+  const lines = [...groups.values()].map(({ st, xs }) => {
+    const tag = xs.map(x => `${G.circled(nums.get(x.i))} −${fmt(x.m.amount)}%`).join(' ');
+    const hers = xs.filter(x => x.m.edited && String(x.m.why || '').trim()).map(x => String(x.m.why).trim());
+    const step = stepWhy(st);
+    const said = [];
+    for (const t of [...hers, ...(step ? [step] : xs.map(x => G.reasonOf(res, x.m) || '…'))]) if (!said.some(u => same(u, t))) said.push(t);
+    return `${tag}: ${said.length === 1 ? said[0] : said.map(t => t.replace(/[.\s]*$/, '.')).join(' ')}`;
   });
   // her own text on a mark with no deduction (a note she wrote) shows too
   for (const m of res.marks || []) if (m.part === p.part && m.edited && m.why && !(m.kind === 'deduct' && +m.amount > 0)) lines.push(String(m.why));

@@ -74,9 +74,31 @@ async function vExam(eid) {
       const first = Math.min(...st.filter(x => x.status === 'new').map(x => x.order || 0));
       await patch(path('exams', eid, 'students', s.id), { order: first - 1 }); toast(`✓ ${s.name} ייבדק ראשון`); refresh();
     };
-    const lineRow = s => s.status !== 'new' ? row(s) : h('div', { class: 'srow lrow' },
-      h('a', { class: 'nm', href: `#paper-${eid}-${s.id}` }, s.name), h('span', { class: 'nt' }, 'בתור'),
-      inLine.filter(x => x.status === 'new')[0] === s ? h('span', { class: 'small' }, 'ראשון בתור') : h('button', { class: 'lnk small', title: 'Claude יבדוק את המבחן הזה לפני האחרים', onclick: () => toFront(s) }, '↑ לבדוק ראשון'));
+    /* "לבדוק עכשיו": this paper first, and if Claude is not busy, it starts on it right away */
+    const checkNow = async s => {
+      await toFront(s);
+      if (!R.running) run(eid, 1); else toast('Claude יבדוק אותו מיד אחרי המבחן שהוא בודק עכשיו');
+    };
+    /* drag a row to put it where she wants in the line: its order goes between its new neighbours */
+    let dragId = null;
+    const dropOn = async (e, target) => {
+      e.preventDefault(); listBox.querySelectorAll('.lrow.over').forEach(x => x.classList.remove('over'));
+      const line = inLine.filter(x => x.status === 'new'), from = line.find(x => x.id === dragId); dragId = null;
+      if (!from || from === target) return;
+      const rest = line.filter(x => x !== from), at = rest.indexOf(target);
+      const before = rest[at - 1], after = target;          // dropped on a row: it goes just above that row
+      const o = before ? ((before.order || 0) + (after.order || 0)) / 2 : (after.order || 0) - 1;
+      await patch(path('exams', eid, 'students', from.id), { order: o }); toast(`✓ ${from.name} הועבר בתור`); refresh();
+    };
+    const lineRow = s => s.status !== 'new' ? row(s) : h('div', { class: 'srow lrow', draggable: 'true', title: 'אפשר לגרור כדי לשנות את הסדר',
+        ondragstart: e => { dragId = s.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); },
+        ondragover: e => { if (dragId && dragId !== s.id) { e.preventDefault(); e.currentTarget.classList.add('over'); } },
+        ondragleave: e => e.currentTarget.classList.remove('over'),
+        ondrop: e => dropOn(e, s) },
+      h('span', { class: 'grip', 'aria-hidden': 'true' }, '⋮⋮'),
+      h('a', { class: 'nm', href: `#paper-${eid}-${s.id}` }, s.name),
+      inLine.filter(x => x.status === 'new')[0] === s ? h('span', { class: 'small' }, 'ראשון בתור') : h('button', { class: 'lnk small', title: 'Claude יבדוק את המבחן הזה לפני האחרים', onclick: () => toFront(s) }, '↑ ראשון בתור'),
+      h('button', { class: 'btn sec mini', title: 'לבדוק את המבחן הזה עכשיו', onclick: () => checkNow(s) }, 'לבדוק עכשיו'));
     const group = (title, xs, cls, closed) => xs.length ? h('details', { class: 'sgroup ' + cls, open: !closed || !!S_open[cls], ontoggle: e => { S_open[cls] = e.target.open; } },
       h('summary', {}, h('b', {}, title), h('span', { class: 'cnt' }, String(xs.length))), h('div', { class: 'slist' }, xs.map(cls === 'g-line' ? lineRow : row))) : null;
     set(listBox,

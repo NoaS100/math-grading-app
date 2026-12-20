@@ -1,0 +1,79 @@
+// The line of papers not yet checked: "לבדוק עכשיו", dragging a row, "לנסות שוב" that really starts, and a call
+// that breaks because she left the app (the paper stays in line and grading goes on when she is back).
+//   node app/test/line_test.js        (server as in README: serve/ with fake/ linked)
+const { chromium } = require('playwright'); const fs = require('fs');
+const S = __dirname + '/';
+const L = process.env.LIBS || (S + 'node_modules/');
+const map = { 'pdf.js/3.11.174/pdf.min.js': 'pdfjs-dist/build/pdf.min.js', 'pdf.js/3.11.174/pdf.worker.min.js': 'pdfjs-dist/build/pdf.worker.min.js', 'pdf-lib/1.17.1/pdf-lib.min.js': 'pdf-lib/dist/pdf-lib.min.js', 'jszip/3.10.1/jszip.min.js': 'jszip/dist/jszip.min.js' };
+const FAKE = ['נועה ברק.pdf', 'איתי לוי.pdf', 'מאיה כהן-שלום.pdf', 'יונתן אבוטבול.pdf', 'שירה דהן.pdf'];
+let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) bad++; };
+
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  const errs = []; p.on('pageerror', e => errs.push('pageerror ' + e.message));
+  await p.route('https://cdnjs.cloudflare.com/**', r => { const k = Object.keys(map).find(k => r.request().url().endsWith(k)); k ? r.fulfill({ path: L + map[k], contentType: 'text/javascript' }) : r.abort(); });
+  await p.route('https://fonts.googleapis.com/**', r => r.abort());
+  await p.addInitScript({ path: S + 'mock.js' });
+  await p.goto((process.env.URL || 'http://127.0.0.1:8766/') + 'index.html');
+  const W = ms => p.waitForTimeout(ms);
+  const file = async (sel, url, name, type) => p.evaluate(async ([sel, url, name, type]) => { const b = await (await fetch(url)).blob(); const dt = new DataTransfer(); dt.items.add(new File([b], name, { type })); const i = document.querySelector(sel); i.files = dt.files; i.dispatchEvent(new Event('change')); }, [sel, url, name, type]);
+  const stu = () => p.evaluate(() => [...window.__store.entries()].filter(([k]) => /\/students\/[^/]+$/.test(k)).map(([k, v]) => ({ id: k.split('/').at(-1), name: v.name, status: v.status, order: v.order || 0 })));
+  const idle = () => p.waitForFunction(() => !window.__R.running, null, { timeout: 120000 });
+
+  await p.waitForSelector('text=עוד אין כאן מבחנים');
+  await p.click('text=+ מבחן חדש'); await p.selectOption('#exUnits', '5');
+  await file('input[type=file]', 'rubric.docx', 'מחוון.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  await p.click('text=Claude, תקרא את המחוון'); await p.waitForSelector('text=כך Claude הבין את המחוון', { timeout: 30000 });
+  await p.click('text=הכל נכון, אפשר להתחיל'); await p.waitForSelector('text=מבחנים סרוקים');
+  await p.evaluate(() => { for (const [k, v] of window.__store) if (/\/exams\/[^/]+$/.test(k)) window.__dbSet(k, { ...v, rolling: false }); });
+  await p.evaluate(async names => { const dt = new DataTransfer(); for (const n of names) { const b = await (await fetch('fake/' + n)).blob(); dt.items.add(new File([b], n, { type: 'application/pdf' })); } const i = document.querySelector('input[type=file]'); i.files = dt.files; i.dispatchEvent(new Event('change')); }, FAKE);
+  await p.waitForSelector(`text=/הועלו ${FAKE.length} מבחנים/`, { timeout: 300000 }); await W(500);
+  await p.evaluate(() => document.querySelector('.g-line')?.setAttribute('open', ''));
+  await p.waitForSelector('.lrow');
+  if (process.env.SHOTS) await p.locator('.g-line').screenshot({ path: process.env.SHOTS + 'line-phone.png' });
+  // the buttons do not break into two lines on a phone
+  const wrapped = await p.$$eval('.lrow button, .lrow .small', xs => xs.filter(x => x.getClientRects().length > 1 || x.offsetHeight > 40).map(x => x.textContent));
+  ok(!wrapped.length, 'row buttons stay on one line: ' + JSON.stringify(wrapped));
+
+  // "לבדוק עכשיו" on the fourth paper: that paper is checked, and only it
+  let st = (await stu()).sort((a, b) => a.order - b.order);
+  const fourth = st[3];
+  await p.click(`.lrow:has(a:has-text("${fourth.name}")) button:has-text("לבדוק עכשיו")`);
+  await idle(); await W(400);
+  st = await stu();
+  ok(st.find(s => s.id === fourth.id).status === 'review' && st.filter(s => s.status === 'review').length === 1, 'check now: only that paper was checked ' + JSON.stringify(st.map(s => s.status)));
+
+  // drag the last row onto the first: it goes first in line
+  await p.evaluate(() => document.querySelector('.g-line')?.setAttribute('open', ''));
+  let line = (await stu()).filter(s => s.status === 'new').sort((a, b) => a.order - b.order);
+  const last = line.at(-1), first = line[0];
+  await p.dragAndDrop(`.lrow:has(a:has-text("${last.name}"))`, `.lrow:has(a:has-text("${first.name}"))`); await W(600);
+  line = (await stu()).filter(s => s.status === 'new').sort((a, b) => a.order - b.order);
+  ok(line[0].id === last.id && line[1].id === first.id, 'drag: the dragged paper is first, the old first is second ' + JSON.stringify(line.map(s => s.name)));
+
+  // the phone leaves the app while Claude is checking: the paper stays in line, and grading goes on when she is back
+  await p.evaluate(() => { window.__quiet = window.__calls.length + 1; Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+  await p.evaluate(() => { window.run(window.__R.eid, 2); });
+  await idle(); await W(300);
+  st = await stu();
+  ok(!st.some(s => s.status === 'error'), 'left the app: no paper is in "לא הצליחו" ' + JSON.stringify(st.map(s => s.status)));
+  ok(/תמשיך לבד כשתחזרי/.test(await p.evaluate(() => window.__R.paused || '')), 'left the app: she is told it goes on when she is back');
+  const before = st.filter(s => s.status === 'review').length;
+  await p.evaluate(() => { delete document.hidden; delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); });
+  await W(500); await idle(); await W(300);
+  st = await stu();
+  ok(st.filter(s => s.status === 'review').length > before, 'back in the app: grading went on by itself ' + JSON.stringify(st.map(s => s.status)));
+
+  // a paper that failed twice: "לנסות שוב" checks it now
+  await p.evaluate(() => { const ks = [...window.__store.keys()].filter(k => /\/students\/[^/]+$/.test(k)); const k = ks.find(k => window.__store.get(k).status === 'new'); window.__dbSet(k, { ...window.__store.get(k), status: 'error', error: 'בדיקה' }); window.__failed = k.split('/').at(-1); });
+  const fid = await p.evaluate(() => window.__failed), eid = await p.evaluate(() => window.__R.eid);
+  await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid, fid]);
+  await p.click('button:has-text("לנסות שוב")');
+  await W(300); await idle(); await W(300);
+  st = await stu();
+  ok(st.find(s => s.id === fid).status === 'review', 'try again: the paper was checked right away (' + st.find(s => s.id === fid).status + ')');
+
+  ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
+  await b.close();
+  console.log(bad ? `${bad} failed` : 'no problems found'); process.exit(bad ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -29,7 +29,11 @@ async function keepAwake(on) {
     else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch { wakeLock = null; }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (R.running || R.resumeAt)) keepAwake(true); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') { if (R.running) R.wasHidden = true; return; }
+  if (R.running || R.resumeAt) keepAwake(true);
+  if (R.onShow && !R.running && R.again) { R.onShow = false; R.paused = ''; R.again(); }
+});
 const tick = () => R.onChange?.();
 async function activeRules() { return (await list(path('rules')).catch(soft([]))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text); }
 
@@ -168,10 +172,12 @@ async function run(eid, limit, auto) {
     const ex = await getDoc(path('exams', eid)); R.title = ex?.title || '';
     const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
     const rules = await activeRules();
+    const shaky = new Set();                       // papers whose call broke once: one more try before 'לא הצליחו'
     while (R.running && limit-- > 0) {
       const st = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
       const next = st.find(s => s.status === 'running') || st.find(s => s.status === 'new');
       if (!next) break;
+      R.wasHidden = document.hidden;
       try { await gradeStudent(ex, rubric, next, rules, q => herWay(st, q, next.id)); R.left = limit; R.tries = 0; }
       catch (e) {
         if (e?.code !== 'cancelled') console.error(e);
@@ -183,6 +189,16 @@ async function run(eid, limit, auto) {
           if (e?.code === 'rate_limited' && !R.ctl.signal.aborted) { limited = true; R.left = limit + 1; }   // this paper was not finished
           break;
         }
+        /* the phone left the app, or the line went quiet: not the paper's fault. It stays in line; once more now,
+           or when she comes back to the app */
+        const hard = ['invalid_json', 'image_rejected', 'prompt_too_large', 'not_granted', 'no_sample', 'no_pages'].includes(e?.code);
+        if (!hard && (document.hidden || R.wasHidden)) {
+          await patch(sp, { status: 'new' }); R.wasHidden = false;
+          limit++; R.left = limit;
+          if (document.hidden) { R.onShow = true; R.paused = 'הבדיקה נקטעה כשיצאת מהאפליקציה. היא תמשיך לבד כשתחזרי לכאן.'; break; }
+          continue;
+        }
+        if (!hard && !shaky.has(next.id)) { shaky.add(next.id); limit++; await patch(sp, { status: 'new' }); continue; }
         await patch(sp, { status: 'error', error: errText(e) });
         if (e?.code === 'not_granted' || e?.code === 'no_sample') { R.paused = errText(e); break; }
       }

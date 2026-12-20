@@ -88,8 +88,14 @@ async function vPaper(eid, sid) {
     const [, t] = ST[stu.status] || ST.new;
     set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
       h('div', { class: 'box' }, h('h2', {}, t), stu.error ? h('p', {}, stu.error) : null,
-        h('p', { class: 'lead' }, stu.status === 'error' ? 'אפשר לנסות שוב: המבחן יחזור לתור הבדיקה.' : 'המבחן יופיע כאן כשהבדיקה שלו תסתיים.'),
-        h('div', { class: 'row' }, stu.status === 'error' ? h('button', { class: 'btn', onclick: async () => { await patch(sp, { status: 'new', error: '' }); go('exam-' + eid); } }, 'לנסות שוב') : null,
+        h('p', { class: 'lead' }, stu.status === 'error' ? 'אפשר לנסות שוב: Claude יבדוק את המבחן הזה עכשיו, לפני האחרים.' : 'המבחן יופיע כאן כשהבדיקה שלו תסתיים.'),
+        h('div', { class: 'row' }, stu.status === 'error' ? h('button', { class: 'btn', onclick: async () => {
+          const all = await list(path('exams', eid, 'students'));
+          const first = Math.min(0, ...all.filter(x => x.status === 'new').map(x => x.order || 0));
+          await patch(sp, { status: 'new', error: '', order: first - 1 });
+          if (!R.running) run(eid, 1); else toast('Claude יבדוק אותו מיד אחרי המבחן שהוא בודק עכשיו');
+          go('exam-' + eid);
+        } }, 'לנסות שוב') : null,
           h('a', { class: 'btn sec', href: '#exam-' + eid }, 'חזרה למבחן'))),
       pageThumbs(stu), dangerZone());
     return;
