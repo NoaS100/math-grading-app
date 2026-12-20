@@ -129,7 +129,15 @@ function vNew() {
       const id = newId();
       await put(path('exams', id, 'files', 'rubric'), { text: text.slice(0, 240000) });
       A.lastUnits = units.value; put(path('settings', 'units'), { last: units.value }).catch(soft());
-      await put(path('exams', id), { id, title: title.value.trim() || u.title || 'מבחן', cls: cls.value.trim(), units: units.value, date: date.value, created: Date.now(), status: 'setup', understanding: u, notes: [] });
+      /* a date Claude read off the papers goes in the date field, not in the title (her report) */
+      let ttl = title.value.trim() || u.title || 'מבחן', day = date.value;
+      const dm = ttl.match(/\s*[([]?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})\s*[)\]]?\s*$/);
+      if (dm && !title.value.trim()) {
+        ttl = ttl.slice(0, dm.index).replace(/[\s–—-]+$/, '').trim() || ttl;
+        const yy = dm[3].length === 2 ? 2000 + +dm[3] : +dm[3], d0 = new Date(yy, +dm[2] - 1, +dm[1]);
+        if (!isNaN(d0) && d0.getMonth() === +dm[2] - 1 && day === today()) day = `${yy}-${String(dm[2]).padStart(2, '0')}-${String(dm[1]).padStart(2, '0')}`;
+      }
+      await put(path('exams', id), { id, title: ttl, cls: cls.value.trim(), units: units.value, date: day, created: Date.now(), status: 'setup', understanding: u, notes: [] });
       go('setup-' + id);
     } catch (e) {
       console.error(e); msg.className = 'msg err'; set(msg, e.mine || errText(e)); go_.disabled = false;

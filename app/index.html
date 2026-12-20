@@ -108,6 +108,15 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 .zoomdlg{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg)}.zoomdlg[open]{display:flex;flex-direction:column}.zbar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}.zbar b{margin-inline-end:auto}.zbox{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom}.zbox img{display:block;max-width:none;background:#fff}
 .updlg{max-width:620px;width:calc(100% - 32px);border:0;border-radius:18px;padding:26px 28px 22px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0007;border-top:6px solid var(--green)}.updlg::backdrop,.repdlg::backdrop{background:#0008}.updlg h2{margin:0 0 10px}
 .autolnk{color:var(--orange);font-weight:700}
+/* every fold has the same arrow, drawn here (some browsers drew list numbers next to them: "2.", "11.") */
+details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}details>summary::marker{content:""}
+details:not(.sgroup):not(.dl)>summary::before{content:"◂";display:inline-block;width:1em;margin-inline-end:6px;color:var(--mute);transition:transform .15s}
+details:not(.sgroup):not(.dl)[open]>summary::before{transform:rotate(-90deg)}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);min-height:48px}.lrow .nm{color:inherit;text-decoration:none}.lrow .nm:hover{text-decoration:underline}
+/* one look for every plain field (the student-matching lists, moving a paper, …) */
+:where(select,input[type=text],input:not([type])){min-height:38px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg)}
+.redt{color:var(--red)!important}.more>.row{align-items:center;gap:8px}
+.mrow{align-items:center}.mrow .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .binrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line)}
 .twowin{margin:12px 0 0}
 .news{margin-bottom:18px;border-color:var(--blue)}.newsl{margin:6px 0 0;padding-inline-start:20px;line-height:1.7}.newsl li{margin:3px 0}
@@ -162,8 +171,8 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 /* app */
 /* review screen: a bar on top, then each page with its own panel beside it */
 .namein{font:700 28px Rubik,sans-serif;border:0;border-bottom:2px dashed var(--line);background:transparent;max-width:100%}
-.rvbar{position:sticky;top:var(--hdrh,0px);z-index:5;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:16px}
-.rvbar .gr{display:flex;align-items:baseline;gap:6px}.rvbar .gr strong{font:700 40px/1 Rubik,sans-serif;color:var(--blue)}
+.rvbar{position:sticky;top:var(--hdrh,0px);z-index:5;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line);padding:6px 0;margin-bottom:12px}
+.rvbar .gr{display:flex;align-items:baseline;gap:6px}.rvbar .gr strong{font:700 30px/1 Rubik,sans-serif;color:var(--blue)}
 .qchips{display:flex;gap:6px;flex-wrap:wrap}
 .qchip{display:grid;gap:0;text-align:center;padding:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:14px}
 .qchip b{font-size:17px}
@@ -172,7 +181,7 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 .linkbtn{background:none;border:0;color:var(--blue,#1d4ed8);text-decoration:underline;cursor:pointer;min-height:36px;padding:4px 8px;font:inherit}
 .tracks .tr{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;display:grid;gap:8px}.tracks .tr.def{border:2px solid var(--blue,#1d4ed8)}.tracks .row{gap:12px;flex-wrap:wrap;align-items:center}.tracks input{min-height:40px}
 .trk .opt input{margin:0 4px}.trk .acc{display:inline-flex;align-items:center;gap:2px}.trk .acc .linkbtn{min-height:28px;padding:2px 6px;margin-inline-start:6px}
-.rvbar .btn{min-height:42px;font-size:16px;padding:0 16px}
+.rvbar .btn{min-height:36px;font-size:15px;padding:0 14px}.rvbar .qchip{padding:2px 8px}.rvbar .qchip b{font-size:15px}.trkhost:not(:empty){margin:-4px 0 12px}
 .dl{position:relative}.dl summary{list-style:none}.dl summary::-webkit-details-marker{display:none}
 .dl .menu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);display:grid;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;min-width:230px;box-shadow:0 8px 24px #0003;z-index:6}
 .rows{display:grid;gap:26px}
@@ -296,7 +305,7 @@ header .wrap{position:relative;z-index:1}
 .cols2{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:16px;align-items:start}
 .cols2 .field{margin-bottom:12px}.cols2 .field select,.cols2 .field input,.cols2 .field textarea{width:100%}
 .qs{display:flex;flex-wrap:wrap;gap:4px}.qchip{font-size:13px;padding:2px 8px;border-radius:10px;background:var(--line);white-space:nowrap;direction:rtl}.qchip.low{background:light-dark(rgba(207,35,40,.18),rgba(255,90,95,.22))}
-.topics{display:grid;gap:8px}.topic{display:grid;grid-template-columns:minmax(6em,10em) 1fr 3.2em 5.5em;gap:10px;align-items:center}
+.topics{display:grid;gap:8px}.topics{gap:4px}.topic{display:grid;grid-template-columns:minmax(10em,16em) 1fr 3.2em 6em;gap:10px;align-items:center;min-height:30px}.topic>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tbar{height:10px;border-radius:6px;background:var(--line);overflow:hidden}.tbar i{display:block;height:100%;background:var(--blue);border-radius:6px}.tbar i.low{background:var(--red)}
 .addp summary{cursor:pointer;font-weight:700;font-size:18px}.addp textarea{width:100%}
 @media (max-width:820px){.cols2{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mrow{grid-template-columns:1fr}.mrow>[aria-hidden]{display:none}.topic{grid-template-columns:1fr 3em;}.topic .tbar{grid-column:1/-1;grid-row:2}.topic .small{display:none}}

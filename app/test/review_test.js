@@ -247,15 +247,15 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     // 8. how the paper counts: every track of the exam, an accommodation (also 2 questions), then back
     {
       if (await p.$('.rvbar .trkmini')) { await p.click('.rvbar .trkmini'); await W(150); }   // folded into one link unless she must choose
-      const n = await p.$$eval('.rvbar .trk button.opt', b => b.length);
-      for (let o = 0; o < n; o++) { if (await p.$(".rvbar .trkmini")) { await p.click(".rvbar .trkmini"); await W(150); } await p.click(`.rvbar .trk button.opt >> nth=${o}`); await W(100); await check(tag + ' · track ' + o, sid); }
-      if (await p.$('.rvbar .trk input[type=number]')) {
-        await p.fill('.rvbar .trk input[type=number]', '2'); await p.press('.rvbar .trk input[type=number]', 'Tab'); await W(100);
+      const n = await p.$$eval('.trkhost .trk button.opt', b => b.length);
+      for (let o = 0; o < n; o++) { if (await p.$(".rvbar .trkmini")) { await p.click(".rvbar .trkmini"); await W(150); } await p.click(`.trkhost .trk button.opt >> nth=${o}`); await W(100); await check(tag + ' · track ' + o, sid); }
+      if (await p.$('.trkhost .trk input[type=number]')) {
+        await p.fill('.trkhost .trk input[type=number]', '2'); await p.press('.trkhost .trk input[type=number]', 'Tab'); await W(100);
         const st = await saved(sid); await W(600); const st2 = await saved(sid);
         if (!(st2.track === 'acc' && st2.acc?.n === 2)) bad(tag, `accommodation of 2 not saved: ${JSON.stringify({ track: st2.track, acc: st2.acc })}`);
         await check(tag + ' · accommodation', sid);
         if (process.env.SHOTS && sid === ids.sids[0]) await p.locator('.rvbar').screenshot({ path: process.env.SHOTS + 'bar-acc.png' });
-        await p.click('.rvbar .trk .linkbtn'); await W(100);
+        await p.click('.trkhost .trk .linkbtn'); await W(100);
         if ((await saved(sid)).track === 'acc') { await W(600); if ((await saved(sid)).track === 'acc') bad(tag, 'accommodation not cancelled'); }
       } else bad(tag, 'no accommodation field after choosing הקלה');
       await check(tag + ' · tracks', sid);
@@ -275,7 +275,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
           else if (a === 'drag' && await p.$('.bx')) await drag('.bx', rnd(80) - 40, rnd(80) - 40);
           else if (a === 'fix' && await p.$('.card.on .ed > input')) { await p.fill('.card.on .ed > input', 'y = ' + j); await p.press('.card.on .ed > input', 'Tab'); }
           else if (a === 'track' && await p.$('.rvbar .trkmini')) await p.click('.rvbar .trkmini');
-          else if (a === 'track') await p.click(`.rvbar .trk button >> nth=${rnd(await p.$$eval('.rvbar .trk button', b => b.length))}`);
+          else if (a === 'track') await p.click(`.trkhost .trk button >> nth=${rnd(await p.$$eval('.trkhost .trk button', b => b.length))}`);
         } catch (e) { bad(tag, `random action ${a} failed: ${e.message.split('\n')[0]}`); }
         await W(40);
         if (j % 10 === 9) await check(tag + ' · random ' + (j + 1), sid);
@@ -519,7 +519,7 @@ const rnd = (() => { let x = 7; return n => { x = (x * 1103515245 + 12345) % 214
     const b1 = await saved(sb);
     await open(sb);
     await p.click('details.more summary'); await W(200);
-    const R_ = p.locator('details.more button.sec').first();   // its text changes to "בטוח? לחצי שוב" after the first click
+    const R_ = p.locator('details.more button.sec').nth(1);   // its text changes to "בטוח? לחצי שוב" after the first click
     if (!/החלפת הסריקה/.test(await R_.textContent())) bad(tag, 'no button for a new scan');
     await R_.click(); await W(150);
     const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null), R_.click()]);

@@ -165,7 +165,7 @@ async function run(eid, limit, auto) {
   keepAwake(true);
   let limited = false;
   try {
-    const ex = await getDoc(path('exams', eid));
+    const ex = await getDoc(path('exams', eid)); R.title = ex?.title || '';
     const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
     const rules = await activeRules();
     while (R.running && limit-- > 0) {
@@ -312,7 +312,7 @@ async function addFindings(eid, sid, list_, source) {
 async function runCheck(eid, mode, who, auto) {
   if (R.running) return;
   clearTimeout(R.timer); R.timer = null; R.resumeAt = 0; if (!auto) { R.tries = 0; R.cutTries = 0; }
-  Object.assign(R, { eid, running: true, paused: '', now: auto ? 'ממשיך לבד אחרי ההפסקה…' : 'מתחיל…', ctl: new AbortController(), job: mode });
+  Object.assign(R, { eid, running: true, paused: '', now: auto ? 'ממשיך לבד אחרי ההפסקה…' : 'מתחיל…', ctl: new AbortController(), job: mode }); R.title = ''; getDoc(path('exams', eid)).then(e => { R.title = e?.title || ''; }).catch(soft());
   R.again = () => runCheck(eid, mode, who, true);
   tick(); keepAwake(true);
   let limited = false;

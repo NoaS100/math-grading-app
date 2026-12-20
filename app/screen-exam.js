@@ -69,8 +69,16 @@ async function vExam(eid) {
     const inLine = st.filter(s => s.status === 'new' || s.status === 'running' || s.status === 'uploading');
     const failed = st.filter(s => s.status === 'error');
     const okd = st.filter(s => s.status === 'approved' && !waitingOf(s, ex).n && !changedAfter(s));
+    /* the line: she can choose who is checked next (her wish: sometimes in a set order) */
+    const toFront = async s => {
+      const first = Math.min(...st.filter(x => x.status === 'new').map(x => x.order || 0));
+      await patch(path('exams', eid, 'students', s.id), { order: first - 1 }); toast(`✓ ${s.name} ייבדק ראשון`); refresh();
+    };
+    const lineRow = s => s.status !== 'new' ? row(s) : h('div', { class: 'srow lrow' },
+      h('a', { class: 'nm', href: `#paper-${eid}-${s.id}` }, s.name), h('span', { class: 'nt' }, 'בתור'),
+      inLine.filter(x => x.status === 'new')[0] === s ? h('span', { class: 'small' }, 'ראשון בתור') : h('button', { class: 'lnk small', title: 'Claude יבדוק את המבחן הזה לפני האחרים', onclick: () => toFront(s) }, '↑ לבדוק ראשון'));
     const group = (title, xs, cls, closed) => xs.length ? h('details', { class: 'sgroup ' + cls, open: !closed || !!S_open[cls], ontoggle: e => { S_open[cls] = e.target.open; } },
-      h('summary', {}, h('b', {}, title), h('span', { class: 'cnt' }, String(xs.length))), h('div', { class: 'slist' }, xs.map(row))) : null;
+      h('summary', {}, h('b', {}, title), h('span', { class: 'cnt' }, String(xs.length))), h('div', { class: 'slist' }, xs.map(cls === 'g-line' ? lineRow : row))) : null;
     set(listBox,
       group('מחכים לך', mineNow, 'g-mine'),
       group('לא הצליחו', failed, 'g-bad'),
@@ -84,7 +92,8 @@ async function vExam(eid) {
       h('div', { class: 'track' }, (() => { const pc = st.length ? Math.min(done + (R.running && mine && st.some(s => s.status === 'running') ? R.frac || 0 : 0), st.length) / st.length * 100 : 0; return h('i', { class: pc <= 0 ? 'zero' : pc >= 100 ? 'full' : '', style: `width:${pc}%` }); })())];
     if (R.running && mine) kids.push(h('p', {}, h('span', { class: 'spin' }), ' ', h('span', { id: 'nowLine' }, R.now)), h('button', { class: 'btn sec', onclick: stopRun }, 'עצירה'),
       h('p', { class: 'small' }, 'אפשר לעבור על מבחנים שכבר נבדקו בזמן שהבדיקה רצה. אם סוגרים את החלון, הבדיקה נעצרת, ומה שנבדק נשמר.'));
-    else if (R.running) kids.push(h('p', {}, 'עכשיו נבדק מבחן אחר. אפשר להתחיל כאן כשהוא יסתיים.'));
+    else if (R.running) kids.push(h('p', {}, 'עכשיו Claude בודק מבחנים ב', h('a', { href: '#exam-' + R.eid }, '„' + (R.title || 'מבחן אחר') + '”'), ' (בודקים מבחן אחד בכל פעם). כשזה ייגמר, אפשר להתחיל כאן.'),
+      h('button', { class: 'btn sec', onclick: () => { stopRun(); toast('הבדיקה שם נעצרה. מה שנבדק נשמר.'); refresh(); } }, 'לעצור שם ולבדוק כאן'));
     else if (!st.length) kids.push(h('p', { class: 'small' }, 'קודם מעלים את המבחנים הסרוקים, למטה.'));
     else if (left) {
       const pilot = done === 0;

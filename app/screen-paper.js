@@ -39,14 +39,14 @@ async function vPaper(eid, sid) {
       try { await replaceScan(sp, stu, f, (i, n) => set(msg, h('span', { class: 'spin' }), ` מעלה דף ${i}${n ? ' מתוך ' + n : ''}`)); go('exam-' + eid); }
       catch (err) { console.error(err); msg.className = 'msg err'; set(msg, `לא הצלחתי להעלות את ${f.name}. ${err?.code === 'quota_exceeded' ? 'נגמר המקום לשמירת תמונות.' : 'אולי הקובץ פגום?'}`); }
     } });
-    return h('span', {}, sure('החלפת הסריקה בקובץ אחר', async () => { inp.click(); const b = inp.previousSibling; setTimeout(() => { b.disabled = false; b.classList.remove('busy'); b.textContent = 'החלפת הסריקה בקובץ אחר'; }, 300); }, 'sec'), inp, msg);
+    return h('span', {}, sure('החלפת הסריקה בקובץ אחר', async () => { inp.click(); const b = inp.previousSibling; setTimeout(() => { b.disabled = false; b.classList.remove('busy'); b.textContent = 'החלפת הסריקה בקובץ אחר'; }, 300); }, 'btn sec mini'), inp, msg);
   }
   function dangerZone() {
     return h('details', { class: 'more' }, h('summary', { class: 'small' }, 'עוד אפשרויות לתלמיד הזה'),
       h('div', { class: 'row', style: 'margin-top:10px' },
-        sure('בדיקה מחדש מההתחלה', async () => { const { id, name, pid, order, created, pages } = stu; await put(sp, { id, name, pid: pid || '', order, created, pages: pages.map(p => ({ ...p, rotate: 0 })), status: 'new', results: {} }); go('exam-' + eid); }),
+        sure('בדיקה מחדש מההתחלה', async () => { const { id, name, pid, order, created, pages } = stu; await put(sp, { id, name, pid: pid || '', order, created, pages: pages.map(p => ({ ...p, rotate: 0 })), status: 'new', results: {} }); go('exam-' + eid); }, 'btn sec mini'),
         A.assets ? rescan() : null, A.assets ? addPages() : null, moveBox(),
-        sure('מחיקת המבחן הזה', async () => { if (R.eid === eid) stopRun(); await trashPaper(eid, stu); toast('המבחן נמחק. אפשר להחזיר אותו מדף המבחן עד 30 יום.'); go('exam-' + eid); })));
+        sure('מחיקת המבחן הזה', async () => { if (R.eid === eid) stopRun(); await trashPaper(eid, stu); toast('המבחן נמחק. אפשר להחזיר אותו מדף המבחן עד 30 יום.'); go('exam-' + eid); }, 'btn sec mini redt')));
   }
   // a page was left out of the scan: add it at the end, and Claude checks the whole paper again
   function addPages() {
@@ -62,7 +62,7 @@ async function vPaper(eid, sid) {
         toast(`✓ נוספו ${more.length === 1 ? 'דף אחד' : more.length + ' דפים'}. Claude יבדוק את כל המבחן מחדש.`); go('exam-' + eid);
       } catch (err) { console.error(err); msg.className = 'msg err'; set(msg, `לא הצלחתי להעלות. ${err?.code === 'quota_exceeded' ? 'נגמר המקום לשמירת תמונות.' : 'אולי הקובץ פגום?'}`); }
     } });
-    return h('span', {}, h('button', { class: 'sec', onclick: () => inp.click() }, 'הוספת דפים שחסרו'), inp, msg);
+    return h('span', {}, h('button', { class: 'btn sec mini', onclick: () => inp.click() }, 'הוספת דפים שחסרו'), inp, msg);
   }
   // uploaded to the wrong exam: it moves, with its pages and student, and is checked there from the start
   function moveBox() {
@@ -80,7 +80,7 @@ async function vPaper(eid, sid) {
         await del(sp); toast('✓ המבחן הועבר. Claude יבדוק אותו שם לפי המחוון של המבחן ההוא.'); go('exam-' + to);
       } }, 'להעביר'), h('button', { class: 'lnk', onclick: () => set(box, btn()) }, 'ביטול'));
     };
-    const btn = () => h('button', { class: 'sec', onclick: open }, 'זה מבחן אחר? להעביר');
+    const btn = () => h('button', { class: 'btn sec mini', onclick: open }, 'זה מבחן אחר? להעביר');
     set(box, btn()); return box;
   }
 
@@ -161,6 +161,7 @@ async function vPaper(eid, sid) {
 
   /* ---------------- the top bar: grade, questions, tools, approve ---------------- */
   const bar = h('div', { class: 'rvbar' });
+  const trkHost = h('div', { class: 'trkhost' });     // the track question, below the bar: it scrolls away, the bar stays small
   const toolBox = h('div', { class: 'row tools' });
   /* how this paper is counted: the exam's tracks, an accommodation, and what is off (her rule A1) */
   function trackBox(g) {
@@ -198,7 +199,7 @@ async function vPaper(eid, sid) {
       h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
       h('div', { class: 'qchips' }, qs.map(r => h('button', { class: 'qchip', title: 'לעמוד של השאלה', onclick: () => pgRows[r.firstPage - 1]?.scrollIntoView({ behavior: 'smooth' }) },
         'שאלה ' + r.q, h('b', { class: 'ltr' }, fmt(G.score(r).pct) + '%')))),
-      g.ask || S.trkOpen ? trackBox(g) : h('button', { class: 'lnk small trkmini', title: 'מסלול, הקלה ואילו שאלות נספרות', onclick: () => { S.trkOpen = true; drawBar(); } },
+      g.ask || S.trkOpen ? null : h('button', { class: 'lnk small trkmini', title: 'מסלול, הקלה ואילו שאלות נספרות', onclick: () => { S.trkOpen = true; drawBar(); } },
         'איך מחושב הציון: ' + [g.name || (g.want ? g.want + ' שאלות' : ''), g.acc ? 'הקלה' : '', g.extra.length ? (g.extra.length === 1 ? 'שאלה אחת לא נספרת' : g.extra.length + ' שאלות לא נספרות') : ''].filter(Boolean).join(' · ') + ' ▾'),
       toolBox,
       autoList().length ? h('button', { class: 'lnk small autolnk', onclick: goToAuto }, autoList().length === 1 ? '◌ סימון אחד שנוסף לבד: לבדוק ←' : `◌ ${autoList().length} סימונים שנוספו לבד: לבדוק ←`) : null,
@@ -214,6 +215,7 @@ async function vPaper(eid, sid) {
           h('div', { class: 'menu' },
             h('button', { class: 'opt', onclick: () => download(false) }, 'המבחן המתוקן (לתלמיד)', h('span', { class: 'small', style: 'display:block' }, 'מה שהתלמיד מקבל: הסימונים, ההסברים והציון')),
             h('button', { class: 'opt', onclick: () => download(true) }, 'עותק לעצמי', h('span', { class: 'small', style: 'display:block' }, 'אותו דבר, ובנוסף ההדגשות של הבדיקה: צהוב איפה שעוד צריך להחליט, ומסגרות כתומות'))))));
+    set(trkHost, g.ask || S.trkOpen ? trackBox(g) : null);
     document.documentElement.style.setProperty('--barh', bar.offsetHeight + 'px');
   }
   function unclearMarks() { return qList().flatMap(r => (r.marks || []).map((m, i) => ({ m, key: `${r.q}:${i}` }))).filter(x => x.m.kind === 'unclear')
@@ -726,7 +728,7 @@ async function vPaper(eid, sid) {
       h('button', { class: 'lnk', onclick: async ev => { u.ok = true; await patch(sp, { updates: stu.updates }); ev.target.closest('p').remove(); } }, 'בסדר')))) : null;
   set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
     notes.length ? h('p', { class: 'small' }, notes.join(' · ')) : null,
-    updBox, bar, histBox, h('div', { class: 'rows' }, pgRows),
+    updBox, bar, trkHost, histBox, h('div', { class: 'rows' }, pgRows),
     h('p', { class: 'small', style: 'margin-top:18px' }, `קיצורים: ${MAC ? 'Delete (⌫)' : 'Delete'} מוחק את הסימון שנבחר, ${KEY}Z מבטל, Esc סוגר.`), dangerZone());
   drawTools(); drawBar();
   for (let n = 1; n <= pages.length; n++) drawPage(n);

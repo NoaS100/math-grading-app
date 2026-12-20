@@ -122,7 +122,7 @@ ${JSON.stringify(data)}`);
       h('h2', {}, 'סיכום המבחן'),
       h('div', { class: 'cols2' },
         h('div', { class: 'box' }, h('h3', {}, 'אילו שאלות בחרו'),
-          h('div', { class: 'topics' }, choice.map(c => h('div', { class: 'topic' }, h('span', {}, `שאלה ${c.q}`, topic(c.q) ? h('span', { class: 'small' }, ' · ' + topic(c.q)) : null),
+          h('div', { class: 'topics' }, choice.map(c => h('div', { class: 'topic' }, h('span', { title: [`שאלה ${c.q}`, topic(c.q)].filter(Boolean).join(' · ') }, `שאלה ${c.q}`, topic(c.q) ? h('span', { class: 'small' }, ' · ' + topic(c.q)) : null),
             bar(c.n, N), h('b', {}, `${c.n}`), h('span', { class: 'small' }, c.avg != null ? `ממוצע ${c.avg}%` : 'אף אחד')))),
           h('p', { class: 'small' }, `מתוך ${N} מבחנים שנבדקו. הפס = כמה תלמידים ענו על השאלה.`),
           choiceParts.length ? [h('h4', {}, 'בחירה בין סעיפים'), choiceParts.map(cp => h('p', {}, h('b', {}, `שאלה ${cp.q}: `), cp.per.map(x => `סעיף ${x.part}: ${x.did}`).join(' · ')))] : null),

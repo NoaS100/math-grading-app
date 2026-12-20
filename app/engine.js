@@ -254,7 +254,7 @@ Do this:
    add an ask about it. The teacher confirms it on the next screen.
 
 REPLY WITH ONLY ONE JSON OBJECT:
-{"title":"short Hebrew name of the exam",
+{"title":"short Hebrew name of the exam, with no date",
  "questions":[{"q":2,"topic":"סדרות","statement":"נתונה סדרה הנדסית … א(1) הוכיחו … ב. מצאו …","answers":"m = ±√12 ; a₁ = 1/27 ; …","parts":[{"part":"א(1)","weight":15}],"sum":100,"ok":true,"note":""}],
  "checks":["Hebrew: one line per thing you checked or found"],
  "asks":[{"text":"Hebrew question","options":["ההצעה שלי: …","…"]}],
@@ -345,7 +345,7 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
     "path":"Hebrew, for the teacher: how the student went about this part, in plain words",
     "steps":[{"name":"short Hebrew name of the rubric step","weight":6,"score":6,
               "read":"what the student wrote for this step, as you read it (math in plain text)",
-              "why":"Hebrew, for the student: the verdict and why; the correct answer if wrong"}]} ],
+              "why":"Hebrew, for the student, 1-3 warm sentences: what was right, what went wrong and why, how to do it next time"}]} ],
  "marks": [
    {"kind":"ok","img":1,"part":"א(1)","pct":15,"box":[x1,y1,x2,y2]},
    {"kind":"deduct","img":2,"part":"ג","step":0,"amount":6,"box":[x1,y1,x2,y2],"fix":"the correct form","fixDir":"ltr","why":"Hebrew, for the student: why these points were taken"},
@@ -361,6 +361,10 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
 Rules for the JSON:
 - "parts": one entry per part, in rubric order, with ALL rubric steps of that part (weights exactly as in
   the rubric). "img" and "y" = where that part's work starts (pixels).
+- a step's "why" is what the student reads in the margin (the teacher's wish: detail and encouragement, not a
+  label): when points were lost, say what the student did right, what exactly went wrong and why, and how to
+  get it right next time ("החישוב של הנגזרת נכון, אבל שכחת לבדוק את תחום ההגדרה: x = 0 לא בתחום. בפעם הבאה
+  כדאי להתחיל מהתחום."). A full step gets a short warm verdict ("נכון, יפה מאוד.").
 - "path": 1-3 short plain Hebrew sentences on the way the student solved the part, in the order they did it
   ("מצא את המכנה המשותף, ואז הציב x = 2 ופתר משוואה"), whether right or wrong, without grading words or scores.
   Math only in short plain forms (x², a₁), never ^ or _. "לא ענה" when the part is empty.
@@ -368,8 +372,8 @@ Rules for the JSON:
   part earned.
 - "deduct": one per deduction; "step" = index of the step inside its part; "amount" = percent deducted (the
   step's score already reflects it); "fix" = the correct form, short; "fixDir" "ltr" for math, "rtl" for Hebrew;
-  "why" = one short Hebrew sentence for the student: why these points were taken (it shows in the margin beside
-  the deduction's number). EVERY point a step lost has a "deduct" mark with its "why" (the teacher's rule: no
+  "why" = a Hebrew sentence for the student: why these points were taken (it shows in the margin beside
+  the deduction's number, followed by the step's "why"). EVERY point a step lost has a "deduct" mark with its "why" (the teacher's rule: no
   deduction without a mark and a reason); a part left empty gets one "deduct" on its place, "why": "הסעיף לא נפתר".
   Write math in "fix" in this linear form; the app sets it as in Word: a fraction a/b, with parentheses around
   a longer numerator or denominator (x+1)/(x−1); powers x^2, e^(x+1); indices a_n, a_(n+1); roots √x, √(x+1);
@@ -838,7 +842,21 @@ G.applyDecision = function (res, d) {
 G.marginLines = function (res, p) {
   const nums = G.deductNums(res);
   const ds = (res.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.part === p.part && nums.has(x.i)).sort((a, b) => nums.get(a.i) - nums.get(b.i));
-  const lines = ds.map(x => `${G.circled(nums.get(x.i))} −${fmt(x.m.amount)}%: ${G.reasonOf(res, x.m) || '…'}`);
+  /* her wish: a full explanation, not a label. The mark's own short reason, and with it the step's explanation
+   * (what was right, what went wrong, how to do it next time) when it says more */
+  const stepWhy = m => { const st = p.steps?.[m.step ?? 0]; const w = String(st?.why || '').trim();
+    return w && !SAYS_RIGHT.test(w) && !/^\s*נכון[,.]/.test(w) && (+st.score || 0) < (+st.weight || 0) ? w : ''; };
+  const told = new Set();
+  const lines = ds.map(x => {
+    const own = G.reasonOf(res, x.m) || '…', more = stepWhy(x.m);
+    let text = own;
+    if (more && !told.has(more)) {
+      if (more.includes(own) || own === '…') text = more;
+      else if (!own.includes(more)) text = own.replace(/[.\s]*$/, '. ') + more;
+      told.add(more);
+    }
+    return `${G.circled(nums.get(x.i))} −${fmt(x.m.amount)}%: ${text}`;
+  });
   // her own text on a mark with no deduction (a note she wrote) shows too
   for (const m of res.marks || []) if (m.part === p.part && m.edited && m.why && !(m.kind === 'deduct' && +m.amount > 0)) lines.push(String(m.why));
   const hers = new Set((res.marks || []).filter(m => m.edited && m.kind !== 'ok' && m.part === p.part && !m.why).map(m => +(m.step ?? 0)));
@@ -1094,7 +1112,8 @@ G.mathBox = function (ctx, tree, px) {
   const BOX = (it, sz) => {
     if (it.t === 'tx') {
       const op = !it.un && OPS.test(it.s), str = op ? ` ${it.s === '-' ? '−' : it.s} ` : it.s;
-      setF(sz, it.it); const w = ctx.measureText(str).width * (op ? .8 : 1);
+      // an italic f leans past its own width and runs into what follows, as in f(e) (her report): give it room
+      setF(sz, it.it); const w = ctx.measureText(str).width * (op ? .8 : 1) + (it.it && /[fj]$/.test(str) ? sz * .12 : 0);
       return { w, asc: sz * .72, desc: sz * .22, draw: (x, y) => { setF(sz, it.it); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(str, x + (op ? -ctx.measureText(str).width * .1 : 0), y); } };
     }
     if (it.t === 'sup' || it.t === 'sub' || it.t === 'ss') {
@@ -1359,7 +1378,7 @@ G.render = function (page, pageNo, ress, opts = {}) {
     return items;
   };
   let k = 1, items = lay(1);
-  while (items.length && items[0].y < 0 && k > 0.61) { k = Math.round((k - 0.1) * 10) / 10; items = lay(k); }
+  while (items.length && items[0].y < 0 && k > 0.71) { k = Math.round((k - 0.1) * 10) / 10; items = lay(k); }
   if (items.length && items[0].y < 0) { const d = -items[0].y; items.forEach(it => { it.y += d; }); }   // still too long: from the top, as before
   for (const { n, tl, flows, ht, y: y0 } of items) {
     let y = y0;
