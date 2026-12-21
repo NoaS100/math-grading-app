@@ -37,6 +37,8 @@
       if (window.__rl && window.__calls.length === window.__rl) throw { code: 'rate_limited', reason: 'usage_limit' };
       if (window.__cut && window.__calls.length === window.__cut) throw { code: 'cancelled' };   // the call cut off by the host, not by her
       if (window.__quiet && window.__calls.length === window.__quiet) throw { code: 'network', message: 'the connection went quiet' };   // the phone left the app mid-call
+      if (/are the pages, in order, of a teacher's rubric/.test(prompt)) return { text: 'שאלה 1. סעיף א: 10%. ' + 'מחוון לבדיקה. '.repeat(40) };
+      if (/Find the printed empty frame where the teacher writes/.test(prompt)) return { scorebox: { img: 1, box: [60, 60, 200, 120] } };
       if (/You keep a math teacher's grading skill/.test(prompt)) return { items: [{ n: 1, section: '## A2. Deduction rules (calculus)', md: '### R99. כלל מבודקת\nA rule from the app (test).', brief: '- A rule from the app (R99).' }] };
       if (/EXAM SUMMARY DATA/.test(prompt)) return { common: [{ q: 2, part: 'ג', text: 'סכמו את כל 2n האיברים במקום רק את האי־זוגיים.', count: 3 }, { q: 4, part: 'ד', text: 'שכחו את התנאי |q| < 1.', count: 2 }], lessons: ['לפני שמציבים בנוסחת סכום, לבדוק כמה איברים באמת יש.', 'בסדרה מתכנסת תמיד לכתוב את התנאי |q| < 1.', 'לבדוק את התשובה הסופית: סכום של חיוביים לא יוצא שלילי.'], next: ['לתרגל שוב סכום של איברים במקומות זוגיים ואי־זוגיים.', 'להוסיף תרגיל על תנאי התכנסות.'] };
       if (/HER CORRECTION TO THE RUBRIC/.test(prompt)) {   // question 4: the first step that lost points gets them back; 2: needs the page; others: nothing

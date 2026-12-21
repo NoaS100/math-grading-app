@@ -43,13 +43,15 @@ async function mapPaper(stu, pages, ex) {
     const nums = pages.slice(s, s + n).map((_, i) => s + i + 1);
     const imgs = await Promise.all(nums.map(p => G.claudeJpeg(pages[p - 1])));
     const part = pages.length > n ? `\nNOTE: this paper has ${pages.length} pages and you see only pages ${nums[0]} to ${nums.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
-    const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [] }) + part, imgs, R.ctl.signal, undefined, { job: 'map', eid: ex.id });
+    const sizes = nums.map(p => G.fitClaude(pages[p - 1].width, pages[p - 1].height));
+    const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [], sizes }) + part, imgs, R.ctl.signal, undefined, { job: 'map', eid: ex.id });
     out.pages.push(...(m.pages || []));
     for (const q of m.questions || []) {
       const have = out.questions.find(x => x.q === q.q);
       if (have) have.pages.push(...q.pages.filter(p => !have.pages.includes(p))); else out.questions.push({ q: q.q, pages: [...q.pages] });
     }
     if (m.notes) out.notes += (out.notes ? ' ' : '') + m.notes;
+    if (nums[0] === 1 && 'scorebox' in m) out.scoreBox = G.scoreBoxUnits(m.scorebox, sizes[0], (m.pages || []).find(p => +p.page === 1)?.rotate);
   }
   if (pages.length > n) out.notes = out.notes.split(/(?<=[.!?])\s+/).filter(x => !/לא נמצא|לא נמצאו|אין תשוב|לא ענ|חסר/.test(x)).join(' ');
   return out;

@@ -263,9 +263,23 @@ REPLY WITH ONLY ONE JSON OBJECT:
 };
 
 /* 2. Map one paper: which question is on which page. */
-G.mapPrompt = function ({ pages, questions }) {
+/* the "ציון" box Claude found, from pixels of the picture it saw (sized [w, h]) to page units (the page is 1000 wide).
+ * null: page 1 has none. A page that had to be turned is left for later (undefined: ask again on the upright page). */
+G.scoreBoxUnits = function (sb, size, rotate) {
+  if (+rotate) return undefined;
+  const b = sb && Array.isArray(sb.box) ? sb.box.map(Number) : null;
+  if (!b || b.length !== 4 || b.some(v => !isFinite(v)) || !(+sb.img === 1 || sb.img == null)) return null;
+  const k = 1000 / size[0], r = [b[0] * k, b[1] * k, b[2] * k, b[3] * k].map(v => Math.round(v * 10) / 10);
+  return r[2] - r[0] > 8 && r[3] - r[1] > 8 && r[2] - r[0] < 500 && r[3] - r[1] < 300 ? r : null;
+};
+G.scoreBoxPrompt = function (w, h) {
+  return `This is page 1 of a student's scanned exam (${w}×${h} px). Find the printed empty frame where the teacher writes
+the grade, labeled "ציון" (often at the top of the page). Reply with only JSON: {"scorebox":{"img":1,"box":[x1,y1,x2,y2]}},
+pixel coordinates tight around the frame itself (not its label), or {"scorebox":null} if there is none.`;
+};
+G.mapPrompt = function ({ pages, questions, sizes }) {
   return `These are ${pages.length} scanned pages of ONE student's handwritten math exam (Hebrew), image i = page ${pages[0]}+i−1:
-${pages.map((p, i) => `image ${i + 1} = page ${p}`).join(', ')}.
+${pages.map((p, i) => `image ${i + 1} = page ${p}${sizes?.[i] ? ` (${sizes[i][0]}×${sizes[i][1]} px)` : ''}`).join(', ')}.
 The exam's questions: ${questions.map(q => `${q.q} (${q.topic})`).join(', ')}.
 Students write the question number at the top ("2. סדרות", "שאלה 4"); a page may hold two questions in
 columns; a question may continue on another page (an arrow or "המשך"); pages may be scanned out of order.
@@ -274,7 +288,11 @@ A page marked "לא להגשה", a page headed "טיוטה", or a page crossed o
 REPLY WITH ONLY ONE JSON OBJECT:
 {"pages":[{"page":1,"questions":[2],"draft":false,"rotate":0,"note":""}],
  "questions":[{"q":2,"pages":[1,2]}],
- "notes":"Hebrew, one line: anything the teacher should know (pages out of order, a missing question, two students in one file)"}
+ "notes":"Hebrew, one line: anything the teacher should know (pages out of order, a missing question, two students in one file)",
+ "scorebox":{"img":1,"box":[x1,y1,x2,y2]}}
+"scorebox" = on page 1 only: the printed empty frame where the teacher writes the grade, labeled "ציון" (often at the
+top). Pixel coordinates in that image, tight around the frame itself, not its label. null if page 1 has none or you do
+not see page 1.
 "rotate" = degrees clockwise needed to make the page upright (0, 90, 180, 270).
 In "questions", list each answered question's pages in READING order (follow "המשך" arrows). Drafts are not listed there.`;
 };
@@ -1286,8 +1304,10 @@ G.render = function (page, pageNo, ress, opts = {}) {
   function label(text, size, col, near, o = {}) {
     const mb = o.math ? G.mathBox(x, G.mathParse(text), size * 1.3 * U) : null;   // a formula set as in Word
     // Hebrew with a formula inside it: the formula is set as in Word, in its place in the sentence
-    const fl = !mb && o.dir === 'rtl' && (String(text).match(new RegExp(ISO.source, 'g')) || []).some(G.isMath)
-      ? G.flow(x, text, { font: font(size, o.bold), size: size * U, lineH: size * 1.35 * U, mathPx: size * 1.15 * U }) : null;
+    // a long Hebrew note goes on two lines or more rather than off the edge of the page (her report: only its end showed)
+    const WRAP = 440, long = !mb && o.dir === 'rtl' && tw(text, size, o.bold) > WRAP;
+    const fl = !mb && o.dir === 'rtl' && (long || (String(text).match(new RegExp(ISO.source, 'g')) || []).some(G.isMath))
+      ? G.flow(x, text, { font: font(size, o.bold), size: size * U, lineH: size * 1.35 * U, mathPx: size * 1.15 * U, width: long ? WRAP * U : undefined }) : null;
     const w = mb ? mb.w / U + 12 : fl ? fl.w / U + 10 : tw(text, size, o.bold) + 10,
       h = mb ? Math.max(size * 1.35, (mb.asc + mb.desc) / U + 8) : fl ? Math.max(size * 1.35, fl.h / U + 4) : size * 1.35;
     const [a, b, cc, d] = near, cy = (b + d) / 2 - h / 2;
@@ -1349,6 +1369,13 @@ G.render = function (page, pageNo, ress, opts = {}) {
     x.fillText(t, p0 + w * U / 2, p1 + 30 * U);
   }
 
+  /* the grade, written in the printed "ציון" box of the form (page units) */
+  if (opts.score && Array.isArray(opts.score.box)) {
+    const [a, b, c2, d] = opts.score.box, bh = d - b, size = Math.max(18, Math.min(46, bh * 0.75));
+    const [p0, p1] = P((a + c2) / 2, (b + d) / 2);
+    x.font = font(size, 1); x.fillStyle = RED; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'ltr';
+    x.fillText(opts.score.text, p0, p1);
+  }
   /* margin notes */
   const notes = [];
   if (opts.header) notes.push({ y: 20, title: opts.header.title, big: 1, lines: opts.header.lines || [] });

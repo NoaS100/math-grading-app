@@ -98,6 +98,28 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
   }
   const r1 = await p.evaluate(() => window.__store.get(window.__A.root + '/rules/t1'));
   ok(r1.on === false && r1.inSkill === true, 'her rule is off in בודקת now: it is in the skill');
+  // a paper mapped before the "ציון" box was looked for: Claude finds it on page 1, and the grade is written there
+  {
+    const sid = await p.evaluate(() => { const k = [...window.__store.keys()].find(k => /\/students\/[^/]+$/.test(k) && window.__store.get(k).status === 'review');
+      const d = structuredClone(window.__store.get(k)); delete d.map.scoreBox;
+      for (const r of Object.values(d.results || {})) { const m = (r.marks || []).find(m => m.kind === 'deduct'); if (m) { m.fix = 'כאן הוצב הערך הנכון −9, בלי התייחסות לערך −12 מסעיף ג. בבגרות תשובה נכונה שמופיעה בלי התייחסות לסעיף קודם עלולה לעורר חשד ולהוביל להורדה משמעותית יותר'; m.fixDir = 'rtl'; window.__longPage = m.page; break; } }
+      window.__dbSet(k, d); return k.split('/').at(-1); });
+    const eid2 = await p.evaluate(() => window.__R.eid);
+    await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid2, sid]); await p.waitForSelector('.rvbar'); await W(2500);
+    const sb = await p.evaluate(s => { const k = [...window.__store.keys()].find(k => k.endsWith('/students/' + s)); return window.__store.get(k).map.scoreBox; }, sid);
+    if (process.env.SHOTS) { const cs = await p.$$('.pg canvas'); await cs[0].screenshot({ path: process.env.SHOTS + 'page1-grade.png' }); const lp = await p.evaluate(() => window.__longPage || 1); if (cs[lp - 1]) await cs[lp - 1].screenshot({ path: process.env.SHOTS + 'long-note.png' }); }
+    ok(Array.isArray(sb) && Math.round(sb[0]) > 0, 'the score box was found and saved in page units ' + JSON.stringify(sb));
+    ok(await p.$eval('.rvbar .rvwho', e => !!e.textContent.trim()), 'the name stays in the bar, with previous and next');
+    const calls = await p.evaluate(() => window.__calls.filter(c => /Find the printed empty frame/.test(c.prompt)).length);
+    await p.evaluate(() => { location.hash = '#exams'; }); await W(400);
+    await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid2, sid]); await p.waitForSelector('.rvbar'); await W(1500);
+    ok(await p.evaluate(() => window.__calls.filter(c => /Find the printed empty frame/.test(c.prompt)).length) === calls, 'asked once only');
+  }
+  // a rubric in PDF: Claude reads its pages, and the exam goes on as with Word
+  await p.evaluate(() => { location.hash = '#new'; }); await p.waitForSelector('#exUnits'); await p.selectOption('#exUnits', '5');
+  await file('input[accept*=".pdf"][accept*=".docx"]:not([accept*="image"])', 'fake/' + FAKE[0], 'מחוון.pdf', 'application/pdf');
+  await p.click('text=Claude, תקרא את המחוון'); await p.waitForSelector('text=כך Claude הבין את המחוון', { timeout: 60000 });
+  ok(await p.evaluate(() => window.__calls.some(c => /are the pages, in order, of a teacher's rubric/.test(c.prompt) && c.images > 0)), 'a PDF rubric is read off its pages');
   ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
   await b.close();
   console.log(bad ? `${bad} failed` : 'no problems found'); process.exit(bad ? 1 : 0);

@@ -166,7 +166,7 @@ const step = m => console.log('▶', m);
   step('rubric screen again'); await p.click('.crumbs a >> nth=1'); await p.click('text=המחוון'); await p.waitForSelector('text=כך Claude הבין את המחוון');
   console.log('kept: fix =', await p.inputValue('.box textarea'), '| ask choice =', await p.evaluate(() => [...document.querySelectorAll('.ask')].map(a => [...a.querySelectorAll('.opt')].findIndex(o => o.classList.contains('on'))).join(',')));
   step('replace the rubric'); const c0 = await p.evaluate(() => window.__calls.length);
-  await file('input[accept=".docx,.txt,.md"]', 'rubric.docx', 'מחוון חדש.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  await file('input[accept=".docx,.pdf,.txt,.md"]', 'rubric.docx', 'מחוון חדש.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   await p.waitForFunction(n => window.__calls.length > n && document.querySelector("h1")?.textContent.includes("כך Claude הבין"), c0, { timeout: 30000 }); await p.waitForTimeout(500);
   console.log('after replace: last call', await p.evaluate(() => window.__calls.at(-1).kind), '| fix kept:', await p.inputValue('.box textarea'));
   await p.click('text=הכל נכון, אפשר להתחיל'); await p.waitForSelector('.students'); console.log('exam back to ready; papers:', await p.$$eval('.stu', x => x.length));

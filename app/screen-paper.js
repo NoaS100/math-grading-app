@@ -109,13 +109,24 @@ async function vPaper(eid, sid) {
   // she has seen this paper: from now on nothing changes it behind her back, and Claude grades the next ones
   if (!stu.seen) { stu.seen = Date.now(); patch(sp, { seen: stu.seen }).catch(soft()); }
   keepAhead(eid).catch(soft());
+  /* papers mapped before Claude looked for the "ציון" box: look once, on page 1 only, and write the grade in it */
+  if (stu.map && stu.map.scoreBox === undefined && A.sample && pages[0]) (async () => {
+    const [w, h] = G.fitClaude(pages[0].width, pages[0].height);
+    const o = await ask(G.scoreBoxPrompt(w, h), [await G.claudeJpeg(pages[0])], undefined, undefined, { job: 'scorebox', eid });
+    stu.map.scoreBox = G.scoreBoxUnits(o?.scorebox, [w, h], 0) ?? null;
+    await patch(sp, { map: { ...stu.map } });
+    if (main.isConnected && stu.map.scoreBox) repaint(qList()[0]?.q);
+  })().catch(soft());
   const S = { sel: null, adding: false, undo: [], onUndo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {}, whys: new Set(), findSaved: JSON.stringify(stu.findings || []) };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
   const pagesFor = n => qList().filter(r => onPage(r, n));
   const gradeNow = () => G.grade(results, stu, ex);
-  const firstUsed = () => { for (let i = 1; i <= pages.length; i++) if (pagesFor(i).length) return i; return 1; };
+  /* the grade and the list of questions go on page 1 always, also when page 1 holds no answer (her report: they showed
+   * on page 2), and the grade is written in the printed "ציון" box of the form when Claude found it */
+  const firstUsed = () => 1;
+  const scoreOn = n => n === 1 && Array.isArray(stu.map?.scoreBox) && gradeNow().round != null ? { box: stu.map.scoreBox, text: String(gradeNow().round) } : null;
   const header = () => { const g = gradeNow(); return { title: g.round != null ? `ציון: ${g.round}` : 'ציון: לבחירת המורה', lines: qList().map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%` + (g.extra.includes(r.q) ? ' (לא נספרת)' : '')) }; };
   const markOf = key => { if (!key) return null; const [q, i] = key.split(':'); const r = results[q]; return r?.marks?.[+i] ? { r, m: r.marks[+i], i: +i, key } : null; };
   const stepOf = (r, m) => { const p = r.parts.find(p => p.part === m.part); return p ? p.steps[m.step ?? 0] : null; };
@@ -202,6 +213,11 @@ async function vPaper(eid, sid) {
     const found = (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
     drawHist();
     set(bar,
+      // who this is, with the way to the previous and the next: they stay in sight while she scrolls (her wish)
+      h('div', { class: 'rvwho' },
+        prev ? h('a', { class: 'btn sec mini', href: `#paper-${eid}-${prev.id}`, title: 'הקודם: ' + prev.name, 'aria-label': 'המבחן הקודם' }, '→') : null,
+        h('b', { class: 'rvname' }, stu.name),
+        next ? h('a', { class: 'btn sec mini', href: `#paper-${eid}-${next.id}`, title: 'הבא: ' + next.name, 'aria-label': 'המבחן הבא' }, '←') : null),
       h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
       h('div', { class: 'qchips' }, qs.map(r => h('button', { class: 'qchip', title: 'לעמוד של השאלה', onclick: () => pgRows[r.firstPage - 1]?.scrollIntoView({ behavior: 'smooth' }) },
         'שאלה ' + r.q, h('b', { class: 'ltr' }, fmt(G.score(r).pct) + '%')))),
@@ -304,7 +320,7 @@ async function vPaper(eid, sid) {
   }
   function drawPage(n) {
     const first = n === firstUsed();
-    const { canvas, layout, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: first ? header() : null });
+    const { canvas, layout, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: first ? header() : null, score: scoreOn(n) });
     S.lay[n] = units;
     const el = pgEls[n - 1], W = units.W, H = units.H;
     const pct = (x0, y0, x1, y1) => `left:${(G.MARGIN + x0) / W * 100}%;top:${y0 / H * 100}%;width:${(x1 - x0) / W * 100}%;height:${(y1 - y0) / H * 100}%`;
@@ -326,7 +342,7 @@ async function vPaper(eid, sid) {
   function repaint(q) {
     for (let n = 1; n <= pages.length; n++) if (n === firstUsed() || (results[q] && onPage(results[q], n))) {
       const old = pgEls[n - 1]?.querySelector('canvas'); if (!old) continue;
-      const { canvas, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: n === firstUsed() ? header() : null });
+      const { canvas, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: n === firstUsed() ? header() : null, score: scoreOn(n) });
       S.lay[n] = units; old.replaceWith(canvas);
     }
   }
@@ -704,7 +720,7 @@ async function vPaper(eid, sid) {
   }
   async function download(review) {
     toast('מכין את הקובץ…');
-    const canv = pages.map((p, i) => G.render(p, i + 1, pagesFor(i + 1), { review, draft: drafts.has(i + 1), header: i + 1 === firstUsed() ? header() : null }).canvas);
+    const canv = pages.map((p, i) => G.render(p, i + 1, pagesFor(i + 1), { review, draft: drafts.has(i + 1), header: i + 1 === firstUsed() ? header() : null, score: scoreOn(i + 1) }).canvas);
     const g = gradeNow();
     const sum = G.summary(qList(), { student: stu.name, cls: ex.cls, exam: ex.title, finalLine: g.round != null ? [`ציון סופי: ${g.round}`] : [] });
     const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${stu.name}`);
@@ -757,10 +773,10 @@ async function paperPdf(ex, s) {      // the corrected paper, as the student get
   const rs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
-  let first = 1; for (let i = 1; i <= pages.length; i++) if (on(i).length) { first = i; break; }
+  const first = 1;     // the grade always on page 1
   const gr = G.grade(s.results, s, ex);
   const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%` + (gr.extra.includes(r.q) ? ' (לא נספרת)' : '')) };
-  const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null }).canvas);
+  const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null, score: i === 0 && Array.isArray(s.map?.scoreBox) ? { box: s.map.scoreBox, text: String(gr.round) } : null }).canvas);
   const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`, ...(gr.extra.length ? [`${gr.extra.length === 1 ? 'שאלה ' + gr.extra[0] + ' נבדקה' : 'שאלות ' + gr.extra.join(', ') + ' נבדקו'} ללמידה בלבד ולא ${gr.extra.length === 1 ? 'נכנסה' : 'נכנסו'} לציון.`] : [])] });
   const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${s.name}`);
   canv.forEach(c => c.width = 0);
