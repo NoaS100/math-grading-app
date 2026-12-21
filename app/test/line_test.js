@@ -115,6 +115,41 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
     await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid2, sid]); await p.waitForSelector('.rvbar'); await W(1500);
     ok(await p.evaluate(() => window.__calls.filter(c => /Find the printed empty frame/.test(c.prompt)).length) === calls, 'asked once only');
   }
+  // by question: the exam screen offers each question; the line walks the papers where it was graded, opened at it
+  {
+    const eid2 = await p.evaluate(() => window.__R.eid);
+    await p.evaluate(e => { location.hash = '#exam-' + e; }, eid2); await p.waitForSelector('.qbox a', { timeout: 20000 });
+    const btns = await p.$$eval('.qbox a', as => as.map(a => [a.textContent, a.getAttribute('href')]));
+    ok(btns.length > 0 && btns.every(([, h]) => /-q\d+$/.test(h)), 'a button per question ' + JSON.stringify(btns.map(b => b[0])));
+    const [, href] = btns[0], q = +href.match(/-q(\d+)$/)[1];
+    const line = await p.evaluate(q => [...window.__store.entries()].filter(([k, v]) => /\/students\/[^/]+$/.test(k) && (v.status === 'review' || v.status === 'approved') && v.results?.[q]?.parts).sort((a, b) => (a[1].order || 0) - (b[1].order || 0)).map(([k]) => k.split('/').at(-1)), q);
+    // the first paper has something open in this question: "done" leads to it first
+    await p.click('.qbox a'); await p.waitForSelector('.qmode');
+    const firstOpen = await p.$eval('.qmode', e => e.textContent);
+    ok(/לפני שמסיימים|סיימתי/.test(firstOpen), 'open items in the question come before "done" ' + firstOpen);
+    await p.evaluate(([q, ids]) => { for (const [k, v] of [...window.__store.entries()]) if (ids.some(i => k.endsWith('/students/' + i))) {
+      const d = structuredClone(v); const r = d.results[q]; (r.pending || []).forEach(x => { x.chosen = 0; }); r.marks = (r.marks || []).map(m => m.kind === 'unclear' ? { ...m, kind: 'ok' } : m.kind === 'deduct' && !m.fix ? { ...m, fix: 'נימוק' } : m);
+      d.findings = (d.findings || []).filter(f => +f.q !== q); window.__dbSet(k, d); } }, [q, line]);
+    await p.evaluate(e => { location.hash = '#exam-' + e; }, eid2); await p.waitForSelector('.qbox a');
+    await p.click('.qbox a'); await p.waitForSelector('#qDoneBtn');
+    ok(await p.$eval('.qmode', e => e.textContent.includes('מתוך ' + document.querySelectorAll('x').length) || /תלמיד 1 מתוך \d+/.test(e.textContent)), 'where she is in the line: ' + await p.$eval('.qmode', e => e.textContent));
+    if (process.env.SHOTS) { await W(600); await p.screenshot({ path: process.env.SHOTS + 'byq-paper.png' }); }
+    const h1 = await p.evaluate(() => location.hash);
+    if (line.length > 1) {
+      await p.click('#qDoneBtn'); await p.waitForFunction(h => location.hash !== h, h1, { timeout: 15000 }); await p.waitForSelector('.qmode');
+      const h2 = await p.evaluate(() => location.hash);
+      ok(h2 === `#paper-${eid2}-${line[1]}-q${q}`, 'done: on to the next answer to the same question ' + h2);
+      const qd = await p.evaluate(([s, q]) => { const k = [...window.__store.keys()].find(k => k.endsWith('/students/' + s)); return window.__store.get(k).qDone?.[q]; }, [line[0], q]);
+      ok(!!qd, 'her "done" is kept on the paper');
+      const nx = await p.$$eval('.rvwho a, .top a.btn', as => as.map(a => a.getAttribute('href')));
+      ok(nx.length >= 2 && nx.every(x => /-q\d+$/.test(x)), 'previous and next walk the question line ' + JSON.stringify(nx));
+      await p.click('.qmode a.lnk'); await p.waitForSelector('.rvbar'); await W(500);
+      ok(!(await p.$('.qmode')), 'out of the question line: the paper as always');
+      await p.evaluate(e => { location.hash = '#exam-' + e; }, eid2); await p.waitForSelector('.qbox a');
+      ok((await p.$eval('.qbox a', a => a.textContent)).includes('(1/'), 'the exam screen counts it');
+      if (process.env.SHOTS) await (await p.$('.qbox')).screenshot({ path: process.env.SHOTS + 'byq-exam.png' });
+    }
+  }
   // a rubric in PDF: Claude reads its pages, and the exam goes on as with Word
   await p.evaluate(() => { location.hash = '#new'; }); await p.waitForSelector('#exUnits'); await p.selectOption('#exUnits', '5');
   await file('input[accept*=".pdf"][accept*=".docx"]:not([accept*="image"])', 'fake/' + FAKE[0], 'מחוון.pdf', 'application/pdf');
