@@ -554,3 +554,31 @@ class comparison (consistency) in each view; and which view she keeps choosing.
 3. `qSeen` / `qApproved` on the paper (`exams/{id}/students/{sid}`); `refreshUnseen` and the fix run must respect them per question.
 4. The grades table and the ZIP: only papers ready to return, and "אושרו 2 מתוך 3" for the others.
 5. `G.prompt` (engine.js) with the fixed part first, so caching works in the cloud; it changes nothing in the artifact itself.
+
+## 12. Phase 0: the app she knows, on the new backend
+
+The skeleton's own screens (`/skeleton/`) test the new API, but they look nothing like the app. So the first thing the cloud
+version shows is **the artifact's own screens, unchanged**, on the new backend.
+
+**How.** The screens in `app/` reach their platform only through `window.claude.use(name)`: `db`, `user`, `assets`, `sample`,
+`downloads` (`app/core.js`, `connect`). `cloud/frontend/legacy/platform.js` implements those five in the browser over a small
+bridge on the server (`cloud/backend/src/compat.js`):
+- documents keep the artifact's own paths (`data/users/<id>/app/...`, stored under `t/<id>/app/...`), only in her own space; plus the
+  update notice (read; the owner writes) and problem reports (create only);
+- page images are stored on the server (encrypted) and served to `<img>` with a sign-in cookie;
+- Claude is called by the server (the key never reaches the browser), with the tier the screens choose, and counted in usage;
+- the server sends `app/index.html` with one added line (the bridge's script); `app/` itself is not changed. `/` opens it.
+
+**What it does not do yet.** The grading loop still runs in the browser, as today (a closed page still stops a run), and the
+screens still write whole documents. The new API's jobs (§2), rolling corrections (§9), the survey (§10) and by-question work
+(§11) are not in these screens yet. Next: move the screens to the API one at a time, in the app's own look (same CSS, same button
+names), starting with what she feels most: grading that goes on when the page is closed, then the survey card and the view by
+question as new screens in the same style. When the last screen has moved, the bridge goes.
+
+**A test kit** (`cloud/testkit/make_kit.py`): the 8 invented papers of `app/test/make_fake_exams.py` and an invented rubric (.docx)
+that matches them (questions 1–6, answer 4; the papers answer 2, 4, 5 and 6), with a Hebrew read-me. It is generated into
+`private/kit` and never committed. With the fake Claude it tests the screens and the flow; with the real Claude, the grading.
+
+**For `main` (a note, nothing changed there):** `G.rubricSection` takes the rubric's general part as everything before "שאלה 1".
+A rubric that starts at another number (an exam whose questions are 2–6) gets the whole rubric as its general part, in every
+grading prompt: longer and costlier, and it may confuse. The kit has a question 1 for this reason.

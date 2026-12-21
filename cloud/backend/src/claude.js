@@ -57,8 +57,8 @@ export class AnthropicClaude {
     this.client = new Anthropic(this.apiKey ? { apiKey: this.apiKey } : {});  // else ANTHROPIC_API_KEY from the host's secrets
     return this.client;
   }
-  async json({ job, prompt, images = [], signal }) {
-    const { model, effort, tier } = pick(job, this.models, this.perJob);
+  async json({ job, prompt, images = [], signal, tier: askedTier }) {
+    const { model, effort, tier } = askedTier ? { ...this.models[askedTier], tier: askedTier } : pick(job, this.models, this.perJob);
     const client = await this.sdk();
     // the fixed part first and marked for the cache, then the images and this paper's own part
     const img = images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.type || 'image/jpeg', data: i.data.toString('base64') } }));
@@ -89,6 +89,18 @@ export class AnthropicClaude {
 
 /* ------------------------------------------------------------ the stand-in: answers like Claude, by the prompt's markers
  * (the same markers app/test/mock.js uses), with no network. Deterministic, so tests can check grades. */
+/** the questions of a rubric, as the fake reads them: "שאלה 2 – סדרות" and "סעיף א (30%)" */
+function fakeRubric(text) {
+  const heads = [...String(text).matchAll(/(?:^|\n)\s*(?:\|\s*)?שאלה (\d+)\s*[–-]\s*([^\n|]*)/g)];
+  return heads.map((m, i) => {
+    const sec = String(text).slice(m.index, heads[i + 1]?.index ?? undefined);
+    const parts = [...sec.matchAll(/סעיף ([א-ת](?:\(\d\))?)\s*\((\d+(?:\.\d+)?)%\)/g)].map(x => ({ part: x[1], weight: +x[2] }));
+    const seen = new Set(), uniq = parts.filter(p => !seen.has(p.part) && seen.add(p.part));
+    const answers = [...sec.matchAll(/תשובה סופית:\s*([^\n|]+)/g)].map(x => x[1].trim()).join(' ; ');
+    return { q: +m[1], topic: m[2].trim().split(/\s+\(/)[0], answers, parts: uniq.length ? uniq : [{ part: 'א', weight: 40 }, { part: 'ב', weight: 60 }] };
+  }).filter((x, i, a) => a.findIndex(y => y.q === x.q) === i);
+}
+
 export class FakeClaude {
   constructor({ delayMs = 20, rateLimitAt = 0 } = {}) { this.calls = []; this.delayMs = delayMs; this.rateLimitAt = rateLimitAt; }
   async json({ job, prompt, images = [], signal }) {
@@ -102,17 +114,23 @@ export class FakeClaude {
     return { value, usage: { model: 'fake', priceKey: 'fake', tier: TIER[job] || 'complex', ...est, cacheRead: 0, cacheWrite: 0, measured: false } };
   }
   answer(prompt) {
-    if (/Before any paper/.test(prompt)) return {
-      title: 'מבחן לדוגמה',
-      questions: [2, 4, 6].map(q => ({ q, topic: { 2: 'סדרות', 4: 'גאומטריה', 6: 'חדו״א' }[q], statement: `שאלה ${q} לדוגמה`,
-        answers: 'x = 3', parts: [{ part: 'א', weight: 40 }, { part: 'ב', weight: 60 }], sum: 100, ok: true, note: '' })),
-      checks: ['סכום המשקלות בכל שאלה הוא 100.'],
-      asks: [{ text: 'סקיצה בלי חישוב: לתת ניקוד חלקי?', options: ['ההצעה שלי: לא', 'כן, חצי מהניקוד'] }],
-      tracks: [{ name: 'מבחן', questions: 3, points: null }],
-    };
+    if (/Before any paper/.test(prompt)) {
+      // the questions and part weights as the rubric writes them ("שאלה 2 – סדרות", "סעיף א (30%)"); else 2, 4, 6 with א 40 / ב 60
+      const rub = (prompt.split('<rubric>')[1] || '').split('</rubric>')[0];
+      const found0 = fakeRubric(rub), found = found0.length ? found0 : [2, 4, 6].map(q => ({ q, topic: { 2: 'סדרות', 4: 'גאומטריה', 6: 'חדו״א' }[q], parts: [{ part: 'א', weight: 40 }, { part: 'ב', weight: 60 }] }));
+      const n = +(rub.match(/עונים על (\d+)/) || rub.match(/(\d+)\s*שאלות/) || [])[1] || found.length || 3;   // "answer 4 of 6" first
+      return {
+        title: 'מבחן לדוגמה',
+        questions: found.map(x => ({ ...x, statement: `שאלה ${x.q} לדוגמה`, answers: x.answers || 'x = 3', sum: 100, ok: true, note: '' })),
+        checks: ['סכום המשקלות בכל שאלה הוא 100.'],
+        asks: [{ text: 'סקיצה בלי חישוב: לתת ניקוד חלקי?', options: ['ההצעה שלי: לא', 'כן, חצי מהניקוד'] }],
+        tracks: [{ name: 'מבחן', questions: n, points: null }],
+      };
+    }
     if (/ONE student/.test(prompt)) {
       const pages = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
-      const qs = [2, 4, 6];
+      const listed = [...((prompt.match(/The exam's questions: ([^\n]*)/) || [])[1] || '').matchAll(/(\d+) \(/g)].map(m => +m[1]);
+      const qs = listed.length ? listed : [2, 4, 6];
       const per = Math.max(1, Math.ceil(pages.length / qs.length));
       const questions = qs.map((q, i) => ({ q, pages: pages.slice(i * per, (i + 1) * per) })).filter(x => x.pages.length);
       // the survey's fingerprints, in the same reply: part א as the rubric says, part ב the value most of the class wrote
@@ -159,19 +177,36 @@ export class FakeClaude {
       const q = +g[1];
       const img = [...prompt.matchAll(/image (\d+): (\d+)×(\d+) px/g)].map(m => ({ i: +m[1], w: +m[2], h: +m[3] }))[0] || { i: 1, w: 1000, h: 700 };
       const box = (y) => [Math.round(img.w * 0.3), Math.round(img.h * y), Math.round(img.w * 0.7), Math.round(img.h * (y + 0.06))];
-      const lose = q === 4 ? 10 : 5;
+      const rub = (prompt.split('<rubric>')[1] || '').split('</rubric>')[0];
+      const parts = fakeRubric(rub).find(x => x.q === q)?.parts || [{ part: 'א', weight: 40 }, { part: 'ב', weight: 60 }];
+      const last = parts.at(-1), lose = Math.min(last.weight, q === 4 ? 10 : 5);
+      const step = 0.8 / parts.length;
       return {
         q, found: 'העבודה בדף הראשון.',
-        parts: [
-          { part: 'א', img: img.i, y: Math.round(img.h * 0.1), path: 'פתר משוואה ובדק.', steps: [{ name: 'פתרון', weight: 40, score: 40, read: 'x = 3', why: 'נכון, יפה מאוד.' }] },
-          { part: 'ב', img: img.i, y: Math.round(img.h * 0.5), path: 'הציב בנוסחה.', steps: [{ name: 'חישוב', weight: 60, score: 60 - lose, read: 'x = 2', why: 'הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.' }] },
-        ],
+        parts: parts.map((p, k) => ({ part: p.part, img: img.i, y: Math.round(img.h * (0.1 + k * step)), path: 'פתר ובדק.',
+          steps: [{ name: 'פתרון', weight: p.weight, score: p === last ? p.weight - lose : p.weight, read: p === last ? 'x = 2' : 'x = 3',
+            why: p === last ? 'הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.' : 'נכון, יפה מאוד.' }] })),
         marks: [
-          { kind: 'ok', img: img.i, part: 'א', pct: 40, box: box(0.15) },
-          { kind: 'deduct', img: img.i, part: 'ב', step: 0, amount: lose, box: box(0.55), fix: 'x = 3', fixDir: 'ltr', why: 'טעות חישוב' },
+          ...parts.filter(p => p !== last).map((p, k) => ({ kind: 'ok', img: img.i, part: p.part, pct: p.weight, box: box(0.12 + k * step) })),
+          { kind: 'deduct', img: img.i, part: last.part, step: 0, amount: lose, box: box(0.12 + (parts.length - 1) * step), fix: 'x = 3', fixDir: 'ltr', why: 'טעות חישוב' },
         ],
-        pageNotes: [], total: { img: img.i, box: box(0.8) }, pending: [], unclear: [], tips: [`שאלה ${q}: לבדוק את התשובה בהצבה.`],
+        pageNotes: [], total: { img: img.i, box: box(0.85) }, pending: [], unclear: [], tips: [`שאלה ${q}: לבדוק את התשובה בהצבה.`],
       };
+    }
+    /* what the full app (app/) also asks: a rubric fix on a graded paper, the class comparison, the second look, summaries */
+    if (/HER CORRECTION TO THE RUBRIC/.test(prompt)) {
+      const r = JSON.parse(prompt.split('<result>\n')[1].split('\n</result>')[0]);
+      return { result: r, changed: false, look: false, answer: 'לפי התיקון לא היה צריך לשנות כאן (תשובה לדוגמה).' };
+    }
+    if (/final consistency check/.test(prompt)) return { findings: [] };
+    if (/THIS IS A SECOND LOOK/.test(prompt)) return { findings: [] };
+    if (/EXAM SUMMARY DATA/.test(prompt)) return { common: [{ q: '', part: '', text: 'טעויות חישוב בסוף הפתרון (סיכום לדוגמה).', count: 2 }],
+      lessons: ['כדאי לבדוק כל תשובה סופית בהצבה.'], next: ['לתרגל שוב בדיקת תשובות.'] };
+    if (/keeps going wrong/.test(prompt)) return { lines: ['טעויות חישוב בסוף הפתרון (סיכום לדוגמה).'] };
+    if (/SUGGEST RULES FROM HER CORRECTIONS/.test(prompt)) return { rules: [] };
+    if (/\{"paths":/.test(prompt)) {
+      const parts = (() => { try { return JSON.parse(prompt.split('<parts>\n')[1].split('\n</parts>')[0]); } catch { return []; } })();
+      return { paths: parts.map(p => ({ part: p.part, path: 'פתר משוואה ובדק (לדוגמה).' })) };
     }
     throw new ClaudeError('invalid_json', 'the fake has no answer for this prompt');
   }

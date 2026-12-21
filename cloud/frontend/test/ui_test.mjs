@@ -21,7 +21,7 @@ const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-ui-'));
 await fs.mkdir(OUT, { recursive: true });
 const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir }, claude: new FakeClaude({ delayMs: 30 }), log: () => {} });
 const { port } = await app.listen(0);
-const base = `http://127.0.0.1:${port}/`;
+const base = `http://127.0.0.1:${port}/skeleton/`;
 const page1 = { name: 'p1.png', mimeType: 'image/png', buffer: png(850, 1100) };
 const browser = await chromium.launch();
 try {

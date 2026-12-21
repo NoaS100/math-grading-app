@@ -17,7 +17,8 @@ is unchanged and stays what the teacher uses. Read [`PLAN.md`](PLAN.md) first.
 
 ```bash
 cd cloud/backend
-BODEKET_DEV=1 node src/server.js          # → http://127.0.0.1:8787, sign in with: dev-teacher
+BODEKET_DEV=1 node src/server.js          # → http://127.0.0.1:8787: the app she knows (app/, unchanged); code: dev-teacher
+                                          #   /skeleton/: the small screens of the new API
 ```
 
 On Windows, in Command Prompt (cmd):
@@ -43,13 +44,20 @@ In PowerShell: `$env:BODEKET_DEV="1"; node src/server.js`.
 | `PORT`, `HOST`, `BODEKET_WORKERS` | server port and address, jobs at a time |
 | `BODEKET_AHEAD` | how many papers (or answers to one question) are kept ready ahead of her; default 2 |
 
+## A test kit (invented papers and a rubric that matches them)
+
+```bash
+python3 -I cloud/testkit/make_kit.py      # → private/kit: מחוון.docx, מבחנים/*.pdf, קרא אותי.txt (Linux: needs the DejaVu font)
+```
+
 ## Test it
 
 ```bash
 node cloud/shared/run-tests.mjs                   # the copy is up to date with app/, and its 6 unit-test files pass
 node --test cloud/backend/test/*_test.mjs         # API flow, jobs, restart, rate limit, trash, isolation, import, contract,
                                                   # rolling rubric corrections (§9), the class survey (§10), by question (§11)
-node cloud/frontend/test/ui_test.mjs              # the screens in Chromium (Playwright), 1920×913 and a phone; shots in private/out/cloud/
+node cloud/frontend/test/ui_test.mjs              # the skeleton's screens in Chromium (Playwright), 1920×913 and a phone
+LIBS=/path/to/node_modules node cloud/frontend/test/app_bridge_test.mjs   # the app she knows on the backend, with the kit (PLAN.md §12)
 ```
 
 ## After merging `main`

@@ -27,6 +27,7 @@ test('every x-skeleton endpoint is served, and only those', () => {
   const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: '/nonexistent-not-used' }, claude: new FakeClaude() });
   const served = new Set(app.routes.map(([m, p]) => `${m === 'DELETE' ? 'DELETE' : m} ${p.replace(/^\/api\/v1/, '')}`));
   const marked = new Set(spec.filter(o => o.skeleton).map(o => `${o.method} ${o.path}`));
+  served.add('POST /session'); served.add('GET /session');     // answered before the router: the calls with no sign-in
   assert.deepEqual([...marked].filter(x => !served.has(x)), [], 'marked x-skeleton but not served');
   assert.deepEqual([...served].filter(x => !marked.has(x)), [], 'served but not marked x-skeleton in the contract');
 });

@@ -29,10 +29,10 @@ export function teacherSpace({ store, claude, images }, tid) {
     async sessionRules() {                                       // the rules she added in the app, oldest first
       return (await store.list(T('rules'))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text);
     },
-    async ask(job, prompt, imgs, signal, eid) {
+    async ask(job, prompt, imgs, signal, eid, tier) {          // tier: only when the screens choose it (compat.js)
       const t0 = Date.now();
       let out, err = null;
-      try { out = await claude.json({ job, prompt, images: imgs, signal }); return out.value; }
+      try { out = await claude.json({ job, prompt, images: imgs, signal, tier }); return out.value; }
       catch (e) { err = e; throw e; }
       finally { await countUse(store, T, { job, eid, usage: out?.usage, images: imgs.length, ms: Date.now() - t0, err }).catch(() => {}); }
     },

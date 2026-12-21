@@ -28,6 +28,7 @@ security:
   - session: []
 
 tags:
+  - { name: compat, description: "Phase 0 bridge: the artifact's own screens on this backend, unchanged (PLAN.md §12). Goes away when the screens use the API" }
   - { name: account, description: The teacher, her settings, export/import, leaving }
   - { name: exams, description: "Exams, the rubric and how Claude understood it (מבחן חדש, המחוון)" }
   - { name: papers, description: "Students' papers and their pages (מבחנים סרוקים), the bin" }
@@ -43,6 +44,49 @@ tags:
   - { name: notices, description: "Update notices (support/update-procedure.md)" }
 
 paths:
+  /session:
+    get:
+      tags: [compat]
+      x-skeleton: true
+      security: []
+      summary: Who is signed in (me), or null. Answers 200 either way, so a page can ask before sign-in
+      responses: { '200': { description: '{ me: { id, role } | null }' } }
+    post:
+      tags: [compat]
+      x-skeleton: true
+      security: []
+      summary: Development sign-in for local runs. Sets an HttpOnly cookie, so page images in <img src> are signed in too
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string } } } } } }
+      responses: { '204': { description: Signed in }, '401': { $ref: '#/components/responses/Error' } }
+  /compat/doc:
+    parameters: [ { name: p, in: query, required: true, schema: { type: string }, description: 'the artifact''s path: data/users/<her id>/app/..., notices/update, reports/<id>' } ]
+    get: { tags: [compat], x-skeleton: true, summary: 'Phase 0 bridge (PLAN.md §12): one document, as the artifact''s db', responses: { '200': { description: '{ exists, data }' }, '403': { $ref: '#/components/responses/Error' } } }
+    put: { tags: [compat], x-skeleton: true, summary: Phase 0 bridge, set a document, responses: { '200': { description: Saved } } }
+    patch: { tags: [compat], x-skeleton: true, summary: Phase 0 bridge, update top-level fields, responses: { '200': { description: Saved }, '404': { $ref: '#/components/responses/Error' } } }
+    delete: { tags: [compat], x-skeleton: true, summary: Phase 0 bridge, delete a document, responses: { '200': { description: Deleted } } }
+  /compat/collection:
+    get:
+      tags: [compat]
+      x-skeleton: true
+      summary: Phase 0 bridge, the documents of a collection
+      parameters: [ { name: p, in: query, required: true, schema: { type: string } } ]
+      responses: { '200': { description: '[{ id, data }]' } }
+  /compat/assets:
+    post: { tags: [compat], x-skeleton: true, summary: Phase 0 bridge, upload a page image (JPEG or PNG), responses: { '200': { description: '{ id, sizeBytes, contentType }' }, '415': { $ref: '#/components/responses/Error' } } }
+    get: { tags: [compat], x-skeleton: true, summary: Phase 0 bridge, the space her images take, responses: { '200': { description: '{ usage: { bytes } }' } } }
+  /compat/assets/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    delete: { tags: [compat], x-skeleton: true, summary: Phase 0 bridge, delete an image, responses: { '200': { description: Deleted } } }
+  /compat/sample:
+    post:
+      tags: [compat]
+      x-skeleton: true
+      summary: |
+        Phase 0 bridge: Claude for the screens, called by the server (the key never reaches the browser). The screens choose the tier
+        (complex / default) as with `sample` today. Errors keep the artifact's codes (rate_limited, invalid_json, …).
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { prompt: { type: string }, modelTier: { enum: [complex, default] }, images: { type: array, items: { type: object, properties: { type: { type: string }, data: { type: string, contentEncoding: base64 } } } } } } } } }
+      responses: { '200': { description: '{ value }' }, '429': { $ref: '#/components/responses/Error' }, '502': { $ref: '#/components/responses/Error' } }
+
   /me:
     get:
       tags: [account]

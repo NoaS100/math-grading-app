@@ -14,9 +14,11 @@ import { PassThroughImages, imageSize } from './images.js';
 import { G, teacherSpace, understand, gradeRun, feedback } from './grading.js';
 import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary, aheadOf, qLine, qReady, qVersion, answered } from './corrections.js';
 import { surveyJob, card, answer as answerItem, cropFor } from './survey.js';
+import { compatRoutes } from './compat.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
+const APP = path.resolve(here, '../../../app');            // the artifact's screens, served as they are (phase 0, compat.js)
 const TRASH_DAYS = 30, MAX_PAGE = 8 * 1024 * 1024, MAX_JSON = 2 * 1024 * 1024;
 
 class HttpError extends Error { constructor(status, code, message) { super(message || code); this.status = status; this.code = code; } }
@@ -30,12 +32,15 @@ function makeAuth(env) {
   for (const t of (env.BODEKET_DEV_TOKENS || (String(env.BODEKET_DEV || '').trim() === '1' ? 'dev-teacher:t1:teacher,dev-owner:owner:admin' : '')).split(',').filter(Boolean)) {
     const [token, tid, role = 'teacher'] = t.split(':'); map.set(token, { tid, role });
   }
-  return req => {
-    const m = (req.headers.authorization || '').match(/^Bearer (\S+)$/);
-    const who = m && map.get(m[1]);
+  const tokenOf = req => (req.headers.authorization || '').match(/^Bearer (\S+)$/)?.[1]
+    || (req.headers.cookie || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === 'bdk')?.[1];
+  const auth = req => {
+    const t = tokenOf(req), who = t && map.get(decodeURIComponent(t));
     if (!who) throw new HttpError(401, 'unauthorized', 'sign in first');
     return who;
   };
+  auth.check = token => map.has(token);
+  return auth;
 }
 
 /* ------------------------------------------------------------ tiny router */
@@ -50,7 +55,7 @@ async function body(req, max = MAX_JSON) {
   for await (const c of req) { n += c.length; if (n > max) throw new HttpError(413, 'too_large', 'request too large'); parts.push(c); }
   return Buffer.concat(parts);
 }
-async function json(req) { const b = await body(req); if (!b.length) return {}; try { return JSON.parse(b.toString('utf8')); } catch { throw bad('not JSON'); } }
+async function json(req, max) { const b = await body(req, max); if (!b.length) return {}; try { return JSON.parse(b.toString('utf8')); } catch { throw bad('not JSON'); } }
 const ifMatch = req => { const v = req.headers['if-match']; return v == null ? null : +String(v).replace(/[W/"]/g, ''); };
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 const status = (code, body) => ({ [STATUS]: code, body });     // a reply with a status other than 200
@@ -382,6 +387,9 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     return status(201, { id });
   });
 
+  /* phase 0: the artifact's own screens on this backend (compat.js) */
+  const blobOf = compatRoutes({ r, store, space, json, body, status, HttpError });
+
   /* moving in from the artifact, and taking everything out */
   r.get('/api/v1/export', async ({ who }) => exportAll(store, who.tid));
   r.post('/api/v1/import', async ({ who, req }) => importAll(store, who.tid, JSON.parse((await body(req, 200 * 1024 * 1024)).toString('utf8'))));
@@ -392,11 +400,24 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     try {
-      if (!url.pathname.startsWith('/api/')) return serveStatic(url.pathname, res);
+      if (url.pathname === '/api/v1/session' && req.method === 'GET') {          // who is signed in, or null: no 401 before sign-in
+        let me = null; try { const w = auth(req); me = { id: w.tid, role: w.role }; } catch {}
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ me }));
+      }
+      if (url.pathname === '/api/v1/session' && req.method === 'POST') {        // dev sign-in: a cookie, so <img src> works too
+        const t = String((await json(req)).token || '').trim();
+        if (!auth.check(t)) throw new HttpError(401, 'unauthorized', 'unknown code');
+        res.writeHead(204, { 'Set-Cookie': `bdk=${encodeURIComponent(t)}; HttpOnly; SameSite=Strict; Path=/` }); return res.end();
+      }
+      if (url.pathname.startsWith('/_blob/')) {
+        const out = await blobOf(auth(req), decodeURIComponent(url.pathname.slice(7))); if (!out) throw notFound();
+        res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'private, max-age=3600' }); return res.end(out.raw);
+      }
+      if (!url.pathname.startsWith('/api/')) return await serveStatic(url.pathname, res);
       const m = r.match(req.method, url.pathname);
       if (!m) throw notFound('no such endpoint');
       const who = auth(req);
-      let out = await m.fn({ who, p: m.params, req, query: url.searchParams });
+      let out = await m.fn({ who, p: m.params, req, res, query: url.searchParams });
       let code = 200;
       if (out && out[STATUS]) { code = out[STATUS]; out = out.body; }
       res.setHeader('Cache-Control', 'no-store');
@@ -410,13 +431,28 @@ export function createApp({ env = process.env, store, claude, images = new PassT
       res.end(JSON.stringify({ error: { code: e?.code || 'error', message: status === 500 ? 'something went wrong' : e.message, ...(e instanceof Conflict ? { version: e.version } : {}) } }));
     }
   }
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+  const TYPES = { '.md': 'text/markdown; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+  /* /            → the app she knows (app/, unchanged, with the bridge: /app/)
+   * /skeleton/   → the small screens of the new API (cloud/frontend)
+   * /legacy/     → the bridge's own files (cloud/frontend/legacy) */
+  const APP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
+  const SKEL_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
   async function serveStatic(p, res) {
-    const f = path.resolve(FRONTEND, '.' + (p === '/' ? '/index.html' : p));
-    if (!f.startsWith(FRONTEND + path.sep) || f.includes(`${path.sep}test${path.sep}`)) throw notFound();
+    if (p === '/' || p === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
+    if (p === '/skeleton') { res.writeHead(302, { Location: '/skeleton/' }); return res.end(); }
+    let root, rel, csp;
+    if (p.startsWith('/app/')) [root, rel, csp] = [APP, p.slice(4), APP_CSP];
+    else if (p.startsWith('/legacy/')) [root, rel, csp] = [path.join(FRONTEND, 'legacy'), p.slice(7), APP_CSP];
+    else if (p.startsWith('/skeleton/')) [root, rel, csp] = [FRONTEND, p.slice(9), SKEL_CSP];
+    else throw notFound();
+    const f = path.resolve(root, '.' + (rel === '/' ? '/index.html' : rel));
+    if (!f.startsWith(root + path.sep) || f.includes(`${path.sep}test${path.sep}`) || (root === FRONTEND && f.includes(`${path.sep}legacy${path.sep}`))) throw notFound();
+    if (!TYPES[path.extname(f)] || (root === APP && !['.html', '.js', '.css', '.md'].includes(path.extname(f)))) throw notFound();
     let buf; try { buf = await fs.readFile(f); } catch { throw notFound(); }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" });
+    if (root === APP && path.basename(f) === 'index.html')        // the bridge goes in before the app's own scripts
+      buf = Buffer.from(buf.toString('utf8').replace(/<script src="https:\/\/cdnjs/, '<script src="/legacy/platform.js"></script>\n$&'));
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)], 'Content-Security-Policy': csp, 'Cache-Control': 'no-cache' });
     res.end(buf);
   }
   /* papers and exams in the trash for 30 days: gone for good, with their page images */
