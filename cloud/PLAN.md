@@ -582,3 +582,18 @@ that matches them (questions 1–6, answer 4; the papers answer 2, 4, 5 and 6), 
 **For `main` (a note, nothing changed there):** `G.rubricSection` takes the rubric's general part as everything before "שאלה 1".
 A rubric that starts at another number (an exam whose questions are 2–6) gets the whole rubric as its general part, in every
 grading prompt: longer and costlier, and it may confuse. The kit has a question 1 for this reason.
+
+### Working by question in the real screens (done)
+`cloud/frontend/legacy/byquestion.js`, loaded after the app's own scripts (app/ unchanged), adds §11 to the screens she knows:
+- on the exam screen, a box "עבודה לפי שאלה" with one button per question (approved / answered);
+- a question screen (`#bq-<exam>-<question>`): every student's answer to that question, in her order, its share of the question and its
+  state; the rubric of that question folded open on demand; "לתשובה הבאה";
+- two answers always ready: the first two in her line for the question are graded one question at a time (the same prompt and steps as
+  `gradeStudent`, her corrections rolling forward with `herWay`); papers are mapped as needed, then the rest of the class in the background;
+- the real review screen opens focused: only the question's pages ("כל הדפים" shows the rest), a bar with "אישור שאלה", "לתשובה הבאה"
+  and the way back to the question's list; "לכל המבחן" opens the whole paper as before;
+- "אישור שאלה" is kept on the paper (`qApproved`). When all its questions are approved and nothing about the whole paper waits (the
+  track, which questions count), the paper is approved with the grade it has (approving changes no grade);
+- while she works by question, the app's rolling grading of whole papers waits, so the two never compete.
+Not yet here: the grading still runs in the open window (as all of phase 0); the class survey and the card "לפני שמתחילים" (§10)
+are still only on the skeleton's screens; the second look and rubric corrections work as in the app today (whole papers).

@@ -451,7 +451,8 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     if (!TYPES[path.extname(f)] || (root === APP && !['.html', '.js', '.css', '.md'].includes(path.extname(f)))) throw notFound();
     let buf; try { buf = await fs.readFile(f); } catch { throw notFound(); }
     if (root === APP && path.basename(f) === 'index.html')        // the bridge goes in before the app's own scripts
-      buf = Buffer.from(buf.toString('utf8').replace(/<script src="https:\/\/cdnjs/, '<script src="/legacy/platform.js"></script>\n$&'));
+      buf = Buffer.from(buf.toString('utf8').replace(/<script src="https:\/\/cdnjs/, '<script src="/legacy/platform.js"></script>\n$&')
+        .replace('<script src="start.js"></script>', '$&\n<script src="/legacy/byquestion.js"></script>'));   // and working by question (§11), after the app's screens
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)], 'Content-Security-Policy': csp, 'Cache-Control': 'no-cache' });
     res.end(buf);
   }

@@ -77,6 +77,42 @@ try {
     const grade = await p.textContent('.rvbar .gr strong').catch(() => '');
     is('the grade is shown', /\d/.test(grade), grade);
     await shot('5-paper');
+    /* working by question (PLAN.md §11), inside the same screens */
+    const eid = await p.evaluate(() => location.hash.split('-')[1]);
+    await p.goto(`${base}app/#exam-${eid}`); await p.waitForSelector('.bq-box', { timeout: 20000 });
+    is('the exam screen offers working by question', (await p.locator('.bq-box .bq-q').count()) === 6);
+    await shot('6-exam-byq');
+    await p.click('.bq-box .bq-q >> nth=1');                                       // question 2
+    await p.waitForSelector('h1:has-text("שאלה 2")');
+    await p.waitForFunction(() => document.querySelectorAll('.bq-row[data-state="מוכן ✓"]').length >= 2, null, { timeout: 60000 });
+    is('two answers to the question are ready', (await p.locator('.bq-row[data-state="מוכן ✓"]').count()) >= 2);
+    // the rest of the class is mapped in the background; then everyone who answered question 2 is on the list
+    await p.waitForFunction(() => !/לא זוהו/.test(document.querySelector('main').innerText) && !document.querySelector('main .msg .spin'), null, { timeout: 120000 });
+    await p.waitForTimeout(4500);                                                  // the list redraws every few seconds
+    const rows = await p.locator('.bq-row').count();
+    is('every student who answered question 2 is listed (7 of the 8: one paper has a single page, question 1)', rows === 7, String(rows));
+    is('only answers to question 2 were graded meanwhile', fake.calls.filter(c => c.job === 'grade').every(c => /TASK: grade question (1|2|3|4|5|6)/.test(c.text)) &&
+      fake.calls.filter(c => c.job === 'grade' && /TASK: grade question 2\b/.test(c.text)).length >= 2);
+    await shot('7-question');
+    const g0 = fake.calls.filter(c => c.job === 'grade').length;
+    await p.click('#bqStart');
+    await p.waitForSelector('.bq-bar', { timeout: 30000 }); await p.waitForTimeout(800);
+    const vis = await p.$$eval('.rows > .prow', rs => rs.filter(r => r.style.display !== 'none').length), allRows = await p.locator('.rows > .prow').count();
+    is('the review screen opens focused on the question: only its pages', vis >= 1 && vis < allRows, `${vis} of ${allRows}`);
+    await shot('8-focus');
+    await p.mouse.wheel(0, 900); await p.waitForTimeout(400);
+    await p.screenshot({ path: path.join(OUT, '8b-focus-window.png') });              // the window only: the bar stays in sight
+    const barBox = await p.locator('.bq-bar').boundingBox(), headBox = await p.locator('header').boundingBox();
+    is('the question bar stays in sight, under the app\'s header', barBox && headBox && barBox.y >= headBox.y + headBox.height - 1 && barBox.y < 200, JSON.stringify([barBox?.y, headBox?.height]));
+    const name1 = await p.textContent('.bq-bar .small');
+    await p.click('#bqApprove');
+    await p.waitForFunction(n => document.querySelector('.bq-bar .small')?.textContent !== n, name1, { timeout: 20000 });
+    is('"אישור שאלה" moves on to the next answer to the same question', true);
+    const saved = await p.evaluate(async e => { const sts = await (await fetch(`/api/v1/compat/collection?p=${encodeURIComponent(`data/users/t1/app/exams/${e}/students`)}`)).json();
+      return sts.filter(x => x.data.qApproved?.[2]).length; }, eid);
+    is('the approval of the question is saved on the paper', saved === 1, String(saved));
+    await p.waitForTimeout(1500);
+    is('the next answer got ready meanwhile (one more grading of question 2)', fake.calls.filter(c => c.job === 'grade').slice(g0).every(c => /TASK: grade question 2\b/.test(c.text)));
     const exams = (await fs.readdir(path.join(dir, 'docs', 't', 't1', 'app', 'exams')).catch(() => [])).filter(f => f.endsWith('.json'));
     is('her data is on the server (encrypted files), not in the browser', exams.length === 1);
     is('no errors in the page', !errors.length, errors.join(' | '));
