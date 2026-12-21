@@ -2,3 +2,5 @@ private/
 *.pdf
 *.docx
 .DS_Store
+cloud/backend/.data/
+node_modules/

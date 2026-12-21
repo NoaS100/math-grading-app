@@ -1,0 +1,54 @@
+# בודקת in the cloud (preparation)
+
+The cloud version of בודקת: its own site, a backend that calls the Claude API, a frontend, and the API between them.
+**Nothing here is deployed**, and nothing here calls Claude: the skeleton runs locally with a fake Claude. The artifact in `app/`
+is unchanged and stays what the teacher uses. Read [`PLAN.md`](PLAN.md) first.
+
+| Path | What |
+|---|---|
+| [`PLAN.md`](PLAN.md) | architecture, privacy, hosting, Claude cost, migration, open decisions |
+| [`api/openapi.yaml`](api/openapi.yaml) | the API contract between frontend and backend |
+| `shared/` | the pure grading logic, copied from `app/engine.js` by `build.mjs`, with its unit tests |
+| `backend/` | Node 22, no dependencies: API, encrypted storage, job queue, grading jobs, fake Claude |
+| `frontend/` | static RTL pages, no build step |
+
+## Run it
+
+```bash
+cd cloud/backend
+BODEKET_DEV=1 node src/server.js          # → http://127.0.0.1:8787, sign in with: dev-teacher
+```
+
+`BODEKET_DEV=1` uses development sign-in tokens, a development encryption key and data in `cloud/backend/.data/`
+(git-ignored). Upload page images (JPEG/PNG); PDFs come with the port of the upload screen.
+
+| Variable | Meaning |
+|---|---|
+| `BODEKET_DATA_DIR` | where the encrypted data goes (default `cloud/backend/.data`) |
+| `BODEKET_DATA_KEY` | 64 hex characters (`openssl rand -hex 32`); required unless `BODEKET_DEV=1` |
+| `BODEKET_DEV_TOKENS` | `token:teacherId:role,...` (dev sign-in; role `admin` writes notices) |
+| `BODEKET_CLAUDE` | `fake` (default) or `anthropic` (needs `npm install @anthropic-ai/sdk`, a key and the two model ids; not used yet) |
+| `BODEKET_MODEL_COMPLEX`, `BODEKET_MODEL_DEFAULT` | the model id for each tier (from Anthropic's model list); `BODEKET_EFFORT_*` the effort |
+| `BODEKET_PRICES` | prices per tier in USD per million tokens, JSON, for the usage screen |
+| `BODEKET_FAKE_RATE_LIMIT_AT` | make the fake Claude answer "rate limited" on call N, to see a run wait and go on |
+| `PORT`, `HOST`, `BODEKET_WORKERS` | server port and address, jobs at a time |
+
+## Test it
+
+```bash
+node cloud/shared/run-tests.mjs                   # the copy is up to date with app/, and its 6 unit-test files pass
+node --test cloud/backend/test/*_test.mjs         # API flow, jobs, restart, rate limit, trash, isolation, import, contract
+node cloud/frontend/test/ui_test.mjs              # the screens in Chromium (Playwright), 1920×913 and a phone; shots in private/out/cloud/
+```
+
+## After merging `main`
+
+`app/engine.js` changes on `main`. After `git merge main` into `cloud`:
+
+```bash
+node cloud/shared/build.mjs        # copy the new engine and tests
+node cloud/shared/run-tests.mjs    # fails until the copy is rebuilt
+```
+
+If `build.mjs` stops with "uses G.x, which stays in the browser", a pure function started using a canvas one: decide whether it
+belongs in the shared module (add it to `KEEP`) or the server needs its own version.

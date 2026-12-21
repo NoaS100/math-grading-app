@@ -1,0 +1,48 @@
+// The frontend's only way to the backend: the API in cloud/api/openapi.yaml.
+const BASE = '/api/v1';
+let token = '';
+try { token = sessionStorage.getItem('bodeket.token') || ''; } catch {}
+
+export const auth = {
+  get: () => token,
+  set(t) { token = t; try { sessionStorage.setItem('bodeket.token', t); } catch {} },
+  clear() { token = ''; try { sessionStorage.removeItem('bodeket.token'); } catch {} },
+};
+export class ApiError extends Error { constructor(status, e) { super(e?.message || String(status)); this.status = status; this.code = e?.code; this.version = e?.version; } }
+
+async function call(method, path, body, { version, raw } = {}) {
+  const headers = { Authorization: `Bearer ${token}` };
+  if (version != null) headers['If-Match'] = `"${version}"`;
+  let payload;
+  if (body instanceof Blob) { payload = body; headers['Content-Type'] = body.type || 'application/octet-stream'; }
+  else if (body !== undefined) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
+  const r = await fetch(BASE + path, { method, headers, body: payload });
+  if (!r.ok) { let e = null; try { e = (await r.json()).error; } catch {} throw new ApiError(r.status, e); }
+  return raw ? r.blob() : r.json();
+}
+const get = (p, o) => call('GET', p, undefined, o), post = (p, b, o) => call('POST', p, b ?? {}, o), put = (p, b, o) => call('PUT', p, b, o);
+const e = encodeURIComponent;
+
+export const api = {
+  me: () => get('/me'),
+  exams: () => get('/exams'),
+  exam: id => get(`/exams/${e(id)}`),
+  newExam: b => post('/exams', b),
+  putRubric: (id, text, name) => put(`/exams/${e(id)}/rubric`, { text, name }),
+  understand: id => post(`/exams/${e(id)}/understanding`),
+  confirm: (id, b) => post(`/exams/${e(id)}/confirm`, b),
+  papers: id => get(`/exams/${e(id)}/papers`),
+  paper: (id, sid) => get(`/exams/${e(id)}/papers/${e(sid)}`),
+  newPaper: (id, name) => post(`/exams/${e(id)}/papers`, { name }),
+  addPage: (id, sid, blob) => post(`/exams/${e(id)}/papers/${e(sid)}/pages`, blob),
+  page: (id, sid, n) => get(`/exams/${e(id)}/papers/${e(sid)}/pages/${n}`, { raw: true }),
+  decide: (id, sid, q, i, chosen, version) => post(`/exams/${e(id)}/papers/${e(sid)}/questions/${q}/decisions/${i}`, { chosen }, { version }),
+  approve: (id, sid) => post(`/exams/${e(id)}/papers/${e(sid)}/approve`),
+  run: (id, b) => post(`/exams/${e(id)}/runs`, b),
+  job: jid => get(`/jobs/${e(jid)}`),
+  jobs: id => get(`/jobs?eid=${e(id)}`),
+  cancel: jid => post(`/jobs/${e(jid)}/cancel`),
+  grades: id => get(`/exams/${e(id)}/grades`),
+  usage: days => get(`/usage?days=${days}`),
+  notices: () => get('/notices'),
+};

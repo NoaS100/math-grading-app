@@ -1,0 +1,657 @@
+openapi: 3.1.0
+info:
+  title: בודקת API
+  version: 0.1.0
+  description: |
+    The contract between the frontend and the backend of בודקת in the cloud.
+
+    Derived from what the artifact's screens do today (app/*.js): every read and write the screens make on the
+    artifact's db (`data/users/<uid>/app/...`), every call to Claude (`ask()` in core.js) and every page image
+    (assets). Claude is called only by the backend, inside jobs; the frontend never sees an API key.
+
+    Conventions
+    - Every path is inside the signed-in teacher's space. Ids of other teachers' data answer 404, never 403.
+    - Documents carry `version`. A write may send `If-Match: "<version>"`; a stale copy (the same exam open in two
+      windows) gets 409 `conflict` with the current version instead of overwriting her work.
+    - Anything that calls Claude is a **job**: the request answers 202 with the job, and the work goes on on the server
+      even if she closes the page. Poll `GET /jobs/{id}` (or, later, listen on `/jobs/{id}/events`).
+    - Errors: `{ "error": { "code": "...", "message": "..." } }`. Codes the screens turn into Hebrew text:
+      unauthorized, not_found, bad_request, conflict, not_ready, not_understood, not_graded, missing_reason,
+      rate_limited, too_large, not_an_image.
+    - Page positions are page units: x 0..1000 across the page width, y in the same unit down (as in app/engine.js).
+
+    `x-skeleton: true` marks what cloud/backend implements now. The rest is the contract the full port fills in.
+  license: { name: private }
+servers:
+  - url: /api/v1
+security:
+  - session: []
+
+tags:
+  - { name: account, description: The teacher, her settings, export/import, leaving }
+  - { name: exams, description: "Exams, the rubric and how Claude understood it (מבחן חדש, המחוון)" }
+  - { name: papers, description: "Students' papers and their pages (מבחנים סרוקים), the bin" }
+  - { name: review, description: "Her work on a graded paper: marks, decisions, comments, approval (screen-paper.js)" }
+  - { name: runs, description: "Grading runs and other Claude work, as jobs" }
+  - { name: people, description: "Students across exams (תלמידים)" }
+  - { name: rules, description: "Her rules and her skill file (הכללים שלי)" }
+  - { name: reports, description: "Grades table, class insights, problem reports" }
+  - { name: usage, description: "How much Claude worked (כמה עבד Claude)" }
+  - { name: notices, description: "Update notices (support/update-procedure.md)" }
+
+paths:
+  /me:
+    get:
+      tags: [account]
+      x-skeleton: true
+      summary: Who is signed in
+      responses:
+        '200': { description: The teacher, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+    delete:
+      tags: [account]
+      x-skeleton: true
+      summary: Delete her account and every exam, paper, page image, rule and usage record, at once
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { type: object, properties: { deleted: { const: true } } } } } }
+
+  /settings/{key}:
+    parameters: [ { name: key, in: path, required: true, schema: { enum: [ui, units, table, suggest, skill] } } ]
+    get:
+      tags: [account]
+      x-skeleton: true
+      summary: "One settings document: ui (theme, what's-new seen), units (last level), table (sort order), suggest, skill"
+      responses: { '200': { description: The settings, content: { application/json: { schema: { type: object } } } } }
+    put:
+      tags: [account]
+      x-skeleton: true
+      summary: Replace a settings document. `skill` = her SKILL.md text (עדכון מקובץ הסקיל)
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Saved } }
+
+  /export:
+    get:
+      tags: [account]
+      x-skeleton: true
+      summary: Everything of hers as one bundle (also the format of the artifact's export, for moving in)
+      responses:
+        '200': { description: The bundle, content: { application/json: { schema: { $ref: '#/components/schemas/Bundle' } } } }
+  /import:
+    post:
+      tags: [account]
+      x-skeleton: true
+      summary: Bring in a bundle exported from the artifact (or from another account). Page images first, then documents.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Bundle' } } } }
+      responses:
+        '200': { description: What came in, content: { application/json: { schema: { type: object, properties: { docs: { type: integer }, pages: { type: integer }, check: { type: string } } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /exams:
+    get:
+      tags: [exams]
+      x-skeleton: true
+      summary: Her exams (המבחנים שלי). deleted=1 lists the ones in the bin
+      parameters: [ { name: deleted, in: query, schema: { enum: ['0', '1'] } } ]
+      responses: { '200': { description: Exams, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Exam' } } } } } }
+    post:
+      tags: [exams]
+      x-skeleton: true
+      summary: A new exam (+ מבחן חדש)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string }, cls: { type: string }, units: { type: string }, date: { type: string, format: date } } } } }
+      responses: { '200': { description: The exam, content: { application/json: { schema: { $ref: '#/components/schemas/Exam' } } } } }
+  /exams/{eid}:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [exams]
+      x-skeleton: true
+      summary: One exam
+      responses:
+        '200': { description: The exam, content: { application/json: { schema: { $ref: '#/components/schemas/Exam' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [exams]
+      x-skeleton: true
+      summary: "Change title, class, level, date, notes (rubric corrections), rolling, scheme, track"
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: The exam, content: { application/json: { schema: { $ref: '#/components/schemas/Exam' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [exams]
+      x-skeleton: true
+      summary: To the bin (מחיקת המבחן כולו). Comes back for 30 days, then it is deleted with its papers and images
+      responses: { '200': { description: The exam, marked deleted } }
+  /exams/{eid}/restore:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post: { tags: [exams], x-skeleton: true, summary: Back from the bin, responses: { '200': { description: The exam } } }
+  /exams/{eid}/rubric:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [exams]
+      summary: The rubric's text
+      responses: { '200': { description: Text, content: { application/json: { schema: { type: object, properties: { text: { type: string } } } } } } }
+    put:
+      tags: [exams]
+      x-skeleton: true
+      summary: |
+        The rubric as text (החלפת קובץ המחוון). The browser turns the .docx into text with equations kept (G.docxText),
+        as today, so the Word file itself is never stored. A later version may accept the .docx and convert it on the server.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 240000 }, name: { type: string } } } } }
+      responses: { '200': { description: The exam } }
+  /exams/{eid}/understanding:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [exams, runs]
+      x-skeleton: true
+      summary: "Claude reads the rubric (Claude, תקרא את המחוון). Job kind: understand (model tier: complex)"
+      responses: { '202': { $ref: '#/components/responses/Job' } }
+  /exams/{eid}/confirm:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [exams]
+      x-skeleton: true
+      summary: "She confirms how Claude understood the rubric (הכל נכון, אפשר להתחיל): the weighting scheme and her answers become setup notes"
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { scheme: { $ref: '#/components/schemas/Scheme' }, setupNotes: { type: array, items: { type: string } } } } } }
+      responses:
+        '200': { description: The exam, status ready }
+        '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/fixes:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [exams, runs]
+      summary: "A correction or clarification of the rubric (תיקון או הבהרה במחוון), applied to papers already graded. Job kind: fix"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, q: { type: integer } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Job' } }
+
+  /exams/{eid}/papers:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [papers]
+      x-skeleton: true
+      summary: The exam's papers in her order, each with its grade
+      responses: { '200': { description: Papers, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Paper' } } } } } }
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: A new paper for one student (one PDF per student today; its pages follow)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, pid: { type: string } } } } } }
+      responses: { '200': { description: The paper, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } } }
+  /exams/{eid}/papers/order:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    put:
+      tags: [papers]
+      summary: The line of papers not yet checked, in her order (drag to reorder, לבדוק עכשיו)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { order: { type: array, items: { type: string } } } } } } }
+      responses: { '200': { description: Saved } }
+  /exams/{eid}/papers/{sid}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    get:
+      tags: [papers]
+      x-skeleton: true
+      summary: One paper with its results and grade
+      responses: { '200': { description: The paper, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } } }
+    patch:
+      tags: [papers]
+      summary: "Her changes outside the marks: name / pid (a correction moves it to that student), track and accommodation, which extra questions count, findings' states, seen"
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, pid: { type: string }, track: { type: string }, acc: { type: object }, extra: { enum: [first, best] }, seen: { type: integer } } } } } }
+      responses: { '200': { description: The paper }, '409': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [papers]
+      x-skeleton: true
+      summary: To the exam's bin; deleted for good with its page images after 30 days
+      responses: { '200': { description: Trashed } }
+  /exams/{eid}/papers/{sid}/move:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post:
+      tags: [papers]
+      summary: Move the paper to another exam (it starts there as new)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [to], properties: { to: { type: string } } } } } }
+      responses: { '200': { description: The paper in its new exam } }
+  /exams/{eid}/papers/{sid}/restart:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post:
+      tags: [papers]
+      summary: "Grade again from the start (בדיקה מחדש מההתחלה): results and map cleared, back in line"
+      responses: { '200': { description: The paper, status new } }
+  /exams/{eid}/papers/{sid}/pages:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: |
+        Add one page, as an image. The browser renders the scanned PDF page by page (pdf.js, ~1700 px wide JPEG) and sends
+        each page; the PDF itself never leaves her computer. Also used for "adding missing pages".
+      requestBody: { required: true, content: { image/jpeg: { schema: { type: string, format: binary } }, image/png: { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { description: The paper with the new page }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/papers/{sid}/pages/{n}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
+    get:
+      tags: [papers]
+      x-skeleton: true
+      summary: The page image (private, not cached by shared caches)
+      responses: { '200': { description: The image, content: { image/jpeg: { schema: { type: string, format: binary } } } } }
+    patch:
+      tags: [papers]
+      summary: Turn the page (rotate 0/90/180/270)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { rotate: { enum: [0, 90, 180, 270] } } } } } }
+      responses: { '200': { description: The paper } }
+  /exams/{eid}/trash:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get: { tags: [papers], x-skeleton: true, summary: Papers in the exam's bin, responses: { '200': { description: Papers with trashedAt } } }
+  /exams/{eid}/trash/{sid}/restore:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post: { tags: [papers], x-skeleton: true, summary: Back from the bin, responses: { '200': { description: The paper } } }
+
+  /exams/{eid}/papers/{sid}/questions/{q}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    put:
+      tags: [review]
+      x-skeleton: true
+      summary: |
+        One question's result as she left it on the review screen: marks moved, resized, added or deleted, amounts and
+        texts changed, step points set by hand. The screen keeps marks and scores in step (G.normalize, as today) and saves
+        about half a second after each change.
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [result], properties: { result: { $ref: '#/components/schemas/QuestionResult' } } } } } }
+      responses:
+        '200': { description: The paper with its new grade, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/papers/{sid}/questions/{q}/decisions/{i}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' }, { name: i, in: path, required: true, schema: { type: integer, minimum: 0 } } ]
+    post:
+      tags: [review]
+      x-skeleton: true
+      summary: She decides a yellow item (pending[i]); null takes the decision back. The server applies it (G.applyDecision)
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { chosen: { type: [integer, 'null'] } } } } } }
+      responses: { '200': { description: The paper with its new grade } }
+  /exams/{eid}/papers/{sid}/questions/{q}/feedback:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [review, runs]
+      x-skeleton: true
+      summary: |
+        Her comment to Claude in plain words on one question, optionally about one mark or answering one decision
+        ("משהו לא נכון"). Job kind: feedback. The result says whether it is a general rule she may save.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [comment], properties: { comment: { type: string, maxLength: 4000 }, mark: { type: integer }, decision: { type: integer } } } } }
+      responses: { '202': { $ref: '#/components/responses/Job' } }
+  /exams/{eid}/papers/{sid}/questions/{q}/path:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [review, runs]
+      summary: "How the student went about each part (דרך הפתרון). Job kind: path (model tier: default)"
+      responses: { '202': { $ref: '#/components/responses/Job' } }
+  /exams/{eid}/papers/{sid}/approve:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post:
+      tags: [review]
+      x-skeleton: true
+      summary: "Approve (אישור). Refused while a deduction has no reason (her rule) or the paper is not graded"
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      responses:
+        '200': { description: The paper, approved with its grade }
+        '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/papers/{sid}/unapprove:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post: { tags: [review], summary: Take the approval back, responses: { '200': { description: The paper, in review } } }
+  /exams/{eid}/papers/{sid}/findings/{fid}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: fid, in: path, required: true, schema: { type: string } } ]
+    patch:
+      tags: [review]
+      summary: "A finding of the second look or of the class comparison: fixed (applied), other (she answered), dismissed"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { state: { enum: [open, fixed, other, dismissed] }, answer: { type: string } } } } } }
+      responses: { '200': { description: The paper } }
+
+  /exams/{eid}/runs:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [runs]
+      x-skeleton: true
+      summary: |
+        Start grading (בדיקת 2 מבחנים ראשונים = limit 2, בדיקת כל השאר = no limit, לבדוק עכשיו / לנסות שוב = papers [sid]).
+        One grading run per exam at a time: if one is open, it is returned (200) instead of a second one.
+        kind check = the second look over the whole class (runCheck), kind rolling = stay 2 papers ahead of her.
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { kind: { enum: [grade, check, rolling], default: grade }, limit: { type: integer, minimum: 0 }, papers: { type: array, items: { type: string } } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '202': { $ref: '#/components/responses/Job' }
+        '409': { $ref: '#/components/responses/Error' }
+  /jobs:
+    get:
+      tags: [runs]
+      x-skeleton: true
+      summary: Her recent jobs, newest first; eid narrows to one exam
+      parameters: [ { name: eid, in: query, schema: { type: string } } ]
+      responses: { '200': { description: Jobs, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Job' } } } } } }
+  /jobs/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    get: { tags: [runs], x-skeleton: true, summary: A job's status and progress, responses: { '200': { $ref: '#/components/responses/Job' } } }
+  /jobs/{id}/cancel:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    post: { tags: [runs], x-skeleton: true, summary: Stop. What was graded stays, responses: { '200': { $ref: '#/components/responses/Job' } } }
+  /jobs/{id}/events:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    get:
+      tags: [runs]
+      summary: The job's progress as server-sent events (instead of polling)
+      responses: { '200': { description: Events, content: { text/event-stream: { schema: { type: string } } } } }
+
+  /people:
+    get:
+      tags: [people]
+      summary: Her students across exams (name, units, homeroom, active)
+      responses: { '200': { description: People, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Person' } } } } } }
+    post:
+      tags: [people]
+      summary: A new student
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } } }
+      responses: { '200': { description: The person } }
+  /people/{pid}:
+    parameters: [ { name: pid, in: path, required: true, schema: { type: string } } ]
+    get: { tags: [people], summary: One student with her papers in every exam, responses: { '200': { description: The person } } }
+    patch:
+      tags: [people]
+      summary: Name, units (kept in unitsLog), homeroom, private notes, active
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: The person } }
+  /people/{pid}/merge:
+    parameters: [ { name: pid, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [people]
+      summary: Two entries are the same student; papers move to `into`, notes are joined
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [into], properties: { into: { type: string } } } } } }
+      responses: { '200': { description: The person kept } }
+  /people/{pid}/summary:
+    parameters: [ { name: pid, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [people, runs]
+      summary: "Claude writes the recurring mistakes from the deductions, text only (no page images). Job kind: student (tier default)"
+      responses: { '202': { $ref: '#/components/responses/Job' } }
+  /people/match:
+    post:
+      tags: [people]
+      summary: Match uploaded file names to students ("whose paper is this?")
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { eid: { type: string }, names: { type: array, items: { type: string } } } } } } }
+      responses: { '200': { description: For each name, the sure match or the candidates } }
+
+  /rules:
+    get:
+      tags: [rules]
+      x-skeleton: true
+      summary: Her rules learned in the app
+      responses: { '200': { description: Rules, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Rule' } } } } } }
+    post:
+      tags: [rules]
+      x-skeleton: true
+      summary: A new rule (from a comment, a suggestion, or typed)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, from: { type: string } } } } } }
+      responses: { '200': { description: The rule } }
+  /rules/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    patch:
+      tags: [rules]
+      x-skeleton: true
+      summary: Change its text or switch it off
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { text: { type: string }, on: { type: boolean } } } } } }
+      responses: { '200': { description: The rule } }
+    delete: { tags: [rules], x-skeleton: true, summary: Delete the rule, responses: { '200': { description: Deleted } } }
+  /rules/import:
+    post:
+      tags: [rules]
+      summary: "Her SKILL.md (or the skill's .zip, unpacked in the browser): how many rules, which are new; option to switch off the ones now in the skill"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, disableInSkill: { type: boolean } } } } } }
+      responses: { '200': { description: Counts } }
+  /rules/export:
+    get:
+      tags: [rules]
+      summary: Her rules as text to paste into the skill (העתקת הכללים שלי, להכנסה לסקיל)
+      responses: { '200': { description: Text, content: { text/plain: { schema: { type: string } } } } }
+  /rules/suggestions:
+    post:
+      tags: [rules, runs]
+      summary: "Claude suggests rules from her corrections on the given exams. Job kind: rules (tier default)"
+      requestBody: { content: { application/json: { schema: { type: object, properties: { eids: { type: array, items: { type: string } } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Job' } }
+
+  /exams/{eid}/grades:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [reports]
+      x-skeleton: true
+      summary: "The grades table (טבלת ציונים): rounded up, sorted א״ב (or by homeroom); she copies the column into משוב"
+      responses: { '200': { description: Rows, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/GradeRow' } } } } } }
+  /exams/{eid}/insights:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [reports, runs]
+      summary: "What the class got wrong most (exam summary). Job kind: summary (tier default)"
+      responses: { '202': { $ref: '#/components/responses/Job' } }
+  /exams/{eid}/papers/{sid}/pdf:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    get:
+      tags: [reports]
+      summary: |
+        The corrected paper as the student gets it (red marks, margin notes, summary page). Phase 1: drawn in the browser
+        (G.render, G.summary, G.pdf) as today, so this endpoint comes later, with the ZIP of the whole class.
+      responses: { '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } } }
+  /reports:
+    post:
+      tags: [reports]
+      x-skeleton: true
+      summary: "A problem report (דיווח על תקלה): her words, where she was, the last errors, an optional screenshot. Read only by the owner"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { text: { type: string }, where: { type: string }, errors: { type: array, items: { type: string } }, shot: { type: string, description: 'id of an uploaded screenshot' } } } } } }
+      responses: { '201': { description: Saved } }
+
+  /usage:
+    get:
+      tags: [usage]
+      x-skeleton: true
+      summary: Claude's work per day, per job, per exam and per model, with measured tokens and cost
+      parameters: [ { name: days, in: query, schema: { type: integer, default: 30, maximum: 366 } } ]
+      responses: { '200': { description: Days, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/UsageDay' } } } } } }
+
+  /notices:
+    get:
+      tags: [notices]
+      x-skeleton: true
+      summary: The current update notice (yellow before, green after)
+      responses: { '200': { description: The notice or null, content: { application/json: { schema: { oneOf: [ { $ref: '#/components/schemas/Notice' }, { type: 'null' } ] } } } } }
+    put:
+      tags: [notices]
+      x-skeleton: true
+      summary: Owner only
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Notice' } } } }
+      responses: { '200': { description: Saved }, '403': { $ref: '#/components/responses/Error' } }
+
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+      description: |
+        A session token. How she signs in is an open decision (cloud/PLAN.md); the skeleton uses fixed development tokens.
+  parameters:
+    eid: { name: eid, in: path, required: true, schema: { type: string } }
+    sid: { name: sid, in: path, required: true, schema: { type: string } }
+    q: { name: q, in: path, required: true, schema: { type: integer } }
+    ifMatch: { name: If-Match, in: header, required: false, schema: { type: string }, description: 'The version she edited, e.g. "7"' }
+  responses:
+    Job: { description: A job, content: { application/json: { schema: { $ref: '#/components/schemas/Job' } } } }
+    Error: { description: An error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: object, required: [code], properties: { code: { type: string }, message: { type: string }, version: { type: integer } } } }
+    Me:
+      type: object
+      properties: { id: { type: string }, role: { enum: [teacher, admin] } }
+    Exam:
+      type: object
+      properties:
+        id: { type: string }
+        version: { type: integer }
+        title: { type: string }
+        cls: { type: string }
+        units: { type: string, description: 'level: 3, 4 or 5 units' }
+        date: { type: string, format: date }
+        status: { enum: [new, setup, ready] }
+        understanding: { $ref: '#/components/schemas/Understanding' }
+        scheme: { $ref: '#/components/schemas/Scheme' }
+        track: { type: [string, 'null'] }
+        setupNotes: { type: array, items: { type: string } }
+        notes: { type: array, items: { type: string }, description: rubric corrections and clarifications }
+        rolling: { type: boolean }
+        rubricName: { type: string }
+        deleted: { type: [integer, 'null'], description: ms since epoch, when it went to the bin }
+        created: { type: integer }
+    Understanding:
+      type: [object, 'null']
+      description: Claude's reading of the rubric (G.understandPrompt's answer)
+      properties:
+        title: { type: string }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              q: { type: integer }
+              topic: { type: string }
+              statement: { type: string }
+              answers: { type: string }
+              parts: { type: array, items: { type: object, properties: { part: { type: string }, weight: { type: number } } } }
+        checks: { type: array, items: { type: string } }
+        asks: { type: array, items: { type: object, properties: { text: { type: string }, options: { type: array, items: { type: string } } } } }
+        tracks: { type: array, items: { type: object } }
+    Scheme:
+      type: [object, 'null']
+      description: How the exam is weighted (her rule A1); G.scheme
+      properties:
+        tracks: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, n: { type: integer }, pts: { type: [object, 'null'], additionalProperties: { type: number } } } } }
+        def: { type: string }
+    Paper:
+      type: object
+      properties:
+        id: { type: string }
+        version: { type: integer }
+        name: { type: string }
+        pid: { type: string, description: the person (student) this paper belongs to }
+        order: { type: number }
+        status: { enum: [new, running, review, approved, error] }
+        error: { type: string }
+        pages: { type: array, items: { type: object, properties: { blob: { type: string }, width: { type: integer }, height: { type: integer }, type: { type: string }, rotate: { type: integer } } } }
+        map: { type: object, description: which question is on which page (G.mapPrompt's answer) }
+        results: { type: object, additionalProperties: { $ref: '#/components/schemas/QuestionResult' } }
+        track: { type: string }
+        extra: { enum: [first, best] }
+        seen: { type: integer }
+        approvedGrade: { type: integer }
+        approvedAt: { type: integer }
+        feedback: { type: array, items: { type: object } }
+        findings: { type: array, items: { type: object } }
+        grade:
+          type: object
+          description: computed by the server with G.grade on every read
+          properties: { round: { type: integer }, exact: { type: number }, ask: { type: boolean }, track: { type: string }, extra: { type: array, items: { type: integer } } }
+    QuestionResult:
+      type: object
+      description: One graded question, in page units (G.prompt's answer after G.toPage and G.tidy)
+      properties:
+        q: { type: integer }
+        firstPage: { type: integer }
+        found: { type: string }
+        parts:
+          type: array
+          items:
+            type: object
+            properties:
+              part: { type: string }
+              page: { type: integer }
+              y: { type: number }
+              path: { type: string }
+              steps: { type: array, items: { type: object, properties: { name: { type: string }, weight: { type: number }, score: { type: number }, read: { type: string }, why: { type: string } } } }
+        marks:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { enum: [ok, deduct, note, unclear] }
+              page: { type: integer }
+              part: { type: string }
+              step: { type: integer }
+              amount: { type: number }
+              pct: { type: number }
+              box: { type: array, items: { type: number }, minItems: 4, maxItems: 4 }
+              fix: { type: string }
+              fixDir: { enum: [ltr, rtl] }
+              why: { type: string }
+              edited: { type: boolean }
+              auto: { type: boolean }
+        pageNotes: { type: array, items: { type: object } }
+        total: { type: object }
+        pending: { type: array, items: { type: object, properties: { text: { type: string }, part: { type: string }, step: { type: integer }, options: { type: array, items: { type: object, properties: { label: { type: string }, score: { type: number } } } }, chosen: { type: [integer, 'null'] }, by: { type: string } } } }
+        unclear: { type: array, items: { type: object } }
+        tips: { type: array, items: { type: string } }
+    Job:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { enum: [understand, grade, check, rolling, feedback, fix, path, rules, summary, student] }
+        eid: { type: [string, 'null'] }
+        status: { enum: [queued, running, waiting, done, failed, cancelled], description: 'waiting = Claude''s rate limit; it goes on by itself at resumeAt' }
+        progress: { type: object, properties: { now: { type: string, description: 'Hebrew, e.g. "שאלה 4 (2 מתוך 3)"' }, done: { type: integer }, total: { type: integer } } }
+        error: { type: [object, 'null'] }
+        resumeAt: { type: [integer, 'null'] }
+        result: {}
+        created: { type: integer }
+        finished: { type: [integer, 'null'] }
+    Person:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        units: { type: string }
+        unitsLog: { type: array, items: { type: object, properties: { units: { type: string }, date: { type: string } } } }
+        homeroom: { type: string }
+        notes: { type: string, description: her private notes }
+        active: { type: boolean }
+        summary: { type: string }
+    Rule:
+      type: object
+      properties: { id: { type: string }, text: { type: string }, from: { type: string }, on: { type: boolean }, created: { type: integer }, inSkill: { type: boolean } }
+    GradeRow:
+      type: object
+      properties: { sid: { type: string }, name: { type: string }, pid: { type: string }, status: { type: string }, grade: { type: [integer, 'null'] }, approved: { type: boolean } }
+    UsageDay:
+      type: object
+      properties:
+        day: { type: string, format: date }
+        measured: { type: boolean, description: true when every count came from the API's own usage numbers }
+        jobs: { type: object, additionalProperties: { $ref: '#/components/schemas/UsageCount' } }
+        exams: { type: object, additionalProperties: { $ref: '#/components/schemas/UsageCount' } }
+        models: { type: object, additionalProperties: { $ref: '#/components/schemas/UsageCount' } }
+    UsageCount:
+      type: object
+      properties: { n: { type: integer }, fail: { type: integer }, inTok: { type: integer }, outTok: { type: integer }, cacheRead: { type: integer }, images: { type: integer }, ms: { type: integer }, usd: { type: number } }
+    Notice:
+      type: object
+      properties: { state: { enum: [soon, done] }, at: { type: integer }, text: { type: string } }
+    Bundle:
+      type: object
+      required: [format, docs]
+      properties:
+        format: { const: bodeket-export/1 }
+        at: { type: integer }
+        docs: { type: array, items: { type: object, properties: { path: { type: string, description: 'e.g. exams/<eid>/papers/<sid>' }, data: { type: object } } } }
+        blobs: { type: object, additionalProperties: { type: string, contentEncoding: base64 }, description: page images by id }

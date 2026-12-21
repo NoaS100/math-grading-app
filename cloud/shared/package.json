@@ -1,0 +1,12 @@
+{
+  "name": "@bodeket/grader",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The pure grading logic of בודקת, copied from app/engine.js by build.mjs",
+  "main": "grader.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node run-tests.mjs"
+  },
+  "engines": { "node": ">=22" }
+}

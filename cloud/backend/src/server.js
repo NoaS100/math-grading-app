@@ -1,0 +1,352 @@
+// The backend of בודקת: the API in cloud/api/openapi.yaml (the part the skeleton implements), the job worker,
+// and the frontend's static files. Node 22, no dependencies.
+//
+//   BODEKET_DEV=1 node cloud/backend/src/server.js       → http://127.0.0.1:8787  (fake Claude, data in cloud/backend/.data)
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { FileStore, Conflict, keyFromEnv } from './store.js';
+import { Jobs, newId } from './jobs.js';
+import { makeClaude } from './claude.js';
+import { PassThroughImages, imageSize } from './images.js';
+import { G, teacherSpace, understand, gradeRun, feedback } from './grading.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FRONTEND = path.resolve(here, '../../frontend');
+const TRASH_DAYS = 30, MAX_PAGE = 8 * 1024 * 1024, MAX_JSON = 2 * 1024 * 1024;
+
+class HttpError extends Error { constructor(status, code, message) { super(message || code); this.status = status; this.code = code; } }
+const bad = (m) => new HttpError(400, 'bad_request', m), notFound = (w = 'not found') => new HttpError(404, 'not_found', w);
+
+/* ------------------------------------------------------------ auth
+ * Skeleton: fixed tokens from BODEKET_DEV_TOKENS ("token:teacherId:role,..."). The real sign-in is an open decision
+ * (cloud/PLAN.md); whatever it is, it ends in the same place: a session that names one teacher. */
+function makeAuth(env) {
+  const map = new Map();
+  for (const t of (env.BODEKET_DEV_TOKENS || (env.BODEKET_DEV === '1' ? 'dev-teacher:t1:teacher,dev-owner:owner:admin' : '')).split(',').filter(Boolean)) {
+    const [token, tid, role = 'teacher'] = t.split(':'); map.set(token, { tid, role });
+  }
+  return req => {
+    const m = (req.headers.authorization || '').match(/^Bearer (\S+)$/);
+    const who = m && map.get(m[1]);
+    if (!who) throw new HttpError(401, 'unauthorized', 'sign in first');
+    return who;
+  };
+}
+
+/* ------------------------------------------------------------ tiny router */
+function router() {
+  const routes = [];
+  const add = (method, pattern, fn) => { const keys = []; const re = new RegExp('^' + pattern.replace(/\{(\w+)\}/g, (_, k) => { keys.push(k); return '([\\w.-]+)'; }) + '$'); routes.push({ method, pattern, re, keys, fn }); };
+  const match = (method, p) => { for (const r of routes) { const m = r.method === method && p.match(r.re); if (m) return { fn: r.fn, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) }; } return null; };
+  return { routes, add, match, get: (p, f) => add('GET', p, f), post: (p, f) => add('POST', p, f), put: (p, f) => add('PUT', p, f), patch: (p, f) => add('PATCH', p, f), del: (p, f) => add('DELETE', p, f) };
+}
+async function body(req, max = MAX_JSON) {
+  const parts = []; let n = 0;
+  for await (const c of req) { n += c.length; if (n > max) throw new HttpError(413, 'too_large', 'request too large'); parts.push(c); }
+  return Buffer.concat(parts);
+}
+async function json(req) { const b = await body(req); if (!b.length) return {}; try { return JSON.parse(b.toString('utf8')); } catch { throw bad('not JSON'); } }
+const ifMatch = req => { const v = req.headers['if-match']; return v == null ? null : +String(v).replace(/[W/"]/g, ''); };
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+const status = (code, body) => ({ [STATUS]: code, body });     // a reply with a status other than 200
+const STATUS = Symbol('status');
+const clean = d => { if (!d) return d; const { _v, ...rest } = d; return { ...rest, version: _v }; };
+
+/* ------------------------------------------------------------ the app */
+export function createApp({ env = process.env, store, claude, images = new PassThroughImages(), log = console.error } = {}) {
+  store ||= new FileStore({ dir: env.BODEKET_DATA_DIR || path.resolve(here, '../.data'), key: keyFromEnv(env) });
+  claude ||= makeClaude(env);
+  const auth = makeAuth(env);
+  const space = tid => teacherSpace({ store, claude, images }, tid);
+  const jobs = new Jobs({ store, log, concurrency: +env.BODEKET_WORKERS || 2, handlers: {
+    understand: (j, c) => understand(space(j.tid), j, c),
+    grade: (j, c) => gradeRun(space(j.tid), j, c),
+    feedback: (j, c) => feedback(space(j.tid), j, c),
+  } });
+  const r = router();
+  const T = (tid, ...s) => ['t', tid, ...s];
+  const exam = async (tid, eid) => { const e = await store.get(T(tid, 'exams', eid)); if (!e) throw notFound('no such exam'); return e; };
+  const paper = async (tid, eid, sid) => { const s = await store.get(T(tid, 'exams', eid, 'papers', sid)); if (!s) throw notFound('no such paper'); return s; };
+  const withGrade = (s, ex) => { const g = G.grade(s.results || {}, s, ex); return { ...clean(s), grade: { round: g.round, exact: g.exact, ask: g.ask, track: g.track, extra: g.extra } }; };
+  const jobOut = j => j && { id: j.id, kind: j.kind, eid: j.eid, status: j.status, progress: j.progress, error: j.error, resumeAt: j.resumeAt, created: j.created, finished: j.finished, result: j.result ?? null };
+
+  /* me, and leaving for good */
+  r.get('/api/v1/me', async ({ who }) => ({ id: who.tid, role: who.role }));
+  r.del('/api/v1/me', async ({ who }) => { await store.delTree(['t', who.tid]); await store.delBlobTree(['t', who.tid]); return { deleted: true }; });
+
+  /* exams */
+  r.get('/api/v1/exams', async ({ who, query }) => (await store.list(T(who.tid, 'exams'))).filter(e => query.get('deleted') === '1' ? e.deleted : !e.deleted).map(clean));
+  r.post('/api/v1/exams', async ({ who, req }) => {
+    const b = await json(req); if (!String(b.title || '').trim()) throw bad('title is required');
+    const id = newId();
+    return clean(await store.put(T(who.tid, 'exams', id), { title: String(b.title).trim().slice(0, 200), cls: String(b.cls || '').slice(0, 100), units: String(b.units || ''),
+      date: String(b.date || new Date().toISOString().slice(0, 10)), created: Date.now(), status: 'new', understanding: null, notes: [] }));
+  });
+  r.get('/api/v1/exams/{eid}', async ({ who, p }) => clean(await exam(who.tid, p.eid)));
+  r.patch('/api/v1/exams/{eid}', async ({ who, p, req }) => {
+    await exam(who.tid, p.eid);
+    return clean(await store.patch(T(who.tid, 'exams', p.eid), pick(await json(req), ['title', 'cls', 'units', 'date', 'notes', 'rolling', 'scheme', 'track']), ifMatch(req)));
+  });
+  r.del('/api/v1/exams/{eid}', async ({ who, p }) => { await exam(who.tid, p.eid); return clean(await store.patch(T(who.tid, 'exams', p.eid), { deleted: Date.now() })); });
+  r.post('/api/v1/exams/{eid}/restore', async ({ who, p }) => { await exam(who.tid, p.eid); return clean(await store.patch(T(who.tid, 'exams', p.eid), { deleted: null })); });
+
+  /* the rubric, and how Claude understood it */
+  r.put('/api/v1/exams/{eid}/rubric', async ({ who, p, req }) => {
+    await exam(who.tid, p.eid); const b = await json(req); if (!String(b.text || '').trim()) throw bad('text is required');
+    await store.put(T(who.tid, 'exams', p.eid, 'files', 'rubric'), { text: String(b.text).slice(0, 240000) });
+    return clean(await store.patch(T(who.tid, 'exams', p.eid), { rubricName: String(b.name || '').slice(0, 200), rubricAt: Date.now() }));
+  });
+  r.post('/api/v1/exams/{eid}/understanding', async ({ who, p }) => { await exam(who.tid, p.eid); return status(202, jobOut(await jobs.add(who.tid, 'understand', { eid: p.eid }))); });
+  r.post('/api/v1/exams/{eid}/confirm', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req);
+    if (!ex.understanding) throw new HttpError(409, 'not_understood', 'read the rubric first');
+    const tracks = (ex.understanding.tracks || []).map((t, i) => ({ id: 't' + (i + 1), name: t.name || '', n: +t.questions || 3, pts: t.points || null }));
+    const scheme = b.scheme || (tracks.length ? { tracks, def: tracks[0].id } : null);
+    return clean(await store.patch(T(who.tid, 'exams', p.eid), { status: 'ready', scheme, track: scheme?.def || null, setupNotes: Array.isArray(b.setupNotes) ? b.setupNotes.map(String) : [] }));
+  });
+
+  /* papers and their pages */
+  r.get('/api/v1/exams/{eid}/papers', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid);
+    return (await store.list(T(who.tid, 'exams', p.eid, 'papers'))).sort((a, b) => (a.order || 0) - (b.order || 0)).map(s => withGrade(s, ex));
+  });
+  r.post('/api/v1/exams/{eid}/papers', async ({ who, p, req }) => {
+    await exam(who.tid, p.eid); const b = await json(req); if (!String(b.name || '').trim()) throw bad('name is required');
+    const there = await store.list(T(who.tid, 'exams', p.eid, 'papers')), id = newId();
+    return clean(await store.put(T(who.tid, 'exams', p.eid, 'papers', id), { name: String(b.name).trim().slice(0, 120), pid: String(b.pid || ''),
+      order: Math.max(0, ...there.map(s => s.order || 0)) + 1, created: Date.now(), pages: [], status: 'new', results: {} }));
+  });
+  r.get('/api/v1/exams/{eid}/papers/{sid}', async ({ who, p }) => withGrade(await paper(who.tid, p.eid, p.sid), await exam(who.tid, p.eid)));
+  r.post('/api/v1/exams/{eid}/papers/{sid}/pages', async ({ who, p, req }) => {
+    await paper(who.tid, p.eid, p.sid);
+    const buf = await body(req, MAX_PAGE), size = imageSize(buf);
+    if (!size) throw new HttpError(415, 'not_an_image', 'send one page as image/jpeg or image/png');
+    const blob = newId(); await store.putBlob(T(who.tid, 'pages', blob), buf);
+    return clean(await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), s => ({ pages: [...s.pages, { blob, ...size, rotate: 0 }] })));
+  });
+  r.get('/api/v1/exams/{eid}/papers/{sid}/pages/{n}', async ({ who, p }) => {
+    const s = await paper(who.tid, p.eid, p.sid), pg = s.pages[+p.n - 1]; if (!pg) throw notFound('no such page');
+    return { raw: await store.getBlob(T(who.tid, 'pages', pg.blob)), type: pg.type, private: true };
+  });
+  r.del('/api/v1/exams/{eid}/papers/{sid}', async ({ who, p }) => {       // to the exam's trash; gone for good after 30 days
+    const s = await paper(who.tid, p.eid, p.sid);
+    await store.put(T(who.tid, 'exams', p.eid, 'trash', p.sid), { ...s, trashedAt: Date.now() });
+    await store.del(T(who.tid, 'exams', p.eid, 'papers', p.sid));
+    return { trashed: true };
+  });
+  r.get('/api/v1/exams/{eid}/trash', async ({ who, p }) => (await store.list(T(who.tid, 'exams', p.eid, 'trash'))).map(clean));
+  r.post('/api/v1/exams/{eid}/trash/{sid}/restore', async ({ who, p }) => {
+    const t = await store.get(T(who.tid, 'exams', p.eid, 'trash', p.sid)); if (!t) throw notFound('not in the trash');
+    const { trashedAt, _v, id, ...s } = t; void trashedAt; void _v; void id;
+    const back = await store.put(T(who.tid, 'exams', p.eid, 'papers', p.sid), s);
+    await store.del(T(who.tid, 'exams', p.eid, 'trash', p.sid));
+    return clean(back);
+  });
+
+  /* her work on a graded paper: one question's result as she edited it, a decision, approval */
+  r.put('/api/v1/exams/{eid}/papers/{sid}/questions/{q}', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid);
+    const b = await json(req); if (!Array.isArray(b.result?.parts)) throw bad('result.parts is required');
+    const res = { ...b.result, q: +p.q };          // saved as she left it: the screen keeps marks and scores in step (as today)
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => ({ results: { ...x.results, [p.q]: res }, seen: x.seen || Date.now() }), ifMatch(req));
+    return withGrade(s, ex);
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/decisions/{i}', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); const b = await json(req);
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+      const res = x.results?.[p.q], d = res?.pending?.[+p.i];
+      if (!d) throw notFound('no such decision');
+      if (b.chosen != null && !d.options?.[+b.chosen]) throw bad('no such option');
+      d.chosen = b.chosen == null ? null : +b.chosen; d.by = 'her';
+      G.applyDecision(res, d);
+      return { results: x.results };
+    }, ifMatch(req));
+    return withGrade(s, ex);
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/approve', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), s0 = await paper(who.tid, p.eid, p.sid);
+    if (s0.status !== 'review' && s0.status !== 'approved') throw new HttpError(409, 'not_graded', 'the paper is not graded yet');
+    const g = G.grade(s0.results || {}, s0, ex);
+    if (Object.values(s0.results || {}).some(r => G.noReason(r).length)) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
+    return withGrade(await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', approvedGrade: g.round, approvedAt: Date.now() }, ifMatch(req)), ex);
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/feedback', async ({ who, p, req }) => {
+    await paper(who.tid, p.eid, p.sid); const b = await json(req); if (!String(b.comment || '').trim()) throw bad('comment is required');
+    return status(202, jobOut(await jobs.add(who.tid, 'feedback', { eid: p.eid, args: { sid: p.sid, q: +p.q, comment: String(b.comment).slice(0, 4000), mark: b.mark ?? null } })));
+  });
+
+  /* grading runs (jobs) */
+  r.post('/api/v1/exams/{eid}/runs', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); if (ex.status !== 'ready') throw new HttpError(409, 'not_ready', 'confirm the rubric first');
+    const b = await json(req);
+    const open = await jobs.list(j => j.tid === who.tid && j.eid === p.eid && j.kind === 'grade' && ['queued', 'running', 'waiting'].includes(j.status));
+    if (open.length) return jobOut(open[0]);                 // one run per exam: pressing again shows the same run
+    return status(202, jobOut(await jobs.add(who.tid, 'grade', { eid: p.eid, args: { limit: +b.limit || 0, papers: Array.isArray(b.papers) ? b.papers.map(String) : null } })));
+  });
+  r.get('/api/v1/jobs', async ({ who, query }) => (await jobs.list(j => j.tid === who.tid && (!query.get('eid') || j.eid === query.get('eid'))))
+    .sort((a, b) => b.created - a.created).slice(0, 50).map(jobOut));
+  r.get('/api/v1/jobs/{id}', async ({ who, p }) => { const j = await jobs.get(p.id); if (!j || j.tid !== who.tid) throw notFound('no such job'); return jobOut(j); });
+  r.post('/api/v1/jobs/{id}/cancel', async ({ who, p }) => { const j = await jobs.get(p.id); if (!j || j.tid !== who.tid) throw notFound('no such job'); return jobOut(await jobs.cancel(p.id)); });
+
+  /* the grades table */
+  r.get('/api/v1/exams/{eid}/grades', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid);
+    const rows = (await store.list(T(who.tid, 'exams', p.eid, 'papers'))).map(s => ({ sid: s.id, name: s.name, pid: s.pid, status: s.status,
+      grade: s.status === 'review' || s.status === 'approved' ? G.grade(s.results || {}, s, ex).round : null, approved: s.status === 'approved' }));
+    return rows.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  });
+
+  /* her rules */
+  r.get('/api/v1/rules', async ({ who }) => (await store.list(T(who.tid, 'rules'))).map(clean));
+  r.post('/api/v1/rules', async ({ who, req }) => { const b = await json(req); if (!String(b.text || '').trim()) throw bad('text is required');
+    const id = newId(); return clean(await store.put(T(who.tid, 'rules', id), { text: String(b.text).slice(0, 2000), from: String(b.from || ''), on: true, created: Date.now() })); });
+  r.patch('/api/v1/rules/{id}', async ({ who, p, req }) => { const x = await store.patch(T(who.tid, 'rules', p.id), pick(await json(req), ['text', 'on']), ifMatch(req)); if (!x) throw notFound(); return clean(x); });
+  r.del('/api/v1/rules/{id}', async ({ who, p }) => { await store.del(T(who.tid, 'rules', p.id)); return { deleted: true }; });
+  const SETTINGS = ['ui', 'units', 'table', 'suggest', 'skill'];
+  const setting = k => { if (!SETTINGS.includes(k)) throw notFound('no such setting'); return k; };
+  r.get('/api/v1/settings/{key}', async ({ who, p }) => clean(await store.get(T(who.tid, 'settings', setting(p.key)))) || {});
+  r.put('/api/v1/settings/{key}', async ({ who, p, req }) => {         // skill = her SKILL.md text (עדכון מקובץ הסקיל)
+    const b = await json(req), k = setting(p.key);
+    const doc = k === 'skill' ? { text: String(b.text || '').slice(0, 400000), at: Date.now(), name: String(b.name || '') } : b;
+    return clean(await store.put(T(who.tid, 'settings', k), doc));
+  });
+
+  /* usage */
+  r.get('/api/v1/usage', async ({ who, query }) => {
+    const days = Math.min(366, +query.get('days') || 30), from = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
+    return (await store.list(T(who.tid, 'usage'))).filter(d => d.day >= from).map(clean);
+  });
+
+  /* update notices (written by the owner), and problem reports (read by the owner) */
+  r.get('/api/v1/notices', async () => clean(await store.get(['sys', 'notices', 'update'])) || null);
+  r.put('/api/v1/notices', async ({ who, req }) => {
+    if (who.role !== 'admin') throw new HttpError(403, 'forbidden', 'only the owner writes notices');
+    const b = await json(req); if (!['soon', 'done'].includes(b.state)) throw bad('state is soon or done');
+    return clean(await store.put(['sys', 'notices', 'update'], { state: b.state, at: Date.now(), text: String(b.text || '').slice(0, 500) }));
+  });
+  r.post('/api/v1/reports', async ({ who, req }) => {
+    const b = await json(req); const id = newId();
+    await store.put(['sys', 'reports', id], { by: who.tid, at: Date.now(), text: String(b.text || '').slice(0, 5000), where: String(b.where || '').slice(0, 200), errors: (b.errors || []).slice(0, 15).map(String) });
+    return status(201, { id });
+  });
+
+  /* moving in from the artifact, and taking everything out */
+  r.get('/api/v1/export', async ({ who }) => exportAll(store, who.tid));
+  r.post('/api/v1/import', async ({ who, req }) => importAll(store, who.tid, JSON.parse((await body(req, 200 * 1024 * 1024)).toString('utf8'))));
+
+  /* ------------------------------------------------------------ serving */
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://x');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    try {
+      if (!url.pathname.startsWith('/api/')) return serveStatic(url.pathname, res);
+      const m = r.match(req.method, url.pathname);
+      if (!m) throw notFound('no such endpoint');
+      const who = auth(req);
+      let out = await m.fn({ who, p: m.params, req, query: url.searchParams });
+      let code = 200;
+      if (out && out[STATUS]) { code = out[STATUS]; out = out.body; }
+      res.setHeader('Cache-Control', 'no-store');
+      if (out?.raw) { res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'private, no-store' }); return res.end(out.raw); }
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', ...(out?.version ? { ETag: `"${out.version}"` } : {}) });
+      res.end(JSON.stringify(out ?? null));
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : e instanceof Conflict ? 409 : e?.code === 'bad_path' ? 400 : e?.code === 'not_found' ? 404 : 500;
+      if (status === 500) log('request failed', req.method, url.pathname, e);
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: { code: e?.code || 'error', message: status === 500 ? 'something went wrong' : e.message, ...(e instanceof Conflict ? { version: e.version } : {}) } }));
+    }
+  }
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+  async function serveStatic(p, res) {
+    const f = path.resolve(FRONTEND, '.' + (p === '/' ? '/index.html' : p));
+    if (!f.startsWith(FRONTEND + path.sep) || f.includes(`${path.sep}test${path.sep}`)) throw notFound();
+    let buf; try { buf = await fs.readFile(f); } catch { throw notFound(); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" });
+    res.end(buf);
+  }
+  /* papers and exams in the trash for 30 days: gone for good, with their page images */
+  async function purge() {
+    const old = at => Date.now() - (at || 0) > TRASH_DAYS * 864e5;
+    for (const tid of await fs.readdir(path.join(store.dir, 'docs', 't')).catch(() => [])) {
+      for (const ex of await store.list(T(tid, 'exams'))) {
+        const drop = async s => { for (const pg of s.pages || []) await store.delBlob(T(tid, 'pages', pg.blob)); };
+        if (ex.deleted && old(ex.deleted)) {
+          for (const c of ['papers', 'trash']) for (const s of await store.list(T(tid, 'exams', ex.id, c))) await drop(s);
+          await store.delTree(T(tid, 'exams', ex.id)); continue;
+        }
+        for (const s of await store.list(T(tid, 'exams', ex.id, 'trash'))) if (old(s.trashedAt)) { await drop(s); await store.del(T(tid, 'exams', ex.id, 'trash', s.id)); }
+      }
+    }
+  }
+  const server = http.createServer((req, res) => { handle(req, res).catch(e => { log(e); res.destroy(); }); });
+  let purgeTimer = null;
+  return {
+    server, store, jobs, claude, purge,
+    routes: r.routes.map(x => [x.method, x.pattern]),
+    async listen(port = +env.PORT || 8787, host = env.HOST || '127.0.0.1') {
+      await jobs.recover(); jobs.start(); await purge().catch(log);
+      purgeTimer = setInterval(() => purge().catch(log), 6 * 3600e3);
+      await new Promise(ok => server.listen(port, host, ok));
+      return server.address();
+    },
+    async close() { clearInterval(purgeTimer); await jobs.stop(); await new Promise(ok => server.close(ok)); },
+  };
+}
+
+/* ------------------------------------------------------------ export / import
+ * One JSON bundle with everything of one teacher: the documents as they are, and page images as base64.
+ * The artifact gets an "export everything" button that writes this same shape (cloud/PLAN.md, Migration). */
+export const BUNDLE = 'bodeket-export/1';
+async function exportAll(store, tid) {
+  const docs = [], blobs = {};
+  const walk = async (segs) => {
+    const dir = store.file('docs', segs);
+    for (const n of await fs.readdir(dir).catch(() => [])) {
+      if (n.endsWith('.json')) { const d = await store.get([...segs, n.slice(0, -5)]); const { _v, ...data } = d; void _v; docs.push({ path: [...segs.slice(2), n.slice(0, -5)].join('/'), data }); }
+      else await walk([...segs, n]);
+    }
+  };
+  await walk(['t', tid]);
+  for (const d of docs) for (const pg of d.data.pages || []) { const b = await store.getBlob(['t', tid, 'pages', pg.blob]); if (b) blobs[pg.blob] = b.toString('base64'); }
+  return { format: BUNDLE, at: Date.now(), docs, blobs };
+}
+async function importAll(store, tid, bundle) {
+  if (bundle?.format !== BUNDLE || !Array.isArray(bundle.docs)) throw bad(`not a ${BUNDLE} bundle`);
+  let n = 0, pages = 0;
+  const blobs = new Map();                                       // id → bytes, read once
+  const bytes = id => { if (!blobs.has(id)) { const b64 = bundle.blobs?.[id]; blobs.set(id, b64 ? Buffer.from(b64, 'base64') : null); } return blobs.get(id); };
+  const todo = [];                                               // check everything first: nothing is written from a broken bundle
+  for (const d of bundle.docs) {
+    // the artifact's own shape: data/users/<uid>/app/exams/<eid>/students/<sid>, pages [{ asset, w, h }]
+    let segs = String(d.path || '').replace(/^data\/users\/[^/]+\/app\//, '').split('/').filter(Boolean);
+    if (segs[0] === 'exams' && segs[2] === 'students') segs = [...segs.slice(0, 2), 'papers', ...segs.slice(3)];
+    if (!segs.length || !['exams', 'people', 'rules', 'settings', 'usage'].includes(segs[0])) continue;   // only her own kinds of data
+    store.file('docs', segs);                                    // a bad path segment stops it here
+    const data = { ...(d.data || {}) };
+    delete data._v; delete data.version;
+    if (Array.isArray(data.pages)) data.pages = data.pages.map(pg => {
+      const id = pg.blob || pg.asset, buf = id && bytes(id);
+      if (!buf) throw bad(`page image ${id} is missing from the bundle (${segs.join('/')})`);
+      const size = imageSize(buf); if (!size) throw bad(`page image ${id} is not a JPEG or PNG`);
+      return { blob: id, ...size, rotate: pg.rotate || 0 };
+    });
+    todo.push({ segs, data });
+  }
+  const written = new Set();
+  for (const { segs, data } of todo) {
+    for (const pg of data.pages || []) if (!written.has(pg.blob)) { await store.putBlob(['t', tid, 'pages', pg.blob], bytes(pg.blob)); written.add(pg.blob); pages++; }   // images first
+    await store.put(['t', tid, ...segs], data); n++;
+  }
+  return { docs: n, pages, check: crypto.createHash('sha256').update(JSON.stringify(bundle.docs.map(d => d.path).sort())).digest('hex').slice(0, 16) };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const app = createApp();
+  app.listen().then(a => console.log(`בודקת backend on http://${a.address}:${a.port} (Claude: ${app.claude.constructor.name})`));
+}

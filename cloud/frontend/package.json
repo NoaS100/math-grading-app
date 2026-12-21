@@ -1,0 +1,8 @@
+{
+  "name": "@bodeket/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The frontend of בודקת: static files served by the backend (or a CDN). No build step.",
+  "scripts": { "test": "node test/ui_test.mjs" }
+}

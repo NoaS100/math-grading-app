@@ -1,0 +1,12 @@
+{
+  "name": "@bodeket/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The backend of בודקת: API, grading jobs, storage. Node 22, no dependencies in the skeleton.",
+  "scripts": {
+    "start": "BODEKET_DEV=1 node src/server.js",
+    "test": "node --test --test-reporter=spec test/*_test.mjs"
+  },
+  "engines": { "node": ">=22" }
+}

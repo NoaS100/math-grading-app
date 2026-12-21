@@ -1,0 +1,144 @@
+// Claude, called from the backend. One function the grading code uses: json({ job, prompt, images, signal }).
+//
+// Which model does which job starts from the artifact's TIER (app/core.js): what reads the students' work or
+// decides points goes on the strongest model ('complex'); summaries and suggestions on the everyday one ('default').
+// modelsFrom() maps a tier to a model id and an effort, from the host's settings; perJob overrides one job.
+//
+// Two clients: FakeClaude (local runs and tests; no network) and AnthropicClaude (the real API; needs the
+// @anthropic-ai/sdk package and a key, neither of which is in this skeleton). The real one is never created
+// unless BODEKET_CLAUDE=anthropic.
+
+export const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
+  understand: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default' };       // = app/core.js
+// The model ids are configuration, not code: BODEKET_MODEL_COMPLEX and BODEKET_MODEL_DEFAULT (set on the host, chosen by
+// the owner from Anthropic's current model list). Effort per tier can be set the same way.
+export function modelsFrom(env = process.env) {
+  return {
+    complex: { model: env.BODEKET_MODEL_COMPLEX || '', effort: env.BODEKET_EFFORT_COMPLEX || 'high' },
+    default: { model: env.BODEKET_MODEL_DEFAULT || '', effort: env.BODEKET_EFFORT_DEFAULT || 'medium' },
+  };
+}
+/** USD per million tokens, per tier, to show what a run cost: the list prices of the models chosen at the end of 2026
+ * (strongest: 4 in / 20 out / 0.20 cache read; everyday: 2 / 10 / 0.10). Override with BODEKET_PRICES (same JSON shape). */
+export function pricesFrom(env = process.env) {
+  const base = { complex: { in: 4, out: 20, cacheRead: 0.2 }, default: { in: 2, out: 10, cacheRead: 0.1 }, fake: { in: 0, out: 0, cacheRead: 0 } };
+  try { return { ...base, ...(env.BODEKET_PRICES ? JSON.parse(env.BODEKET_PRICES) : {}) }; } catch { return base; }
+}
+export const PRICES = pricesFrom();
+export const pick = (job, models, over = {}) => ({ ...models[TIER[job] || 'complex'], ...(over[job] || {}), tier: TIER[job] || 'complex' });
+
+/** errors the grading loop understands; the same codes the artifact uses (app/core.js ERR) */
+export class ClaudeError extends Error {
+  constructor(code, message, extra = {}) { super(message || code); this.code = code; Object.assign(this, extra); }
+}
+
+/* Claude answers with one JSON object; take it out of the text (a code fence or words around it happen) */
+export function parseJson(text) {
+  const t = String(text || '').trim();
+  try { return JSON.parse(t); } catch {}
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch {} }
+  throw new ClaudeError('invalid_json', 'Claude did not answer with JSON', { text: t.slice(0, 2000) });
+}
+
+/* ------------------------------------------------------------ the real API (not used in this skeleton) */
+export class AnthropicClaude {
+  constructor({ apiKey, models = modelsFrom(), perJob = {} } = {}) {
+    for (const [tier, m] of Object.entries(models)) if (!m.model) throw new Error(`set BODEKET_MODEL_${tier.toUpperCase()} to a model id`);
+    Object.assign(this, { apiKey, models, perJob, client: null });
+  }
+  async sdk() {
+    if (this.client) return this.client;
+    const { default: Anthropic } = await import('@anthropic-ai/sdk');        // npm install @anthropic-ai/sdk when going live
+    this.client = new Anthropic(this.apiKey ? { apiKey: this.apiKey } : {});  // else ANTHROPIC_API_KEY from the host's secrets
+    return this.client;
+  }
+  async json({ job, prompt, images = [], signal }) {
+    const { model, effort, tier } = pick(job, this.models, this.perJob);
+    const client = await this.sdk();
+    const content = [...images.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.type || 'image/jpeg', data: img.data.toString('base64') } })),
+      { type: 'text', text: prompt }];
+    let msg;
+    try {
+      // streaming: a grading call reads many images and can run for minutes
+      const stream = client.messages.stream({ model, max_tokens: 32000, thinking: { type: 'adaptive' }, output_config: { effort },
+        messages: [{ role: 'user', content }] }, { signal });
+      msg = await stream.finalMessage();
+    } catch (e) {
+      const Anthropic = client.constructor;
+      if (e instanceof Anthropic.RateLimitError) throw new ClaudeError('rate_limited', e.message, { retryAfter: +e.headers?.['retry-after'] || 60 });
+      if (e instanceof Anthropic.APIUserAbortError) throw new ClaudeError('cancelled', e.message);
+      if (e instanceof Anthropic.BadRequestError) throw new ClaudeError('bad_request', e.message);
+      if (e instanceof Anthropic.APIError) throw new ClaudeError('api_error', e.message, { status: e.status });
+      throw new ClaudeError('network', e.message);
+    }
+    if (msg.stop_reason === 'refusal') throw new ClaudeError('refused', msg.stop_details?.explanation || 'refused');
+    if (msg.stop_reason === 'max_tokens') throw new ClaudeError('too_long', 'the answer was cut off');
+    const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const u = msg.usage || {};
+    return { value: parseJson(text), usage: { model, tier, priceKey: tier, inTok: u.input_tokens || 0, outTok: u.output_tokens || 0,
+      cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, measured: true } };
+  }
+}
+
+/* ------------------------------------------------------------ the stand-in: answers like Claude, by the prompt's markers
+ * (the same markers app/test/mock.js uses), with no network. Deterministic, so tests can check grades. */
+export class FakeClaude {
+  constructor({ delayMs = 20, rateLimitAt = 0 } = {}) { this.calls = []; this.delayMs = delayMs; this.rateLimitAt = rateLimitAt; }
+  async json({ job, prompt, images = [], signal }) {
+    this.calls.push({ job, len: prompt.length, images: images.length });
+    await new Promise(r => setTimeout(r, this.delayMs));
+    if (signal?.aborted) throw new ClaudeError('cancelled');
+    if (this.rateLimitAt && this.calls.length === this.rateLimitAt) throw new ClaudeError('rate_limited', 'fake limit', { retryAfter: 1 });
+    const value = this.answer(prompt);
+    const est = { inTok: Math.ceil(prompt.length / 3) + images.length * 1600, outTok: Math.ceil(JSON.stringify(value).length / 2.5) };
+    return { value, usage: { model: 'fake', priceKey: 'fake', tier: TIER[job] || 'complex', ...est, cacheRead: 0, cacheWrite: 0, measured: false } };
+  }
+  answer(prompt) {
+    if (/Before any paper/.test(prompt)) return {
+      title: 'מבחן לדוגמה',
+      questions: [2, 4, 6].map(q => ({ q, topic: { 2: 'סדרות', 4: 'גאומטריה', 6: 'חדו״א' }[q], statement: `שאלה ${q} לדוגמה`,
+        answers: 'x = 3', parts: [{ part: 'א', weight: 40 }, { part: 'ב', weight: 60 }], sum: 100, ok: true, note: '' })),
+      checks: ['סכום המשקלות בכל שאלה הוא 100.'],
+      asks: [{ text: 'סקיצה בלי חישוב: לתת ניקוד חלקי?', options: ['ההצעה שלי: לא', 'כן, חצי מהניקוד'] }],
+      tracks: [{ name: 'מבחן', questions: 3, points: null }],
+    };
+    if (/ONE student/.test(prompt)) {
+      const pages = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
+      const qs = [2, 4, 6];
+      const per = Math.max(1, Math.ceil(pages.length / qs.length));
+      const questions = qs.map((q, i) => ({ q, pages: pages.slice(i * per, (i + 1) * per) })).filter(x => x.pages.length);
+      return { pages: pages.map(p => ({ page: p, questions: questions.filter(x => x.pages.includes(p)).map(x => x.q), draft: false, rotate: 0, note: '' })),
+        questions, notes: '' };
+    }
+    if (/ALREADY GRADED/.test(prompt)) {
+      const prev = JSON.parse(prompt.split('<result>\n')[1].split('\n</result>')[0]);
+      return { result: prev, answer: 'לא שיניתי דבר (תשובה לדוגמה).', rule: { text: '', general: false } };
+    }
+    const g = prompt.match(/TASK: grade question (\d+)/);
+    if (g) {
+      const q = +g[1];
+      const img = [...prompt.matchAll(/image (\d+): (\d+)×(\d+) px/g)].map(m => ({ i: +m[1], w: +m[2], h: +m[3] }))[0] || { i: 1, w: 1000, h: 700 };
+      const box = (y) => [Math.round(img.w * 0.3), Math.round(img.h * y), Math.round(img.w * 0.7), Math.round(img.h * (y + 0.06))];
+      const lose = q === 4 ? 10 : 5;
+      return {
+        q, found: 'העבודה בדף הראשון.',
+        parts: [
+          { part: 'א', img: img.i, y: Math.round(img.h * 0.1), path: 'פתר משוואה ובדק.', steps: [{ name: 'פתרון', weight: 40, score: 40, read: 'x = 3', why: 'נכון, יפה מאוד.' }] },
+          { part: 'ב', img: img.i, y: Math.round(img.h * 0.5), path: 'הציב בנוסחה.', steps: [{ name: 'חישוב', weight: 60, score: 60 - lose, read: 'x = 2', why: 'הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.' }] },
+        ],
+        marks: [
+          { kind: 'ok', img: img.i, part: 'א', pct: 40, box: box(0.15) },
+          { kind: 'deduct', img: img.i, part: 'ב', step: 0, amount: lose, box: box(0.55), fix: 'x = 3', fixDir: 'ltr', why: 'טעות חישוב' },
+        ],
+        pageNotes: [], total: { img: img.i, box: box(0.8) }, pending: [], unclear: [], tips: [`שאלה ${q}: לבדוק את התשובה בהצבה.`],
+      };
+    }
+    throw new ClaudeError('invalid_json', 'the fake has no answer for this prompt');
+  }
+}
+
+export function makeClaude(env = process.env) {
+  if (env.BODEKET_CLAUDE === 'anthropic') return new AnthropicClaude({ models: modelsFrom(env) });
+  return new FakeClaude({ rateLimitAt: +env.BODEKET_FAKE_RATE_LIMIT_AT || 0 });
+}
