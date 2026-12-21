@@ -148,10 +148,10 @@ const errText = e => ERR[e?.code] || `משהו השתבש בחיבור ל־Claud
  * model; what writes a summary or suggests rules for her goes on the everyday one, which is faster and uses less
  * of her Claude plan. */
 const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
-  understand: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default' };
+  understand: 'complex', skill: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default' };
 const JOB_NAME = { grade: 'בדיקת שאלה', map: 'מציאת השאלות בדפים', fix: 'תיקון במחוון', compare: 'השוואה בין מבחנים',
   reread: 'מבט שני', feedback: 'משהו לא נכון', understand: 'קריאת המחוון', path: 'דרך הפתרון', rules: 'הצעת כללים',
-  summary: 'סיכום מבחן', student: 'סיכום תלמיד', other: 'אחר' };
+  summary: 'סיכום מבחן', student: 'סיכום תלמיד', skill: 'עדכון הסקיל', other: 'אחר' };
 async function ask(prompt, images, signal, onTick, use = {}) {
   if (!A.sample) throw { code: 'no_sample' };
   const job = use.job || 'other', tier = TIER[job] || 'complex';

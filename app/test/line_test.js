@@ -80,6 +80,24 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
   const use = await p.$$eval('.usetab tbody tr', rs => rs.map(r => r.textContent));
   ok(use.some(t => t.includes('בדיקת שאלה')) && use.some(t => t.includes('החזק')), 'usage screen: per job and per model ' + JSON.stringify(use.slice(0, 3)));
   if (process.env.SHOTS) { await p.setViewportSize({ width: 1200, height: 900 }); await W(200); await p.screenshot({ path: process.env.SHOTS + 'usage.png', fullPage: true }); }
+  // the updated skill: her rule goes into its section of Part A and into the brief list, and the file downloads
+  await p.evaluate(() => { const k = window.__A.root + '/rules/t1'; window.__dbSet(k, { id: 't1', text: 'כלל בדיקה מהאפליקציה', from: 'מבחן', on: true, created: 1 }); });
+  await p.evaluate(() => { location.hash = '#rules'; }); await p.waitForSelector('.sync'); await p.evaluate(() => document.querySelector('.sync').open = true);
+  await p.click('button:has-text("להוריד את הסקיל המעודכן")');
+  await p.waitForSelector('text=/הקובץ ירד/', { timeout: 30000 });
+  if (process.env.SHOTS) await p.locator('.sync').screenshot({ path: process.env.SHOTS + 'skill-dl.png' });
+  const sk = await p.evaluate(async () => { const d = window.__dl.find(x => x.filename === 'math-exam-grading.zip'); if (!d) return null;
+    const z = await JSZip.loadAsync(d.data); const f = z.file('math-exam-grading/SKILL.md'); return f ? await f.async('string') : ''; });
+  ok(!!sk, 'the skill zip downloaded with math-exam-grading/SKILL.md');
+  if (sk) {
+    const a2 = sk.indexOf('## A2.'), a3 = sk.indexOf('## A3.'), r99 = sk.indexOf('### R99.');
+    ok(a2 > 0 && r99 > a2 && r99 < a3, 'her rule sits at the end of section A2');
+    const br = sk.indexOf('## The rules in brief'), tools = sk.indexOf('## Tools'), bl = sk.indexOf('- A rule from the app (R99).');
+    ok(bl > br && bl < tools, 'and has a line in the rules in brief');
+    ok(/^name: "math-exam-grading"/m.test(sk) && /^# Part B/m.test(sk) && /^# Part D/m.test(sk), 'the rest of the skill is there');
+  }
+  const r1 = await p.evaluate(() => window.__store.get(window.__A.root + '/rules/t1'));
+  ok(r1.on === false && r1.inSkill === true, 'her rule is off in בודקת now: it is in the skill');
   ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
   await b.close();
   console.log(bad ? `${bad} failed` : 'no problems found'); process.exit(bad ? 1 : 0);

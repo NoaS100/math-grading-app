@@ -94,3 +94,7 @@ than the step lost, and the margin lines are numbered ①, ② in reading order.
 ```bash
 node app/test/marks_rule_test.js
 ```
+
+`skill_copy_test.js` checks that `app/skill.md` (the skill file בודקת gives her to download, "להוריד את הסקיל
+המעודכן") is the same as `skill/SKILL.md`, and that its Part A is `app/rules.md`. After the skill changes, copy it:
+`cp skill/SKILL.md app/skill.md`.
