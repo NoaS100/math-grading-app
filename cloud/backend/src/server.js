@@ -27,7 +27,7 @@ const bad = (m) => new HttpError(400, 'bad_request', m), notFound = (w = 'not fo
  * (cloud/PLAN.md); whatever it is, it ends in the same place: a session that names one teacher. */
 function makeAuth(env) {
   const map = new Map();
-  for (const t of (env.BODEKET_DEV_TOKENS || (env.BODEKET_DEV === '1' ? 'dev-teacher:t1:teacher,dev-owner:owner:admin' : '')).split(',').filter(Boolean)) {
+  for (const t of (env.BODEKET_DEV_TOKENS || (String(env.BODEKET_DEV || '').trim() === '1' ? 'dev-teacher:t1:teacher,dev-owner:owner:admin' : '')).split(',').filter(Boolean)) {
     const [token, tid, role = 'teacher'] = t.split(':'); map.set(token, { tid, role });
   }
   return req => {

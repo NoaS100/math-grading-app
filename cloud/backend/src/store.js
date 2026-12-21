@@ -86,6 +86,6 @@ export class FileStore {
 export function keyFromEnv(env = process.env) {
   const k = env.BODEKET_DATA_KEY || '';
   if (/^[0-9a-f]{64}$/i.test(k)) return Buffer.from(k, 'hex');
-  if (env.BODEKET_DEV === '1') return crypto.createHash('sha256').update('bodeket-dev-only-key').digest();   // local runs only
+  if (String(env.BODEKET_DEV || '').trim() === '1') return crypto.createHash('sha256').update('bodeket-dev-only-key').digest();   // local runs only (trimmed: Windows cmd keeps the space in "set X=1 && …")
   throw new Error('Set BODEKET_DATA_KEY to 64 hex characters (openssl rand -hex 32), or BODEKET_DEV=1 for a local run');
 }

@@ -20,6 +20,14 @@ cd cloud/backend
 BODEKET_DEV=1 node src/server.js          # → http://127.0.0.1:8787, sign in with: dev-teacher
 ```
 
+On Windows, in Command Prompt (cmd):
+```
+cd cloud\backend
+set BODEKET_DEV=1
+node src/server.js
+```
+In PowerShell: `$env:BODEKET_DEV="1"; node src/server.js`.
+
 `BODEKET_DEV=1` uses development sign-in tokens, a development encryption key and data in `cloud/backend/.data/`
 (git-ignored). Upload page images (JPEG/PNG); PDFs come with the port of the upload screen.
 
