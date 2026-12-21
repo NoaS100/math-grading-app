@@ -60,6 +60,26 @@ try {
     await p.click('text=חזרה למבחן'); await p.click('text=טבלת ציונים'); await p.waitForSelector('#grades');
     const rows = await p.locator('#grades tr').allTextContents();
     is('grades table, sorted א״ב', rows.length === 3 && rows[0].startsWith('איתי לוי'), JSON.stringify(rows));
+    // a correction to the rubric: the approved paper waits for her, the unopened ones are updated and marked
+    await p.click('text=חזרה למבחן'); await p.waitForSelector('#fixText');
+    await p.fill('#fixText', 'גם דרך אחרת מקבלת ניקוד מלא [אולי]'); await p.click('#saveFix');
+    const waitFor = async (sel, ms = 15000) => { const t0 = Date.now(); for (;;) { await p.waitForTimeout(300); await p.reload(); if (await p.locator(sel).count()) return; if (Date.now() - t0 > ms) throw new Error('no ' + sel); } };
+    await waitFor('#waiting tr');
+    const row = await p.textContent('#waiting tr');
+    is('the approved paper waits for her: old ← new', row.includes('94 ← 100'), row);
+    await p.click('text=טבלת ציונים'); await p.waitForSelector('#grades');
+    const before = await p.locator('#grades tr').allTextContents();
+    is('until she accepts, its grade stays', before.some(r => r.startsWith('נועה ברק94')), JSON.stringify(before));
+    await p.click('text=חזרה למבחן'); await p.waitForSelector('#acceptAll'); await p.click('#acceptAll');
+    await p.waitForSelector('#fixCard'); await p.waitForFunction(() => !document.querySelector('#waiting'));
+    is('the summary card', /נבדק ב־\d+ מתוך \d+ מבחנים/.test(await p.textContent('#fixCard')), await p.textContent('#fixCard'));
+    await p.screenshot({ path: path.join(OUT, `fix-${opts.viewport.width}.png`), fullPage: true });
+    await p.click('#papers a:text-is("איתי לוי")'); await p.waitForSelector('.bar.update');
+    is('an unopened paper shows what the correction changed', (await p.textContent('.bar.update')).startsWith('עודכן לפי התיקון במחוון'));
+    const n = await p.locator('.bar.update').count();
+    is('one marked change per question it changed', n === 3, String(n));
+    for (let k = n; k > 0; k--) { await p.click('.bar.update button >> nth=0'); await p.waitForFunction(k => document.querySelectorAll('.bar.update').length === k - 1, k); }
+    is('put back as it was', (await p.textContent('#grade')) === '94', await p.textContent('#grade'));
     const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1 ||     // in RTL, overflow goes left and does not scroll: look at every element
       [...document.querySelectorAll('main *')].some(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }));
     is('no sideways scrolling', !wide);

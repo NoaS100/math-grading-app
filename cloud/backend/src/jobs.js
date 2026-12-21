@@ -22,11 +22,17 @@ export class Jobs {
     this.promises = new Map();      // job id → the run, so stop() can wait for it
     this.timer = null;
   }
-  async add(tid, kind, { eid = null, args = {} } = {}) {
+  /** lane: 'high' (her work, the line of papers) or 'low' (background checks); each teacher has one job at a time per lane */
+  async add(tid, kind, { eid = null, args = {}, lane = 'high' } = {}) {
     if (!this.handlers[kind]) throw Object.assign(new Error('no such job: ' + kind), { code: 'bad_request' });
     const id = newId();
-    return this.store.put(J(id), { tid, kind, eid, args, status: 'queued', progress: { now: '', done: 0, total: 0 },
+    return this.store.put(J(id), { tid, kind, eid, args, lane, status: 'queued', progress: { now: '', done: 0, total: 0 },
       error: null, resumeAt: null, created: Date.now(), started: null, finished: null, attempts: 0 });
+  }
+  /** add it unless the same job is already waiting to start (a running one looks again before it ends) */
+  async ensure(tid, kind, opts = {}) {
+    const same = await this.list(j => j.tid === tid && j.kind === kind && j.eid === (opts.eid ?? null) && (j.status === 'queued' || j.status === 'waiting'));
+    return same[0] || this.add(tid, kind, opts);
   }
   async get(id) { return this.store.get(J(id)); }
   async list(filter = () => true) { return (await this.store.list(['sys', 'jobs'])).filter(filter); }
@@ -51,13 +57,14 @@ export class Jobs {
     try {
       if (this.running.size >= this.concurrency) return;
       const now = Date.now(), all = await this.list();
-      const busyTeachers = new Set(all.filter(j => j.status === 'running').map(j => j.tid));
+      const laneOf = j => `${j.tid}|${j.lane || 'high'}`;
+      const busy = new Set(all.filter(j => j.status === 'running').map(laneOf));
       const ready = all.filter(j => (j.status === 'queued' || (j.status === 'waiting' && j.resumeAt <= now)) && !this.running.has(j.id))
-        .sort((a, b) => a.created - b.created);
+        .sort((a, b) => ((a.lane === 'low') - (b.lane === 'low')) || a.created - b.created);
       for (const j of ready) {
         if (this.running.size >= this.concurrency) break;
-        if (busyTeachers.has(j.tid)) continue;              // one job at a time per teacher: her papers go in her order
-        busyTeachers.add(j.tid);
+        if (busy.has(laneOf(j))) continue;                  // one job at a time per teacher and lane: her papers go in her order
+        busy.add(laneOf(j));
         this.promises.set(j.id, this.runOne(j).finally(() => this.promises.delete(j.id)));
       }
     } finally { this.busy = false; }

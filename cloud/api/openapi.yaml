@@ -33,6 +33,7 @@ tags:
   - { name: papers, description: "Students' papers and their pages (מבחנים סרוקים), the bin" }
   - { name: review, description: "Her work on a graded paper: marks, decisions, comments, approval (screen-paper.js)" }
   - { name: runs, description: "Grading runs and other Claude work, as jobs" }
+  - { name: corrections, description: "Rubric corrections rolled forward: rubric versions, marked updates, proposals, the summary card (PLAN.md §9)" }
   - { name: people, description: "Students across exams (תלמידים)" }
   - { name: rules, description: "Her rules and her skill file (הכללים שלי)" }
   - { name: reports, description: "Grades table, class insights, problem reports" }
@@ -160,13 +161,82 @@ paths:
       responses:
         '200': { description: The exam, status ready }
         '409': { $ref: '#/components/responses/Error' }
-  /exams/{eid}/fixes:
+  /exams/{eid}/corrections:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [corrections]
+      x-skeleton: true
+      summary: Her corrections to this exam's rubric, oldest first, each with its summary card
+      responses: { '200': { description: Corrections, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Correction' } } } } } }
+    post:
+      tags: [corrections]
+      x-skeleton: true
+      summary: |
+        A correction or clarification of the rubric (תיקון או הבהרה במחוון). The exam's rubricVersion goes up by one and the
+        line joins the exam's decisions, so every paper graded from now on is graded with it. Then, without her pressing
+        anything: the first two papers of her line are brought up to date (job ahead), and papers she opened or approved are
+        checked in the background (job propose, low priority) to build proposals. No grade she saw changes without her.
+        Structured corrections (weights, a final answer) are applied by code; text goes through the filter (see cloud/PLAN.md §9).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CorrectionBody' } } }
+      responses:
+        '201': { description: The correction, with the new rubricVersion, content: { application/json: { schema: { $ref: '#/components/schemas/Correction' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/corrections/{cid}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { name: cid, in: path, required: true, schema: { type: string } } ]
+    get:
+      tags: [corrections]
+      x-skeleton: true
+      summary: One correction and its summary card
+      responses: { '200': { description: The correction, content: { application/json: { schema: { $ref: '#/components/schemas/Correction' } } } } }
+  /exams/{eid}/corrections/refresh-all:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
     post:
-      tags: [exams, runs]
-      summary: "A correction or clarification of the rubric (תיקון או הבהרה במחוון), applied to papers already graded. Job kind: fix"
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, q: { type: integer } } } } } }
+      tags: [corrections, runs]
+      x-skeleton: true
+      summary: |
+        Bring every paper up to date now, not only when its turn comes (the night run; low priority). Papers she has not opened
+        are updated and marked; the others get proposals. One check per paper covers every correction it has not seen.
       responses: { '202': { $ref: '#/components/responses/Job' } }
+  /exams/{eid}/proposals:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [corrections]
+      x-skeleton: true
+      summary: '"מחכים לך": proposed changes to papers she opened or approved (status open by default; all for history)'
+      parameters:
+        - { name: status, in: query, schema: { enum: [open, accepted, rejected, stale, superseded, all], default: open } }
+        - { name: cid, in: query, schema: { type: string }, description: only the ones that come from this correction }
+      responses: { '200': { description: Proposals, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Proposal' } } } } } }
+  /exams/{eid}/proposals/{id}/accept:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [corrections]
+      x-skeleton: true
+      summary: |
+        She accepts: the paper's results change, and on an approved paper approvedGrade becomes the new grade (accepting is her
+        approval of it). 409 stale when she changed one of those questions after the proposal was made: nothing changes, and the
+        paper is checked again.
+      responses:
+        '200': { description: The paper with its new grade, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/proposals/{id}/reject:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [corrections]
+      x-skeleton: true
+      summary: She keeps the paper as it was (להשאיר כמו שהיה)
+      responses: { '200': { description: The proposal, rejected }, '409': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/proposals/accept-all:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [corrections]
+      x-skeleton: true
+      summary: Accept every open proposal (of one correction, with cid). Stale ones are left out and checked again
+      requestBody: { content: { application/json: { schema: { type: object, properties: { cid: { type: string } } } } } }
+      responses: { '200': { description: What was accepted, content: { application/json: { schema: { type: object, properties: { accepted: { type: array, items: { type: string } }, stale: { type: array, items: { type: string } } } } } } } }
 
   /exams/{eid}/papers:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
@@ -206,6 +276,22 @@ paths:
       x-skeleton: true
       summary: To the exam's bin; deleted for good with its page images after 30 days
       responses: { '200': { description: Trashed } }
+  /exams/{eid}/papers/{sid}/open:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post:
+      tags: [papers, corrections]
+      x-skeleton: true
+      summary: |
+        She opens the paper (seen). From now on a correction never changes it directly, only by a proposal. The paper leaves her
+        line, so the next one starts getting ready (graded, or brought up to the latest rubric version).
+      responses: { '200': { description: The paper, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } } }
+  /exams/{eid}/papers/{sid}/updates/{key}/revert:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: key, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [corrections]
+      x-skeleton: true
+      summary: '"להחזיר כמו שהיה" on a change a correction made to a paper before she opened it: that question goes back as it was'
+      responses: { '200': { description: The paper }, '404': { $ref: '#/components/responses/Error' } }
   /exams/{eid}/papers/{sid}/move:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
     post:
@@ -321,9 +407,10 @@ paths:
       summary: |
         Start grading (בדיקת 2 מבחנים ראשונים = limit 2, בדיקת כל השאר = no limit, לבדוק עכשיו / לנסות שוב = papers [sid]).
         One grading run per exam at a time: if one is open, it is returned (200) instead of a second one.
-        kind check = the second look over the whole class (runCheck), kind rolling = stay 2 papers ahead of her.
+        kind check = the second look over the whole class (runCheck). Staying two papers ahead of her is not a run she starts:
+        the server does it (job ahead) when she opens or approves a paper and after a correction.
       requestBody:
-        content: { application/json: { schema: { type: object, properties: { kind: { enum: [grade, check, rolling], default: grade }, limit: { type: integer, minimum: 0 }, papers: { type: array, items: { type: string } } } } } }
+        content: { application/json: { schema: { type: object, properties: { kind: { enum: [grade, check], default: grade }, limit: { type: integer, minimum: 0 }, papers: { type: array, items: { type: string } } } } } }
       responses:
         '200': { $ref: '#/components/responses/Job' }
         '202': { $ref: '#/components/responses/Job' }
@@ -514,6 +601,7 @@ components:
         notes: { type: array, items: { type: string }, description: rubric corrections and clarifications }
         rolling: { type: boolean }
         rubricName: { type: string }
+        rubricVersion: { type: integer, description: goes up by one with every correction; 0 before the first }
         deleted: { type: [integer, 'null'], description: ms since epoch, when it went to the bin }
         created: { type: integer }
     Understanding:
@@ -550,6 +638,11 @@ components:
         order: { type: number }
         status: { enum: [new, running, review, approved, error] }
         error: { type: string }
+        rubricVersion: { type: integer, description: the version of the rubric this paper was graded or last checked against; ready = review and equal to the exam's }
+        updates:
+          type: array
+          description: changes a correction made before she opened the paper, each with "put back"
+          items: { type: object, properties: { key: { type: string }, q: { type: integer }, version: { type: integer }, cids: { type: array, items: { type: string } }, text: { type: string }, from: { type: number }, to: { type: number }, why: { type: string }, back: { type: integer } } }
         pages: { type: array, items: { type: object, properties: { blob: { type: string }, width: { type: integer }, height: { type: integer }, type: { type: string }, rotate: { type: integer } } } }
         map: { type: object, description: which question is on which page (G.mapPrompt's answer) }
         results: { type: object, additionalProperties: { $ref: '#/components/schemas/QuestionResult' } }
@@ -607,7 +700,7 @@ components:
       type: object
       properties:
         id: { type: string }
-        kind: { enum: [understand, grade, check, rolling, feedback, fix, path, rules, summary, student] }
+        kind: { enum: [understand, grade, check, ahead, propose, feedback, path, rules, summary, student] }
         eid: { type: [string, 'null'] }
         status: { enum: [queued, running, waiting, done, failed, cancelled], description: 'waiting = Claude''s rate limit; it goes on by itself at resumeAt' }
         progress: { type: object, properties: { now: { type: string, description: 'Hebrew, e.g. "שאלה 4 (2 מתוך 3)"' }, done: { type: integer }, total: { type: integer } } }
@@ -616,6 +709,65 @@ components:
         result: {}
         created: { type: integer }
         finished: { type: [integer, 'null'] }
+    CorrectionBody:
+      oneOf:
+        - type: object
+          title: text
+          required: [kind, text]
+          properties: { kind: { const: text }, text: { type: string, maxLength: 2000 }, q: { type: integer, description: the question it is about; none = the whole exam } }
+        - type: object
+          title: weights
+          description: applied by code, no Claude. The parts of each question still add up to 100 (else 400 weights_sum)
+          required: [kind, changes]
+          properties: { kind: { const: weights }, changes: { type: array, minItems: 1, items: { type: object, required: [q, part, weight], properties: { q: { type: integer }, part: { type: string }, weight: { type: number } } } } }
+        - type: object
+          title: answer
+          description: |
+            Another final answer is right (or, with replaces, the right one). Decided by code from what the student wrote as read
+            ("read" of the step); when that is not enough, the strong model looks at the pages.
+          required: [kind, q, part, answer]
+          properties: { kind: { const: answer }, q: { type: integer }, part: { type: string }, step: { type: integer }, answer: { type: string }, replaces: { type: boolean } }
+    Correction:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { enum: [text, weights, answer] }
+        q: { type: [integer, 'null'] }
+        text: { type: string, description: the line as it joins the exam's decisions }
+        changes: { type: array, items: { type: object } }
+        version: { type: integer, description: the exam's rubricVersion this correction made }
+        rubricVersion: { type: integer, description: on the reply to POST only }
+        at: { type: integer }
+        summary: { $ref: '#/components/schemas/CorrectionSummary' }
+    CorrectionSummary:
+      type: object
+      description: The summary card. "changed" counts papers updated before she opened them and papers with a proposal.
+      properties:
+        graded: { type: integer }
+        checked: { type: integer }
+        changed: { type: integer }
+        unchanged: { type: integer }
+        updatedUnopened: { type: array, items: { type: object, properties: { sid: { type: string }, name: { type: string }, reverted: { type: boolean } } } }
+        waitingForHer: { type: array, items: { type: object, properties: { proposal: { type: string }, sid: { type: string }, name: { type: string }, gradeFrom: { type: integer }, gradeTo: { type: integer }, approved: { type: boolean } } } }
+        accepted: { type: integer }
+        rejected: { type: integer }
+        notYetChecked: { type: object, properties: { inLine: { type: integer }, later: { type: integer, description: unopened papers after the first two; checked when their turn comes, or by refresh-all }, opened: { type: integer } } }
+        done: { type: boolean }
+    Proposal:
+      type: object
+      properties:
+        id: { type: string }
+        sid: { type: string }
+        name: { type: string }
+        status: { enum: [open, accepted, rejected, stale, superseded] }
+        version: { type: integer }
+        fromVersion: { type: integer }
+        cids: { type: array, items: { type: string } }
+        gradeFrom: { type: integer, description: the grade now (approvedGrade for an approved paper) }
+        gradeTo: { type: integer }
+        approvedGrade: { type: [integer, 'null'] }
+        changes: { type: array, items: { type: object, properties: { q: { type: integer }, from: { type: number }, to: { type: number }, why: { type: string }, after: { $ref: '#/components/schemas/QuestionResult' }, baseHash: { type: string } } } }
+        at: { type: integer }
     Person:
       type: object
       properties:

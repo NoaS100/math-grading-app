@@ -37,7 +37,8 @@ BODEKET_DEV=1 node src/server.js          # → http://127.0.0.1:8787, sign in w
 
 ```bash
 node cloud/shared/run-tests.mjs                   # the copy is up to date with app/, and its 6 unit-test files pass
-node --test cloud/backend/test/*_test.mjs         # API flow, jobs, restart, rate limit, trash, isolation, import, contract
+node --test cloud/backend/test/*_test.mjs         # API flow, jobs, restart, rate limit, trash, isolation, import, contract,
+                                                  # rolling rubric corrections (PLAN.md §9)
 node cloud/frontend/test/ui_test.mjs              # the screens in Chromium (Playwright), 1920×913 and a phone; shots in private/out/cloud/
 ```
 

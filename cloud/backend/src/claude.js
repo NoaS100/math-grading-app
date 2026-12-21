@@ -9,7 +9,10 @@
 // unless BODEKET_CLAUDE=anthropic.
 
 export const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
-  understand: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default' };       // = app/core.js
+  understand: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default',          // = app/core.js
+  filter: 'default', refix: 'complex' };   // cloud only: rolling rubric corrections (filter: text only; refix: with the pages)
+/* a prompt is a string, or { fixed, rest }: the fixed part (same for many papers) first, so it can be cached */
+export const promptText = p => typeof p === 'string' ? p : p.fixed + p.rest;
 // The model ids are configuration, not code: BODEKET_MODEL_COMPLEX and BODEKET_MODEL_DEFAULT (set on the host, chosen by
 // the owner from Anthropic's current model list). Effort per tier can be set the same way.
 export function modelsFrom(env = process.env) {
@@ -56,8 +59,10 @@ export class AnthropicClaude {
   async json({ job, prompt, images = [], signal }) {
     const { model, effort, tier } = pick(job, this.models, this.perJob);
     const client = await this.sdk();
-    const content = [...images.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.type || 'image/jpeg', data: img.data.toString('base64') } })),
-      { type: 'text', text: prompt }];
+    // the fixed part first and marked for the cache, then the images and this paper's own part
+    const img = images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.type || 'image/jpeg', data: i.data.toString('base64') } }));
+    const content = typeof prompt === 'string' ? [...img, { type: 'text', text: prompt }]
+      : [{ type: 'text', text: prompt.fixed, cache_control: { type: 'ephemeral' } }, ...img, { type: 'text', text: prompt.rest }];
     let msg;
     try {
       // streaming: a grading call reads many images and can run for minutes
@@ -86,12 +91,13 @@ export class AnthropicClaude {
 export class FakeClaude {
   constructor({ delayMs = 20, rateLimitAt = 0 } = {}) { this.calls = []; this.delayMs = delayMs; this.rateLimitAt = rateLimitAt; }
   async json({ job, prompt, images = [], signal }) {
-    this.calls.push({ job, len: prompt.length, images: images.length });
+    const text = promptText(prompt);
+    this.calls.push({ job, tier: TIER[job] || 'complex', len: text.length, images: images.length, fixed: typeof prompt === 'string' ? null : prompt.fixed });
     await new Promise(r => setTimeout(r, this.delayMs));
     if (signal?.aborted) throw new ClaudeError('cancelled');
     if (this.rateLimitAt && this.calls.length === this.rateLimitAt) throw new ClaudeError('rate_limited', 'fake limit', { retryAfter: 1 });
-    const value = this.answer(prompt);
-    const est = { inTok: Math.ceil(prompt.length / 3) + images.length * 1600, outTok: Math.ceil(JSON.stringify(value).length / 2.5) };
+    const value = this.answer(text);
+    const est = { inTok: Math.ceil(text.length / 3) + images.length * 1600, outTok: Math.ceil(JSON.stringify(value).length / 2.5) };
     return { value, usage: { model: 'fake', priceKey: 'fake', tier: TIER[job] || 'complex', ...est, cacheRead: 0, cacheWrite: 0, measured: false } };
   }
   answer(prompt) {
@@ -110,6 +116,22 @@ export class FakeClaude {
       const questions = qs.map((q, i) => ({ q, pages: pages.slice(i * per, (i + 1) * per) })).filter(x => x.pages.length);
       return { pages: pages.map(p => ({ page: p, questions: questions.filter(x => x.pages.includes(p)).map(x => x.q), draft: false, rotate: 0, note: '' })),
         questions, notes: '' };
+    }
+    /* rolling corrections. The fake's filter reads a tag in her correction: [לא] → no, [אולי] → maybe, else yes. */
+    if (/could change its grade or its\s+texts/i.test(prompt)) {
+      const c = prompt.split('<corrections>')[1].split('</corrections>')[0];
+      return { touches: /\[לא\]/.test(c) ? 'no' : /\[אולי\]/.test(c) ? 'maybe' : 'yes', why: 'fake' };
+    }
+    /* the check with the pages: the first step that lost points gets them back, and its deductions go */
+    if (/REFRESH WITH THE PAGES/.test(prompt)) {
+      const r = JSON.parse(prompt.split('<result>\n').at(-1).split('\n</result>')[0]);
+      for (const p of r.parts || []) {
+        const j = (p.steps || []).findIndex(st => +st.score < +st.weight); if (j < 0) continue;
+        const was = p.steps[j].score; p.steps[j].score = p.steps[j].weight;
+        r.marks = (r.marks || []).filter(m => !(m.kind === 'deduct' && m.part === p.part && (m.step ?? 0) === j));
+        return { result: r, changed: true, answer: `סעיף ${p.part}: ${was}% → ${p.steps[j].weight}% לפי התיקון.` };
+      }
+      return { result: r, changed: false, answer: 'לא הורד כאן כלום.' };
     }
     if (/ALREADY GRADED/.test(prompt)) {
       const prev = JSON.parse(prompt.split('<result>\n')[1].split('\n</result>')[0]);

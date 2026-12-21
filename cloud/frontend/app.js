@@ -21,6 +21,7 @@ const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('o
 const errText = e => e instanceof ApiError
   ? ({ 401: 'צריך להתחבר שוב.', 409: e.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור.' : e.code === 'conflict' ? 'המבחן השתנה בחלון אחר. כדאי לרענן.' : 'אי אפשר עדיין.' }[e.status] || 'משהו השתבש. אפשר לנסות שוב.')
   : 'אין חיבור לשרת. כדאי לבדוק את האינטרנט.';
+const pct = n => `${Math.round(n * 10) / 10}%`;
 const STATUS = { new: 'עוד לא נבדק', running: 'בבדיקה', review: 'מחכה לך', approved: 'אושר', error: 'לא הצליח' };
 const JOB = { queued: 'בתור', running: 'עובד', waiting: 'מחכה למגבלת השימוש של Claude, וימשיך לבד', done: 'הסתיים', failed: 'נכשל', cancelled: 'נעצר' };
 
@@ -63,7 +64,7 @@ async function vExams(box) {
 
 /* ------------------------------------------------------------ one exam: rubric → understanding → papers → grading */
 async function vExam(box, eid) {
-  const [ex, papers, jobs] = await Promise.all([api.exam(eid), api.papers(eid), api.jobs(eid)]);
+  const [ex, papers, jobs, corrections, proposals] = await Promise.all([api.exam(eid), api.papers(eid), api.jobs(eid), api.corrections(eid), api.proposals(eid)]);
   const live = jobs.find(j => ['queued', 'running', 'waiting'].includes(j.status));
   const again = () => { if (view === box) route(); };
   if (live) watch(box, live.id, again);
@@ -99,9 +100,31 @@ async function vExam(box, eid) {
         h('td', {}, s.status === 'review' || s.status === 'approved' ? h('a', { href: `#paper/${eid}/${s.id}` }, s.name) : s.name),
         h('td', {}, h('span', { class: 'status' }, STATUS[s.status] || s.status)),
         h('td', {}, s.status === 'review' || s.status === 'approved' ? s.grade.round : ''),
-        h('td', { class: 'small' }, `${s.pages.length} דפים`)))))));
+        h('td', { class: 'small' }, `${s.pages.length} דפים`)))))),
+      fixes(eid, corrections, proposals, again));
   }
   set(box, h('p', { class: 'small' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' › ', ex.title), h('h1', {}, ex.title), h('div', { id: 'jobbar0' }), steps);
+}
+/* a correction to the rubric, and what it did: the summary card and what waits for her (old grade → new) */
+function fixes(eid, corrections, proposals, again) {
+  const ta = h('textarea', { id: 'fixText', placeholder: 'למשל: בשאלה 4 סעיף ב גם הוכחה בדרך אחרת מקבלת ניקוד מלא.' });
+  const last = corrections.at(-1), sum = last?.summary;
+  const act = fn => async () => { try { await fn(); again(); } catch (e) { toast(errText(e)); } };
+  return h('div', {},
+    h('h2', {}, 'תיקון או הבהרה במחוון'),
+    h('div', { class: 'card' }, ta, h('div', { class: 'row' }, h('button', { id: 'saveFix', onclick: act(async () => {
+      if (!ta.value.trim()) throw new Error('empty');
+      await api.correct(eid, { kind: 'text', text: ta.value.trim() }); toast('✓ נשמר. שני המבחנים הבאים בתור מתעדכנים עכשיו.');
+    }) }, 'שמירת התיקון'))),
+    sum ? h('div', { class: 'card', id: 'fixCard' }, h('h2', {}, `התיקון „${last.text}”`),
+      h('p', {}, `נבדק ב־${sum.checked} מתוך ${sum.graded} מבחנים. השתנו: ${sum.changed}.`,
+        sum.notYetChecked.later ? ` ${sum.notYetChecked.later} יתעדכנו כשיגיע תורם.` : '', sum.done ? '' : ' עוד בודק…')) : null,
+    proposals.length ? h('div', { class: 'card', id: 'waiting' }, h('h2', {}, 'מחכים לך'),
+      h('p', { class: 'small' }, 'מבחנים שכבר פתחת או אישרת: הציון לא משתנה עד שתאשרי.'),
+      h('table', {}, h('tbody', {}, proposals.map(p => h('tr', {}, h('td', {}, h('a', { href: `#paper/${eid}/${p.sid}` }, p.name)),
+        h('td', { class: 'change' }, `${p.gradeFrom} ← ${p.gradeTo}`),          // right to left: old ← new
+        h('td', {}, h('button', { onclick: act(() => api.accept(eid, p.id)) }, 'אישור'), ' ', h('button', { class: 'sec', onclick: act(() => api.reject(eid, p.id)) }, 'להשאיר כמו שהיה')))))),
+      h('div', { class: 'row' }, h('button', { id: 'acceptAll', onclick: act(() => api.acceptAll(eid)) }, `לאשר את כל ה־${proposals.length}`))) : null);
 }
 async function start(box, eid, b, again) { try { const j = await api.run(eid, b); watch(box, j.id, again); } catch (e) { toast(errText(e)); } }
 /* a job's progress, read every second; she may close the page: the job goes on on the server */
@@ -122,10 +145,13 @@ function watch(box, jid, done) {
 
 /* ------------------------------------------------------------ one paper (skeleton: the scores, marks and decisions as text, the pages as images) */
 async function vPaper(box, eid, sid) {
-  const s = await api.paper(eid, sid);
+  const s = await api.open(eid, sid);                 // she opened it: from now on nothing changes it behind her back
   const pages = h('div', { class: 'pages' });
+  const ups = (s.updates || []).filter(u => !u.back);
   const qs = Object.values(s.results || {}).sort((a, b) => a.q - b.q);
   set(box, h('p', { class: 'small' }, h('a', { href: `#exam/${eid}` }, 'חזרה למבחן')), h('h1', {}, s.name, ' · ', h('span', { id: 'grade' }, s.grade.round)),
+    ups.map(u => h('div', { class: 'bar update' }, `${u.text} (שאלה ${u.q}: ${pct(u.from)} ← ${pct(u.to)})`, ' ',
+      h('button', { class: 'sec', onclick: async () => { try { await api.revert(eid, sid, u.key); route(); } catch (e) { toast(errText(e)); } } }, 'להחזיר כמו שהיה'))),
     qs.map(r => h('div', { class: 'card' }, h('h2', {}, `שאלה ${r.q}`),
       (r.parts || []).map(p => h('p', {}, `סעיף ${p.part}: `, (p.steps || []).map(st => `${st.score} מתוך ${st.weight}`).join(', '), h('br'), h('span', { class: 'small' }, (p.steps || []).map(st => st.why).join(' ')))),
       (r.marks || []).filter(m => m.kind === 'deduct').map(m => h('p', { class: 'deduct' }, `−${m.amount}% ${m.why || ''} (דף ${m.page})`)),

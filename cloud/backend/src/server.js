@@ -12,6 +12,7 @@ import { Jobs, newId } from './jobs.js';
 import { makeClaude } from './claude.js';
 import { PassThroughImages, imageSize } from './images.js';
 import { G, teacherSpace, understand, gradeRun, feedback } from './grading.js';
+import { addCorrection, aheadJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary } from './corrections.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -53,6 +54,7 @@ const ifMatch = req => { const v = req.headers['if-match']; return v == null ? n
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 const status = (code, body) => ({ [STATUS]: code, body });     // a reply with a status other than 200
 const STATUS = Symbol('status');
+const graded = s => s.status === 'review' || s.status === 'approved';
 const clean = d => { if (!d) return d; const { _v, ...rest } = d; return { ...rest, version: _v }; };
 
 /* ------------------------------------------------------------ the app */
@@ -61,11 +63,16 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   claude ||= makeClaude(env);
   const auth = makeAuth(env);
   const space = tid => teacherSpace({ store, claude, images }, tid);
-  const jobs = new Jobs({ store, log, concurrency: +env.BODEKET_WORKERS || 2, handlers: {
+  const jobs = new Jobs({ store, log, concurrency: +env.BODEKET_WORKERS || 3, handlers: {
     understand: (j, c) => understand(space(j.tid), j, c),
     grade: (j, c) => gradeRun(space(j.tid), j, c),
     feedback: (j, c) => feedback(space(j.tid), j, c),
+    ahead: (j, c) => aheadJob(space(j.tid), j, c),
+    propose: (j, c) => proposeJob(space(j.tid), j, c),
   } });
+  /* two papers ready ahead of her; papers she opened or approved checked in the background, for proposals */
+  const keepAhead = (tid, eid) => jobs.ensure(tid, 'ahead', { eid });
+  const checkOpened = (tid, eid, all = false) => jobs.ensure(tid, 'propose', { eid, lane: 'low', args: { all } });
   const r = router();
   const T = (tid, ...s) => ['t', tid, ...s];
   const exam = async (tid, eid) => { const e = await store.get(T(tid, 'exams', eid)); if (!e) throw notFound('no such exam'); return e; };
@@ -171,7 +178,58 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     if (s0.status !== 'review' && s0.status !== 'approved') throw new HttpError(409, 'not_graded', 'the paper is not graded yet');
     const g = G.grade(s0.results || {}, s0, ex);
     if (Object.values(s0.results || {}).some(r => G.noReason(r).length)) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
-    return withGrade(await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', approvedGrade: g.round, approvedAt: Date.now() }, ifMatch(req)), ex);
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', approvedGrade: g.round, approvedAt: Date.now(), seen: s0.seen || Date.now() }, ifMatch(req));
+    await keepAhead(who.tid, p.eid);
+    return withGrade(s, ex);
+  });
+  /* she opens a paper: from now on nothing changes it behind her back, and the next one in her line gets ready */
+  r.post('/api/v1/exams/{eid}/papers/{sid}/open', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid); const s0 = await paper(who.tid, p.eid, p.sid);
+    const s = s0.seen ? s0 : await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { seen: Date.now() });
+    await keepAhead(who.tid, p.eid);
+    if (graded(s) && (s.rubricVersion || 0) < (ex.rubricVersion || 0)) await checkOpened(who.tid, p.eid);   // not up to date: proposals
+    return withGrade(s, ex);
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/updates/{key}/revert', async ({ who, p }) => withGrade(await revertUpdate(store, (...s) => T(who.tid, ...s), p.eid, p.sid, p.key), await exam(who.tid, p.eid)));
+
+  /* corrections to the rubric, rolled forward */
+  r.get('/api/v1/exams/{eid}/corrections', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid), Tt = (...s) => T(who.tid, ...s);
+    const cs = (await store.list(T(who.tid, 'exams', p.eid, 'corrections'))).sort((a, b) => a.version - b.version);
+    return Promise.all(cs.map(async c => ({ ...clean(c), summary: await summary(store, Tt, ex, c) })));
+  });
+  r.post('/api/v1/exams/{eid}/corrections', async ({ who, p, req }) => {
+    const ex0 = await exam(who.tid, p.eid); if (ex0.status !== 'ready') throw new HttpError(409, 'not_ready', 'confirm the rubric first');
+    let out;
+    try { out = await addCorrection(store, (...s) => T(who.tid, ...s), p.eid, await json(req)); }
+    catch (e) { if (e.code === 'bad_request' || e.code === 'weights_sum') throw new HttpError(400, e.code, e.message); throw e; }
+    await keepAhead(who.tid, p.eid);                   // the next two in her line are brought up to date at once
+    await checkOpened(who.tid, p.eid);                 // the ones she opened or approved: proposals, in the background
+    return status(201, { ...clean(out.correction), rubricVersion: out.ex.rubricVersion });
+  });
+  r.get('/api/v1/exams/{eid}/corrections/{cid}', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid), c = await store.get(T(who.tid, 'exams', p.eid, 'corrections', p.cid)); if (!c) throw notFound('no such correction');
+    return { ...clean(c), summary: await summary(store, (...s) => T(who.tid, ...s), ex, c) };
+  });
+  r.post('/api/v1/exams/{eid}/corrections/refresh-all', async ({ who, p }) => { await exam(who.tid, p.eid); return status(202, jobOut(await checkOpened(who.tid, p.eid, true))); });
+  r.get('/api/v1/exams/{eid}/proposals', async ({ who, p, query }) => {
+    await exam(who.tid, p.eid); const st = query.get('status') || 'open', cid = query.get('cid');
+    return (await store.list(T(who.tid, 'exams', p.eid, 'proposals'))).filter(x => (st === 'all' || x.status === st) && (!cid || x.cids.includes(cid))).sort((a, b) => a.at - b.at).map(clean);
+  });
+  const decide = fn => async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid);
+    try { return await fn(store, (...s) => T(who.tid, ...s), ex, p.id); }
+    catch (e) { if (e.code === 'stale' || e.code === 'not_open') { if (e.code === 'stale') await checkOpened(who.tid, p.eid); throw new HttpError(409, e.code, e.message); } throw e; }
+  };
+  r.post('/api/v1/exams/{eid}/proposals/{id}/accept', decide(async (st, Tt, ex, id) => { const s = await acceptProposal(st, Tt, ex, id); return withGrade(s, ex); }));
+  r.post('/api/v1/exams/{eid}/proposals/{id}/reject', decide(async (st, Tt, ex, id) => clean(await rejectProposal(st, Tt, ex, id))));
+  r.post('/api/v1/exams/{eid}/proposals/accept-all', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req), Tt = (...s) => T(who.tid, ...s);
+    const open = (await store.list(T(who.tid, 'exams', p.eid, 'proposals'))).filter(x => x.status === 'open' && (!b.cid || x.cids.includes(b.cid)));
+    const out = { accepted: [], stale: [] };
+    for (const x of open) { try { await acceptProposal(store, Tt, ex, x.id); out.accepted.push(x.id); } catch (e) { if (e.code !== 'stale') throw e; out.stale.push(x.id); } }
+    if (out.stale.length) await checkOpened(who.tid, p.eid);
+    return out;
   });
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/feedback', async ({ who, p, req }) => {
     await paper(who.tid, p.eid, p.sid); const b = await json(req); if (!String(b.comment || '').trim()) throw bad('comment is required');

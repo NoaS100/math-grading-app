@@ -19,6 +19,11 @@ Claude מדומה, ממשק בעברית מימין לשמאל, ובדיקות. 
 **עלות משוערת של Claude:** בערך 0.7–1.3 דולר למבחן (לפי הגדלים שהאפליקציה מודדת היום), כלומר עשרות עד מעט יותר
 ממאה דולר בחודש למורה אחת, ואלפי דולרים בחודש ל־50 מורים. אחסון: 10–60 דולר בחודש למורה אחת.
 
+**גלגול תיקונים במחוון (סעיף 9):** שום ציון לא משתנה בלי אישור שלה. מבחן שעוד לא נפתח מתעדכן ומסומן, עם „להחזיר
+כמו שהיה”; מבחן שנפתח או אושר מקבל רק הצעה ב„מחכים לך” (ציון ישן ← חדש), וכרטיס אחד מסכם. תמיד שני מבחנים מוכנים
+ומעודכנים לפניה. תיקון מכני (משקל של סעיף) מחושב בקוד בלי Claude; תיקון במילים עובר קודם מסנן זול (לא / כן / אולי),
+ורק „כן” ו„אולי” מגיעים למודל החזק עם הדפים. הסיכון: שהמסנן יגיד „לא” בטעות. לכן מודדים אותו קודם על התיקונים שכבר עשתה.
+
 **החלטות שלך (לא הוחלטו כאן):** שם הדומיין, איפה לארח, איך נכנסים, מי משלם על Claude, מורה אחת או הרבה.
 הרשימה המלאה בסוף.
 
@@ -237,12 +242,12 @@ Rules learned in a chat stay in her skill file; she loads it once into the cloud
 | `cloud/README.md` | how to run it |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what the skeleton serves (a test keeps them in step) |
 | `cloud/shared/` | `build.mjs` (copies the pure engine and its tests from `app/`), `grader.cjs`, `rules.md`, `test/` (generated), `run-tests.mjs` |
-| `cloud/backend/` | `src/server.js` (API, static files, purge), `store.js` (encrypted documents and images), `jobs.js` (the queue), `grading.js` (rubric, map, grade, comment jobs on the shared module), `claude.js` (fake and real clients, `TIER`, `MODELS`, prices), `images.js`; `test/` |
+| `cloud/backend/` | `src/corrections.js` (rolling rubric corrections, §9), `src/prompts.js` (the filter and the check with the pages), `src/server.js` (API, static files, purge), `store.js` (encrypted documents and images), `jobs.js` (the queue), `grading.js` (rubric, map, grade, comment jobs on the shared module), `claude.js` (fake and real clients, `TIER`, `MODELS`, prices), `images.js`; `test/` |
 | `cloud/frontend/` | `index.html`, `app.js`, `api.js`, `style.css`; `test/ui_test.mjs` (Playwright, her 1920×913 and a phone, dark) |
 
 **Next steps, in order:** sharp for crops and `G.snap`; Postgres + bucket behind `store.js`; the real Claude client with one paid
 end-to-end run on fake papers (`app/test/make_fake_exams.py`); prompt caching; port `herWay`, `refreshUnseen`, the second look;
-the review screen; sign-in; deploy to the chosen host; the export button in the artifact (on `main`).
+measure the corrections filter on her past corrections (§9); the review screen; sign-in; deploy to the chosen host; the export button in the artifact (on `main`).
 
 ## 8. Open decisions for the owner
 
@@ -257,3 +262,117 @@ the review screen; sign-in; deploy to the chosen host; the export button in the 
 6. **Models.** Keep grading on the strongest model, or test the everyday model for some jobs to save cost?
 7. **Retention.** How long to keep page images and grades after the school year ends?
 8. **When to switch** from the artifact, and how long both run side by side.
+9. **Rolling corrections:** the open questions at the end of §9.
+
+## 9. Rolling rubric corrections forward
+
+She corrects the rubric while she grades ("בשאלה 4 סעיף ב שווה 30% ולא 25%", "בשאלה 2ג גם 81 נכון"). Today the artifact
+applies a correction at once to papers she has not opened (`refreshUnseen`), and, if she says yes, directly to papers she
+already opened or approved (`apply` in `rubricFixes`), each call on the strongest model. The cloud version follows three rules.
+
+### Rule 1: no grade changes without her approval
+
+| The paper | What a correction does | Her grade |
+|---|---|---|
+| graded, **not opened** yet | applied, and marked on the paper: "עודכן לפי התיקון במחוון: …" with "להחזיר כמו שהיה" (one per question it changed) | set only when she approves the paper, as always |
+| **opened** (seen) or **approved** | nothing on the paper; a **proposal** in "מחכים לך" (old grade ← new) | the current grade, and `approvedGrade`, stay until she accepts the proposal; accepting it on an approved paper is her approval of the new grade (`approvedGrade` = new) |
+
+Then **one summary card** per correction: on how many papers it was checked, how many changed, which wait for her
+(old ← new), how many were not checked yet (in her line / later / opened), with "accept all" or one by one.
+
+Safety details, all in `cloud/backend/src/corrections.js`:
+- A proposal remembers a hash of each question it changes. If she edited that question since, accepting answers 409 `stale`:
+  nothing is overwritten, and the paper is checked again.
+- A newer correction builds on the open proposal of the same paper and replaces it with one combined proposal (`superseded`),
+  so she never accepts two proposals that undo each other.
+- When a correction is being applied to an unopened paper and she opens it in that moment, the result becomes a proposal
+  ("hers wins", as in `refreshUnseen` today).
+
+### Rule 2: always two papers ready and up to date ahead of her
+
+- The exam has `rubricVersion` (+1 per correction); every paper keeps the version it was graded or last checked against.
+- **Ready** = graded (review) and `rubricVersion` equal to the exam's. **Her line** = the papers she has not opened or
+  approved, in her order. The server keeps the first `AHEAD = 2` of them ready (job `ahead`, the cloud's `keepAhead`): it grades
+  a new one or brings a graded one up to date, and looks again after each paper.
+- When she saves a correction: the two papers in her line are brought up to date at once.
+- When she opens (or approves) a paper: it leaves the line, so the next one starts getting ready.
+- The rest are brought up to date **when their turn comes**: one check covers every correction they have not seen
+  (tested: a paper goes from version 0 to 3 in one pass). Option: `POST /corrections/refresh-all` for a night run.
+- Papers she opened or approved are checked **in the background at low priority** (job `propose`, its own lane, so it never
+  holds up her line) to build the proposals.
+
+### Rule 3: the simplest tool that is enough
+
+1. **Code, no Claude.** Structured corrections: a part's weight (its steps, scores, deductions and decision options scale
+   with it; the parts must still add up to 100), and a final answer (decided from what the student wrote, as read: `read` of
+   the step). When code cannot decide (no `read`, or full points for an answer that is now wrong), that question goes to stage 3.
+2. **The everyday model, text only: a filter.** Does the correction touch this question of this paper? It sees the rubric
+   section, the corrections and the graded result (`G.compact`), no images. Answers "no", "yes" or "maybe"; in doubt it must say
+   "maybe". The code adds: any other answer, invalid JSON or an error counts as "maybe".
+3. **The strong model, with the pages**, only for "yes" and "maybe": applies the corrections the way grading does
+   (`refixPrompt`), positions back to page units, her decisions kept (`G.keepHerDecisions`), marks and scores in step.
+
+**Caching.** In both prompts the fixed part (her rules, the exam's decisions, the rubric section, the corrections) comes first
+and is marked for the prompt cache; the paper's own part (its result, its images) comes after. The test checks that the fixed
+part is byte-for-byte the same for every paper. (The artifact's `G.fixPrompt` is already in this order.)
+
+### Cost
+
+Per question of one paper (estimates from prompt sizes, §5 prices):
+
+| Step | Input | Output | ≈ |
+|---|---|---|---|
+| code | – | – | $0 |
+| filter (everyday model, text) | ~2,000 fixed (cacheable) + ~1,500 result | ~100 | **~$0.008** (less with the cache) |
+| check with the pages (strong) | ~20,000 fixed (cacheable) + ~6,000 images and result | ~3,000–6,000 incl. thinking | **~$0.16–0.22**; ~$0.09–0.15 with the cache |
+| today: `G.fixPrompt` (strong, text only), on every graded question | ~20,000 + result | ~3,000 | ~$0.14 |
+
+A correction about one question, a class of 30: today ~30 × $0.14 ≈ **$4.4**. With the filter letting 20% through:
+30 × $0.008 + 6 × $0.19 ≈ **$1.4**, and those 6 are checked against the actual page. If the filter lets almost everything
+through it costs more than today (~$6); so it is worth turning on only if it says "no" often enough (measure it, below).
+Laziness saves more: papers after her line are checked once for all corrections, and a paper she never opens again before
+the night run costs one check, not one per correction.
+
+### The risk: the filter says "no" where it should not
+
+A wrong "no" means a paper quietly keeps the old grading. Mitigations: the prompt and the code both turn doubt into "maybe";
+"no" only when the correction is about another question or part, or a case the result clearly does not have; the summary
+card counts what was checked; the class comparison (`compare`) can still catch an inconsistent paper; and an audit option: send a
+random 1 in 10 of the "no" answers on to stage 3 and count how often it changes something.
+
+**Measure it before turning it on**, on the corrections she has already made:
+1. The data is in her artifact space: every exam's `notes` (the correction lines), the last run of each correction (`fixRun.log`:
+   which papers and questions changed, from → to, and which needed the page), and on each paper the entries of `log` starting with
+   "תיקון במחוון:" plus `fixUndo` (the result before the change). Export it with the migration export (§6); results text only.
+2. For every (correction, paper, question) where the result before is known: run the filter offline, with no images, and compare
+   with what happened (changed or not, by today's strong model or by her own edit after it).
+3. Report two numbers: **missed** = changed but the filter said "no" (must be 0 on her set), and **saved** = share of "no"
+   (the cost saving). Gate: no misses, and "no" on at least ~half of the checks; otherwise keep stage 3 for everything.
+4. Where her history is thin, add designed corrections on the fake papers (`app/test/make_fake_exams.py`) with known answers.
+   Her data is used only with her consent, on the owner's machine, and deleted after.
+
+### What would change in `app/` (not done here; for the `main` session)
+
+These are notes for whoever works on `main`; the distinction between "opened" and "not opened" is the artifact's `seen` (set when
+she opens the paper, `screen-paper.js`), which the `main` session should confirm in `run.js`.
+1. **`apply()` in `rubricFixes` (`screen-exam.js`, "כן, לתקן גם אותם")** changes the results of papers she opened, including
+   approved ones, directly: the grade on screen changes while `approvedGrade` keeps the old one. Under rule 1 it should store the
+   new result as a proposal on the paper and list it in "מחכים לך"; accepting updates `approvedGrade`. The question
+   "לתקן גם אותם?" then goes away: the check always runs and its results wait for her.
+2. **`refreshUnseen` (`run.js`)** already does rule 1 for unopened papers (applied, marked in `updates`, `fixUndo` for put back,
+   "hers wins" if she opened it meanwhile). It runs on *every* unopened paper at once, each question on the strong model: rule 2
+   would limit it to the next two and leave the rest for their turn, and rule 3 would put the filter in front.
+3. **`keepAhead` (`run.js`)** counts papers in review and not seen; it does not know whether they are up to date. It needs a
+   rubric version on the exam (+1 in `save()` of `rubricFixes`) and on each paper (set in `gradeStudent`), and "ready" = both.
+4. **The summary after a correction** (`fixRun` in `rubricFixes`) lists what changed; it would add what waits for her
+   (old ← new) and "accept all".
+5. A structured weight correction would need a small form (question, part, new weight), next to the text box.
+6. The artifact calls `sample` with `cache: false`; caching there is the platform's business, so no change for caching.
+
+### Open questions on this
+1. `AHEAD = 2`: fixed, or a setting for her?
+2. A paper already **returned to the student** (PDF downloaded): may its grade still change through a proposal, or only with a
+   warning that the student has the old one?
+3. A correction about one question in a small class (under ~10 papers): skip the filter and check them all with the pages?
+4. The night run (refresh-all): on by default, or only when she asks?
+5. The audit of "no" answers (1 in 10 on to stage 3): worth its cost after the measurement?

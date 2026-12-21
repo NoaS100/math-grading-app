@@ -115,7 +115,9 @@ test('her edits: a question saved, a stale window refused, a decision, approval'
   const a = await call('POST', `/api/v1/exams/${eid}/papers/${sids[0]}/approve`);
   assert.equal(a.status, 200, JSON.stringify(a.body)); assert.equal(a.body.status, 'approved'); assert.equal(a.body.approvedGrade, 93);
   const g = (await call('GET', `/api/v1/exams/${eid}/grades`)).body;
-  assert.deepEqual(g.map(x => [x.name, x.grade]), [['איתי לוי', 94], ['מאיה כהן-שלום', null], ['נועה ברק', 93]]);
+  // (the third paper may already be graded too: approving starts the rolling grading of the next ones)
+  assert.deepEqual(g.filter(x => x.name !== 'מאיה כהן-שלום').map(x => [x.name, x.grade]), [['איתי לוי', 94], ['נועה ברק', 93]]);
+  assert.deepEqual(g.map(x => x.name), ['איתי לוי', 'מאיה כהן-שלום', 'נועה ברק'], 'sorted א״ב');
 });
 
 test('her comment on a question goes to Claude as a job', async () => {
@@ -127,20 +129,24 @@ test('her comment on a question goes to Claude as a job', async () => {
 });
 
 test('usage is counted per job and per exam', async () => {
+  await until(async () => (await call('GET', '/api/v1/jobs')).body.every(j => !['queued', 'running', 'waiting'].includes(j.status)));
   const u = (await call('GET', '/api/v1/usage?days=1')).body;
   assert.equal(u.length, 1);
-  assert.equal(u[0].jobs.grade.n, 6); assert.ok(u[0].jobs.grade.inTok > 0);
+  // 6 for the first two papers, and the third: approving one keeps two papers ready ahead of her (rolling)
+  assert.equal(u[0].jobs.grade.n, fake.calls.filter(c => c.job === 'grade').length); assert.equal(u[0].jobs.grade.n, 9); assert.ok(u[0].jobs.grade.inTok > 0);
   assert.equal(u[0].exams[eid].n, fake.calls.length);
 });
 
 test('the rate limit: the run waits and goes on by itself', async () => {
   await app.close();
   fake = new FakeClaude({ delayMs: 5, rateLimitAt: 2 }); await start(fake);
+  const late = (await call('POST', `/api/v1/exams/${eid}/papers`, { name: 'עומר פרץ' })).body;   // a paper nobody graded yet
+  for (let k = 0; k < 3; k++) await call('POST', `/api/v1/exams/${eid}/papers/${late.id}/pages`, PAGE);
   const j = await call('POST', `/api/v1/exams/${eid}/runs`, {});
   await waitJob(j.body.id, s => s === 'waiting');
   const done = await waitJob(j.body.id);
   assert.equal(done.status, 'done', JSON.stringify(done.error));
-  assert.equal((await call('GET', `/api/v1/exams/${eid}/papers/${sids[2]}`)).body.status, 'review');
+  assert.equal((await call('GET', `/api/v1/exams/${eid}/papers/${late.id}`)).body.status, 'review');
 });
 
 test('a restart in the middle of a run: it starts again where it was', async () => {

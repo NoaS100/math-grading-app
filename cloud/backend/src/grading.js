@@ -12,9 +12,9 @@ export { G };
 const BUILT_IN_RULES = fs.readFileSync(fileURLToPath(new URL('../../shared/rules.md', import.meta.url)), 'utf8');
 const MAX_IMAGES = 20;                                           // images per call (the artifact's default)
 
-const topicOf = (ex, q) => (ex.understanding?.questions || []).find(x => String(x.q) === String(q))?.topic || '';
-const statementOf = (ex, q) => (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
-const examNotes = ex => [...(ex.setupNotes || []), ...(ex.notes || [])];
+export const topicOf = (ex, q) => (ex.understanding?.questions || []).find(x => String(x.q) === String(q))?.topic || '';
+export const statementOf = (ex, q) => (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
+export const examNotes = ex => [...(ex.setupNotes || []), ...(ex.notes || [])];
 
 /** everything a job needs, for one teacher: her data, Claude, images, and usage counting */
 export function teacherSpace({ store, claude, images }, tid) {
@@ -91,21 +91,21 @@ async function mapPaper(sp, ex, stu, signal) {
 }
 
 /* the images for a question: each page in a top and a bottom band, exactly as Claude will see them */
-async function viewsFor(sp, stu, pgs) {
+export async function viewsFor(sp, stu, pgs) {
   const nBands = pgs.length * 2 <= MAX_IMAGES ? 2 : 1, vs = [];
   for (const p of pgs) { const pg = await sp.page(stu, p); for (const v of bands(pg, G.fitClaude, nBands)) vs.push({ ...v, page: p, pg }); }
   const used = vs.slice(0, MAX_IMAGES);
   const imgs = []; for (const v of used) imgs.push(await sp.images.render(v.pg, v));
   return { used: used.map(({ pg, ...v }) => v), imgs };
 }
-const pageH = pg => pg ? 1000 * pg.height / pg.width : null;
+export const pageH = pg => pg ? 1000 * pg.height / pg.width : null;
 
 /* ------------------------------------------------------------ 3. grade one paper, question by question */
 export async function gradePaper(sp, ex, stu, ctx) {
   const P = sp.T('exams', ex.id, 'papers', stu.id);
   const rubric = (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '';
   const rules = await sp.rules(), sessionRules = await sp.sessionRules();
-  await sp.store.patch(P, { status: 'running', error: '' });
+  await sp.store.patch(P, { status: 'running', error: '', rubricVersion: ex.rubricVersion || 0 });   // graded against this version of the rubric
   let map = stu.map;
   if (!map) {
     await ctx.progress({ now: `${stu.name}: מזהה איזו שאלה בכל דף` });
