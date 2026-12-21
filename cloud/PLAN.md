@@ -273,7 +273,9 @@ measure the corrections filter on her past corrections (§9); the review screen;
 10. **The survey: before everything, or alongside the first two papers?** Before everything gives the most precise rubric, but
     she waits for every paper to be mapped first (§10, time to the first papers). Alongside: the first two papers are graded while
     the survey runs, and anything the card decides reaches them through §9.
-11. **The default view: by question or by student?** Both work on the same papers (§11); which one opens first?
+11. ~~The default view~~ **Decided: by question.** Her mother loses focus quickly: one question across the class keeps her on one
+    thing, the card settles the edge cases first, and then she goes over the answers. Worth it even at about the same cost. The
+    by-student view stays for the whole paper. The order of work, step by step and which model does what: `cloud/FLOW.md`.
 
 ## 9. Rolling rubric corrections forward
 

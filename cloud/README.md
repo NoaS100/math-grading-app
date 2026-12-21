@@ -7,6 +7,7 @@ is unchanged and stays what the teacher uses. Read [`PLAN.md`](PLAN.md) first.
 | Path | What |
 |---|---|
 | [`PLAN.md`](PLAN.md) | architecture, privacy, hosting, Claude cost, migration, open decisions |
+| [`FLOW.md`](FLOW.md) | בעברית: סדר הפעולות לפי שאלה, ומה הולך לאיזה מודל |
 | [`api/openapi.yaml`](api/openapi.yaml) | the API contract between frontend and backend |
 | `shared/` | the pure grading logic, copied from `app/engine.js` by `build.mjs`, with its unit tests |
 | `backend/` | Node 22, no dependencies: API, encrypted storage, job queue, grading jobs, fake Claude |
