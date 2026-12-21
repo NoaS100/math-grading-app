@@ -80,6 +80,36 @@ try {
     is('one marked change per question it changed', n === 3, String(n));
     for (let k = n; k > 0; k--) { await p.click('.bar.update button >> nth=0'); await p.waitForFunction(k => document.querySelectorAll('.bar.update').length === k - 1, k); }
     is('put back as it was', (await p.textContent('#grade')) === '94', await p.textContent('#grade'));
+    // a fresh exam: the class survey first, then work by question
+    await p.click('text=המבחנים שלי >> nth=0'); await p.waitForSelector('#title');
+    await p.fill('#title', `מבחן לפי שאלה ${label}`); await p.click('#create');
+    await p.waitForSelector('#rubric'); await p.fill('#rubric', RUBRIC); await p.click('#understand');
+    await p.waitForSelector('#confirm', { timeout: 10000 }); await p.click('#confirm');
+    for (const name of NAMES.slice(0, 4)) {
+      await p.waitForSelector('#pname'); await p.fill('#pname', name);
+      await p.setInputFiles('#pfiles', [page1, { ...page1, name: 'p2.png' }, { ...page1, name: 'p3.png' }]); await p.click('#upload');
+      await p.waitForSelector(`#papers td:text-is("${name}")`);
+    }
+    await p.click('#survey');
+    await p.waitForSelector('#surveyCard', { timeout: 15000 });
+    const main = await p.locator('#surveyCard > .item').count();
+    is('the card: at most six questions, the rest folded under "פחות חשוב"', main > 0 && main <= 6 && (await p.locator('#surveyCard details summary').count()) === 1, String(main));
+    is('the first answer is the recommendation', (await p.textContent('#surveyCard > .item >> nth=0 >> button >> nth=0')).includes('(מומלץ)'));
+    await p.waitForSelector('#surveyCard canvas.crop');
+    is('examples cut from the page', (await p.locator('#surveyCard > .item >> nth=0 >> canvas.crop').count()) >= 1);
+    await p.screenshot({ path: path.join(OUT, `survey-${opts.viewport.width}.png`), fullPage: true });
+    const items0 = await p.locator('#surveyCard .item').count();
+    await p.click('#surveyCard > .item >> nth=0 >> button >> nth=0');
+    await p.waitForFunction(n => document.querySelectorAll('#surveyCard .item').length === n - 1, items0);
+    is('her answer is saved and the question leaves the card', true);
+    await p.click('#byq a >> nth=0'); await p.waitForSelector('#answers');
+    await p.waitForFunction(() => document.querySelectorAll('#answers tr[data-ready="1"]').length === 2, null, { timeout: 15000 });
+    is('by question: two answers ready', (await p.locator('#answers tr[data-state="waiting"]').count()) === 2);
+    await p.click('#answers tr[data-ready="1"] >> nth=0 >> a >> nth=0'); await p.waitForSelector('#approveQ');
+    await p.click('#approveQ'); await p.waitForSelector('#answer .ok');
+    await p.waitForFunction(() => document.querySelectorAll('#answers tr[data-ready="1"]').length >= 2 && document.querySelectorAll('#answers tr[data-state="approved"]').length === 1, null, { timeout: 15000 });
+    is('she approved one: the next one is ready', true);
+    await p.screenshot({ path: path.join(OUT, `question-${opts.viewport.width}.png`), fullPage: true });
     const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1 ||     // in RTL, overflow goes left and does not scroll: look at every element
       [...document.querySelectorAll('main *')].some(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }));
     is('no sideways scrolling', !wide);

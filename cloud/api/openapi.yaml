@@ -33,6 +33,8 @@ tags:
   - { name: papers, description: "Students' papers and their pages (מבחנים סרוקים), the bin" }
   - { name: review, description: "Her work on a graded paper: marks, decisions, comments, approval (screen-paper.js)" }
   - { name: runs, description: "Grading runs and other Claude work, as jobs" }
+  - { name: survey, description: "The class survey before grading: fingerprints, class analysis, the card 'לפני שמתחילים' (PLAN.md §10)" }
+  - { name: by-question, description: "Working by question: another view of the same papers (PLAN.md §11)" }
   - { name: corrections, description: "Rubric corrections rolled forward: rubric versions, marked updates, proposals, the summary card (PLAN.md §9)" }
   - { name: people, description: "Students across exams (תלמידים)" }
   - { name: rules, description: "Her rules and her skill file (הכללים שלי)" }
@@ -161,6 +163,88 @@ paths:
       responses:
         '200': { description: The exam, status ready }
         '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/survey:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [survey, runs]
+      x-skeleton: true
+      summary: |
+        Start the class survey (job survey): every paper not mapped yet is mapped, and the same call returns the fingerprints of
+        every part (no other call sends images); then one text-only call per question to the strong model compares the class
+        (students as labels S1, S2…, no names) with the rubric. Nothing is graded.
+      requestBody: { content: { application/json: { schema: { type: object, properties: { questions: { type: array, items: { type: integer }, description: 'default: all' } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Job' }, '409': { $ref: '#/components/responses/Error' } }
+    get:
+      tags: [survey]
+      x-skeleton: true
+      summary: The survey's last job and the card "לפני שמתחילים" (q = one question's card only)
+      parameters: [ { name: q, in: query, schema: { type: integer } } ]
+      responses:
+        '200': { description: Status and card, content: { application/json: { schema: { type: object, properties: { job: { oneOf: [ { $ref: '#/components/schemas/Job' }, { type: 'null' } ] }, card: { $ref: '#/components/schemas/SurveyCard' } } } } } }
+  /exams/{eid}/survey/items/{iid}/answer:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { name: iid, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [survey, corrections]
+      x-skeleton: true
+      summary: |
+        Her answer to one question of the card. An option with a decision becomes a structured correction (answer, weights, method,
+        deduction or text) and a new rubric version, before grading (papers graded already follow §9). later = "לא יודעת עכשיו": a
+        decision that waits on every paper it concerns. general = "זה כלל כללי": the reply suggests the rule for "הכללים שלי"
+        (she saves it with POST /rules).
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { option: { type: integer }, later: { type: boolean }, general: { type: boolean } } } } } }
+      responses:
+        '200': { description: The answer, content: { application/json: { schema: { type: object, properties: { item: { type: string }, state: { enum: [answered, later] }, correction: { oneOf: [ { $ref: '#/components/schemas/Correction' }, { type: 'null' } ] }, rule: { type: [object, 'null'], properties: { text: { type: string }, suggested: { type: boolean } } } } } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/survey/items/{iid}/examples/{n}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { name: iid, in: path, required: true, schema: { type: string } }, { name: n, in: path, required: true, schema: { type: integer, minimum: 0 } } ]
+    get:
+      tags: [survey]
+      x-skeleton: true
+      summary: |
+        One example: where on which page, and the crop to show (page units, near the answer, never the top of the first page). The
+        skeleton returns the page and the crop and the browser cuts it; with the image library the server sends the crop only.
+      responses: { '200': { description: Example, content: { application/json: { schema: { type: object, properties: { sid: { type: string }, page: { type: integer }, box: { type: array, items: { type: number } }, crop: { type: array, items: { type: number } }, image: { type: string }, width: { type: integer }, height: { type: integer } } } } } } }
+
+  /exams/{eid}/questions:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [by-question]
+      x-skeleton: true
+      summary: The questions of the exam with how many answered, graded and approved, and whether the survey has open questions
+      responses: { '200': { description: Questions, content: { application/json: { schema: { type: array, items: { type: object, properties: { q: { type: integer }, topic: { type: string }, answered: { type: integer }, graded: { type: integer }, approved: { type: integer }, surveyed: { type: boolean }, open: { type: integer } } } } } } } }
+  /exams/{eid}/questions/{q}/start:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [by-question]
+      x-skeleton: true
+      summary: |
+        She starts working on question q: the first answers in her line for q are graded and kept up to date (job aheadQ), the survey of
+        the next question runs in the background, and the reply carries this question's card.
+      responses: { '200': { description: The question's card, content: { application/json: { schema: { type: object, properties: { q: { type: integer }, next: { type: [integer, 'null'] }, card: { $ref: '#/components/schemas/SurveyCard' } } } } } } }
+  /exams/{eid}/questions/{q}/answers:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/q' } ]
+    get:
+      tags: [by-question]
+      x-skeleton: true
+      summary: Every student's answer to question q, in her order, with its state, whether it is ready, and a link to the whole paper
+      responses: { '200': { description: Answers, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/QuestionAnswer' } } } } } }
+  /exams/{eid}/papers/{sid}/questions/{q}/open:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [by-question, corrections]
+      x-skeleton: true
+      summary: She opens one answer. From now on a correction changes this question of this paper only by a proposal; the next answer gets ready
+      responses: { '200': { description: The paper, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } } }
+  /exams/{eid}/papers/{sid}/questions/{q}/approve:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [by-question]
+      x-skeleton: true
+      summary: |
+        "אישור שאלה". Refused while a deduction has no reason. When every question of the paper is approved, the paper is approved with
+        the grade it has (approving changes no grade) and is ready to return. Later corrections reach it only as proposals.
+      responses: { '200': { description: The paper, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } }, '409': { $ref: '#/components/responses/Error' } }
+
   /exams/{eid}/corrections:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
     get:
@@ -639,12 +723,21 @@ components:
         status: { enum: [new, running, review, approved, error] }
         error: { type: string }
         rubricVersion: { type: integer, description: the version of the rubric this paper was graded or last checked against; ready = review and equal to the exam's }
+        qv: { type: object, additionalProperties: { type: integer }, description: per question, the rubric version it was graded or checked against (by question) }
+        qSeen: { type: object, additionalProperties: { type: integer }, description: questions she opened (by question) }
+        qApproved: { type: object, additionalProperties: { type: object, properties: { at: { type: integer }, pct: { type: number } } }, description: questions she approved }
+        questionsApproved: { type: integer }
+        questionsTotal: { type: integer }
+        readyToReturn: { type: boolean, description: every question approved (or the whole paper) }
         updates:
           type: array
           description: changes a correction made before she opened the paper, each with "put back"
           items: { type: object, properties: { key: { type: string }, q: { type: integer }, version: { type: integer }, cids: { type: array, items: { type: string } }, text: { type: string }, from: { type: number }, to: { type: number }, why: { type: string }, back: { type: integer } } }
         pages: { type: array, items: { type: object, properties: { blob: { type: string }, width: { type: integer }, height: { type: integer }, type: { type: string }, rotate: { type: integer } } } }
-        map: { type: object, description: which question is on which page (G.mapPrompt's answer) }
+        map:
+          type: object
+          description: which question is on which page (G.mapPrompt's answer), with the survey's fingerprints
+          properties: { pages: { type: array, items: { type: object } }, questions: { type: array, items: { type: object } }, notes: { type: string }, prints: { type: array, items: { $ref: '#/components/schemas/Fingerprint' } } }
         results: { type: object, additionalProperties: { $ref: '#/components/schemas/QuestionResult' } }
         track: { type: string }
         extra: { enum: [first, best] }
@@ -700,7 +793,7 @@ components:
       type: object
       properties:
         id: { type: string }
-        kind: { enum: [understand, grade, check, ahead, propose, feedback, path, rules, summary, student] }
+        kind: { enum: [understand, survey, grade, check, ahead, aheadQ, propose, feedback, path, rules, summary, student] }
         eid: { type: [string, 'null'] }
         status: { enum: [queued, running, waiting, done, failed, cancelled], description: 'waiting = Claude''s rate limit; it goes on by itself at resumeAt' }
         progress: { type: object, properties: { now: { type: string, description: 'Hebrew, e.g. "שאלה 4 (2 מתוך 3)"' }, done: { type: integer }, total: { type: integer } } }
@@ -709,6 +802,56 @@ components:
         result: {}
         created: { type: integer }
         finished: { type: [integer, 'null'] }
+    Fingerprint:
+      type: object
+      description: one part of one paper, read in the map call from downsized pages. For the survey only, never for a grade
+      properties:
+        q: { type: integer }
+        part: { type: string }
+        answer: { type: string }
+        sure: { enum: [high, medium, low] }
+        method: { type: string }
+        flags: { type: array, items: { enum: [empty, crossed, draft, two_answers, unclear] } }
+        page: { type: integer }
+        box: { type: [array, 'null'], items: { type: number } }
+    SurveyItem:
+      type: object
+      properties:
+        id: { type: string }
+        q: { type: integer }
+        kind: { enum: [value, rubric_wrong, method, common_error, carried, ambiguous, extra_questions, scan] }
+        parts: { type: array, items: { type: string } }
+        text: { type: string }
+        question: { type: string, description: the question to her, in Hebrew }
+        sids: { type: array, items: { type: string } }
+        count: { type: integer }
+        pct: { type: number, description: percent of the question at stake per student }
+        impact: { type: number, description: students × points of the exam at stake; the card's order }
+        general: { type: boolean }
+        check: { type: string, description: for rubric_wrong, Claude's own solution }
+        options: { type: array, maxItems: 3, items: { type: object, properties: { label: { type: string }, decision: { oneOf: [ { $ref: '#/components/schemas/CorrectionBody' }, { type: 'null' } ] } } }, description: the recommendation first }
+        examples: { type: array, maxItems: 3, items: { type: object, properties: { sid: { type: string }, page: { type: integer }, box: { type: array, items: { type: number } }, crop: { type: array, items: { type: number } } } } }
+        state: { enum: [open, answered, later] }
+    SurveyCard:
+      type: object
+      properties:
+        questions: { type: array, items: { type: integer } }
+        main: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/SurveyItem' } }
+        minor: { type: array, items: { $ref: '#/components/schemas/SurveyItem' }, description: '"פחות חשוב"' }
+        answered: { type: integer }
+    QuestionAnswer:
+      type: object
+      properties:
+        sid: { type: string }
+        name: { type: string }
+        state: { enum: [not_mapped, waiting, graded, opened, approved] }
+        ready: { type: boolean }
+        inLine: { type: boolean, description: one of the next answers kept ready }
+        version: { type: [integer, 'null'] }
+        pct: { type: [number, 'null'] }
+        pages: { type: array, items: { type: integer } }
+        flags: { type: object, properties: { rotated: { type: boolean }, continued: { type: boolean }, outOfOrder: { type: boolean }, twoAnswers: { type: boolean }, crossed: { type: boolean } } }
+        paper: { type: string, description: link to the whole paper }
     CorrectionBody:
       oneOf:
         - type: object
@@ -727,11 +870,21 @@ components:
             ("read" of the step); when that is not enough, the strong model looks at the pages.
           required: [kind, q, part, answer]
           properties: { kind: { const: answer }, q: { type: integer }, part: { type: string }, step: { type: integer }, answer: { type: string }, replaces: { type: boolean } }
+        - type: object
+          title: method
+          description: a way of solving and the percent of the part it earns. On papers graded already it goes through the filter (§9)
+          required: [kind, q, part, method, credit]
+          properties: { kind: { const: method }, q: { type: integer }, part: { type: string }, method: { type: string }, credit: { type: number, minimum: 0, maximum: 100 } }
+        - type: object
+          title: deduction
+          description: an error and what it costs, percent of the question. On papers graded already it goes through the filter (§9)
+          required: [kind, q, error, amount]
+          properties: { kind: { const: deduction }, q: { type: integer }, part: { type: string }, error: { type: string }, amount: { type: number, minimum: 0, maximum: 100 } }
     Correction:
       type: object
       properties:
         id: { type: string }
-        kind: { enum: [text, weights, answer] }
+        kind: { enum: [text, weights, answer, method, deduction] }
         q: { type: [integer, 'null'] }
         text: { type: string, description: the line as it joins the exam's decisions }
         changes: { type: array, items: { type: object } }

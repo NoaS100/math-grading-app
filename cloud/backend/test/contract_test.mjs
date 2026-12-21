@@ -38,3 +38,8 @@ test('the real Claude client needs its model ids from the host; nothing in the c
   const m = modelsFrom({ BODEKET_MODEL_COMPLEX: 'model-a', BODEKET_MODEL_DEFAULT: 'model-b' });
   assert.deepEqual([m.complex.model, m.complex.effort, m.default.model, m.default.effort], ['model-a', 'high', 'model-b', 'medium']);
 });
+
+test('how many are kept ready ahead of her is the owner\'s setting (BODEKET_AHEAD), 2 by default', async () => {
+  const { aheadOf } = await import('../src/corrections.js');
+  assert.deepEqual([aheadOf({}), aheadOf({ BODEKET_AHEAD: '3' }), aheadOf({ BODEKET_AHEAD: '0' }), aheadOf({ BODEKET_AHEAD: 'x' })], [2, 3, 0, 2]);
+});

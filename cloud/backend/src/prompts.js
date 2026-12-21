@@ -86,3 +86,69 @@ ${JSON.stringify(previous)}
 </result>`;
   return { fixed, rest };
 }
+
+/* ------------------------------------------------------------ the class survey (PLAN.md §10) */
+/** The map call (which question is on which page) already sees every page of the paper. The same call also returns a
+ * fingerprint of every part: the final answer as read, how sure, the way in a word or two, and flags. The pages are
+ * downsized here, so this is for the survey only, never for a grade. Not cacheable: the images come first in the call. */
+export function surveyMapPrompt(base, { questions }) {
+  const parts = questions.map(q => `${q.q}: ${(q.parts || []).map(p => p.part).join(', ')}`).join('; ');
+  return `${base}
+
+CLASS SURVEY FINGERPRINT (in the same reply). For every part of every question this student answered, add one entry
+to "prints". The parts of each question: ${parts}.
+- "answer": the final answer of the part as written, short (math in plain text), or "" if there is none;
+- "sure": "high" only if you can read it clearly at this size, else "medium" or "low";
+- "method": the way the student went, in 1-3 words (e.g. "נוסחת השורשים", "השלמה לריבוע", "ניסוי וטעייה");
+- "flags": any of "empty", "crossed", "draft", "two_answers" (two different final answers, none crossed out), "unclear";
+- "img" and "box": where the final answer is, in pixels of that image, [x1,y1,x2,y2].
+Never write the student's name. This is a quick look for the teacher's class survey, not grading.
+Add to the JSON object: "prints":[{"q":2,"part":"א","answer":"x = 3","sure":"high","method":"פירוק לגורמים","flags":[],"img":1,"box":[x1,y1,x2,y2]}]`;
+}
+
+/** One question, the whole class, text only, the strong model. Students are labels (S1, S2, …): no names, no images.
+ * fixed: the rubric, the question and her decisions so far; rest: the class's fingerprints. */
+export function analysisPrompt({ q, rubric, statement, examNotes, students, points }) {
+  const fixed = `You help a math teacher in Israel BEFORE she grades question ${q} of an exam. You see, for every student
+of the class, a fingerprint of their answer to each part (read from small scans: answers may be misread; "sure" says how
+well). Compare the class with the rubric and find what she should decide now, so the rubric is right before any paper is
+graded. The question is worth ${points} points of the exam.
+
+THE RUBRIC FOR QUESTION ${q}:
+<rubric>
+${rubric.head}
+
+${rubric.section}
+</rubric>
+${statement ? `\nQUESTION ${q} AS GIVEN IN THE EXAM:\n${statement}\n` : ''}${decisions(examNotes)}
+LOOK FOR (each finding has one "kind"):
+- "value": a final value that comes back on several papers and differs from the rubric's;
+- "rubric_wrong": the rubric itself is probably wrong. Solve the part yourself, fully, and say what you got. Never decide this by
+  counting students: a majority with the same answer is a reason to recompute, not evidence;
+- "method": a way of solving that several students used and the rubric does not cover;
+- "common_error": the same error on several papers (what it is, and what the rubric says it costs, if it says);
+- "carried": an error in an early part that carries into later ones (טעות נגררת): how should the later parts be graded?
+- "ambiguous": wording in the rubric that two graders could read in two ways, with the cases in this class it decides.
+Leave out what the rubric already decides clearly. Low-"sure" readings count only as a hint.
+
+For each finding give 2-3 options she can choose, the one you recommend FIRST, each with the change to the rubric as one
+structured decision, or null for "keep the rubric as it is":
+ {"kind":"answer","part":"ב","answer":"x = 2","replaces":false}      another final answer is right (replaces: instead of the rubric's)
+ {"kind":"weights","changes":[{"part":"א","weight":30},{"part":"ב","weight":70}]}   the parts' weights (they add up to 100)
+ {"kind":"method","part":"ב","method":"short Hebrew description","credit":100}       a way of solving and the percent of the part it earns
+ {"kind":"deduction","part":"ב","error":"short Hebrew description","amount":5}      an error and the percent of the question it costs
+ {"kind":"text","text":"Hebrew, one line"}                                          anything else
+"pct": the percent of the question at stake for each student it concerns. "students": the labels it concerns.
+"general": true if this looks like a rule for all her exams, not only this one.
+REPLY WITH ONLY ONE JSON OBJECT:
+{"findings":[{"kind":"value","parts":["ב"],"text":"Hebrew: what you found, short","question":"Hebrew: the question for the teacher",
+  "students":["S3","S7"],"pct":10,"general":false,
+  "options":[{"label":"Hebrew","decision":{…}},{"label":"Hebrew","decision":null}],
+  "check":"for rubric_wrong: your own solution, short"}]}`;
+  const rest = `
+THE CLASS (one line per student; label: fingerprints of question ${q}):
+<class>
+${students.map(s => `${s.label}: ${JSON.stringify(s.prints)}`).join('\n')}
+</class>`;
+  return { fixed, rest };
+}

@@ -160,3 +160,41 @@ test('a paper that waited for its turn: one check covers every correction so far
   const card = await get(`/exams/${eid}/corrections/${C.id}`);
   assert.equal(card.summary.done, true); assert.equal(card.summary.checked, 6);
 });
+
+test('she opens a paper while it is being brought up to date: it ends as a proposal, not a change behind her back', async () => {
+  const props0 = (await get(`/exams/${eid}/proposals`)).length;
+  fake.delayMs = 120;                                                         // slow enough to open it in the middle
+  const n = calls();
+  const r = await call('POST', `/exams/${eid}/corrections`, { kind: 'text', q: 4, text: 'בסעיף ב גם שרטוט בלי טבלה מקבל ניקוד מלא [אולי]' });
+  assert.equal(r.status, 201);
+  await until(async () => (await paper(4)).checking);                         // the line is checking paper 4 now
+  await call('POST', `/exams/${eid}/papers/${sid[4]}/open`);
+  await idle(); fake.delayMs = 3;
+  const c = since(n);
+  // papers 1-3 (opened before), 4 (opened now), 5 (in the line) and 6 (it came into the line): each checked once
+  assert.equal(c.filter(x => x.job === 'filter').length, 6, JSON.stringify(c.map(x => x.job)));
+  assert.equal(c.filter(x => x.job === 'refix').length, 6);
+  const p4 = await paper(4);
+  assert.ok(!p4.updates?.some(u => u.cids.includes(r.body.id)), 'not changed behind her back');
+  assert.ok((await get(`/exams/${eid}/proposals`)).some(p => p.sid === sid[4] && p.cids.includes(r.body.id)), 'a proposal instead');
+  assert.equal(p4.checking, null);
+  assert.ok((await get(`/exams/${eid}/proposals`)).length >= props0);
+});
+
+test('two checks of the same paper at the same moment: the second one waits out (no double check)', async () => {
+  const { refreshPaper } = await import('../src/corrections.js');
+  const { teacherSpace } = await import('../src/grading.js');
+  const { PassThroughImages } = await import('../src/images.js');
+  await app.jobs.stop();                                                      // no jobs: the two checks below are the only ones
+  const r = await call('POST', `/exams/${eid}/corrections`, { kind: 'text', q: 6, text: 'בסעיף א גם תשובה בשבר מקבלת ניקוד [אולי]' });
+  assert.equal(r.status, 201);
+  const sp = { ...teacherSpace({ store: app.store, claude: fake, images: new PassThroughImages() }, 'ta'), ahead: 2 };
+  const ex = await app.store.get(['t', 'ta', 'exams', eid]), p5 = await app.store.get(['t', 'ta', 'exams', eid, 'papers', sid[5]]);
+  const ctx = { signal: new AbortController().signal, progress: async () => {}, cancelled: async () => false };
+  fake.delayMs = 80; const n = calls();
+  const out = await Promise.all([refreshPaper(sp, ex, p5, ctx), refreshPaper(sp, ex, p5, ctx)]);
+  fake.delayMs = 3;
+  assert.deepEqual(out.map(o => !!o.busy).sort(), [false, true], 'one checks, the other sees it is taken');
+  assert.deepEqual(since(n).map(x => x.job), ['filter', 'refix'], 'question 6 checked once');
+  assert.equal((await paper(5)).checking, null, 'let go after the check');
+});

@@ -32,13 +32,14 @@ BODEKET_DEV=1 node src/server.js          # → http://127.0.0.1:8787, sign in w
 | `BODEKET_PRICES` | prices per tier in USD per million tokens, JSON, for the usage screen |
 | `BODEKET_FAKE_RATE_LIMIT_AT` | make the fake Claude answer "rate limited" on call N, to see a run wait and go on |
 | `PORT`, `HOST`, `BODEKET_WORKERS` | server port and address, jobs at a time |
+| `BODEKET_AHEAD` | how many papers (or answers to one question) are kept ready ahead of her; default 2 |
 
 ## Test it
 
 ```bash
 node cloud/shared/run-tests.mjs                   # the copy is up to date with app/, and its 6 unit-test files pass
 node --test cloud/backend/test/*_test.mjs         # API flow, jobs, restart, rate limit, trash, isolation, import, contract,
-                                                  # rolling rubric corrections (PLAN.md §9)
+                                                  # rolling rubric corrections (§9), the class survey (§10), by question (§11)
 node cloud/frontend/test/ui_test.mjs              # the screens in Chromium (Playwright), 1920×913 and a phone; shots in private/out/cloud/
 ```
 

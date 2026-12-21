@@ -10,7 +10,8 @@
 
 export const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
   understand: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default',          // = app/core.js
-  filter: 'default', refix: 'complex' };   // cloud only: rolling rubric corrections (filter: text only; refix: with the pages)
+  filter: 'default', refix: 'complex',   // cloud only: rolling rubric corrections (filter: text only; refix: with the pages)
+  analyze: 'complex' };                   // cloud only: the class survey of one question, text only
 /* a prompt is a string, or { fixed, rest }: the fixed part (same for many papers) first, so it can be cached */
 export const promptText = p => typeof p === 'string' ? p : p.fixed + p.rest;
 // The model ids are configuration, not code: BODEKET_MODEL_COMPLEX and BODEKET_MODEL_DEFAULT (set on the host, chosen by
@@ -92,7 +93,7 @@ export class FakeClaude {
   constructor({ delayMs = 20, rateLimitAt = 0 } = {}) { this.calls = []; this.delayMs = delayMs; this.rateLimitAt = rateLimitAt; }
   async json({ job, prompt, images = [], signal }) {
     const text = promptText(prompt);
-    this.calls.push({ job, tier: TIER[job] || 'complex', len: text.length, images: images.length, fixed: typeof prompt === 'string' ? null : prompt.fixed });
+    this.calls.push({ job, tier: TIER[job] || 'complex', len: text.length, images: images.length, fixed: typeof prompt === 'string' ? null : prompt.fixed, text });
     await new Promise(r => setTimeout(r, this.delayMs));
     if (signal?.aborted) throw new ClaudeError('cancelled');
     if (this.rateLimitAt && this.calls.length === this.rateLimitAt) throw new ClaudeError('rate_limited', 'fake limit', { retryAfter: 1 });
@@ -114,8 +115,24 @@ export class FakeClaude {
       const qs = [2, 4, 6];
       const per = Math.max(1, Math.ceil(pages.length / qs.length));
       const questions = qs.map((q, i) => ({ q, pages: pages.slice(i * per, (i + 1) * per) })).filter(x => x.pages.length);
+      // the survey's fingerprints, in the same reply: part א as the rubric says, part ב the value most of the class wrote
+      const prints = /CLASS SURVEY FINGERPRINT/.test(prompt) ? questions.flatMap(x => ['א', 'ב'].map(part => ({ q: x.q, part, answer: part === 'א' ? 'x = 3' : 'x = 2',
+        sure: 'high', method: part === 'א' ? 'פירוק לגורמים' : 'הצבה', flags: [], img: pages.indexOf(x.pages[0]) + 1, box: part === 'א' ? [300, 200, 600, 260] : [300, 600, 600, 660] }))) : undefined;
       return { pages: pages.map(p => ({ page: p, questions: questions.filter(x => x.pages.includes(p)).map(x => x.q), draft: false, rotate: 0, note: '' })),
-        questions, notes: '' };
+        questions, notes: '', prints };
+    }
+    /* the class analysis of one question: three findings of different weight */
+    if (/BEFORE she grades question (\d+)/.test(prompt)) {
+      const q = +prompt.match(/BEFORE she grades question (\d+)/)[1];
+      const labels = [...prompt.split('<class>')[1].matchAll(/^(S\d+):/gm)].map(m => m[1]);
+      return { findings: [
+        { kind: 'value', parts: ['ב'], text: `רוב הכיתה קיבלה x = 2 בסעיף ב, והמחוון אומר x = 3.`, question: `שאלה ${q} סעיף ב: לקבל גם x = 2?`, students: labels, pct: 60, general: false,
+          options: [{ label: 'כן, גם x = 2 נכון', decision: { kind: 'answer', part: 'ב', answer: 'x = 2' } }, { label: 'לא, רק x = 3', decision: null }] },
+        { kind: 'common_error', parts: ['א'], text: 'שכחו לבדוק את התשובה בהצבה.', question: `שאלה ${q}: כמה להוריד על בדיקה חסרה?`, students: labels.slice(0, 2), pct: 5, general: q === 2,
+          options: [{ label: 'להוריד 5%', decision: { kind: 'deduction', part: 'א', error: 'בדיקה חסרה', amount: 5 } }, { label: 'להוריד 2%', decision: { kind: 'deduction', part: 'א', error: 'בדיקה חסרה', amount: 2 } }] },
+        { kind: 'method', parts: ['א'], text: 'תלמיד אחד פתר בגרף.', question: `שאלה ${q} סעיף א: פתרון גרפי מקבל ניקוד מלא?`, students: labels.slice(0, 1), pct: 40, general: false,
+          options: [{ label: 'כן, ניקוד מלא', decision: { kind: 'method', part: 'א', method: 'פתרון גרפי', credit: 100 } }, { label: 'חצי', decision: { kind: 'method', part: 'א', method: 'פתרון גרפי', credit: 50 } }] },
+      ] };
     }
     /* rolling corrections. The fake's filter reads a tag in her correction: [לא] → no, [אולי] → maybe, else yes. */
     if (/could change its grade or its\s+texts/i.test(prompt)) {

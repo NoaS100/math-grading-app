@@ -24,6 +24,13 @@ Claude מדומה, ממשק בעברית מימין לשמאל, ובדיקות. 
 ומעודכנים לפניה. תיקון מכני (משקל של סעיף) מחושב בקוד בלי Claude; תיקון במילים עובר קודם מסנן זול (לא / כן / אולי),
 ורק „כן” ו„אולי” מגיעים למודל החזק עם הדפים. הסיכון: שהמסנן יגיד „לא” בטעות. לכן מודדים אותו קודם על התיקונים שכבר עשתה.
 
+**סקר כיתה לפני הבדיקה (סעיף 10):** הבקשה שמזהה איפה כל שאלה כבר רואה את כל הדפים; באותה בקשה Claude רושם לכל
+סעיף את התשובה הסופית, הדרך ומה מוזר. אחר כך, לכל שאלה, בקשה אחת בלי תמונות ובלי שמות משווה את הכיתה למחוון. היא מקבלת
+כרטיס "לפני שמתחילים" עם עד 6 שאלות לפי השפעה, ותשובות מוכנות. מה שהיא בוחרת נכנס למחוון לפני הבדיקה. עלות: כ־3% מהבדיקה.
+
+**עבודה לפי שאלה (סעיף 11):** תצוגה נוספת. היא עוברת על שאלה אחת אצל כל הכיתה, שתי התשובות הבאות תמיד מוכנות, ומבחן
+מוכן להחזרה רק כשכל השאלות שלו אושרו.
+
 **החלטות שלך (לא הוחלטו כאן):** שם הדומיין, איפה לארח, איך נכנסים, מי משלם על Claude, מורה אחת או הרבה.
 הרשימה המלאה בסוף.
 
@@ -242,7 +249,7 @@ Rules learned in a chat stay in her skill file; she loads it once into the cloud
 | `cloud/README.md` | how to run it |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what the skeleton serves (a test keeps them in step) |
 | `cloud/shared/` | `build.mjs` (copies the pure engine and its tests from `app/`), `grader.cjs`, `rules.md`, `test/` (generated), `run-tests.mjs` |
-| `cloud/backend/` | `src/corrections.js` (rolling rubric corrections, §9), `src/prompts.js` (the filter and the check with the pages), `src/server.js` (API, static files, purge), `store.js` (encrypted documents and images), `jobs.js` (the queue), `grading.js` (rubric, map, grade, comment jobs on the shared module), `claude.js` (fake and real clients, `TIER`, `MODELS`, prices), `images.js`; `test/` |
+| `cloud/backend/` | `src/survey.js` (the class survey and its card, §10), `src/corrections.js` (rolling rubric corrections §9, and the line by question §11), `src/prompts.js` (the filter and the check with the pages), `src/server.js` (API, static files, purge), `store.js` (encrypted documents and images), `jobs.js` (the queue), `grading.js` (rubric, map, grade, comment jobs on the shared module), `claude.js` (fake and real clients, `TIER`, `MODELS`, prices), `images.js`; `test/` |
 | `cloud/frontend/` | `index.html`, `app.js`, `api.js`, `style.css`; `test/ui_test.mjs` (Playwright, her 1920×913 and a phone, dark) |
 
 **Next steps, in order:** sharp for crops and `G.snap`; Postgres + bucket behind `store.js`; the real Claude client with one paid
@@ -263,6 +270,10 @@ measure the corrections filter on her past corrections (§9); the review screen;
 7. **Retention.** How long to keep page images and grades after the school year ends?
 8. **When to switch** from the artifact, and how long both run side by side.
 9. **Rolling corrections:** the open questions at the end of §9.
+10. **The survey: before everything, or alongside the first two papers?** Before everything gives the most precise rubric, but
+    she waits for every paper to be mapped first (§10, time to the first papers). Alongside: the first two papers are graded while
+    the survey runs, and anything the card decides reaches them through §9.
+11. **The default view: by question or by student?** Both work on the same papers (§11); which one opens first?
 
 ## 9. Rolling rubric corrections forward
 
@@ -287,12 +298,15 @@ Safety details, all in `cloud/backend/src/corrections.js`:
   so she never accepts two proposals that undo each other.
 - When a correction is being applied to an unopened paper and she opens it in that moment, the result becomes a proposal
   ("hers wins", as in `refreshUnseen` today).
+- A paper is **claimed** while it is being checked (`checking`, released at the end, also after an error, and expiring after 10
+  minutes if a worker dies). The background check of opened papers skips a claimed paper, so a paper she opens in the middle
+  of a check is checked once, not twice (tested by running two checks of the same paper at the same moment).
 
 ### Rule 2: always two papers ready and up to date ahead of her
 
 - The exam has `rubricVersion` (+1 per correction); every paper keeps the version it was graded or last checked against.
 - **Ready** = graded (review) and `rubricVersion` equal to the exam's. **Her line** = the papers she has not opened or
-  approved, in her order. The server keeps the first `AHEAD = 2` of them ready (job `ahead`, the cloud's `keepAhead`): it grades
+  approved, in her order. The server keeps the first `ahead` of them ready (`BODEKET_AHEAD`, the owner's setting, default 2) (job `ahead`, the cloud's `keepAhead`): it grades
   a new one or brings a graded one up to date, and looks again after each paper.
 - When she saves a correction: the two papers in her line are brought up to date at once.
 - When she opens (or approves) a paper: it leaves the line, so the next one starts getting ready.
@@ -369,10 +383,172 @@ she opens the paper, `screen-paper.js`), which the `main` session should confirm
 5. A structured weight correction would need a small form (question, part, new weight), next to the text box.
 6. The artifact calls `sample` with `cache: false`; caching there is the platform's business, so no change for caching.
 
-### Open questions on this
-1. `AHEAD = 2`: fixed, or a setting for her?
-2. A paper already **returned to the student** (PDF downloaded): may its grade still change through a proposal, or only with a
-   warning that the student has the old one?
-3. A correction about one question in a small class (under ~10 papers): skip the filter and check them all with the pages?
-4. The night run (refresh-all): on by default, or only when she asks?
-5. The audit of "no" answers (1 in 10 on to stage 3): worth its cost after the measurement?
+### Open questions on this (with the owner's answers so far)
+1. ~~How many papers ahead~~ **Decided:** the owner's setting, `BODEKET_AHEAD` (default 2), not hers; it may change.
+2. ~~A paper already returned~~ **Decided:** papers go back to the students only when the whole class is graded and approved.
+   "Approved" means she went over it as well as she could at that moment; a later correction can still change it, through a
+   proposal she must answer. So proposals keep coming for approved papers until the class is returned. *Still open:* should the
+   exam get a state "הוחזר לתלמידים", after which a correction no longer proposes anything (or only with a warning)?
+3. **Skip the filter in a small class?** The owner asked whether it is worth it. By cost alone the filter pays from the moment it
+   says "no" on more than ~4% of the answers (≈$0.008 a filter against ≈$0.19 a check with the pages), so cost is not the reason
+   to skip it. The reason is risk: a wrong "no" is the only way a correction silently misses a paper. In a class of 10 the most the
+   filter can save is ≈$1.8 per correction, so trading that for certainty is reasonable. A possible rule: skip the filter when
+   checking every answer with the pages would cost under a threshold (say $2), as an owner setting. *Open:* yes or no, and the
+   threshold.
+4. ~~The night run~~ **Decided:** only when she asks (`POST /corrections/refresh-all`, as built).
+5. The audit of "no" answers (1 in 10 on to stage 3): worth its cost after the measurement? *Open.*
+
+## 10. The class survey before grading
+
+Get the rubric right before a single question is graded, instead of correcting it afterwards (§9).
+
+### What already does part of this
+- **`skill/rubric-builder`** solves every part twice and checks it by code, so a wrong final answer in the rubric is caught before
+  grading; lists the accepted alternative methods; writes the expected errors and what each costs ("שגיאות צפויות והורדות"); and puts
+  everything uncertain to her in one form, the recommendation first. All of this from the exam alone, without the class's answers.
+- **`G.understandPrompt`** (app/engine.js) reads the rubric, rechecks final answers and asks her at most 4 questions with options,
+  the recommendation first: the same card format, again without the students.
+- **`herWay`** (app/run.js) carries what she changed by hand on papers she went over to the next papers of the same question: a
+  per-question decision, but learned after grading, one paper at a time, and kept as free text.
+- **`G.comparePrompt`** (the class comparison) already sends the whole class to Claude as labels (S1, S2, …), text only, no
+  names: the same shape as the class analysis here, but after grading.
+- **`G.mapPrompt`** already sees all the pages of a paper in one call; its "notes" already report pages out of order and drafts.
+The survey adds what none of them has: the class's actual answers, before grading.
+
+### How it works
+1. **Fingerprints, in the map call** (`surveyMapPrompt` in `cloud/backend/src/prompts.js`; `grader.cjs` stays a copy). The same call
+   that finds which question is on which page returns, for every part: the final answer as read, how sure (`high`/`medium`/`low`), the
+   way in 1–3 words, flags (`empty`, `crossed`, `draft`, `two_answers`, `unclear`), and where the answer is. These pages are downsized
+   (a whole page at ≤1,500 visual tokens): **for the survey only, never for a grade.**
+2. **The class analysis**, one call per question, to the strong model, text only (`analysisPrompt`): the rubric, the question, her
+   decisions so far, and one line of fingerprints per student, as a label. It looks for a recurring value that differs from the rubric;
+   the rubric probably wrong (it solves the part itself and does not count votes); a method the rubric does not cover; a common error;
+   a carried error; ambiguous wording. **Code** finds by itself more questions answered than counted, and scanning problems (a turned
+   page, a low-"sure" reading).
+3. **The card "לפני שמתחילים"**: at most 6 questions (`CARD_MAIN`), ordered by impact = students × points of the exam at stake; each
+   with 2–3 ready answers, the recommendation first, and up to 3 examples cut from the full page close to the answer. "לא יודעת
+   עכשיו" becomes a decision that waits on every paper it concerns (a line "לשאול את המורה …" in the exam's decisions: grading then
+   adds a pending decision wherever the case comes up, the way her rules' "ASK" lines work today). "זה כלל כללי" offers to save it in
+   "הכללים שלי". The rest goes under "פחות חשוב".
+4. **Her answers are structured decisions**, the corrections of §9 plus two new kinds: `method` (a way of solving → the percent of the
+   part it earns) and `deduction` (an error → what it costs). Each raises the rubric version before grading and joins the exam's
+   decisions that every grading prompt gets. Papers graded already get it through §9 (method and deduction go through the filter: code
+   cannot tell from a result whether a student used a method).
+
+### Cost (estimates, §5 prices)
+| | per | ≈ |
+|---|---|---|
+| Fingerprints: ~700 more output tokens in each map call (the map call itself happens anyway) | paper | $0.015 |
+| Class analysis: ~7,500 in (rubric, instructions, 30 lines of fingerprints) + ~5,000 out with thinking | question | $0.13 |
+| A class of 30, 4 questions | exam | **≈ $1** (≈3% of grading it, §5) |
+One correction avoided after grading saves $1.4–4.4 in Claude (§9) and, more, her time on proposals.
+
+### Risks
+- **Downsized reading.** Fingerprints can misread a value. Mitigations: "sure" per answer, low-"sure" readings only a hint in the prompt,
+  examples cut from the full-size page so she judges by eye, and never used for a grade.
+- **Card fatigue.** A long card gets skimmed. At most 6, by impact; the rest folded; "לא יודעת עכשיו" always available. Measure how many
+  she answers and how long it takes.
+- **"Most of the class wrote" pulls the wrong way.** A majority with the same wrong answer is not evidence. The prompt makes Claude solve
+  the part itself for `rubric_wrong`, and shows its own solution (`check`); the card shows counts as facts, not as a vote.
+- **Time to the first papers.** The survey needs every paper mapped first: ~30 map calls at 30–60 s each, plus the analyses, is 15–30
+  minutes if run one at a time (the maps can run in parallel; today they happen during grading anyway). Hence the owner's question:
+  survey first, or alongside the first two papers (§8, 10).
+- **Names in handwriting in the examples.** A crop never includes the top 12% of the first page, where the name usually is, but a
+  student may write the name elsewhere. The crops are shown only to her, on her own data; they must not go into problem reports or
+  screenshots, and the class analysis never gets images or names (tested).
+
+### How to measure it before turning it on
+1. **Backtest on old exams she already graded and corrected.** Take the rubric as it was when grading started (the rubric file; corrections
+   are the exam's `notes` added later, in order), run the survey on those papers (map + fingerprints ≈ $0.5 an exam with the real model),
+   and compare the card with what she did later: her rubric corrections (`notes`, `fixRun.log`), and `herWay`-type hand changes that
+   repeat on two or more papers of the same question and part. Report **recall** (how many of her later corrections the card would have
+   raised, matched by question, part and kind, checked by the owner) and **precision** (how many main card items match something she did,
+   or she says she would have answered).
+2. **Before and after:** the number of rubric corrections per exam after grading started, for the exams before the survey and the next
+   ones with it.
+3. **On the fake papers** (`app/test/make_fake_exams.py`): plant a recurring wrong value and a rubric slip on purpose, and check the card
+   raises them. The skeleton's tests already run the whole flow there with the fake Claude.
+Her data is used only with her consent, results text only where possible, on the owner's machine, deleted after.
+
+### Stages
+1. Fingerprints in the map call (done in the skeleton; cheap, useful on its own for the by-question view).
+2. The analysis and the card, shown but optional; measure recall and precision on the backtest.
+3. Make it the step before "בדיקת 2 מבחנים ראשונים" (or alongside, per the owner's decision).
+4. Crops cut on the server (image library), never the full page in the browser.
+
+### What would change in `app/` (a list for the `main` session; nothing is changed here)
+1. `G.mapPrompt` (engine.js): ask for the fingerprints in the same call, and keep them on `stu.map`. Cheap and independent of the rest.
+2. A survey step in the exam screen (screens-exam.js / screen-exam.js): a class-analysis call per question through `ask()` (a new job
+   name, tier complex, text only, labels as in `runCheck`), and the card.
+3. Her answers saved as structured entries next to `ex.notes` (today only text lines), with the two new kinds `method` and `deduction`.
+4. `understandPrompt`'s questions and the card should not ask the same thing twice: show the card after she confirmed the rubric.
+5. `herWay` stays; the card's `method`/`deduction` decisions are the same information, decided once and up front.
+6. In the artifact everything runs in the open tab: a survey of a whole class there is long, and stops if she leaves the page.
+
+## 11. Working by question
+
+Another view of the same papers, not a replacement: she picks a question and goes over the whole class's answers to it.
+
+### Rules
+1. **The line by question.** After the map (and the survey), she picks a question. Before it, that question's card only. While she works
+   on it, the survey of the next question runs in the background.
+2. **Two ready, by question.** The first `ahead` answers to that question in her line (papers that answered it, whose answer she has not
+   opened or approved, in her order) are always graded and checked against the latest rubric version (job `aheadQ`; it grades only that
+   question of a paper). A correction in this question touches only this question; a correction in another question does not touch these
+   answers (tested: no call at all).
+3. **No grade changes without her, by question too.** An answer she opened (`qSeen`) or approved (`qApproved`), or any question of a paper
+   she opened whole, gets only proposals; an answer not opened yet is updated and marked (§9). Each question keeps the version it was
+   checked against (`qv`).
+4. **The whole paper is one link away**: from each answer, "לכל המבחן", and flags for a turned page, an answer that continues on another
+   page (or out of order), and two answers. (Opening the whole paper marks it seen: from then on corrections only propose, as in §9.)
+
+### Approving by question: a proposal (the owner decides what changes a grade)
+What the skeleton does, none of which changes a grade:
+- "אישור שאלה" records the question as approved (`qApproved[q] = { at, pct }`). Refused while a deduction has no reason.
+- **Ready to return** = every question found on the paper approved, and nothing about the whole paper waiting for her (the track, or
+  which questions count when there are too many: `G.grade(...).ask`).
+- When the last question is approved and nothing waits, the paper becomes approved with the grade it has now (`approvedGrade` = that
+  grade). Approving the whole paper still works and approves all its questions.
+- A partly approved paper has no `approvedGrade`; the table shows "אושרו 2 מתוך 3".
+- A proposal on an approved question: accepting it updates the question's approval, and `approvedGrade` if the paper was approved
+  (accepting is her approval of the new grade, as in §9).
+To decide (owner/teacher): should a paper approved question by question also need one look at the whole paper before it is ready to
+return? Should the grades table show grades of partly approved papers at all?
+
+### Cost: by question against by student
+Per grade call ≈ 25,000 input tokens, of which ≈ 17,000 (her rules for the topic, the rubric section, the instructions) are the same for
+every student. Two levers:
+- **Caching.** By question, the calls for one question follow each other within seconds: after the first, the fixed part is read from
+  the cache ($0.20 instead of $4 per million), ≈ −$0.065 a call, ≈ −$0.26 a paper (≈27% of $0.95). By student, the same question comes
+  back after a whole paper (minutes): with the 5-minute cache it often expires; with the 1-hour cache it mostly hits too, at twice the
+  write price. So by question makes the saving reliable; by student gets most of it with the 1-hour cache.
+  Either way it needs a grading prompt with the fixed part first: today `G.prompt` lists the images before the rules, so nothing is
+  cached. That is a change for `main` (engine.js), or a cloud-only grading prompt.
+- **Batches** (half price, answers within hours): by question, the answers of the class to one question are one natural batch with one
+  shared prefix. Not for the two ready ahead (she is waiting); for the rest of the class when she asks.
+Per paper, roughly: by student today ≈ $0.95; by question with the cache ≈ $0.69; the rest of the class by batch with the cache ≈ $0.35.
+
+### Risks
+- **Less context.** An answer seen without the rest of the paper: a carried error from another question, or a page shared by two
+  questions, is easier to miss. The link to the whole paper and the flags are there for that.
+- **Partial approvals.** A paper can sit at 2 of 3 questions approved; the class is not ready to return until every paper is. The exam
+  screen should list what is left.
+- **Two ways of working on one exam.** If she switches between views, "seen" by paper and "seen" by question both count (either one makes
+  corrections propose instead of change).
+
+### How to measure
+Her time per paper and per question in each view; the number of rubric corrections after grading started; the number of findings of the
+class comparison (consistency) in each view; and which view she keeps choosing.
+
+### Stages
+1. The skeleton: the line by question, the answers list, question approval (done, with the fake Claude).
+2. A grading prompt with the fixed part first (cache), then batches for the rest of a question.
+3. The review screen of the artifact (marks, comments) inside the by-question view, cropped to that question's pages.
+
+### What would change in `app/` (a list for the `main` session; nothing is changed here)
+1. `gradeStudent` (run.js) grades every question of a paper; split it so one question of one paper can be graded, and `keepAhead` per
+   question (its "ready" also needs the rubric version, as in §9).
+2. A screen with every student's answer to one question, the question's card, and "אישור שאלה".
+3. `qSeen` / `qApproved` on the paper (`exams/{id}/students/{sid}`); `refreshUnseen` and the fix run must respect them per question.
+4. The grades table and the ZIP: only papers ready to return, and "אושרו 2 מתוך 3" for the others.
+5. `G.prompt` (engine.js) with the fixed part first, so caching works in the cloud; it changes nothing in the artifact itself.

@@ -12,7 +12,8 @@ import { Jobs, newId } from './jobs.js';
 import { makeClaude } from './claude.js';
 import { PassThroughImages, imageSize } from './images.js';
 import { G, teacherSpace, understand, gradeRun, feedback } from './grading.js';
-import { addCorrection, aheadJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary } from './corrections.js';
+import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary, aheadOf, qLine, qReady, qVersion, answered } from './corrections.js';
+import { surveyJob, card, answer as answerItem, cropFor } from './survey.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -55,6 +56,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined
 const status = (code, body) => ({ [STATUS]: code, body });     // a reply with a status other than 200
 const STATUS = Symbol('status');
 const graded = s => s.status === 'review' || s.status === 'approved';
+const allGradedS = s => (s.map?.questions || []).filter(x => x.pages?.length).every(x => s.results?.[x.q]);
 const clean = d => { if (!d) return d; const { _v, ...rest } = d; return { ...rest, version: _v }; };
 
 /* ------------------------------------------------------------ the app */
@@ -62,14 +64,18 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   store ||= new FileStore({ dir: env.BODEKET_DATA_DIR || path.resolve(here, '../.data'), key: keyFromEnv(env) });
   claude ||= makeClaude(env);
   const auth = makeAuth(env);
-  const space = tid => teacherSpace({ store, claude, images }, tid);
+  const ahead = aheadOf(env);                          // papers (or answers) kept ready ahead of her: the owner's setting
+  const space = tid => ({ ...teacherSpace({ store, claude, images }, tid), ahead });
   const jobs = new Jobs({ store, log, concurrency: +env.BODEKET_WORKERS || 3, handlers: {
     understand: (j, c) => understand(space(j.tid), j, c),
     grade: (j, c) => gradeRun(space(j.tid), j, c),
     feedback: (j, c) => feedback(space(j.tid), j, c),
     ahead: (j, c) => aheadJob(space(j.tid), j, c),
     propose: (j, c) => proposeJob(space(j.tid), j, c),
+    aheadQ: (j, c) => aheadQJob(space(j.tid), j, c),
+    survey: (j, c) => surveyJob(space(j.tid), j, c),
   } });
+  const keepAheadQ = (tid, eid, q) => jobs.ensure(tid, 'aheadQ', { eid, args: { q: +q } });
   /* two papers ready ahead of her; papers she opened or approved checked in the background, for proposals */
   const keepAhead = (tid, eid) => jobs.ensure(tid, 'ahead', { eid });
   const checkOpened = (tid, eid, all = false) => jobs.ensure(tid, 'propose', { eid, lane: 'low', args: { all } });
@@ -77,7 +83,13 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   const T = (tid, ...s) => ['t', tid, ...s];
   const exam = async (tid, eid) => { const e = await store.get(T(tid, 'exams', eid)); if (!e) throw notFound('no such exam'); return e; };
   const paper = async (tid, eid, sid) => { const s = await store.get(T(tid, 'exams', eid, 'papers', sid)); if (!s) throw notFound('no such paper'); return s; };
-  const withGrade = (s, ex) => { const g = G.grade(s.results || {}, s, ex); return { ...clean(s), grade: { round: g.round, exact: g.exact, ask: g.ask, track: g.track, extra: g.extra } }; };
+  /** questions found on the paper, and whether each is approved: the paper is ready to return when all are */
+  const mapped = s => (s.map?.questions || []).filter(x => x.pages?.length).map(x => x.q);
+  const withGrade = (s, ex) => { const g = G.grade(s.results || {}, s, ex), qs = mapped(s);
+    return { ...clean(s), grade: { round: g.round, exact: g.exact, ask: g.ask, track: g.track, extra: g.extra },
+      questionsApproved: qs.filter(q => s.qApproved?.[q]).length, questionsTotal: qs.length,
+      // ready to return: every question approved, and nothing about the whole paper waits for her (track, which questions count)
+      readyToReturn: s.status === 'approved' || (qs.length > 0 && qs.every(q => s.qApproved?.[q]) && !g.ask), waitsForPaperChoice: !!g.ask }; };
   const jobOut = j => j && { id: j.id, kind: j.kind, eid: j.eid, status: j.status, progress: j.progress, error: j.error, resumeAt: j.resumeAt, created: j.created, finished: j.finished, result: j.result ?? null };
 
   /* me, and leaving for good */
@@ -178,7 +190,8 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     if (s0.status !== 'review' && s0.status !== 'approved') throw new HttpError(409, 'not_graded', 'the paper is not graded yet');
     const g = G.grade(s0.results || {}, s0, ex);
     if (Object.values(s0.results || {}).some(r => G.noReason(r).length)) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', approvedGrade: g.round, approvedAt: Date.now(), seen: s0.seen || Date.now() }, ifMatch(req));
+    const qApproved = { ...(s0.qApproved || {}) }; for (const q of mapped(s0)) if (s0.results?.[q] && !qApproved[q]) qApproved[q] = { at: Date.now(), pct: G.score(s0.results[q]).pct };
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', approvedGrade: g.round, approvedAt: Date.now(), seen: s0.seen || Date.now(), qApproved }, ifMatch(req));
     await keepAhead(who.tid, p.eid);
     return withGrade(s, ex);
   });
@@ -204,6 +217,7 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     try { out = await addCorrection(store, (...s) => T(who.tid, ...s), p.eid, await json(req)); }
     catch (e) { if (e.code === 'bad_request' || e.code === 'weights_sum') throw new HttpError(400, e.code, e.message); throw e; }
     await keepAhead(who.tid, p.eid);                   // the next two in her line are brought up to date at once
+    if (out.ex.currentQ != null) await keepAheadQ(who.tid, p.eid, out.ex.currentQ);   // and in the question she is working on
     await checkOpened(who.tid, p.eid);                 // the ones she opened or approved: proposals, in the background
     return status(201, { ...clean(out.correction), rubricVersion: out.ex.rubricVersion });
   });
@@ -234,6 +248,83 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/feedback', async ({ who, p, req }) => {
     await paper(who.tid, p.eid, p.sid); const b = await json(req); if (!String(b.comment || '').trim()) throw bad('comment is required');
     return status(202, jobOut(await jobs.add(who.tid, 'feedback', { eid: p.eid, args: { sid: p.sid, q: +p.q, comment: String(b.comment).slice(0, 4000), mark: b.mark ?? null } })));
+  });
+
+  /* the class survey before grading (PLAN.md §10) */
+  r.post('/api/v1/exams/{eid}/survey', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); if (ex.status !== 'ready') throw new HttpError(409, 'not_ready', 'confirm the rubric first');
+    const b = await json(req), qs = Array.isArray(b.questions) ? b.questions.map(Number) : [];
+    return status(202, jobOut(await jobs.ensure(who.tid, 'survey', { eid: p.eid, args: { questions: qs } })));
+  });
+  r.get('/api/v1/exams/{eid}/survey', async ({ who, p, query }) => {
+    await exam(who.tid, p.eid);
+    const last = (await jobs.list(j => j.tid === who.tid && j.eid === p.eid && j.kind === 'survey')).sort((a, b) => b.created - a.created)[0];
+    return { job: jobOut(last) || null, card: await card(store, (...s) => T(who.tid, ...s), p.eid, query.get('q')) };
+  });
+  r.post('/api/v1/exams/{eid}/survey/items/{iid}/answer', async ({ who, p, req }) => {
+    await exam(who.tid, p.eid);
+    try { const out = await answerItem(store, (...s) => T(who.tid, ...s), p.eid, p.iid, await json(req));
+      if (out.correction) { await keepAhead(who.tid, p.eid); await checkOpened(who.tid, p.eid); }   // papers graded already: as any correction (§9)
+      return { ...out, correction: clean(out.correction) }; }
+    catch (e) { if (e.code === 'not_open') throw new HttpError(409, e.code, e.message); if (e.code === 'bad_request' || e.code === 'weights_sum') throw new HttpError(400, e.code, e.message); throw e; }
+  });
+  r.get('/api/v1/exams/{eid}/survey/items/{iid}/examples/{n}', async ({ who, p }) => {
+    const doc = await store.get(T(who.tid, 'exams', p.eid, 'survey', p.iid.split('-')[0]));
+    const ex = doc?.items.find(i => i.id === p.iid)?.examples?.[+p.n]; if (!ex) throw notFound('no such example');
+    const s = await paper(who.tid, p.eid, ex.sid);
+    return { sid: ex.sid, page: ex.page, box: ex.box, crop: cropFor(s, ex), image: `/api/v1/exams/${p.eid}/papers/${ex.sid}/pages/${ex.page}`, width: s.pages[ex.page - 1]?.width, height: s.pages[ex.page - 1]?.height };
+  });
+
+  /* by question (PLAN.md §11): another view of the same papers */
+  r.get('/api/v1/exams/{eid}/questions', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid), papers = await store.list(T(who.tid, 'exams', p.eid, 'papers'));
+    const docs = await store.list(T(who.tid, 'exams', p.eid, 'survey'));
+    return (ex.understanding?.questions || []).map(({ q, topic }) => ({ q, topic, answered: papers.filter(s => answered(s, q)).length,
+      graded: papers.filter(s => s.results?.[q]).length, approved: papers.filter(s => s.qApproved?.[q]).length,
+      surveyed: docs.some(d => d.q === q), open: (docs.find(d => d.q === q)?.items || []).filter(i => i.state === 'open' && i.options.length).length }));
+  });
+  r.post('/api/v1/exams/{eid}/questions/{q}/start', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid); if (ex.status !== 'ready') throw new HttpError(409, 'not_ready', 'confirm the rubric first');
+    const qs = (ex.understanding?.questions || []).map(x => x.q), q = +p.q; if (!qs.includes(q)) throw notFound('no such question');
+    await store.patch(T(who.tid, 'exams', p.eid), { currentQ: q });
+    await keepAheadQ(who.tid, p.eid, q);
+    const next = qs[qs.indexOf(q) + 1], docs = await store.list(T(who.tid, 'exams', p.eid, 'survey'));
+    if (next != null && !docs.some(d => d.q === next)) await jobs.ensure(who.tid, 'survey', { eid: p.eid, lane: 'low', args: { questions: [next] } });   // while she works on this one
+    return { q, next: next ?? null, card: await card(store, (...s) => T(who.tid, ...s), p.eid, q) };
+  });
+  r.get('/api/v1/exams/{eid}/questions/{q}/answers', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid), q = +p.q;
+    const papers = (await store.list(T(who.tid, 'exams', p.eid, 'papers'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const inLine = new Set(qLine(papers, q).slice(0, ahead).map(s => s.id));
+    return papers.filter(s => !s.map || answered(s, q)).map(s => {
+      const m = s.map?.questions?.find(x => x.q === q), pgs = m?.pages || [], prints = (s.map?.prints || []).filter(x => x.q === q);
+      const state = !s.map ? 'not_mapped' : s.qApproved?.[q] || s.status === 'approved' ? 'approved' : s.qSeen?.[q] || s.seen ? 'opened' : s.results?.[q] ? 'graded' : 'waiting';
+      return { sid: s.id, name: s.name, state, ready: qReady(s, ex, q), inLine: inLine.has(s.id), version: s.results?.[q] ? qVersion(s, q) : null,
+        pct: s.results?.[q] ? G.score(s.results[q]).pct : null, pages: pgs,
+        flags: { rotated: pgs.some(n => s.pages[n - 1]?.rotate), continued: pgs.length > 1 && pgs.some((n, i) => i && n !== pgs[i - 1] + 1) || pgs.length > 1,
+          outOfOrder: pgs.some((n, i) => i && n < pgs[i - 1]), twoAnswers: prints.some(x => x.flags?.includes('two_answers')), crossed: prints.some(x => x.flags?.includes('crossed')) },
+        paper: `#paper/${p.eid}/${s.id}` };
+    });
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/open', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid), s0 = await paper(who.tid, p.eid, p.sid), q = +p.q;
+    const s = s0.qSeen?.[q] ? s0 : await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => ({ qSeen: { ...(x.qSeen || {}), [q]: Date.now() } }));
+    await keepAheadQ(who.tid, p.eid, q);
+    if (s.results?.[q] && qVersion(s, q) < (ex.rubricVersion || 0)) await checkOpened(who.tid, p.eid);
+    return withGrade(s, ex);
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/approve', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid), q = +p.q, s0 = await paper(who.tid, p.eid, p.sid), res = s0.results?.[q];
+    if (!res) throw new HttpError(409, 'not_graded', 'this question is not graded yet');
+    if (G.noReason(res).length) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+      const qApproved = { ...(x.qApproved || {}), [q]: { at: Date.now(), pct: G.score(x.results[q]).pct } }, qSeen = { ...(x.qSeen || {}), [q]: x.qSeen?.[q] || Date.now() };
+      const all = mapped(x).length > 0 && mapped(x).every(k => qApproved[k]);
+      // the last question approved: the paper is approved with the grade it has now (approving changes no grade)
+      return { qApproved, qSeen, ...(all && x.status !== 'approved' && allGradedS(x) && !G.grade(x.results, x, ex).ask ? { status: 'approved', approvedGrade: G.grade(x.results, x, ex).round, approvedAt: Date.now() } : {}) };
+    });
+    await keepAheadQ(who.tid, p.eid, q);
+    return withGrade(s, ex);
   });
 
   /* grading runs (jobs) */

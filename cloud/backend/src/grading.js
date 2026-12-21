@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ClaudeError, PRICES } from './claude.js';
 import { bands, wholePage } from './images.js';
+import { surveyMapPrompt } from './prompts.js';
 
 const require = createRequire(import.meta.url);
 const G = require('../../shared/grader.cjs');
@@ -70,24 +71,39 @@ export async function understand(sp, job, ctx) {
   return { questions: u.questions.length };
 }
 
-/* ------------------------------------------------------------ 2. one paper: which question is on which page */
+/* ------------------------------------------------------------ 2. one paper: which question is on which page
+ * The same call returns the class-survey fingerprints of every part (PLAN.md §10): no second call with images. */
 async function mapPaper(sp, ex, stu, signal) {
-  const out = { pages: [], questions: [], notes: '' };
-  const n = MAX_IMAGES;
+  const out = { pages: [], questions: [], notes: '', prints: [] };
+  const n = MAX_IMAGES, questions = ex.understanding?.questions || [];
   for (let s = 0; s < stu.pages.length; s += n) {
     const nums = stu.pages.slice(s, s + n).map((_, i) => s + i + 1);
-    const imgs = [];
-    for (const p of nums) imgs.push(await sp.images.render(await sp.page(stu, p), wholePage(await sp.page(stu, p), G.fitClaude)));
+    const imgs = [], views = [];
+    for (const p of nums) { const pg = await sp.page(stu, p), v = { ...wholePage(pg, G.fitClaude), page: p }; views.push(v); imgs.push(await sp.images.render(pg, v)); }
     const part = stu.pages.length > n ? `\nNOTE: this paper has ${stu.pages.length} pages and you see only pages ${nums[0]} to ${nums.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
-    const m = await sp.ask('map', G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [] }) + part, imgs, signal, ex.id);
+    const m = await sp.ask('map', surveyMapPrompt(G.mapPrompt({ pages: nums, questions }) + part, { questions }), imgs, signal, ex.id);
     out.pages.push(...(m.pages || []));
     for (const q of m.questions || []) {
       const have = out.questions.find(x => x.q === q.q);
       if (have) have.pages.push(...q.pages.filter(p => !have.pages.includes(p))); else out.questions.push({ q: q.q, pages: [...q.pages] });
     }
     if (m.notes) out.notes += (out.notes ? ' ' : '') + m.notes;
+    for (const pr of Array.isArray(m.prints) ? m.prints : []) {         // positions: pixels of the whole-page image → page units
+      const v = views[Math.max(0, Math.min(views.length - 1, (+pr.img || 1) - 1))];
+      const box = Array.isArray(pr.box) && pr.box.length === 4 ? [pr.box[0] / v.w * 1000, v.y0 + pr.box[1] / v.h * (v.y1 - v.y0), pr.box[2] / v.w * 1000, v.y0 + pr.box[3] / v.h * (v.y1 - v.y0)].map(Math.round) : null;
+      out.prints.push({ q: +pr.q, part: String(pr.part || ''), answer: String(pr.answer || '').slice(0, 120), sure: ['high', 'medium', 'low'].includes(pr.sure) ? pr.sure : 'low',
+        method: String(pr.method || '').slice(0, 60), flags: (Array.isArray(pr.flags) ? pr.flags : []).map(String).slice(0, 5), page: v.page, box });
+    }
   }
   return out;
+}
+/** the map (and fingerprints) of a paper, made once */
+export async function ensureMap(sp, ex, stu, ctx) {
+  if (stu.map) return stu;
+  await ctx.progress({ now: `${stu.name}: מזהה איזו שאלה בכל דף` });
+  const map = await mapPaper(sp, ex, stu, ctx.signal);
+  const pages = stu.pages.map((p, i) => { const r = map.pages.find(x => x.page === i + 1)?.rotate || 0; return r ? { ...p, rotate: ((p.rotate || 0) + r) % 360 } : p; });
+  return sp.store.patch(sp.T('exams', ex.id, 'papers', stu.id), { map, pages });
 }
 
 /* the images for a question: each page in a top and a bottom band, exactly as Claude will see them */
@@ -100,41 +116,44 @@ export async function viewsFor(sp, stu, pgs) {
 }
 export const pageH = pg => pg ? 1000 * pg.height / pg.width : null;
 
-/* ------------------------------------------------------------ 3. grade one paper, question by question */
+/* ------------------------------------------------------------ 3. grade one question of one paper */
+export async function gradeQuestion(sp, ex, stu, q, ctx, ctxData) {
+  const P = sp.T('exams', ex.id, 'papers', stu.id);
+  const { rubric, rules, sessionRules } = ctxData || await gradingData(sp, ex);
+  const rub = G.rubricSection(rubric, q.q);
+  if (!rub.section) return { stu, skipped: true };
+  const version = ex.rubricVersion || 0;                         // this question is graded against this version
+  const pgs = q.pages.filter(p => stu.pages[p - 1]);
+  const { used, imgs } = await viewsFor(sp, stu, pgs);
+  const res = await sp.ask('grade', G.prompt({ q: q.q, points: G.grade(stu.results || {}, stu, ex).points(q.q), rules: G.rulesFor(rules, topicOf(ex, q.q)), rubric: rub, views: used,
+    studentLabel: 'תלמיד/ה', sessionRules, herWay: '', examNotes: examNotes(ex), statement: statementOf(ex, q.q) }), imgs, ctx.signal, ex.id);
+  if (!Array.isArray(res.parts)) throw new ClaudeError('invalid_json', 'no parts in the answer');
+  G.toPage(res, used, pgs);
+  // (the artifact also snaps each box to the line of ink here, G.snapAll: on the server that needs the image library)
+  res.q = q.q; res.firstPage = pgs[0];
+  res.pending = (res.pending || []).map(d => { const c = { ...d }; delete c.chosen; delete c.by; return c; });
+  G.tidy(res, n => pageH(stu.pages[n - 1]));
+  stu = await sp.store.patch(P, x => ({ results: { ...(x.results || {}), [q.q]: res }, qv: { ...(x.qv || {}), [q.q]: version } }));   // saved at once
+  return { stu };
+}
+export const gradingData = async (sp, ex) => ({ rubric: (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '', rules: await sp.rules(), sessionRules: await sp.sessionRules() });
+/** a paper is graded when every question found on it is */
+export const allGraded = s => !!s.map && (s.map.questions || []).filter(q => q.pages?.length).every(q => s.results?.[q.q] || (s.skipped || []).includes(q.q));
+
+/* ------------------------------------------------------------ 4. grade one paper, question by question */
 export async function gradePaper(sp, ex, stu, ctx) {
   const P = sp.T('exams', ex.id, 'papers', stu.id);
-  const rubric = (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '';
-  const rules = await sp.rules(), sessionRules = await sp.sessionRules();
+  const data = await gradingData(sp, ex);
   await sp.store.patch(P, { status: 'running', error: '', rubricVersion: ex.rubricVersion || 0 });   // graded against this version of the rubric
-  let map = stu.map;
-  if (!map) {
-    await ctx.progress({ now: `${stu.name}: מזהה איזו שאלה בכל דף` });
-    map = await mapPaper(sp, ex, stu, ctx.signal);
-    const pages = stu.pages.map((p, i) => { const r = map.pages.find(x => x.page === i + 1)?.rotate || 0; return r ? { ...p, rotate: ((p.rotate || 0) + r) % 360 } : p; });
-    stu = await sp.store.patch(P, { map, pages });
-  }
-  const results = { ...(stu.results || {}) }, skipped = [];
-  const gp = G.grade(stu.results || {}, stu, ex);
-  const qs = (map.questions || []).filter(q => q.pages?.length);
+  stu = await ensureMap(sp, ex, stu, ctx);
+  const skipped = [];
+  const qs = (stu.map.questions || []).filter(q => q.pages?.length);
   for (const [k, q] of qs.entries()) {
-    if (results[q.q]) continue;                                  // graded before the job stopped: never twice
+    if (stu.results?.[q.q]) continue;                            // graded before the job stopped (or by question): never twice
     if (await ctx.cancelled()) throw new ClaudeError('cancelled');
-    const rub = G.rubricSection(rubric, q.q);
-    if (!rub.section) { skipped.push(q.q); continue; }
     await ctx.progress({ now: `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length})` });
-    const pgs = q.pages.filter(p => stu.pages[p - 1]);
-    const { used, imgs } = await viewsFor(sp, stu, pgs);
-    const res = await sp.ask('grade', G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(rules, topicOf(ex, q.q)), rubric: rub, views: used,
-      studentLabel: 'תלמיד/ה', sessionRules, herWay: '', examNotes: examNotes(ex), statement: statementOf(ex, q.q) }), imgs, ctx.signal, ex.id);
-    if (!Array.isArray(res.parts)) throw new ClaudeError('invalid_json', 'no parts in the answer');
-    G.toPage(res, used, pgs);
-    // (the artifact also snaps each box to the line of ink here, G.snapAll: on the server that needs the image library)
-    res.q = q.q; res.firstPage = pgs[0];
-    res.pending = (res.pending || []).map(d => { const c = { ...d }; delete c.chosen; delete c.by; return c; });
-    const heights = {}; for (const p of pgs) heights[p] = pageH(stu.pages[p - 1]);
-    G.tidy(res, n => heights[n] ?? pageH(stu.pages[n - 1]));
-    results[q.q] = res;
-    await sp.store.patch(P, { results });                        // saved at once: a stop here loses nothing
+    const r = await gradeQuestion(sp, ex, stu, q, ctx, data);
+    stu = r.stu; if (r.skipped) skipped.push(q.q);
   }
   return sp.store.patch(P, { status: 'review', gradedAt: Date.now(), skipped });
 }

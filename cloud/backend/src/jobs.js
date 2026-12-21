@@ -31,7 +31,8 @@ export class Jobs {
   }
   /** add it unless the same job is already waiting to start (a running one looks again before it ends) */
   async ensure(tid, kind, opts = {}) {
-    const same = await this.list(j => j.tid === tid && j.kind === kind && j.eid === (opts.eid ?? null) && (j.status === 'queued' || j.status === 'waiting'));
+    const args = JSON.stringify(opts.args || {});
+    const same = await this.list(j => j.tid === tid && j.kind === kind && j.eid === (opts.eid ?? null) && JSON.stringify(j.args || {}) === args && (j.status === 'queued' || j.status === 'waiting'));
     return same[0] || this.add(tid, kind, opts);
   }
   async get(id) { return this.store.get(J(id)); }
