@@ -248,7 +248,7 @@ async function vPaper(eid, sid, mode) {
       const first = qLineOf(fresh, q).find(s => !qFin(s, q));
       if (first) { const t = `${said ? said + ' ' : ''}✓ סיימת את שאלה ${byQ} אצל כל הכיתה. ממשיכים לשאלה ${q}.`; toast(t); try { sessionStorage.setItem('bodeket-qnote', t); } catch (e) { /* private mode */ } return go(`paper-${eid}-${first.id}-q${q}`); }
     }
-    toast(`${said ? said + ' ' : ''}✓ סיימת את כל השאלות אצל כל הכיתה.`); go('exam-' + eid);
+    toast(`${said ? said + ' ' : ''}✓ סיימת את כל השאלות אצל כל הכיתה.`); confetti(110); go('exam-' + eid);
   }
   function drawBar() {
     const g = gradeNow(), qs = qList();
@@ -769,6 +769,7 @@ async function vPaper(eid, sid, mode) {
     stu.status = 'approved'; await flush(); stu.approvedGrade = gradeNow().round ?? null; await patch(sp, { approvedAt: Date.now(), approvedGrade: stu.approvedGrade });
     keepAhead(eid).catch(soft());
     if (inQ) {                                                        // by question: on to the next answer to this question
+      confetti(40);                                                   // as when approving a whole paper (her wish)
       return qMoveOn('המבחן אושר ✓');
     }
     const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));

@@ -169,6 +169,7 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
     const h0 = await p.evaluate(() => location.hash);
     await p.click('#qDoneBtn'); await p.waitForFunction(h => location.hash !== h, h0, { timeout: 15000 }); await W(800);
     ok(await p.evaluate(k => window.__store.get(k).status === 'approved', inLast[0].k), 'the paper is approved');
+    ok(await p.evaluate(() => !!document.querySelector('.confetti, .cf, canvas.conf') || !!window.__confetti), 'with confetti');
     if (inLast.length > 1) {
       ok(await p.evaluate(() => location.hash) === `#paper-${eid2}-${inLast[1].id}-q${qLast}`, 'on to the next answer to the question');
       // the rest of this question in the class, then the next question
