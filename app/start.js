@@ -1,7 +1,7 @@
 /* בודקת: routing, problem reports, light/dark, update notices and the start. Loaded last: it names every screen. */
 'use strict';
 /* ------------------------------------------------------------ routing */
-const views = { exams: vExams, new: vNew, setup: vSetup, exam: vExam, paper: vPaper, table: vTable, rules: vRules, students: vStudents, student: vStudent };
+const views = { exams: vExams, new: vNew, setup: vSetup, exam: vExam, paper: vPaper, table: vTable, rules: vRules, students: vStudents, student: vStudent, usage: vUsage };
 // what each screen must undo when she leaves it; kept as a list, so a screen that loaded late cannot drop another's
 const leaves = [];
 const onLeave = f => leaves.push(f);
@@ -83,7 +83,9 @@ async function report() {
       let asset = null;
       if (shot && withShot.checked && A.assets) asset = (await A.assets.upload(shot)).id;
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      await A.db.doc('reports/' + id).set({ at: Date.now(), text: t.slice(0, 5000), where, shot: asset, errors: errs, by: A.uid || null,
+      // how much Claude worked in the last 7 days, per job and model: counts only, no names or exams
+      const use = await usageDays(7).then(d => ({ jobs: sumUse(d, 'jobs'), tiers: sumUse(d, 'tiers') })).catch(() => null);
+      await A.db.doc('reports/' + id).set({ use, at: Date.now(), text: t.slice(0, 5000), where, shot: asset, errors: errs, by: A.uid || null,
         screen: `${innerWidth}×${innerHeight}`, theme: document.documentElement.dataset.mytheme || '', agent: navigator.userAgent.slice(0, 200), status: 'new' });
       dlg.close(); toast('✓ תודה! הדיווח נשמר.');
     } catch (e) {

@@ -32,10 +32,10 @@ async function vExams() {
       h('a', { class: 'btn', href: '#new' }, '+ מבחן חדש')),
     cards.length ? h('div', { class: 'cards' }, cards)
       : h('div', { class: 'box', style: 'text-align:center' }, emptyArt(), h('h2', {}, 'עוד אין כאן מבחנים'), h('p', { class: 'lead' }, 'מתחילים ב„מבחן חדש”: מעלים את המחוון, Claude קורא אותו ומסביר איך הבין, ואחר כך מעלים את המבחנים הסרוקים.')),
-    binBox, h('p', { class: 'small', id: 'usage' }));
+    binBox, h('p', { class: 'small' }, h('span', { id: 'store' }), h('a', { href: '#usage', class: 'mutelnk' }, 'כמה עבד Claude')));
   newsCard(exams, counts);
   oldMathRules();
-  if (A.assets) A.assets.list().then(r => { const mb = (r?.usage?.bytes ?? r?.usage?.usedBytes); if (mb != null && $('usage')) $('usage').textContent = `נפח תמונות שמור: ${Math.round(mb / 1048576)} MB`; }).catch(soft());
+  if (A.assets) A.assets.list().then(r => { const mb = (r?.usage?.bytes ?? r?.usage?.usedBytes); if (mb != null && $('store')) $('store').textContent = `נפח תמונות שמור: ${Math.round(mb / 1048576)} MB · `; }).catch(soft());
 }
 
 /* What changed in the update of 20.12, said once on the home screen: the new rules on the page, and the papers she
@@ -125,7 +125,7 @@ function vNew() {
         else if (/pdf/i.test(examFile.type) || /\.pdf$/i.test(examFile.name)) await G.pdfEach(examFile, async c => { if (imgs.length < maxImages()) imgs.push(await G.claudeJpeg(c)); });
         else imgs.push(await G.claudeJpeg(await G.imagePage(examFile)));
       }
-      const u = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText, examImages: imgs.length }), imgs, undefined, n => say(`עברו ${secs(n)}`));
+      const u = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText, examImages: imgs.length }), imgs, undefined, n => say(`עברו ${secs(n)}`), { job: 'understand', eid: null });
       const id = newId();
       await put(path('exams', id, 'files', 'rubric'), { text: text.slice(0, 240000) });
       A.lastUnits = units.value; put(path('settings', 'units'), { last: units.value }).catch(soft());
@@ -208,7 +208,7 @@ async function vSetup(eid) {
     try {
       const text = /\.docx$/i.test(f.name) ? await G.docxText(f) : await f.text();
       if (text.length < 200) throw { mine: 'לא מצאתי טקסט בקובץ. האם זה המחוון?' };
-      const nu = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText: '', examImages: 0 }), [], undefined, n => say(`עברו ${secs(n)}`));
+      const nu = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText: '', examImages: 0 }), [], undefined, n => say(`עברו ${secs(n)}`), { job: 'understand', eid });
       await put(path('exams', eid, 'files', 'rubric'), { text: text.slice(0, 240000) });
       const keep = (ex.setupNotes || []).filter(t => t.startsWith('תיקון של המורה להבנת המחוון: '));   // her corrections stay; she sees them and can delete them
       await patch(path('exams', eid), { understanding: nu, status: 'setup', setupNotes: keep, rubricName: f.name, rubricAt: Date.now() });

@@ -73,6 +73,13 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
   st = await stu();
   ok(st.find(s => s.id === fid).status === 'review', 'try again: the paper was checked right away (' + st.find(s => s.id === fid).status + ')');
 
+  // how much Claude worked: every call counted, grading on the strongest model
+  const tiers = await p.evaluate(() => window.__calls.filter(c => c.kind === 'grade' || c.kind === 'map').map(c => c.tier));
+  ok(tiers.length && tiers.every(t => t === 'complex'), 'grading calls ask the strongest model ' + JSON.stringify([...new Set(tiers)]));
+  await p.evaluate(() => { location.hash = '#usage'; }); await p.waitForSelector('.usetab'); await W(300);
+  const use = await p.$$eval('.usetab tbody tr', rs => rs.map(r => r.textContent));
+  ok(use.some(t => t.includes('בדיקת שאלה')) && use.some(t => t.includes('החזק')), 'usage screen: per job and per model ' + JSON.stringify(use.slice(0, 3)));
+  if (process.env.SHOTS) { await p.setViewportSize({ width: 1200, height: 900 }); await W(200); await p.screenshot({ path: process.env.SHOTS + 'usage.png', fullPage: true }); }
   ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
   await b.close();
   console.log(bad ? `${bad} failed` : 'no problems found'); process.exit(bad ? 1 : 0);

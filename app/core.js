@@ -144,15 +144,61 @@ const ERR = {
   prompt_too_large: 'הבקשה גדולה מדי בשביל Claude. אולי המחוון ארוך מאוד?',
 };
 const errText = e => ERR[e?.code] || `משהו השתבש בחיבור ל־Claude. אפשר לנסות שוב. (פרטים: ${[e?.code, e?.reason, e?.message].filter(Boolean).join(' · ').slice(0, 160) || 'אין'})`;
-async function ask(prompt, images, signal, onTick) {
+/* Which model does which job. Everything that reads the students' work or decides points stays on the strongest
+ * model; what writes a summary or suggests rules for her goes on the everyday one, which is faster and uses less
+ * of her Claude plan. */
+const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
+  understand: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default' };
+const JOB_NAME = { grade: 'בדיקת שאלה', map: 'מציאת השאלות בדפים', fix: 'תיקון במחוון', compare: 'השוואה בין מבחנים',
+  reread: 'מבט שני', feedback: 'משהו לא נכון', understand: 'קריאת המחוון', path: 'דרך הפתרון', rules: 'הצעת כללים',
+  summary: 'סיכום מבחן', student: 'סיכום תלמיד', other: 'אחר' };
+async function ask(prompt, images, signal, onTick, use = {}) {
   if (!A.sample) throw { code: 'no_sample' };
-  const opts = { modelTier: 'complex', cache: false, signal };
+  const job = use.job || 'other', tier = TIER[job] || 'complex';
+  const opts = { modelTier: tier, cache: false, signal };
   if (images?.length) opts.images = images;
   const t0 = Date.now(), iv = onTick ? setInterval(() => onTick(Math.round((Date.now() - t0) / 1000)), 1000) : null;
-  let v;
-  try { v = await A.sample.json(prompt, opts); } finally { clearInterval(iv); }
+  let v, err = null;
+  try { v = await A.sample.json(prompt, opts); }
+  catch (e) { err = e; throw e; }
+  finally { clearInterval(iv); countUse({ job, tier, eid: use.eid, prompt, images: images?.length || 0, out: err ? (err.text || '') : v, ms: Date.now() - t0, err }); }
   if (!v || typeof v !== 'object') throw { code: 'invalid_json' };
   return v;
+}
+/* ------------------------------------------------------------ how much Claude was used
+ * Claude does not tell the page how many tokens a call took, so these are estimates from what the page sent and
+ * got back: about 3 characters a token for the request, 2.5 for the answer (much of it Hebrew), and about 1,600
+ * tokens an image (the platform sends each at about 1.2 megapixels). Thinking Claude does before it answers is
+ * not counted: it uses her plan too, so the real use is higher. Totals per day, per job and per exam, in her
+ * private space (usage/<day>). */
+const IMG_TOK = 1600;
+const estIn = (chars, images) => Math.ceil(chars / 3) + images * IMG_TOK;
+const estOut = chars => Math.ceil(chars / 2.5);
+let useQ = Promise.resolve();
+function countUse({ job, tier, eid, prompt, images, out, ms, err }) {
+  if (err?.code === 'no_sample' || !A.db || !A.root) return;
+  const outChars = typeof out === 'string' ? out.length : JSON.stringify(out ?? '').length;
+  const add = (o, k) => { const x = o[k] = o[k] || { n: 0, fail: 0, inTok: 0, outTok: 0, images: 0, ms: 0 };
+    x.n++; if (err) x.fail++; x.inTok += estIn(String(prompt).length, images); x.outTok += estOut(outChars); x.images += images; x.ms += ms; return x; };
+  const day = new Date().toLocaleDateString('sv'), p = path('usage', day);
+  useQ = useQ.then(async () => {
+    const d = (await getDoc(p)) || { day, jobs: {}, exams: {}, tiers: {} };
+    delete d.id;
+    add(d.jobs, job); add(d.tiers, tier); if (eid) add(d.exams, eid);
+    await A.db.doc(p).set(d);
+  }).catch(e => console.error('usage', e));
+}
+async function usageDays(n) {
+  const from = new Date(Date.now() - (n - 1) * 864e5).toLocaleDateString('sv');
+  return (await list(path('usage')).catch(() => [])).filter(d => d.day >= from).sort((a, b) => a.day < b.day ? -1 : 1);
+}
+function sumUse(days, key) {
+  const t = {};
+  for (const d of days) for (const [k, x] of Object.entries(d[key] || {})) {
+    const y = t[k] = t[k] || { n: 0, fail: 0, inTok: 0, outTok: 0, images: 0, ms: 0 };
+    for (const f in y) y[f] += +x[f] || 0;
+  }
+  return t;
 }
 const secs = n => n === 1 ? 'שנייה אחת' : n < 60 ? `${n} שניות` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} דקות`;
 const maxImages = () => Math.max(2, A.lim?.images?.maxCount || 20);

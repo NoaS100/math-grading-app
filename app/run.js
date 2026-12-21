@@ -43,7 +43,7 @@ async function mapPaper(stu, pages, ex) {
     const nums = pages.slice(s, s + n).map((_, i) => s + i + 1);
     const imgs = await Promise.all(nums.map(p => G.claudeJpeg(pages[p - 1])));
     const part = pages.length > n ? `\nNOTE: this paper has ${pages.length} pages and you see only pages ${nums[0]} to ${nums.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
-    const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [] }) + part, imgs, R.ctl.signal);
+    const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [] }) + part, imgs, R.ctl.signal, undefined, { job: 'map', eid: ex.id });
     out.pages.push(...(m.pages || []));
     for (const q of m.questions || []) {
       const have = out.questions.find(x => x.q === q.q);
@@ -81,7 +81,7 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     const used = vs.slice(0, maxImages());
     const statement = (ex.understanding?.questions || []).find(x => x.q === q.q)?.statement;
     const res = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
-      n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); });
+      n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); }, { job: 'grade', eid: ex.id });
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
     G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
     res.q = q.q; res.firstPage = pgs[0];
@@ -140,7 +140,7 @@ async function refreshUnseen(eid, text, q) {
       const res = s.results[k]; if (!res?.parts) continue;
       try {
         const o = await ask(G.fixPrompt({ q: k, rules: G.rulesFor(A.rules, topicOf(ex, k)), rubric: G.rubricSection(rubric, k), sessionRules: rules, examNotes,
-          statement: (ex.understanding?.questions || []).find(x => x.q === k)?.statement, previous: res, correction: text }), []);
+          statement: (ex.understanding?.questions || []).find(x => x.q === k)?.statement, previous: res, correction: text }), [], undefined, undefined, { job: 'fix', eid });
         if (o?.changed && Array.isArray(o.result?.parts)) {
           const nr = o.result; nr.q = k; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
           G.keepHerDecisions(res, nr); G.syncMarks(nr); G.tidy(nr, pageHeightOf(s));
@@ -359,7 +359,7 @@ async function runCheck(eid, mode, who, auto) {
           const batch = [...label.entries()].slice(b, b + 25);
           const out = await ask(G.comparePrompt({ q, rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), sessionRules: rules, examNotes: notes, statement: statementOf(q), teacher: teacherWords(sts),
             students: batch.map(([l, s]) => ({ label: l, approved: s.status === 'approved', result: G.compact(s.results[q]) })) }), [], R.ctl.signal,
-            n => { R.now = `משווה את שאלה ${q} בין ${have.length} תלמידים (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); });
+            n => { R.now = `משווה את שאלה ${q} בין ${have.length} תלמידים (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); }, { job: 'compare', eid });
           const by = new Map();
           for (const f of out?.findings || []) {
             const s = label.get(String(f.paper || '').trim()); if (!s || !f.what) continue;
@@ -388,7 +388,7 @@ async function runCheck(eid, mode, who, auto) {
           const previous = G.toPixels(res, used);
           const out = await ask(G.rereadPrompt({ q, points: G.grade(s.results, s, ex).points(q), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
             sessionRules: rules, examNotes: notes, statement: statementOf(q), previous, classNotes: classNotes(sts, q, s.id) }), used.map(v => v.blob), R.ctl.signal,
-            n => { R.now = `קורא שוב: ${s.name}, שאלה ${q} (${k + 1} מתוך ${targets.length}) · ${secs(n)}`; R.onNow?.(); });
+            n => { R.now = `קורא שוב: ${s.name}, שאלה ${q} (${k + 1} מתוך ${targets.length}) · ${secs(n)}`; R.onNow?.(); }, { job: 'reread', eid });
           const items = [];
           for (const f of out?.findings || []) {
             if (!f?.what) continue;

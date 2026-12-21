@@ -71,7 +71,7 @@ ALREADY SUGGESTED AND WAITING FOR HER (do not suggest these again, not even rewo
 ${(sg.items || []).map(x => x.text).join('\n') || '(none)'}
 
 SUGGEST RULES FROM HER CORRECTIONS:
-${JSON.stringify(data)}`);
+${JSON.stringify(data)}`, undefined, undefined, undefined, { job: 'rules', eid: null });
   const have = new Set([...(sg.items || []).map(x => x.text), ...mine, ...(sg.dismissed || [])]);
   const add = (out?.rules || []).filter(x => x?.text && !have.has(x.text)).slice(0, 5)
     .map(x => ({ id: newId(), text: String(x.text), why: String(x.why || ''), count: +x.count || 0, from: eids?.length === 1 ? eids[0] : '', at: Date.now() }));
@@ -225,4 +225,37 @@ function emptyArt() {
     + '<path d="M56 60 l10 11 l22 -26" fill="none" stroke="#cf2328" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
     + '<g transform="rotate(38 128 70)"><rect x="122" y="34" width="12" height="54" rx="2" fill="#f2c200"/><polygon points="122,88 134,88 128,102" fill="#f3d7a6"/><polygon points="126,97 130,97 128,102" fill="#2a3550"/><rect x="122" y="30" width="12" height="7" rx="2" fill="#e88fa0"/></g>';
   return svg;
+}
+
+/* ------------------------------------------------------------ how much Claude worked (for the owner of the app)
+ * Estimates: Claude does not tell the page the real numbers (see countUse in core.js). */
+async function vUsage() {
+  const main = VIEW;
+  const [days, exams] = await Promise.all([usageDays(30), list(path('exams')).catch(() => [])]);
+  if (!main.isConnected) return;
+  const k = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
+  const TIER_NAME = { complex: 'החזק (complex)', default: 'הרגיל (default)', quick: 'המהיר (quick)' };
+  const table = (head, rows) => h('div', { class: 'tablewrap' }, h('table', { class: 'usetab' },
+    h('thead', {}, h('tr', {}, head.map(x => h('th', {}, x)))), h('tbody', {}, rows.map(r => h('tr', {}, r.map(x => h('td', {}, x)))))));
+  const row = (name, x) => [name, String(x.n) + (x.fail ? ` (${x.fail} נכשלו)` : ''), String(x.images), k(x.inTok), k(x.outTok), k(x.inTok + x.outTok), x.n ? secs(Math.round(x.ms / x.n / 1000)) : ''];
+  const HEAD = ['', 'בקשות', 'תמונות', 'טוקנים שנשלחו', 'טוקנים שחזרו', 'סה״כ', 'זמן ממוצע'];
+  const byRows = (t, name) => Object.entries(t).sort((a, b) => (b[1].inTok + b[1].outTok) - (a[1].inTok + a[1].outTok)).map(([key, x]) => row(name(key), x));
+  const all = sumUse(days, 'tiers'), tot = Object.values(all).reduce((a, x) => { for (const f in x) a[f] = (a[f] || 0) + x[f]; return a; }, { n: 0, fail: 0, inTok: 0, outTok: 0, images: 0, ms: 0 });
+  const week = sumUse(days.slice(-7), 'tiers'), wk = Object.values(week).reduce((a, x) => a + x.inTok + x.outTok, 0);
+  const papers = Object.fromEntries(await Promise.all(Object.keys(sumUse(days, 'exams')).map(async id => [id, (await list(path('exams', id, 'students')).catch(() => [])).filter(s => s.results).length])));
+  const exRows = Object.entries(sumUse(days, 'exams')).sort((a, b) => (b[1].inTok + b[1].outTok) - (a[1].inTok + a[1].outTok)).map(([id, x]) => {
+    const ex = exams.find(e => e.id === id), n = papers[id] || 0;
+    return [...row(ex?.title || 'מבחן שנמחק', x).slice(0, 6), n ? k(Math.round((x.inTok + x.outTok) / n)) + ` (${n} מבחנים)` : ''];
+  });
+  set(main,
+    h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', 'כמה עבד Claude'),
+    h('h1', {}, 'כמה עבד Claude'),
+    h('p', { class: 'lead' }, `ב־30 הימים האחרונים: ${tot.n} בקשות, בערך ${k(tot.inTok + tot.outTok)} טוקנים. בשבוע האחרון: בערך ${k(wk)}.`),
+    h('p', { class: 'small' }, 'אלה הערכות: Claude לא מוסר לדף כמה טוקנים כל בקשה לקחה. הספירה לפי גודל הבקשה והתשובה, ובערך 1,600 טוקנים לכל תמונה של דף. החשיבה של Claude לפני התשובה לא נספרת, אז השימוש האמיתי גבוה יותר. העבודה נעשית על החשבון של Claude שלך, לפי המגבלות של התוכנית, ולא בתשלום לפי טוקן.'),
+    tot.n ? [
+      h('h2', {}, 'לפי סוג עבודה'), table(HEAD, byRows(sumUse(days, 'jobs'), j => JOB_NAME[j] || j)),
+      h('h2', {}, 'לפי מודל'), table(HEAD, byRows(all, t => TIER_NAME[t] || t)),
+      exRows.length ? [h('h2', {}, 'לפי מבחן'), table([...HEAD.slice(0, 6), 'בממוצע למבחן של תלמיד'], exRows)] : null,
+      h('h2', {}, 'לפי יום'), table(HEAD, days.slice().reverse().map(d => { const t = Object.values(d.tiers || {}).reduce((a, x) => { for (const f in x) a[f] = (a[f] || 0) + x[f]; return a; }, { n: 0, fail: 0, inTok: 0, outTok: 0, images: 0, ms: 0 }); return row(heDate(d.day), t); })),
+    ] : h('div', { class: 'box' }, 'עוד לא נספרה עבודה. הספירה מתחילה מהעדכון הזה.'));
 }

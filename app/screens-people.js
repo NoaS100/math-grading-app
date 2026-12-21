@@ -109,7 +109,7 @@ Write in Hebrew, short and concrete (topic, kind of mistake), and only from the 
 Answer only JSON: {"common": [...], "lessons": [...], "next": [...]}
 
 EXAM SUMMARY DATA:
-${JSON.stringify(data)}`);
+${JSON.stringify(data)}`, undefined, undefined, undefined, { job: 'summary', eid });
         const clean = a => (Array.isArray(a) ? a : []).slice(0, 8);
         ex.insights = { common: clean(out.common).map(c => ({ q: c.q ?? '', part: c.part || '', text: String(c.text || ''), count: +c.count || 0 })).filter(c => c.text),
           lessons: clean(out.lessons).map(String).filter(Boolean), next: clean(out.next).map(String).filter(Boolean), at: Date.now(), n: N };
@@ -433,7 +433,7 @@ Be concrete (topic and kind of mistake). No names. Do not invent anything not in
 Answer only JSON: {"lines": ["..."]}
 
 DATA:
-${JSON.stringify(items)}`);
+${JSON.stringify(items)}`, undefined, undefined, undefined, { job: 'student', eid: null });
       const lines = (out?.lines || []).map(String).filter(Boolean).slice(0, 8);
       await save({ summary: { lines, at: Date.now(), n: items.length } });
     } catch (err) { console.error(err); set(sumBox, h('div', { class: 'msg err' }, errText(err))); return; }

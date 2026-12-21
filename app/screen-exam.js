@@ -303,7 +303,7 @@ function rubricFixes(ex, eid, st, refresh) {
         let o;
         try {
           o = await ask(G.fixPrompt({ q: k, rules: G.rulesFor(A.rules, topicOf(ex, k)), rubric: G.rubricSection(rubric, k), sessionRules: rules, examNotes,
-            statement: (ex.understanding?.questions || []).find(x => x.q === k)?.statement, previous: res, correction: r.text }), []);
+            statement: (ex.understanding?.questions || []).find(x => x.q === k)?.statement, previous: res, correction: r.text }), [], undefined, undefined, { job: 'fix', eid });
         } catch (e) {
           console.error(e); await patch(path('exams', eid), { fixRun: r });
           set(out, h('div', { class: 'msg warn' }, e?.code === 'rate_limited' ? 'הגעת למגבלת השימוש של Claude לעכשיו. מה שתוקן נשמר. אפשר להמשיך מאוחר יותר.' : errText(e),

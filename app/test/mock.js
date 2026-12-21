@@ -31,7 +31,7 @@
   const sample = {
     limits: async () => ({ images: { maxCount: 20 } }),
     json: async (prompt, opts = {}) => {
-      window.__calls.push({ kind: /HER CORRECTION TO THE RUBRIC/.test(prompt) ? 'fix' : /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : /keeps going wrong/.test(prompt) ? 'summary' : /EXAM SUMMARY DATA/.test(prompt) ? 'exam-summary' : /SUGGEST RULES/.test(prompt) ? 'suggest' : 'grade', len: prompt.length, images: opts.images?.length || 0, prompt });
+      window.__calls.push({ kind: /HER CORRECTION TO THE RUBRIC/.test(prompt) ? 'fix' : /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : /keeps going wrong/.test(prompt) ? 'summary' : /EXAM SUMMARY DATA/.test(prompt) ? 'exam-summary' : /SUGGEST RULES/.test(prompt) ? 'suggest' : 'grade', len: prompt.length, images: opts.images?.length || 0, tier: opts.modelTier, prompt });
       await new Promise(r => setTimeout(r, 150));
       if (opts.signal?.aborted) throw { code: 'cancelled' };
       if (window.__rl && window.__calls.length === window.__rl) throw { code: 'rate_limited', reason: 'usage_limit' };

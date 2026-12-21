@@ -633,7 +633,7 @@ async function vPaper(eid, sid) {
     const used = vs.slice(0, maxImages());
     const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
     const parts = res.parts.map(p => ({ part: p.part, read: (p.steps || []).map(s => s.read).filter(Boolean) }));
-    const out = await ask(G.pathPrompt({ q, statement, parts, views: used }), used.map(v => v.blob));
+    const out = await ask(G.pathPrompt({ q, statement, parts, views: used }), used.map(v => v.blob), undefined, undefined, { job: 'path', eid });
     const got = new Map((out?.paths || []).map(x => [String(x.part), String(x.path || '')]));
     if (!got.size) throw { code: 'invalid_json' };
     for (const p of res.parts) if (got.has(String(p.part))) p.path = got.get(String(p.part));
@@ -653,7 +653,7 @@ async function vPaper(eid, sid) {
     const out = await ask(G.feedbackPrompt({ q, points: gradeNow().points(q), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
       sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
       mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
-      decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick);
+      decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick, { job: 'feedback', eid });
     if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
     snapshot(`תשובה של Claude להערה שלך על שאלה ${q}`);
     const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
