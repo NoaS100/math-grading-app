@@ -124,6 +124,7 @@ async function vPaper(eid, sid, mode) {
     await patch(sp, { map: { ...stu.map } });
     if (main.isConnected && stu.map.scoreBox) repaint(qList()[0]?.q);
   })().catch(soft());
+  const qPages = new Set(inQ ? [...((stu.map?.questions || []).find(x => +x.q === byQ)?.pages || []), ...(results[byQ] ? Array.from({ length: pages.length }, (_, i) => i + 1).filter(n => (results[byQ].marks || []).some(m => m.page === n) || (results[byQ].parts || []).some(p => p.page === n) || results[byQ].firstPage === n) : [])] : []);
   const S = { sel: null, adding: false, undo: [], onUndo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {}, whys: new Set(), findSaved: JSON.stringify(stu.findings || []) };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
@@ -210,34 +211,44 @@ async function vPaper(eid, sid, mode) {
       why.length ? h('span', { class: 'small' }, why.join(' · ')) : null);
   }
   /* the by-question part of the bar: where she is in the line, "done with this question here", and the way out */
-  function qBar() {
-    const done = !!stu.qDone?.[byQ], left = qList().filter(r => r.q !== byQ && !stu.qDone?.[r.q] && !(G.grade(results, stu, ex).extra || []).includes(r.q));
-    const last = !done && !left.length && stu.status !== 'approved';
+  function qBar(open, g) {
+    const extra = g.extra || [], done = qFin(stu, byQ);
+    const left = qList().filter(r => r.q !== byQ && !qFin(stu, r.q) && !extra.includes(r.q));
+    const last = !done && !left.length && stu.status !== 'approved';          // the last question of this paper that waits for her
     const r = results[byQ], openQ = (r?.pending || []).filter(d => d.chosen == null).length + (stu.findings || []).filter(f => f.state === 'open' && +f.q === byQ).length
       + unclearMarks().filter(u => +u.key.split(':')[0] === byQ).length + noReasonList().filter(x => x.r.q === byQ).length;
+    const canApprove = last && !open && !g.ask && g.round != null;           // nothing open anywhere in the paper: done and approved in one go
     return h('div', { class: 'qmode' },
       h('b', {}, `שאלה ${byQ}`), h('span', { class: 'small' }, `תלמיד ${qAt + 1} מתוך ${qLine.length}`),
-      done ? h('span', { class: 'ok small' }, `✓ סיימת את שאלה ${byQ}`)
+      done ? h('span', { class: 'ok small' }, stu.status === 'approved' ? '✓ המבחן אושר' : `✓ סיימת את שאלה ${byQ}`)
         : openQ ? h('button', { class: 'btn', title: 'החלטות, כתב לא ברור והורדות בלי הסבר בשאלה הזו. לחיצה מובילה לבא בתור.', onclick: () => goToOpen(byQ) }, `עוד ${openQ === 1 ? 'דבר אחד' : openQ + ' דברים'} בשאלה ${byQ} לפני שמסיימים ←`)
-        : h('button', { class: 'btn', id: 'qDoneBtn', title: last ? 'זו השאלה האחרונה של המבחן הזה: אחרי הסימון אפשר לאשר את המבחן כולו' : 'נשמר, ועוברים לתלמיד הבא בשאלה הזו', onclick: e => qDone(e.target) },
-          next && !last ? `✓ סיימתי את שאלה ${byQ}, לבא ←` : `✓ סיימתי את שאלה ${byQ}`),
+        : canApprove ? h('button', { class: 'btn', id: 'qDoneBtn', title: 'זו השאלה האחרונה שנשארה במבחן הזה, ואין בו שום דבר פתוח', onclick: e => qDone(e.target, true) }, `✓ סיימתי את שאלה ${byQ} ואישור המבחן`)
+        : h('button', { class: 'btn', id: 'qDoneBtn', title: 'נשמר, ועוברים לתלמיד הבא בשאלה הזו', onclick: e => qDone(e.target) }, `✓ סיימתי את שאלה ${byQ}, לבא ←`),
+      last && !openQ ? h('span', { class: 'small qlast' }, canApprove ? 'זו השאלה האחרונה במבחן הזה: אפשר לאשר אותו.'
+        : g.ask ? 'זו השאלה האחרונה במבחן הזה. לפני האישור: לבחור איך מחושב הציון.' : 'זו השאלה האחרונה במבחן הזה. לפני האישור נשארו דברים פתוחים בשאלות אחרות (הכפתור האדום).') : null,
       h('a', { class: 'lnk small', href: `#paper-${eid}-${sid}`, title: 'המבחן הזה כרגיל, והקודם והבא לפי הרשימה של המבחן' }, 'יציאה מהמעבר לפי שאלה'));
   }
-  async function qDone(btn) {
+  async function qDone(btn, andApprove) {
     btn.disabled = true;
     await flush();                                                    // her edits first
     stu.qDone = { ...(stu.qDone || {}), [byQ]: Date.now() };
     await patch(sp, { qDone: stu.qDone });
-    const extra = G.grade(results, stu, ex).extra || [];
-    const all_ = qList().every(r => stu.qDone[r.q] || extra.includes(r.q));
-    if (all_ && stu.status !== 'approved') {                          // every question of this paper: the whole paper, approved as always
-      drawBar(); toast(`✓ כל השאלות של ${stu.name} נבדקו. אפשר לאשר את המבחן למעלה, או לעבור לבא.`);
-      return;
-    }
+    if (andApprove) return approve();                                 // the usual approval, and on to the next answer
     toast(`✓ שאלה ${byQ} של ${stu.name}`);
-    const nx = qLine.slice(qAt + 1).find(s => !s.qDone?.[byQ]) || qLine.find(s => s.id !== sid && !s.qDone?.[byQ]);
-    if (nx) go(`paper-${eid}-${nx.id}-q${byQ}`);
-    else { toast(`✓ סיימת את שאלה ${byQ} אצל כל הכיתה`); go('exam-' + eid); }
+    return qMoveOn();
+  }
+  /* the next answer to this question; when the class is done with it, the first answer of the next question (her wish) */
+  async function qMoveOn(said) {
+    const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const line = qLineOf(fresh, byQ), at2 = line.findIndex(s => s.id === sid);
+    const nx = line.slice(at2 + 1).find(s => !qFin(s, byQ)) || line.find(s => s.id !== sid && !qFin(s, byQ));
+    if (nx) { if (said) toast(said + ` עוברים ל${nx.name}, שאלה ${byQ}.`); return go(`paper-${eid}-${nx.id}-q${byQ}`); }
+    const qs = qsOfExam(fresh), after = [...qs.filter(q => q > byQ), ...qs.filter(q => q < byQ)];
+    for (const q of after) {
+      const first = qLineOf(fresh, q).find(s => !qFin(s, q));
+      if (first) { const t = `${said ? said + ' ' : ''}✓ סיימת את שאלה ${byQ} אצל כל הכיתה. ממשיכים לשאלה ${q}.`; toast(t); try { sessionStorage.setItem('bodeket-qnote', t); } catch (e) { /* private mode */ } return go(`paper-${eid}-${first.id}-q${q}`); }
+    }
+    toast(`${said ? said + ' ' : ''}✓ סיימת את כל השאלות אצל כל הכיתה.`); go('exam-' + eid);
   }
   function drawBar() {
     const g = gradeNow(), qs = qList();
@@ -255,7 +266,7 @@ async function vPaper(eid, sid, mode) {
         prev ? h('a', { class: 'btn sec mini', href: hrefOf(prev), title: 'הקודם: ' + prev.name, 'aria-label': 'המבחן הקודם' }, '→') : null,
         h('b', { class: 'rvname' }, stu.name),
         next ? h('a', { class: 'btn sec mini', href: hrefOf(next), title: 'הבא: ' + next.name, 'aria-label': 'המבחן הבא' }, '←') : null),
-      inQ ? qBar() : null,
+      inQ ? qBar(open, g) : null,
       h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
       h('div', { class: 'qchips' }, qs.map(r => h('button', { class: 'qchip', title: 'לעמוד של השאלה', onclick: () => pgRows[r.firstPage - 1]?.scrollIntoView({ behavior: 'smooth' }) },
         'שאלה ' + r.q, h('b', { class: 'ltr' }, fmt(G.score(r).pct) + '%')))),
@@ -270,7 +281,7 @@ async function vPaper(eid, sid, mode) {
           found === 1 ? 'הצעה אחת מהבדיקה החוזרת ←' : `${found} הצעות מהבדיקה החוזרת ←`) : null,
         approved && stu.approvedGrade != null && g.round !== stu.approvedGrade ? h('button', { class: 'btn', onclick: async () => { stu.approvedGrade = g.round; await patch(sp, { approvedGrade: g.round, approvedAt: Date.now() }); toast(`✓ אושר שוב, עם הציון ${g.round}`); drawBar(); } }, `לאשר שוב עם ${g.round}`) : null,
         approved ? h('button', { class: 'btn sec', onclick: async () => { stu.status = 'review'; await flush(); drawBar(); } }, 'ביטול האישור')
-          : h('button', { class: inQ && !qList().every(r => r.q === byQ || stu.qDone?.[r.q]) ? 'btn sec' : 'btn', disabled: g.round == null, title: open ? 'לפני האישור: כל ההחלטות הצהובות, וכל מקום שבו הכתב לא ברור. לחיצה מובילה לבא בתור.' : '', onclick: open ? goToOpen : approve }, open ? openText : '✓ אישור המבחן'),
+          : h('button', { class: inQ && !qFin(stu, byQ) ? 'btn sec' : 'btn', disabled: g.round == null, title: open ? 'לפני האישור: כל ההחלטות הצהובות, וכל מקום שבו הכתב לא ברור. לחיצה מובילה לבא בתור.' : '', onclick: open ? goToOpen : approve }, open ? openText : '✓ אישור המבחן'),
         h('details', { class: 'dl' }, h('summary', { class: 'btn sec' }, 'הורדה'),
           h('div', { class: 'menu' },
             h('button', { class: 'opt', onclick: () => download(false) }, 'המבחן המתוקן (לתלמיד)', h('span', { class: 'small', style: 'display:block' }, 'מה שהתלמיד מקבל: הסימונים, ההסברים והציון')),
@@ -340,6 +351,11 @@ async function vPaper(eid, sid, mode) {
     const pn = h('div', { class: 'ppanel' });
     pgEls.push(el); pnEls.push(pn);
     pgRows.push(h('div', { class: 'prow' }, el, pn));
+    if (inQ && !qPages.has(n)) {                                      // by question: the rest of the paper is there, dimmed, with where it starts (her report)
+      pgRows.at(-1).classList.add('offq');
+      const before = n < Math.min(...qPages), edge = before ? !qPages.has(n + 1) || n + 1 > pages.length ? null : n : qPages.has(n - 1) ? n : null;
+      if (!before && edge) pgRows.at(-1).before(h('div', { class: 'qedge' }, `כאן נגמרת שאלה ${byQ}. מכאן שאר המבחן`));
+    }
   });
   // the page large, to read small handwriting (on the phone): pinch or the buttons, drag to move
   function zoomPage(cv, n) {
@@ -753,9 +769,7 @@ async function vPaper(eid, sid, mode) {
     stu.status = 'approved'; await flush(); stu.approvedGrade = gradeNow().round ?? null; await patch(sp, { approvedAt: Date.now(), approvedGrade: stu.approvedGrade });
     keepAhead(eid).catch(soft());
     if (inQ) {                                                        // by question: on to the next answer to this question
-      const nx = qLine.slice(qAt + 1).find(s => !s.qDone?.[byQ]) || qLine.find(s => s.id !== sid && !s.qDone?.[byQ]);
-      toast(nx ? `המבחן אושר ✓ עוברים ל${nx.name}, שאלה ${byQ}.` : `המבחן אושר ✓ סיימת את שאלה ${byQ} אצל כל הכיתה.`);
-      return go(nx ? `paper-${eid}-${nx.id}-q${byQ}` : 'exam-' + eid);
+      return qMoveOn('המבחן אושר ✓');
     }
     const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
     const at = fresh.findIndex(s => s.id === sid), after = fresh.slice(at + 1).find(s => s.status === 'review'), nx = after || fresh.find(s => s.status === 'review' && s.id !== sid);
@@ -794,6 +808,8 @@ async function vPaper(eid, sid, mode) {
       h('button', { class: 'lnk', onclick: async ev => { u.ok = true; await patch(sp, { updates: stu.updates }); ev.target.closest('p').remove(); } }, 'בסדר')))) : null;
   set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
     notes.length ? h('p', { class: 'small' }, notes.join(' · ')) : null,
+    (() => { let t = null; try { t = sessionStorage.getItem('bodeket-qnote'); sessionStorage.removeItem('bodeket-qnote'); } catch (e) { /* private mode */ }
+      return inQ && t ? h('div', { class: 'msg ok qnote' }, t, ' ', h('button', { class: 'lnk', onclick: e => e.target.closest('.qnote').remove() }, 'סגירה')) : null; })(),
     updBox, bar, trkHost, histBox, h('div', { class: 'rows' }, pgRows),
     h('p', { class: 'small', style: 'margin-top:18px' }, `קיצורים: ${MAC ? 'Delete (⌫)' : 'Delete'} מוחק את הסימון שנבחר, ${KEY}Z מבטל, Esc סוגר.`), dangerZone());
   drawTools(); drawBar();
@@ -833,6 +849,8 @@ async function paperPdf(ex, s) {      // the corrected paper, as the student get
 }
 
 /* by question: the papers where question q was graded, in her order (status review or approved) */
+const qFin = (s, q) => !!s.qDone?.[q] || s.status === 'approved';     // she went over it: by question, or the whole paper approved
+const qsOfExam = sts => [...new Set(sts.flatMap(s => Object.values(s.results || {}).filter(r => r?.parts).map(r => +r.q)))].sort((a, b) => a - b).filter(q => qLineOf(sts, q).length);
 function qLineOf(sts, q) {
   return sts.filter(s => (s.status === 'review' || s.status === 'approved') && s.results?.[q]?.parts).sort((a, b) => (a.order || 0) - (b.order || 0));
 }

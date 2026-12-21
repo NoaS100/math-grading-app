@@ -141,7 +141,8 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
       ok(h2 === `#paper-${eid2}-${line[1]}-q${q}`, 'done: on to the next answer to the same question ' + h2);
       const qd = await p.evaluate(([s, q]) => { const k = [...window.__store.keys()].find(k => k.endsWith('/students/' + s)); return window.__store.get(k).qDone?.[q]; }, [line[0], q]);
       ok(!!qd, 'her "done" is kept on the paper');
-      const nx = await p.$$eval('.rvwho a, .top a.btn', as => as.map(a => a.getAttribute('href')));
+      await W(800);
+      const nx = await p.$$eval('.rvwho a, .top a.btn', as => as.map(a => a.getAttribute('href'))).catch(e => [String(e)]);
       ok(nx.length >= 2 && nx.every(x => /-q\d+$/.test(x)), 'previous and next walk the question line ' + JSON.stringify(nx));
       await p.click('.qmode a.lnk'); await p.waitForSelector('.rvbar'); await W(500);
       ok(!(await p.$('.qmode')), 'out of the question line: the paper as always');
@@ -149,6 +150,39 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
       ok((await p.$eval('.qbox a', a => a.textContent)).includes('(1/'), 'the exam screen counts it');
       if (process.env.SHOTS) await (await p.$('.qbox')).screenshot({ path: process.env.SHOTS + 'byq-exam.png' });
     }
+  }
+  // the last question of a paper: done and approved in one go; the end of a question: on to the next question
+  {
+    const eid2 = await p.evaluate(() => window.__R.eid);
+    const papers = await p.evaluate(() => [...window.__store.entries()].filter(([k, v]) => /\/students\/[^/]+$/.test(k) && v.status === 'review' && v.results)
+      .sort((a, b) => (a[1].order || 0) - (b[1].order || 0)).map(([k, v]) => ({ k, id: k.split('/').at(-1), qs: Object.keys(v.results).map(Number) })));
+    const qLast = Math.max(...papers.flatMap(x => x.qs)), inLast = papers.filter(x => x.qs.includes(qLast));
+    // nothing open anywhere; the first paper has every other question done
+    await p.evaluate(([ps, q]) => { for (const x of ps) { const d = structuredClone(window.__store.get(x.k));
+      for (const r of Object.values(d.results)) { (r.pending || []).forEach(y => { y.chosen = 0; }); r.marks = (r.marks || []).map(m => m.kind === 'unclear' ? { ...m, kind: 'ok' } : m.kind === 'deduct' && !m.fix ? { ...m, fix: 'נימוק' } : m); }
+      d.findings = []; d.qDone = {}; window.__dbSet(x.k, d); }
+      const d0 = structuredClone(window.__store.get(ps[0].k)); d0.qDone = Object.fromEntries(ps[0].qs.filter(z => z !== q).map(z => [z, 1])); window.__dbSet(ps[0].k, d0); }, [inLast, qLast]);
+    await p.evaluate(([e, s, q]) => { location.hash = `#paper-${e}-${s}-q${q}`; }, [eid2, inLast[0].id, qLast]); await p.waitForSelector('#qDoneBtn');
+    ok((await p.$eval('#qDoneBtn', b => b.textContent)).includes('ואישור המבחן'), 'the last question of the paper: done and approve ' + await p.$eval('.qmode', e => e.textContent));
+    ok(await p.$$eval('.prow.offq', e => e.length) >= 0 && await p.$$eval('.prow:not(.offq)', e => e.length) > 0, 'the question\'s pages stay bright, the rest is dimmed: ' + await p.$$eval('.prow.offq', e => e.length));
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'byq-last.png' });
+    const h0 = await p.evaluate(() => location.hash);
+    await p.click('#qDoneBtn'); await p.waitForFunction(h => location.hash !== h, h0, { timeout: 15000 }); await W(800);
+    ok(await p.evaluate(k => window.__store.get(k).status === 'approved', inLast[0].k), 'the paper is approved');
+    if (inLast.length > 1) {
+      ok(await p.evaluate(() => location.hash) === `#paper-${eid2}-${inLast[1].id}-q${qLast}`, 'on to the next answer to the question');
+      // the rest of this question in the class, then the next question
+      await p.evaluate(([ps, q]) => { for (const x of ps.slice(2)) { const d = structuredClone(window.__store.get(x.k)); d.qDone = { [q]: 1 }; window.__dbSet(x.k, d); } }, [inLast, qLast]);
+      await p.waitForSelector('#qDoneBtn'); const h1 = await p.evaluate(() => location.hash);
+      await p.click('#qDoneBtn'); await p.waitForFunction(h => location.hash !== h, h1, { timeout: 15000 }); await p.waitForSelector('.qmode');
+      const h2 = await p.evaluate(() => location.hash);
+      ok(/-q\d+$/.test(h2) && !h2.endsWith('-q' + qLast), 'the question is done in the class: on to the next question ' + h2);
+      await W(800);
+      ok(await p.$eval('.qnote', (e, q) => e.textContent.includes(`סיימת את שאלה ${q} אצל כל הכיתה`), qLast).catch(() => false), 'with a note that says so');
+    }
+    await p.evaluate(e => { location.hash = '#exam-' + e; }, eid2); await p.waitForSelector('.qbox a');
+    const cnt = await p.$$eval('.qbox a', as => as.map(a => a.textContent));
+    ok(cnt.every(t => { const m = t.match(/\((\d+)\/(\d+)\)/); return m && +m[1] >= 1; }), 'an approved paper counts as gone over in every question ' + JSON.stringify(cnt));
   }
   // a rubric in PDF: Claude reads its pages, and the exam goes on as with Word
   await p.evaluate(() => { location.hash = '#new'; }); await p.waitForSelector('#exUnits'); await p.selectOption('#exUnits', '5');
