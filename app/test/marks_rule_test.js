@@ -40,8 +40,10 @@ r.parts[0].steps[1].score = 8;
 const nums = G.deductNums(r);
 ok(nums.get(2) === 1 && nums.get(0) === 2 && !nums.has(1), 'numbered top to bottom, a mark at 0 has no number');
 const lines = G.marginLines(r, r.parts[0]);
-ok(lines.length === 1 && !/[①②]|−\d/.test(lines[0]), 'margin: one short line for the part, no list of what each step lost (her wish): ' + JSON.stringify(lines));
-r.parts[0].note = 'חסר נימוק לשני השלבים.'; ok(JSON.stringify(G.marginLines(r, r.parts[0])) === '["חסר נימוק לשני השלבים."]', 'the part\'s note from Claude');
+ok(JSON.stringify(lines) === '["① −2%: סימן","② −3%: חסר נימוק"]', 'margin: one line per number on the page (her wish, 23.12): ' + JSON.stringify(lines));
+r.parts[0].note = 'הדרך נכונה, חסרים נימוקים.'; ok(G.marginLines(r, r.parts[0])[0] === 'הדרך נכונה, חסרים נימוקים.' && G.marginLines(r, r.parts[0]).length === 3, 'the part\'s note first, then the numbers');
+r.marks.push({ kind: 'note', part: 'א', page: 1, box: [100, 400, 200, 440], fix: 'g(x)', fixDir: 'ltr', why: 'כתבת f(x) במקום g(x).' });
+ok(G.marginLines(r, r.parts[0]).at(-1) === '③: כתבת f(x) במקום g(x).', 'a note without deduction has its number too: ' + JSON.stringify(G.marginLines(r, r.parts[0])));
 // a part not answered: no empty box on the page (her report), one line in the margin
 r = { q: 1, firstPage: 1, parts: [{ part: 'א', page: 1, y: 300, steps: [{ weight: 30, score: 0, why: 'הסעיף לא נפתר' }] }], marks: [] };
 G.normalize(r);

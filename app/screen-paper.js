@@ -632,7 +632,7 @@ async function vPaper(eid, sid, mode) {
     const ms = rs.flatMap(r => (r.marks || []).map((m, i) => ({ r, m, i, key: `${r.q}:${i}` }))).filter(x => x.m.page === n)
       .sort((a, b) => (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0));
     const numOf = new Map(rs.map(r => [r, G.deductNums(r)]));
-    const label = ({ r, m, i }) => m.kind === 'deduct' ? (+m.amount ? `${G.circled(numOf.get(r)?.get(i) || 0)} −${fmt(m.amount)}%` : 'בחרי סכום') : m.kind === 'ok' ? `✓ ${fmt(G.score(r).parts.find(p => p.part === m.part)?.got ?? m.pct)}%` : m.kind === 'unclear' ? '?' : 'הערה';
+    const label = ({ r, m, i }) => m.kind === 'deduct' ? (+m.amount ? `${G.circled(numOf.get(r)?.get(i) || 0)} −${fmt(m.amount)}%` : 'בחרי סכום') : m.kind === 'ok' ? `✓ ${fmt(G.score(r).parts.find(p => p.part === m.part)?.got ?? m.pct)}%` : m.kind === 'unclear' ? '?' : `${numOf.get(r)?.get(i) ? G.circled(numOf.get(r).get(i)) + ' ' : ''}הערה`;
     for (const x of ms) {
       const on = S.sel === x.key;
       kids.push(h('div', { class: `card k-${x.m.kind}${on ? ' on' : ''}${x.m.auto ? ' auto' : ''}${x.m.kind === 'deduct' && +x.m.amount > 0 && !G.reasonOf(x.r, x.m) ? ' nowhy' : ''}` },

@@ -365,15 +365,15 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
 {
  "q": ${q},
  "found": "short Hebrew: where the question's work is, what was skipped and why",
- "parts": [ {"part":"א(1)", "img":1, "y":310, "missing":false, "note":"Hebrew, for the student, ONE short sentence (up to 15 words) on the whole part",
+ "parts": [ {"part":"א(1)", "img":1, "y":310, "missing":false, "note":"Hebrew, for the student: the part in one sentence, or empty (see HOW THE STUDENT READS THE PAPER)",
     "path":"Hebrew, for the teacher: how the student went about this part, in plain words",
     "steps":[{"name":"short Hebrew name of the rubric step","weight":6,"score":6,
               "read":"what the student wrote for this step, as you read it (math in plain text)",
               "why":"Hebrew, for the student, 1-2 short sentences: what went wrong and how to get it right"}]} ],
  "marks": [
    {"kind":"ok","img":1,"part":"א(1)","pct":15,"box":[x1,y1,x2,y2]},
-   {"kind":"deduct","img":2,"part":"ג","step":0,"amount":6,"box":[x1,y1,x2,y2],"fix":"the correct form","fixDir":"ltr","why":"a few Hebrew words: what these points were taken for"},
-   {"kind":"note","img":2,"part":"ד","box":[x1,y1,x2,y2],"fix":"short Hebrew note","fixDir":"rtl"},
+   {"kind":"deduct","img":2,"part":"ג","step":0,"amount":6,"box":[x1,y1,x2,y2],"fix":"the correct math written beside the frame, or empty","fixDir":"ltr","why":"Hebrew, the margin line for this mark's number"},
+   {"kind":"note","img":2,"part":"ד","box":[x1,y1,x2,y2],"fix":"the correct math, or empty","fixDir":"ltr","why":"Hebrew, the margin line for this mark's number"},
    {"kind":"unclear","img":1,"part":"ב","box":[x1,y1,x2,y2],"fix":"? פוענח כ: …","fixDir":"rtl"} ],
  "pageNotes": [ {"img":1,"y":640,"text":"Hebrew note for the margin that belongs to no step"} ],
  "total": {"img":2,"box":[x1,y1,x2,y2]},
@@ -385,10 +385,29 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
 Rules for the JSON:
 - "parts": one entry per part, in rubric order, with ALL rubric steps of that part (weights exactly as in
   the rubric). "img" and "y" = where that part's work starts (pixels).
-- a part's "note" is what the student reads in the margin beside the part's score (her wish: short and clear,
-  the student also gets the rubric, so no list of what each step lost): one sentence, up to 15 words, on the
-  main thing that went wrong and how to get it right ("שכחת לבדוק את תחום ההגדרה: x = 0 לא בתחום."), or a short
-  warm verdict for a full part ("נכון, יפה מאוד."). A part not answered at all: "הסעיף לא נפתר."
+HOW THE STUDENT READS THE PAPER (the teacher's wish): from the paper alone the student understands what was right,
+what went wrong and how to do it next time, and the page stays clean and readable, with little for the teacher to
+remove. The app draws it like this:
+  * ON THE PAGE: a thin red frame around each error, with a circled number (the app numbers them) and, for a
+    deduction, the amount. Beside the frame only a short correction in math, the "fix": the right value, the
+    right formula, g(x) where the student wrote f(x), the missing dx. NO Hebrew sentences on the page.
+  * IN THE MARGIN, beside each part: its score, then the part's "note", then one line per number, taken from
+    that mark's "why" ("① −5%: …", "② …").
+  So each "deduct" and each "note" mark has a "why": 1-2 short sentences (up to 20 words), addressed to the
+  student, what is wrong at this spot and what is right ("טעות בהצבה: היה צריך לצאת x = 4."). When the way
+  was right up to the mistake, say so in the same line ("עד כאן הדרך נכונה; טעות חישוב בגזירה, הנגזרת
+  היא 2x − 3."). Later lines that follow correctly from the mistake get NO mark of their own: the same line
+  adds "מכאן טעות נגררת, והמשך הדרך נכון." One error, one mark; the "why" of two marks never repeat each other.
+  A "note" mark (no deduction) is for what the student should not do again: a renamed function, a wrong
+  formula with no cost, missing parentheses ("fix": "חובה סוגריים!"), a contradiction ("בקרה: סותר את …"),
+  writing that an examiner may not accept. Not for things that are simply right, and not for small style.
+  A part's "note" is the overview in one sentence, in the margin right under the part's score. With lost points:
+  the main story in a few words ("חסר נימוק לשוויון הזוויות; שאר ההוכחה מלאה."), not a copy of the numbered lines.
+  Full marks: usually empty (""). Praise only where it is earned, a part done fully and especially clearly or a
+  nice way ("כל הכבוד, עבודה מסודרת ויפה.", "דרך יפה."), a few times a paper at most. Never "נכון." alone.
+  A part not answered at all: "הסעיף לא נפתר."
+  Gender-neutral Hebrew (the teacher's rule): past tense or impersonal ("כתבת", "חסר", "יש לבדוק", "כדאי להקפיד"),
+  never "שים לב" or "שימי לב".
 - a step's "why" is for the teacher's screen: 1-2 short sentences, what exactly went wrong and how to get it
   right. A full step: "נכון." Say each thing once.
 - Write for a student of this level (4-5 units): never explain basic arithmetic or algebra (4 − 1 = 3), only
@@ -399,9 +418,9 @@ Rules for the JSON:
 - "ok": one per part that earns marks, box = the line that earns them (its final answer); "pct" = what the
   part earned.
 - "deduct": one per deduction; "step" = index of the step inside its part; "amount" = percent deducted (the
-  step's score already reflects it); "fix" = the correct form, short; "fixDir" "ltr" for math, "rtl" for Hebrew;
-  "why" = a few Hebrew words naming what this deduction is for ("ניסוי וטעייה במקום פתרון", "חסר נימוק"):
-  the margin shows the step's "why" as the explanation, so the mark's "why" must not repeat it. EVERY point a step lost has a "deduct" mark with its "why" (the teacher's rule: no
+  step's score already reflects it);
+  "why" = the margin line for this mark (see HOW THE STUDENT READS THE PAPER). "fix" = math only, short, or empty;
+  "fixDir" "ltr" (only "חובה סוגריים!" may be Hebrew, "rtl"). EVERY point a step lost has a "deduct" mark with its "why" (the teacher's rule: no
   deduction without a mark and a reason). A part not answered at all is the exception: give it "missing": true
   (all its steps score 0) and NO mark of any kind: there is nothing on the page to mark (her report: empty boxes).
   Write math in "fix" in this linear form; the app sets it as in Word: a fraction a/b, with parentheses around
@@ -409,8 +428,8 @@ Rules for the JSON:
   integrals ∫_(0)^(2) f(x)dx. Use − × · ± ≈ ≤ ≥. No Hebrew inside a formula.
 - "pageNotes": only for something that belongs to no part (a note on the whole page). The margin already shows
   every part's "why": never put a part's explanation, score or "סעיף …:" text in "pageNotes" too.
-- "note": an error that costs nothing (notation, carried error, a check that contradicts a given:
-  "בקרה: סותר את …").
+- "note": something that costs nothing but the student must know (see above): its "why" is the margin line,
+  its "fix" the math correction on the page, or empty.
 - "pending" "step" is the index of the step inside its part; "score" is that step's score under the option.
 - Where her rules or the rubric say to ask the teacher (ASK, "לשאול את המורה", or an item still waiting for her
   decision), do not decide: grade by the option the rules lean to, and add a "pending" item with every option.
@@ -860,8 +879,11 @@ G.noReason = function (res) {
   return (res?.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.kind === 'deduct' && +x.m.amount > 0 && !G.reasonOf(res, x.m));
 };
 /* the numbers of a question's deductions, in reading order (page, then top to bottom): ① on the page, ① in the margin */
+/* the numbers on the page: every deduction and every note (her wish: a frame and a number, the margin says what
+ * it is), in reading order. A part not answered has nothing on the page. */
 G.deductNums = function (res) {
-  const ds = (res?.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.kind === 'deduct' && +x.m.amount > 0)
+  const ds = (res?.marks || []).map((m, i) => ({ m, i })).filter(x => ((x.m.kind === 'deduct' && +x.m.amount > 0) || x.m.kind === 'note')
+      && Array.isArray(x.m.box) && (x.m.edited || !G.isMissing(res, { part: x.m.part })))
     .sort((a, b) => (a.m.page || 0) - (b.m.page || 0) || (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0));
   return new Map(ds.map((x, k) => [x.i, k + 1]));
 };
@@ -918,26 +940,46 @@ G.applyDecision = function (res, d) {
  * Returns how many marks were put back. */
 /* the text beside a part in the margin: the steps that lost points, and every step she put a mark on herself
  * (her text there must show, also with no deduction); nothing of that kind → the first explanation, or "נכון." */
+/* Hebrew written beside a frame on the page: only a short one ("חובה סוגריים!"); a longer one is said in the margin */
+G.heb = m => m?.fixDir === 'rtl' && String(m.fix || '').trim() !== '' && !m.edited && G.clean(m.fix).length > 16;
+/* the margin line of one numbered mark: what the student reads beside its number */
+G.markLine = function (res, m) {
+  const t = G.markLine0(res, m);           // the amount is beside the number already: not again in words
+  return t.replace(/[,;]?\s*ו?(?:על כך|לכן|ולכן)\s+(?:יורדים|ירדו|יורד|הורדו)\s+[\d.]+%\.?/g, '.').replace(/\.\s*\./g, '.').replace(/^\.\s*/, '').trim() || t;
+};
+G.markLine0 = function (res, m) {
+  const p = (res.parts || []).find(x => x.part === m.part), st = p?.steps?.[m.step ?? 0];
+  const w = String(m.why || '').trim();
+  if (m.edited && w) return G.clean(w);                                                   // her words, whole
+  const stepWhy = st && String(st.why || '').trim() && !SAYS_RIGHT.test(st.why) && !/^\s*נכון[,.]/.test(st.why) && (+st.score || 0) < (+st.weight || 0) ? st.why : '';
+  if (m.kind === 'note') return G.short(w || (G.heb(m) ? G.clean(m.fix) : '') || stepWhy || 'הערה.', 160);
+  if (w.length >= 30 || !stepWhy) return G.short(w || G.reasonOf(res, m) || 'חסר הסבר.', 160);
+  return G.short(stepWhy, 160);                                                           // papers graded before: the step said it
+};
 G.marginLines = function (res, p) {
-  /* her wish: beside each part only its score (the title) and ONE short note. The student gets the rubric, so no
-   * list of what each step lost. Her own words on a mark come first; then the part's note from Claude; papers
-   * graded before: the first sentence of the explanation of the step that lost the most. */
+  /* her wish (23.12): beside each part its score (the title), one line on the part, then one short line per number
+   * on the page: "① −5%: …" for a deduction, "② …" for a note. Nothing on what was simply right. */
   const rp = (res.parts || []).find(x => x.part === p.part) || p;
   const same = (a, b) => { const n = t => t.replace(/[\s.,:;!?"'״׳()−-]/g, ''); return n(a).includes(n(b)) || n(b).includes(n(a)); };
+  if (G.isMissing(res, p) && !(res.marks || []).some(m => m.part === p.part && m.edited)) return ['הסעיף לא נפתר.'];
+  const nums = G.deductNums(res);
+  const ms = (res.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.part === p.part && nums.has(x.i)).sort((a, b) => nums.get(a.i) - nums.get(b.i));
+  const rows = [];                                                                        // marks with the same line share it
+  for (const { m, i } of ms) {
+    const t = G.markLine(res, m), tag = `${G.circled(nums.get(i))}${m.kind === 'deduct' ? ` −${fmt(m.amount)}%` : ''}`;
+    const r = rows.find(r => same(r.t, t)); if (r) r.tags.push(tag); else rows.push({ t, tags: [tag] });
+  }
   const out = [];
-  const add = (t, hers) => { t = hers ? G.clean(t) : G.short(t); if (t && !out.some(u => same(u, t))) out.push(t); };     // her own words whole
-  for (const m of res.marks || []) if (m.part === p.part && m.edited && m.kind !== 'ok') {     // her words: on the mark, or on its step
-    if (String(m.why || '').trim()) add(m.why, 1); else { const st = (p.steps || [])[m.step ?? 0]; if (st?.why && !SAYS_RIGHT.test(st.why)) add(st.why, 1); }
+  const note = String(rp.note || '').trim();
+  if (note && !rows.some(r => same(r.t, note))) out.push(G.short(note, 160));
+  for (const r of rows) out.push(`${r.tags.join(' ')}: ${r.t}`);
+  // her own words on a mark with no number (a deduction she set to nothing), and a step that lost points with no mark
+  const marked = new Set(ms.map(x => +(x.m.step ?? 0)));
+  for (const m of res.marks || []) if (m.part === p.part && m.edited && m.kind !== 'ok' && !ms.some(x => x.m === m)) {
+    const st = p.steps?.[m.step ?? 0], t = String(m.why || '').trim() || (st?.why && !SAYS_RIGHT.test(st.why) ? st.why : '');
+    if (t && !out.some(u => same(u, t))) out.push(G.clean(t));
   }
-  if (G.isMissing(res, p)) add('הסעיף לא נפתר.');
-  else {
-    if (String(rp.note || '').trim()) add(rp.note);
-    else {
-      const lost = (p.steps || []).map(st => ({ st, d: (+st.weight || 0) - (+st.score || 0) })).filter(x => x.d > 0 && String(x.st.why || '').trim()).sort((a, b) => b.d - a.d);
-      if (lost.length) add(lost[0].st.why);
-      else add((p.steps || []).map(st => st.why).filter(Boolean)[0] || 'נכון.');
-    }
-  }
+  (p.steps || []).forEach((st, j) => { if ((+st.score || 0) < (+st.weight || 0) && !marked.has(j) && String(st.why || '').trim() && !out.some(u => same(u, st.why))) out.push(G.short(st.why, 160)); });
   return out;
 };
 G.keepHerMarks = function (before, after, except) {
@@ -1396,7 +1438,7 @@ G.render = function (page, pageNo, ress, opts = {}) {
 
   for (const { m, key, got, num: num0, res: mres } of all) {
     if (mres && !m.edited && G.isMissing(mres, { part: m.part })) continue;      // nothing on the page to mark (her report)
-    const num = opts.review ? num0 : 0;                                         // the student's copy: the amount only
+    const num = num0;                                                           // the margin speaks by these numbers
     const rs = [];
     if (m.kind === 'ok') { if (got === 0) continue; rs.push(label(`✓ ${fmt(got ?? m.pct)}%`, 30, GREEN, m.box, { bold: 1, bg: false, ck: key + '|ok' })); }
     else {
@@ -1404,8 +1446,9 @@ G.render = function (page, pageNo, ress, opts = {}) {
       rect(m.box, col); rs.push(m.box);
       let fr = null;
       // a long Hebrew label is said in the margin already: on the page only short ones, near their mark (her report: not readable)
-      const fixT = m.fixDir === 'rtl' ? G.clean(m.fix) : m.fix, longHeb = m.fixDir === 'rtl' && fixT.length > 34 && !m.edited && m.kind === 'deduct';
+      const fixT = m.fixDir === 'rtl' ? G.clean(m.fix) : m.fix, longHeb = G.heb(m);
       if (fixT && !longHeb) { fr = label(fixT, m.fixDir === 'rtl' ? 17 : 19, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl', math: m.fixDir !== 'rtl' && G.isMath(fixT), arrow: 1, far: m.fixDir !== 'rtl' ? 1 : 0, ck: key + '|fix' }); rs.push(fr); }
+      if (m.kind === 'note' && num) rs.push(label(G.circled(num), 24, RED, m.box, { bold: 1, bg: false, ck: key + '|amt' }));
       if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`${num ? G.circled(num) + ' ' : ''}−${fmt(m.amount)}%`, 24, RED, m.box, { bold: 1, bg: false, ring: 1, ck: key + '|amt' }));   // no circle until she chooses an amount
     }
     if (m.auto && opts.review) { const [p0, p1] = P(m.box[0] - 12, m.box[1] - 12); x.strokeStyle = ORANGE; x.lineWidth = 2 * U; x.setLineDash([6 * U, 5 * U]); x.strokeRect(p0, p1, (m.box[2] - m.box[0] + 24) * U, (m.box[3] - m.box[1] + 24) * U); x.setLineDash([]); }
