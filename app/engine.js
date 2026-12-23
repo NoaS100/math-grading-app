@@ -728,7 +728,7 @@ G.snap = function (page, box) {
   const best = scored[0];
   if (!best.ov && best.d > bh) return box;               // nothing close: leave it
   const nh = best.t1 - best.t0;
-  if (nh < bh * 0.35 || nh > Math.max(bh * 2.2, 90)) return box;
+  if (nh < bh * 0.35 || nh > Math.max(bh * 1.6, bh + 14)) return box;     // dense lines merge into one band: keep Claude's own box
   return [x0, Math.round(best.t0 - 4), x1, Math.round(best.t1 + 4)];
 };
 const STRICT = new WeakMap();
@@ -941,7 +941,7 @@ G.applyDecision = function (res, d) {
 /* the text beside a part in the margin: the steps that lost points, and every step she put a mark on herself
  * (her text there must show, also with no deduction); nothing of that kind → the first explanation, or "נכון." */
 /* Hebrew written beside a frame on the page: only a short one ("חובה סוגריים!"); a longer one is said in the margin */
-G.heb = m => m?.fixDir === 'rtl' && String(m.fix || '').trim() !== '' && !m.edited && G.clean(m.fix).length > 16;
+G.heb = m => HEB.test(String(m?.fix || '')) && !m.edited && G.clean(m.fix).replace(/[^\u0590-\u05FF ]/g, '').trim().length > 16;
 /* the margin line of one numbered mark: what the student reads beside its number */
 G.markLine = function (res, m) {
   const t = G.markLine0(res, m);           // the amount is beside the number already: not again in words
@@ -953,7 +953,9 @@ G.markLine0 = function (res, m) {
   if (m.edited && w) return G.clean(w);                                                   // her words, whole
   const stepWhy = st && String(st.why || '').trim() && !SAYS_RIGHT.test(st.why) && !/^\s*נכון[,.]/.test(st.why) && (+st.score || 0) < (+st.weight || 0) ? st.why : '';
   if (m.kind === 'note') return G.short(w || (G.heb(m) ? G.clean(m.fix) : '') || stepWhy || 'הערה.', 160);
-  if (w.length >= 30 || !stepWhy) return G.short(w || G.reasonOf(res, m) || 'חסר הסבר.', 160);
+  const fresh = p && typeof p.note === 'string';                                           // graded since 23.12: the mark says it
+  if (w && (fresh || w.length >= 30 || !stepWhy)) return G.short(w, 160);
+  if (!stepWhy) return G.short(G.reasonOf(res, m) || 'חסר הסבר.', 160);
   return G.short(stepWhy, 160);                                                           // papers graded before: the step said it
 };
 G.marginLines = function (res, p) {
@@ -1407,7 +1409,7 @@ G.render = function (page, pageNo, ress, opts = {}) {
     let r;
     if (mine) M.taken.splice(M.taken.indexOf(mine), 1);          // its own held place is not in its way
     if (was && Math.abs(was.w - w) < 0.5 && was.h === h && !M.taken.some(t => t[0] < was.r[2] && was.r[0] < t[2] && t[1] < was.r[3] && was.r[1] < t[3])) { r = was.r; M.taken.push(r); }
-    else { r = place(M, w, h, was ? [[was.r[0], was.r[1]], ...prefs] : prefs, boxes, o.far ? 420 : 260); if (ck) LAB.set(ck, { r, w, h }); }
+    else { r = place(M, w, h, was ? [[was.r[0], was.r[1]], ...prefs] : prefs, boxes, o.near ? 120 : o.far ? 300 : 260); if (ck) LAB.set(ck, { r, w, h }); }
     if (o.bg !== false) { const [p0, p1] = P(r[0], r[1]); x.fillStyle = 'rgba(255,255,255,.88)'; x.fillRect(p0, p1, (r[2] - r[0]) * U, (r[3] - r[1]) * U); }
     x.fillStyle = col; x.strokeStyle = col;
     if (mb) { const [tx, ty] = P(r[0] + 6, r[1]); x.direction = 'ltr'; mb.draw(tx, ty + ((r[3] - r[1]) * U - mb.asc - mb.desc) / 2 + mb.asc); }
@@ -1436,20 +1438,29 @@ G.render = function (page, pageNo, ress, opts = {}) {
   }
   const join = rs => rs.filter(Boolean).reduce((a, r) => [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])]);
 
-  for (const { m, key, got, num: num0, res: mres } of all) {
+  /* marks of one question on the same spot share one frame and one label: "⑥⑦ −9%" (the trial: two frames on one line) */
+  const ov = (a, b) => { const ix = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), iy = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), I = ix * iy;
+    return I / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - I || 1) > 0.6; };
+  const numbered = all.filter(it => it.num && (it.m.kind === 'deduct' || it.m.kind === 'note'));
+  numbered.forEach((it, j) => { const lead = numbered.slice(0, j).find(y => !y.under && y.res === it.res && ov(y.m.box, it.m.box)); if (lead) { it.under = lead; (lead.with ||= []).push(it); } });
+  for (const it of all) {
+    const { m, key, got, num: num0, res: mres } = it;
     if (mres && !m.edited && G.isMissing(mres, { part: m.part })) continue;      // nothing on the page to mark (her report)
     const num = num0;                                                           // the margin speaks by these numbers
+    const grp = [it, ...(it.with || [])].sort((a, b) => a.num - b.num), tag = grp.map(g => G.circled(g.num)).join('');
+    const amt = grp.reduce((a, g) => a + (g.m.kind === 'deduct' ? +g.m.amount || 0 : 0), 0);
     const rs = [];
     if (m.kind === 'ok') { if (got === 0) continue; rs.push(label(`✓ ${fmt(got ?? m.pct)}%`, 30, GREEN, m.box, { bold: 1, bg: false, ck: key + '|ok' })); }
     else {
       const col = m.kind === 'unclear' ? ORANGE : RED;
-      rect(m.box, col); rs.push(m.box);
+      if (!it.under) rect(m.box, col); rs.push(m.box);
       let fr = null;
       // a long Hebrew label is said in the margin already: on the page only short ones, near their mark (her report: not readable)
-      const fixT = m.fixDir === 'rtl' ? G.clean(m.fix) : m.fix, longHeb = G.heb(m);
-      if (fixT && !longHeb) { fr = label(fixT, m.fixDir === 'rtl' ? 17 : 19, col, m.box, { dir: m.fixDir, bold: m.fixDir === 'rtl', math: m.fixDir !== 'rtl' && G.isMath(fixT), arrow: 1, far: m.fixDir !== 'rtl' ? 1 : 0, ck: key + '|fix' }); rs.push(fr); }
-      if (m.kind === 'note' && num) rs.push(label(G.circled(num), 24, RED, m.box, { bold: 1, bg: false, ck: key + '|amt' }));
-      if (m.kind === 'deduct' && +m.amount > 0) rs.push(label(`${num ? G.circled(num) + ' ' : ''}−${fmt(m.amount)}%`, 24, RED, m.box, { bold: 1, bg: false, ring: 1, ck: key + '|amt' }));   // no circle until she chooses an amount
+      const fixT = HEB.test(String(m.fix || '')) ? G.clean(m.fix) : m.fix, longHeb = G.heb(m), fdir = HEB.test(String(fixT || '')) ? 'rtl' : m.fixDir;
+      if (fixT && !longHeb) { fr = label(fixT, fdir === 'rtl' ? 17 : 19, col, m.box, { dir: fdir, bold: fdir === 'rtl', math: fdir !== 'rtl' && G.isMath(fixT), arrow: 1, far: fdir !== 'rtl' ? 1 : 0, ck: key + '|fix' }); rs.push(fr); }
+      if (it.under) {}                                                          // said by the first mark on this spot
+      else if (num && !amt) rs.push(label(tag, 24, RED, m.box, { bold: 1, bg: false, near: 1, arrow: 1, ck: key + '|amt' }));
+      else if (m.kind === 'deduct' && +m.amount > 0 || amt) rs.push(label(`${num ? tag + ' ' : ''}−${fmt(amt || m.amount)}%`, 24, RED, m.box, { bold: 1, bg: false, ring: 1, near: 1, arrow: 1, ck: key + '|amt' }));   // no circle until she chooses an amount
     }
     if (m.auto && opts.review) { const [p0, p1] = P(m.box[0] - 12, m.box[1] - 12); x.strokeStyle = ORANGE; x.lineWidth = 2 * U; x.setLineDash([6 * U, 5 * U]); x.strokeRect(p0, p1, (m.box[2] - m.box[0] + 24) * U, (m.box[3] - m.box[1] + 24) * U); x.setLineDash([]); }
     const r = join(rs); layout.push({ key, rect: r });
