@@ -79,6 +79,8 @@
         return { findings: [{ q, part, kind: 'missed', what: 'שגיאת סימן בשורה השנייה שלא סומנה.', why: 'לפי הכלל, טעות חישוב: מורידים 3%.', change: { type: 'add', step: 0, amount: 3, fix: 'x = −2', img: 1, box: [120, 140, 330, 190] }, sure: 'high' }] };
       }
       const base = structuredClone(await q2);
+      if (/the teacher does not see why/.test(prompt)) return { why: 'חסר נימוק לשוויון הזוויות.' };
+      if (/ALREADY GRADED/.test(prompt) && /<comment>\n[^<]*(למחוק את הבדיקה|לא לבדוק)/.test(prompt)) return { dropped: true, answer: 'השאלה הוצאה מהבדיקה.' };
       if (/ALREADY GRADED/.test(prompt)) {
         const prev = JSON.parse(prompt.split('<result>\n')[1].split('\n</result>')[0]);
         prev.parts[0].steps[0].score = 0; prev.parts[0].steps[0].why = 'לפי ההערה: אין ניקוד.';

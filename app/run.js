@@ -68,11 +68,11 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     if (turned.some((p, i) => p !== stu.pages[i])) { stu.pages = turned; pages = await Promise.all(turned.map(pageCanvas)); }
     await patch(sp, { map, pages: stu.pages });
   }
-  const results = { ...(stu.results || {}) }, skipped = [];
+  const results = { ...(stu.results || {}) }, skipped = [], dropped = [...(stu.dropped || [])];
   const gp = G.grade(stu.results || {}, stu, ex);
   const qs = (map.questions || []).filter(q => q.pages?.length);
   for (const [k, q] of qs.entries()) {
-    if (results[q.q]) continue;
+    if (results[q.q] || dropped.some(d => +d.q === +q.q)) continue;      // graded, or not for grading (crossed out: her rule)
     const rub = G.rubricSection(rubric, q.q);
     if (!rub.section) { skipped.push(q.q); continue; }
     R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length})`; R.frac = k / qs.length; tick();
@@ -84,6 +84,11 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     const statement = (ex.understanding?.questions || []).find(x => x.q === q.q)?.statement;
     const res = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
       n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); }, { job: 'grade', eid: ex.id });
+    if (res && res.dropped === true) {      // all its work crossed out or not for submission: not graded, not counted (her report)
+      dropped.push({ q: q.q, why: G.clean(res.why || 'כל העבודה על השאלה מחוקה'), by: 'claude', at: Date.now() });
+      await patch(sp, { dropped });
+      continue;
+    }
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
     G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
     res.q = q.q; res.firstPage = pgs[0];

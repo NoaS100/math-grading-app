@@ -185,6 +185,42 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
     const cnt = await p.$$eval('.qbox a', as => as.map(a => a.textContent));
     ok(cnt.every(t => { const m = t.match(/\((\d+)\/(\d+)\)/); return m && +m[1] >= 1; }), 'an approved paper counts as gone over in every question ' + JSON.stringify(cnt));
   }
+  // a question that is not for grading: out of the grade and off the page, and back (her reports)
+  {
+    p.on('dialog', d => d.accept());
+    const eid2 = await p.evaluate(() => window.__R.eid);
+    const st = await p.evaluate(() => { const e = [...window.__store.entries()].find(([k, v]) => /\/students\/[^/]+$/.test(k) && v.status === 'review' && Object.keys(v.results || {}).length >= 2);
+      return { k: e[0], id: e[0].split('/').at(-1), qs: Object.keys(e[1].results).map(Number) }; });
+    await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid2, st.id]); await p.waitForSelector('.rvbar'); await W(800);
+    const q0 = st.qs[0], before = await p.$eval('.rvbar .gr strong', e => e.textContent);
+    const btn = await p.$(`text=שאלה ${q0} מחוקה או לא להגשה? לא לבדוק אותה`);
+    ok(!!btn, 'a way to take a question out');
+    await btn.click(); await p.waitForSelector('.dropped'); await W(600);
+    const d = await p.evaluate(k => { const v = window.__store.get(k); return { has: Object.keys(v.results).map(Number), dropped: (v.dropped || []).map(x => x.q) }; }, st.k);
+    ok(!d.has.includes(q0) && d.dropped.includes(q0), 'the question is out of the grade and kept as not for grading ' + JSON.stringify(d));
+    ok(!(await p.$eval('.qchips', e => e.textContent)).includes('שאלה ' + q0), 'its chip is gone');
+    await p.click('.dropped button'); await p.waitForFunction(q => !document.querySelector('.dropped') && document.querySelector('.qchips')?.textContent.includes('שאלה ' + q), q0, { timeout: 15000 });
+    ok(await p.$eval('.rvbar .gr strong', e => e.textContent) === before, 'back, with its grading as it was');
+    // the same from her comment to Claude
+    const q1 = st.qs[1];
+    await p.evaluate(q => { const d = [...document.querySelectorAll('details.qfb')].find(x => x.textContent.includes('בשאלה ' + q + '?')); d.open = true; }, q1); await W(200);
+    const ta = await p.evaluateHandle(q => [...document.querySelectorAll('details.qfb')].find(x => x.textContent.includes('בשאלה ' + q + '?')).querySelector('textarea'), q1);
+    await ta.type('כל העבודה מחוקה, למחוק את הבדיקה של השאלה');
+    await p.evaluate(q => [...document.querySelectorAll('details.qfb')].find(x => x.textContent.includes('בשאלה ' + q + '?')).querySelector('button.blue').click(), q1);
+    await p.waitForSelector('.dropped', { timeout: 15000 }); await W(500);
+    ok(await p.evaluate(([k, q]) => !window.__store.get(k).results[q] && window.__store.get(k).dropped.some(x => x.q === q), [st.k, q1]), 'her comment "delete the grading" takes it out, with no empty marks');
+    await p.click('.dropped button'); await W(1200);
+    // a deduction with no reason: Claude says why
+    await p.evaluate(k => { const v = structuredClone(window.__store.get(k)); const r = Object.values(v.results)[0];
+      r.parts[0].steps[0].score = Math.max(0, (+r.parts[0].steps[0].weight || 0) - 5); r.parts[0].steps[0].why = ''; r.parts[0].note = '';
+      r.marks = (r.marks || []).filter(m => !(m.part === r.parts[0].part && m.kind === 'deduct'));
+      r.marks.push({ kind: 'deduct', part: r.parts[0].part, step: 0, amount: 5, page: r.parts[0].page || r.firstPage, box: [300, 300, 420, 340] }); window.__dbSet(k, v); }, st.k);
+    await p.evaluate(() => { location.hash = '#exams'; }); await W(300);
+    await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid2, st.id]); await p.waitForSelector('.rvbar'); await W(800);
+    await p.click('.card.nowhy'); await p.waitForSelector('.whyhelp button');
+    await p.click('.whyhelp button'); await p.waitForFunction(() => document.querySelector('.card.on textarea[data-f="why"]')?.value.includes('חסר נימוק'), null, { timeout: 15000 });
+    ok(true, 'Claude, why were points taken here: the reason is filled in for her to keep or change');
+  }
   // a rubric in PDF: Claude reads its pages, and the exam goes on as with Word
   await p.evaluate(() => { location.hash = '#new'; }); await p.waitForSelector('#exUnits'); await p.selectOption('#exUnits', '5');
   await file('input[accept*=".pdf"][accept*=".docx"]:not([accept*="image"])', 'fake/' + FAKE[0], 'מחוון.pdf', 'application/pdf');

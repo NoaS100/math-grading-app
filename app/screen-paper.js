@@ -540,7 +540,23 @@ async function vPaper(eid, sid, mode) {
     }
     if (m.kind === 'deduct') { let typing = false;   // each deduction has its own reason, beside its number in the margin
       const cur = G.reasonOf(r, m);
-      kids.push(h('label', {}, 'ההסבר לתלמיד (בשוליים, ליד המספר)'), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד', value: cur, placeholder: 'למה ירדו הנקודות? למשל: חסר נימוק למעבר בין השורות',
+      if (!cur && +m.amount > 0) {           // she has to write why, and cannot tell (her report): what the step asks, and Claude's reason on request
+        const pt = r.parts.find(p => p.part === m.part), st = pt?.steps?.[m.step ?? 0], wmsg = h('div', { class: 'small' });
+        kids.push(h('div', { class: 'msg warn small whyhelp' },
+          h('div', {}, `ההורדה הזו על סעיף ${m.part}${st?.name ? `, בשלב „${G.clean(st.name)}” (שווה ${fmt(+st.weight || 0)}%)` : ''}.`),
+          st?.read ? h('div', {}, 'מה Claude קרא שם: ', h('span', { class: 'ltr' }, G.uniScripts(st.read))) : null,
+          h('button', { class: 'btn sec mini', style: 'margin-top:6px', onclick: async e => {
+            e.target.disabled = true; set(wmsg, h('span', { class: 'spin' }), ' Claude בודק…');
+            try {
+              const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+              const out = await ask(G.whyPrompt({ q: r.q, part: m.part, step: st, amount: +m.amount, res: G.compact(r), rubric: G.rubricSection(rubric, r.q) }), [], undefined, undefined, { job: 'why', eid });
+              const w = G.clean(out?.why || '');
+              if (!w) throw { code: 'invalid_json' };
+              snapshot('הסבר להורדה מ־Claude'); m.why = w; save(); changed(r.q); select(o.key);
+            } catch (err) { console.error(err); e.target.disabled = false; wmsg.className = 'msg err small'; set(wmsg, 'לא הצלחתי לקבל הסבר. אפשר לנסות שוב, או לכתוב בעצמך.'); }
+          } }, 'Claude, למה ירדו כאן?'), wmsg));
+      }
+      kids.push(h('label', {}, 'ההסבר לתלמיד (בשוליים, ליד הסעיף)'), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד', value: cur, placeholder: 'למה ירדו הנקודות? למשל: חסר נימוק למעבר בין השורות',
         oninput: e => { if (!typing) { snapshot(); typing = true; } m.why = e.target.value; m.edited = true; save(); clearTimeout(S.whyT); S.whyT = setTimeout(() => repaint(r.q), 250); },
         onchange: e => { if (!typing) snapshot(); typing = false; m.why = e.target.value; m.edited = true; save(); clearTimeout(S.whyT); setTimeout(() => changed(r.q)); } }));
       if (m.auto) kids.push(h('div', { class: 'msg warn small', style: 'margin-top:8px' }, 'הסימון הזה נוסף לבד, כי ירדו כאן נקודות בלי סימון על הדף. אפשר לגרור אותו למקום הטעות. ',
@@ -573,12 +589,12 @@ async function vPaper(eid, sid, mode) {
       if (partPage(r, d.part) !== n) return;
       const id = `d:${r.q}:${di}`;
       if (d.chosen != null && !S.reopen[id]) {      // decided: one closed line, like a ticked task
-        kids.push(doneRow(`שאלה ${r.q}, סעיף ${d.part}`, 'החלטת: ' + (d.options?.[d.chosen]?.label || ''), () => { S.reopen[id] = true; drawPanel(n); }));
+        kids.push(doneRow(`שאלה ${r.q}, סעיף ${d.part}`, 'החלטת: ' + G.clean(d.options?.[d.chosen]?.label || ''), () => { S.reopen[id] = true; drawPanel(n); }));
         return;
       }
-      kids.push(h('div', { class: 'pend' + (d.chosen == null ? '' : ' done') }, h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${d.part}: `), G.iso(d.text)),
+      kids.push(h('div', { class: 'pend' + (d.chosen == null ? '' : ' done') }, h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${d.part}: `), G.iso(G.clean(d.text))),
         h('div', { class: 'opts' }, (d.options || []).map((op, j) => h('button', { class: 'opt' + (d.chosen === j ? ' on' : ''),
-          onclick: () => { snapshot(`החלטה בשאלה ${r.q} סעיף ${d.part}: ${op.label || ''}`); d.chosen = j; d.by = 'her'; G.applyDecision(r, d); G.tidy(r, n => pageH(pages[n - 1])); delete S.reopen[id]; save(); changed(r.q); } }, G.iso(op.label), (() => { const w = G.partWith(r, d, j); return h('small', {}, w ? `הסעיף יקבל ${fmt(w.got)}% מתוך ${fmt(w.max)}%` : `${fmt(op.score)}%`); })()))),
+          onclick: () => { snapshot(`החלטה בשאלה ${r.q} סעיף ${d.part}: ${op.label || ''}`); d.chosen = j; d.by = 'her'; G.applyDecision(r, d); G.tidy(r, n => pageH(pages[n - 1])); delete S.reopen[id]; save(); changed(r.q); } }, G.iso(G.clean(op.label)), (() => { const w = G.partWith(r, d, j); return h('small', {}, w ? `הסעיף יקבל ${fmt(w.got)}% מתוך ${fmt(w.max)}%` : `${fmt(op.score)}%`); })()))),
         // none of the options fits: tell Claude in her own words, and it decides this one her way
         h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
           askForm(id, 'למשל: הנימוק מלא, לא מורידים כאן כלום', (t, say) => sendFeedback(r.q, t, null, say, { index: di, decision: d })))));
@@ -667,6 +683,10 @@ async function vPaper(eid, sid, mode) {
                 h('span', { class: 'small ltr' }, `/ ${fmt(st.weight)}%`)))))),
         h('p', { class: 'small' }, 'הסימון על הדף מתעדכן לבד: נקודות שיורדות כאן מקבלות סימון ליד הסעיף. כדאי להזיז אותו למקום הטעות ולכתוב הסבר.')));
     }
+    // a question that is not for grading (all crossed out, a page "לא להגשה"): out of the grade, and off the page (her report)
+    for (const r of rs) if (r.firstPage === n) kids.push(h('div', { class: 'row small', style: 'margin:6px 0' },
+      h('button', { class: 'lnk', onclick: () => { if (confirm(`לא לבדוק את שאלה ${r.q}? הבדיקה שלה יורדת מהדף, והיא לא נספרת בציון ובמספר השאלות. אפשר להחזיר אותה אחר כך.`)) dropQuestion(r.q, 'המורה הוציאה את השאלה מהבדיקה', 'her'); } },
+        `שאלה ${r.q} מחוקה או לא להגשה? לא לבדוק אותה`)));
     // a comment on a whole question, beside its first page
     for (const r of rs) if (r.firstPage === n) kids.push(h('details', { class: 'qfb', open: !!S.draft['q:' + r.q] },
       h('summary', {}, `משהו לא נכון בשאלה ${r.q}? לכתוב ל־Claude`, (stu.feedback || []).some(f => f.q === r.q) ? h('span', { class: 'small' }, ` · ${(() => { const k = (stu.feedback || []).filter(f => f.q === r.q).length; return k === 1 ? 'הערה אחת קודמת' : k + ' הערות קודמות'; })()}`) : null),
@@ -678,6 +698,23 @@ async function vPaper(eid, sid, mode) {
     set(pn, kids);
     pn.scrollTop = top;
     if (f) pn.querySelector(`[data-f="${f}"]`)?.focus({ preventScroll: true });
+  }
+
+  /* ---------------- a question out of the grading, and back ---------------- */
+  async function dropQuestion(q, why, by) {
+    snapshot(`שאלה ${q} לא נבדקת`);
+    const was = results[q] ? JSON.parse(JSON.stringify(results[q])) : null;
+    stu.dropped = [...(stu.dropped || []).filter(d => +d.q !== +q), { q: +q, why: G.clean(why || ''), by, at: Date.now(), was }];
+    delete results[q];
+    await flush(); await patch(sp, { dropped: stu.dropped });
+    toast(`✓ שאלה ${q} לא נבדקת ולא נספרת.`); route();
+  }
+  async function undrop(q) {
+    const d = (stu.dropped || []).find(x => +x.q === +q); if (!d) return;
+    stu.dropped = stu.dropped.filter(x => x !== d);
+    if (d.was) { snapshot(`שאלה ${q} חזרה לבדיקה`); results[q] = d.was; await flush(); await patch(sp, { dropped: stu.dropped }); toast(`✓ שאלה ${q} חזרה, עם הבדיקה שהייתה לה.`); return route(); }
+    await patch(sp, { dropped: stu.dropped, status: 'new' });         // Claude did not grade it: it grades it now
+    toast(`Claude בודק עכשיו את שאלה ${q}.`); if (!R.running) run(eid, 1); go('exam-' + eid);
   }
 
   /* ---------------- asking Claude about a question or one mark ---------------- */
@@ -725,6 +762,11 @@ async function vPaper(eid, sid, mode) {
       sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
       mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
       decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick, { job: 'feedback', eid });
+    if (out?.dropped === true) {        // her comment: not for grading (her report: "delete the grading" left 18 empty marks)
+      stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, answer: out.answer || 'השאלה הוצאה מהבדיקה', rule: '', at: Date.now() }];
+      await patch(sp, { feedback: stu.feedback });
+      return dropQuestion(q, comment.slice(0, 120), 'her');
+    }
     if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
     snapshot(`תשובה של Claude להערה שלך על שאלה ${q}`);
     const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
@@ -809,6 +851,8 @@ async function vPaper(eid, sid, mode) {
       h('button', { class: 'lnk', onclick: async ev => { u.ok = true; await patch(sp, { updates: stu.updates }); ev.target.closest('p').remove(); } }, 'בסדר')))) : null;
   set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
     notes.length ? h('p', { class: 'small' }, notes.join(' · ')) : null,
+    (stu.dropped || []).filter(d => !results[d.q]).map(d => h('p', { class: 'small dropped' }, `שאלה ${d.q} לא נבדקת ולא נספרת בציון${d.why ? `: ${d.why}` : ''}. `,
+      h('button', { class: 'lnk', onclick: () => undrop(d.q) }, 'להחזיר אותה לבדיקה'))),
     (() => { let t = null; try { t = sessionStorage.getItem('bodeket-qnote'); sessionStorage.removeItem('bodeket-qnote'); } catch (e) { /* private mode */ }
       return inQ && t ? h('div', { class: 'msg ok qnote' }, t, ' ', h('button', { class: 'lnk', onclick: e => e.target.closest('.qnote').remove() }, 'סגירה')) : null; })(),
     updBox, bar, trkHost, histBox, h('div', { class: 'rows' }, pgRows),
