@@ -280,13 +280,18 @@ G.scoreBoxPrompt = function (w, h) {
 the grade, labeled "ציון" (often at the top of the page). Reply with only JSON: {"scorebox":{"img":1,"box":[x1,y1,x2,y2]}},
 pixel coordinates tight around the frame itself (not its label), or {"scorebox":null} if there is none.`;
 };
-G.mapPrompt = function ({ pages, questions, sizes }) {
+G.mapPrompt = function ({ pages, questions, sizes, notDraft }) {
   return `These are ${pages.length} scanned pages of ONE student's handwritten math exam (Hebrew), image i = page ${pages[0]}+i−1:
 ${pages.map((p, i) => `image ${i + 1} = page ${p}${sizes?.[i] ? ` (${sizes[i][0]}×${sizes[i][1]} px)` : ''}`).join(', ')}.
 The exam's questions: ${questions.map(q => `${q.q} (${q.topic})`).join(', ')}.
 Students write the question number at the top ("2. סדרות", "שאלה 4"); a page may hold two questions in
 columns; a question may continue on another page (an arrow or "המשך"); pages may be scanned out of order.
 A page marked "לא להגשה", a page headed "טיוטה", or a page crossed out as a whole is a draft.
+WHAT COUNTS AS CROSSED OUT (her rule, 23.12): only work that is clearly struck out: scribbled over, an X across it,
+lines drawn through the writing itself, or a note on it such as "לא לבדיקה", "טיוטה", "לא להגשה". A single line or
+curve between two columns, or beside the writing, that does not run through the text only separates parts of the
+page: that work IS graded. When in doubt, grade it.${notDraft?.length ? `
+THE TEACHER LOOKED AT PAGE${notDraft.length > 1 ? 'S' : ''} ${notDraft.join(', ')} HERSELF: ${notDraft.length > 1 ? 'they are' : 'it is'} NOT a draft. Say which questions are on ${notDraft.length > 1 ? 'them' : 'it'}.` : ''}
 
 REPLY WITH ONLY ONE JSON OBJECT:
 {"pages":[{"page":1,"questions":[2],"draft":false,"rotate":0,"note":""}],
@@ -301,7 +306,7 @@ In "questions", list each answered question's pages in READING order (follow "ה
 };
 
 /* 3. Grade one question. */
-G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay }) {
+G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay, areas, fixed }) {
   const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, page ${v.page}, ${v.y0 < 1 ? 'top' : 'bottom'} part of the page`).join('\n');
   return `You grade one question of a scanned Hebrew high school math exam for a teacher in Israel.
 Grade exactly as the teacher's rules and the rubric say. Write every text for the student in Hebrew,
@@ -349,6 +354,15 @@ ${herWay}
 TASK: grade question ${q} of this paper (${studentLabel}). The question is worth ${fmt(points)} points of the exam;
 all scores are percent OF THIS QUESTION (its rubric weights add up to 100).
 1. Find the question's work in the images. Work crossed out, or on a page marked "לא להגשה" or headed "טיוטה", is not graded.
+WHAT COUNTS AS CROSSED OUT (her rule, 23.12): only work that is clearly struck out: scribbled over, an X across it,
+   lines drawn through the writing itself, or a note on it such as "לא לבדיקה", "טיוטה", "לא להגשה". A single line or
+   curve between two columns, or beside the writing, that does not run through the text only separates parts of the
+   page: that work IS graded. When in doubt, grade it.${areas?.length ? `
+   AREAS${fixed ? ' THE TEACHER SET' : ''}, in the pixels of each image:
+   ${areas.map(a => a.kind === 'none' ? `image ${a.img}: grade NOTHING in it` : a.kind === 'only' ? `image ${a.img}: grade ONLY the work inside [${a.box.join(', ')}], nothing outside it` : `image ${a.img}: do not grade the work inside [${a.box.join(', ')}]${a.why ? ` (${a.why})` : ''}`).join(';\n   ')}.
+   Work you do not grade gets no grade and no mark.` : ''}${fixed ? `
+   The teacher checked ${fixed.length > 1 ? 'pages' : 'page'} ${fixed.join(', ')} herself: there, the areas above are the ONLY parts not graded.
+   Grade all other work of question ${q} on ${fixed.length > 1 ? 'these pages' : 'this page'}, even what looks crossed out or like a draft to you.` : ''}
    If ALL of question ${q}'s work is crossed out or is on such pages, the question is not graded and does not count
    at all (her rule): reply with only {"q": ${q}, "dropped": true, "why": "short Hebrew: why, e.g. כל העבודה מחוקה"}.
    A question solved more than
@@ -380,8 +394,11 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
  "pending": [ {"text":"Hebrew: the decision the teacher must make","part":"ג","step":0,
                "options":[{"label":"Hebrew","score":4},{"label":"Hebrew","score":0}]} ],
  "unclear": [ {"img":1,"box":[x1,y1,x2,y2],"read":"your best reading","sure":"low|medium","ifOther":"Hebrew: the score change"} ],
- "tips": ["שאלה ${q}, סעיף …: a point to strengthen, with a short example from this paper"]
+ "tips": ["שאלה ${q}, סעיף …: a point to strengthen, with a short example from this paper"],
+ "skipped": [ {"img":1,"box":[x1,y1,x2,y2],"why":"short Hebrew: why it was not graded, e.g. מחוק, טיוטה"} ]
 }
+"skipped": every area of question ${q}'s work that you did NOT grade because it is crossed out or a draft, so the
+teacher sees it and can change it. [] if there is none. Never list an area the teacher already set.
 Rules for the JSON:
 - "parts": one entry per part, in rubric order, with ALL rubric steps of that part (weights exactly as in
   the rubric). "img" and "y" = where that part's work starts (pixels).
@@ -678,8 +695,25 @@ G.toPage = function (res, views, pagesAllowed) {
       o.page = pagesAllowed[Math.min(pagesAllowed.length, Math.max(1, +o.page || 1)) - 1];
     }
   };
-  [...(res.parts || []), ...(res.marks || []), ...(res.pageNotes || []), ...(res.unclear || []), res.total].forEach(fix);
+  [...(res.parts || []), ...(res.marks || []), ...(res.pageNotes || []), ...(res.unclear || []), ...(res.skipped || []), res.total].forEach(fix);
   return res;
+};
+/* the areas not graded (page units, a null box = the whole page) in the pixels of the views Claude sees */
+G.areasFor = function (skip, views) {
+  const out = [];
+  views.forEach((v, i) => {
+    const only = (skip || []).filter(a => a.page === v.page && a.kind === 'only');
+    if (only.length && !only.some(a => Array.isArray(a.box) && Math.min(a.box[3], v.y1) - Math.max(a.box[1], v.y0) >= 4)) out.push({ img: i + 1, kind: 'none' });
+    for (const a of skip || []) {
+      if (a.page !== v.page || (only.length && a.kind !== 'only')) continue;
+      const b = Array.isArray(a.box) ? a.box : [0, v.y0, 1000, v.y1];
+      const y0 = Math.max(b[1], v.y0), y1 = Math.min(b[3], v.y1); if (y1 - y0 < 4) continue;
+      const px = (x, y) => [Math.round(x / 1000 * v.w), Math.round((y - v.y0) / (v.y1 - v.y0) * v.h)];
+      const [a0, a1] = px(b[0], y0), [c0, c1] = px(b[2], y1);
+      out.push({ img: i + 1, box: [a0, a1, c0, c1], kind: a.kind === 'only' ? 'only' : 'skip', why: a.box ? (a.why || '') : (a.why || 'כל הדף') });
+    }
+  });
+  return out;
 };
 G.toPixels = function (res, views) {
   const out = JSON.parse(JSON.stringify(res));
@@ -1378,6 +1412,34 @@ G.render = function (page, pageNo, ress, opts = {}) {
   x.strokeStyle = RED; x.lineWidth = 2 * U; x.beginPath(); x.moveTo((MARGIN - 8) * U, 20 * U); x.lineTo((MARGIN - 8) * U, (Hu - 20) * U); x.stroke();
   const M = inkMap(page);
   const P = (ux, uy) => [(MARGIN + ux) * U, uy * U];
+  /* areas not graded: on her copy only (her wish, 23.12), a gray hatched frame; a whole page is one frame on all of it */
+  /* "grade only here" (her wish): everything outside the frames is gray, and each frame is green */
+  const onlyA = opts.review ? (opts.skip || []).filter(a => a.kind === 'only' && Array.isArray(a.box)) : [];
+  if (onlyA.length) {
+    const [px0, py0] = P(0, 0), [px1, py1] = P(1000, Hu);
+    x.save(); x.beginPath(); x.rect(px0, py0, px1 - px0, py1 - py0);
+    for (const a of onlyA) { const [ax, ay] = P(a.box[0], a.box[1]), [bx, by] = P(a.box[2], a.box[3]); x.rect(ax, ay, bx - ax, by - ay); }
+    x.fillStyle = 'rgba(90,90,90,.16)'; x.fill('evenodd'); x.restore();
+    for (const a of onlyA) {
+      const [ax, ay] = P(a.box[0], a.box[1]), [bx, by] = P(a.box[2], a.box[3]);
+      x.strokeStyle = a.sel ? 'rgba(31,95,191,.9)' : 'rgba(17,112,61,.85)'; x.lineWidth = 3 * U; x.setLineDash([12 * U, 8 * U]); x.strokeRect(ax, ay, bx - ax, by - ay); x.setLineDash([]);
+      const t = 'לבדוק רק כאן'; x.font = `700 ${18 * U}px ${FONT}`; const w = x.measureText(t).width + 16 * U;
+      x.fillStyle = a.sel ? 'rgba(31,95,191,.95)' : 'rgba(17,112,61,.9)'; x.fillRect(ax, ay, w, 28 * U);
+      x.fillStyle = '#fff'; x.textAlign = 'right'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(t, ax + w - 8 * U, ay + 14 * U);
+    }
+  }
+  if (opts.review) for (const a of (opts.skip || []).filter(a => a.kind !== 'only')) {
+    const b = Array.isArray(a.box) ? a.box : [6, 6, 994, Hu - 6], [x0, y0] = P(b[0], b[1]), [x1, y1] = P(b[2], b[3]);
+    x.save(); x.fillStyle = a.sel ? 'rgba(31,95,191,.10)' : 'rgba(90,90,90,.13)'; x.fillRect(x0, y0, x1 - x0, y1 - y0);
+    x.beginPath(); x.rect(x0, y0, x1 - x0, y1 - y0); x.clip(); x.strokeStyle = 'rgba(90,90,90,.22)'; x.lineWidth = 2 * U;
+    for (let d = -(y1 - y0); d < x1 - x0; d += 26 * U) { x.beginPath(); x.moveTo(x0 + d, y1); x.lineTo(x0 + d + (y1 - y0), y0); x.stroke(); }
+    x.restore();
+    x.strokeStyle = a.sel ? 'rgba(31,95,191,.9)' : 'rgba(70,70,70,.75)'; x.lineWidth = 3 * U; x.setLineDash([12 * U, 8 * U]); x.strokeRect(x0, y0, x1 - x0, y1 - y0); x.setLineDash([]);
+    const t = `לא נבדק${a.box ? '' : ': כל הדף'}${a.why ? ' · ' + a.why : ''}`;
+    x.font = `700 ${18 * U}px ${FONT}`; const w = x.measureText(t).width + 16 * U;
+    x.fillStyle = a.sel ? 'rgba(31,95,191,.95)' : 'rgba(60,60,60,.85)'; x.fillRect(x0, y0, w, 28 * U);     // the left corner: the page number sits on the right
+    x.fillStyle = '#fff'; x.textAlign = 'right'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(t, x0 + w - 8 * U, y0 + 14 * U);
+  }
   const font = (s, b) => `${b ? 700 : 500} ${s * U}px ${FONT}`;
   const tw = (t, s, b) => { x.font = font(s, b); return x.measureText(t).width / U; };
   const all = [];
@@ -1485,7 +1547,7 @@ G.render = function (page, pageNo, ress, opts = {}) {
   /* margin notes */
   const notes = [];
   if (opts.header) notes.push({ y: 20, title: opts.header.title, big: 1, lines: opts.header.lines || [] });
-  if (opts.draft) notes.push({ y: 120, title: 'דף טיוטה, לא נבדק', lines: [] });
+  if (opts.draft && opts.review) notes.push({ y: 120, title: 'דף טיוטה, לא נבדק', lines: [] });     // on her copy only
   for (const res of ress) {
     const sc = G.score(res);
     if (pageNo === res.firstPage) notes.push({ y: Math.max(0, Math.min(...sc.parts.filter(p => p.page === pageNo).map(p => p.y), 400) - 60), title: `שאלה ${res.q}: ${fmt(sc.pct)}%`, big: 1, lines: [] });

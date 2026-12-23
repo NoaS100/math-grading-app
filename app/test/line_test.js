@@ -187,7 +187,7 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
   }
   // a question that is not for grading: out of the grade and off the page, and back (her reports)
   {
-    p.on('dialog', d => d.accept());
+    let dialogs = 0; p.on('dialog', d => { dialogs++; d.dismiss(); });       // the artifact cannot show a browser dialog (her report)
     const eid2 = await p.evaluate(() => window.__R.eid);
     const st = await p.evaluate(() => { const e = [...window.__store.entries()].find(([k, v]) => /\/students\/[^/]+$/.test(k) && v.status === 'review' && Object.keys(v.results || {}).length >= 2);
       return { k: e[0], id: e[0].split('/').at(-1), qs: Object.keys(e[1].results).map(Number) }; });
@@ -195,7 +195,10 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
     const q0 = st.qs[0], before = await p.$eval('.rvbar .gr strong', e => e.textContent);
     const btn = await p.$(`text=שאלה ${q0} מחוקה או לא להגשה? לא לבדוק אותה`);
     ok(!!btn, 'a way to take a question out');
+    await btn.click(); await W(200);
+    ok(/בטוח/.test(await btn.textContent()), 'a second click asks, inside the app');
     await btn.click(); await p.waitForSelector('.dropped'); await W(600);
+    ok(dialogs === 0, 'no browser dialog');
     const d = await p.evaluate(k => { const v = window.__store.get(k); return { has: Object.keys(v.results).map(Number), dropped: (v.dropped || []).map(x => x.q) }; }, st.k);
     ok(!d.has.includes(q0) && d.dropped.includes(q0), 'the question is out of the grade and kept as not for grading ' + JSON.stringify(d));
     ok(!(await p.$eval('.qchips', e => e.textContent)).includes('שאלה ' + q0), 'its chip is gone');
@@ -210,6 +213,46 @@ let bad = 0; const ok = (c, m) => { console.log(c ? '✓' : '✗', m); if (!c) b
     await p.waitForSelector('.dropped', { timeout: 15000 }); await W(500);
     ok(await p.evaluate(([k, q]) => !window.__store.get(k).results[q] && window.__store.get(k).dropped.some(x => x.q === q), [st.k, q1]), 'her comment "delete the grading" takes it out, with no empty marks');
     await p.click('.dropped button'); await W(1200);
+    // areas not graded: a draft page is one area on all of it, she changes it, and Claude grades the page again (her wish)
+    {
+      const dk = await p.evaluate(() => { const e = [...window.__store.entries()].find(([k, v]) => /\/students\/[^/]+$/.test(k) && v.status === 'review' && (v.map?.pages || []).some(x => x.draft));
+        return e ? { k: e[0], id: e[0].split('/').at(-1), n: e[1].map.pages.find(x => x.draft).page } : null; });
+      ok(!!dk, 'a paper with a draft page');
+      await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid2, dk.id]); await p.waitForSelector('.rvbar'); await W(800);
+      const box = await p.evaluateHandle(n => [...document.querySelectorAll('.skipbox')][n - 1], dk.n);
+      ok(/כל הדף לא נבדק/.test(await box.evaluate(e => e.textContent)), 'the draft page shows as one area on all of it');
+      await box.evaluate(e => { e.open = true; [...e.querySelectorAll('button')].find(b => b.textContent === 'רק חלק מהדף').click(); }); await W(500);
+      ok(!!(await p.$('.skipbx')), 'she can resize the area');
+      if (process.env.SHOTS) { await p.$eval('.skipbx', e => e.scrollIntoView({ block: 'start' })); await W(300); await p.screenshot({ path: process.env.SHOTS + 'skip-area.png' }); }
+      await p.$eval('.skipbx .hd.se', e => e.scrollIntoView({ block: 'center' })); await W(300);
+      const sb = await p.$('.skipbx'), r = await sb.boundingBox(), hd = await p.$('.skipbx .hd.se'), hr = await hd.boundingBox();
+      await p.mouse.move(hr.x + 5, hr.y + 5); await p.mouse.down(); await p.mouse.move(hr.x + 5, hr.y - r.height / 2, { steps: 6 }); await p.mouse.up(); await W(500);
+      const sk = await p.evaluate(k => window.__store.get(k), dk.k);
+      ok(sk.skip.length === 1 && Array.isArray(sk.skip[0].box) && sk.skip[0].box[3] < 900 && sk.skipDirty.includes(dk.n), 'the smaller area is saved, and the page waits for a new check ' + JSON.stringify(sk.skip));
+      const rg = await p.evaluateHandle(n => [...[...document.querySelectorAll('.skipbox')][n - 1].querySelectorAll('button')].find(b => /לבדוק מחדש את הדף/.test(b.textContent)), dk.n);
+      ok(!!(await rg.evaluate(b => b && b.isConnected)), 'a button to check the page again');
+      await rg.evaluate(b => b.click()); await W(150); await rg.evaluate(b => b.click());
+      await p.waitForFunction(k => { const v = window.__store.get(k); return v.status === 'review' && (v.skipFixed || []).length && !(v.remap || []).length; }, dk.k, { timeout: 30000 });
+      const after = await p.evaluate(([k, n]) => { const v = window.__store.get(k); return { qs: (v.map.questions || []).filter(q => q.pages.includes(n)).map(q => q.q), draft: v.map.pages.find(x => x.page === n).draft, graded: Object.keys(v.results) }; }, [dk.k, dk.n]);
+      ok(after.qs.length && !after.draft && after.qs.every(q => after.graded.includes(String(q))), 'Claude read the page again and graded what is on it ' + JSON.stringify(after));
+      // more than one area, and "grade only here" instead (her wish)
+      await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid2, dk.id]); await p.waitForSelector('.rvbar'); await W(800);
+      const pb = n => p.evaluateHandle(n => [...document.querySelectorAll('.skipbox')][n - 1], n);
+      const clickIn = async (n, re) => { const b = await pb(n); await b.evaluate((e, re) => { e.open = true; const b = [...e.querySelectorAll('button')].find(x => new RegExp(re).test(x.textContent)); if (!b) throw new Error(re + ' not in: ' + [...e.querySelectorAll('button')].map(x => x.textContent).join(' | ')); b.click(); }, re); await W(400); };
+      const pageAt = async (n, fx, fy) => { await p.evaluate(([n, fx, fy]) => { const el = document.querySelectorAll('.pg')[n - 1], c = el.getBoundingClientRect();
+        el.querySelector('canvas').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: c.x + c.width * fx, clientY: c.y + c.height * fy })); }, [n, fx, fy]); await W(500); };
+      await clickIn(dk.n, 'לסמן רק מה לבדוק');
+      ok(await p.evaluate(k => (window.__store.get(k).skip || []).length === 0, dk.k), 'switching to "only what to grade" clears the old areas');
+      for (const fy of [0.3, 0.7]) { await clickIn(dk.n, 'אזור לבדיקה'); await pageAt(dk.n, 0.6, fy); }
+      const on = await p.evaluate(k => window.__store.get(k).skip, dk.k);
+      ok(on.length === 2 && on.every(a => a.kind === 'only' && Array.isArray(a.box)), 'two frames to grade on one page ' + JSON.stringify(on));
+      if (process.env.SHOTS) { await p.evaluate(() => { document.activeElement?.blur(); }); await p.$eval('.skipbox', e => e.scrollIntoView({ block: 'start' })); await W(300); await p.evaluate(n => [...document.querySelectorAll('.skipbox')][n - 1].scrollIntoView({ block: 'start' }), dk.n); await W(300); await p.screenshot({ path: process.env.SHOTS + 'only-area.png' }); }
+      await clickIn(dk.n, 'לסמן מה לא לבדוק');
+      for (const fy of [0.3, 0.7]) { await clickIn(dk.n, 'שלא לבדוק'); await pageAt(dk.n, 0.6, fy); }
+      const off = await p.evaluate(k => window.__store.get(k).skip, dk.k);
+      ok(off.length === 2 && off.every(a => a.kind !== 'only'), 'two areas not to grade on one page ' + JSON.stringify(off));
+      await p.evaluate(([e, s]) => { location.hash = `#paper-${e}-${s}`; }, [eid2, st.id]); await p.waitForSelector('.rvbar'); await W(800);
+    }
     // a deduction with no reason: Claude says why
     await p.evaluate(k => { const v = structuredClone(window.__store.get(k)); const r = Object.values(v.results)[0];
       r.parts[0].steps[0].score = Math.max(0, (+r.parts[0].steps[0].weight || 0) - 5); r.parts[0].steps[0].why = ''; r.parts[0].note = '';

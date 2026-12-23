@@ -127,7 +127,11 @@ async function vPaper(eid, sid, mode) {
   const qPages = new Set(inQ ? [...((stu.map?.questions || []).find(x => +x.q === byQ)?.pages || []), ...(results[byQ] ? Array.from({ length: pages.length }, (_, i) => i + 1).filter(n => (results[byQ].marks || []).some(m => m.page === n) || (results[byQ].parts || []).some(p => p.page === n) || results[byQ].firstPage === n) : [])] : []);
   const S = { sel: null, adding: false, undo: [], onUndo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {}, whys: new Set(), findSaved: JSON.stringify(stu.findings || []) };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
-  const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
+  /* areas not graded (her wish, 23.12): a draft page is one area on all of it, a crossed-out part a frame; on her copy only */
+  const skipList = () => Array.isArray(stu.skip) ? stu.skip : (stu.map?.pages || []).filter(p => p.draft).map(p => ({ id: 'd' + p.page, page: p.page, box: null, why: 'טיוטה', by: 'claude' }));
+  const drafts = { has: n => skipList().some(a => a.page === n && !Array.isArray(a.box) && a.kind !== 'only') };
+  const pageMode = n => skipList().some(a => a.page === n && a.kind === 'only') ? 'only' : (S.mode?.[n] || 'skip');
+  const skipOn = n => skipList().filter(a => a.page === n).map(a => ({ ...a, sel: S.selSkip === a.id }));
   const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
   const pagesFor = n => qList().filter(r => onPage(r, n));
   const gradeNow = () => G.grade(results, stu, ex);
@@ -346,7 +350,7 @@ async function vPaper(eid, sid, mode) {
     const n = i + 1;
     const el = h('div', { class: 'pg' });
     // in add mode a click anywhere on the page adds a mark there, even on top of another mark
-    el.addEventListener('click', e => { if (S.adding) { e.stopPropagation(); e.preventDefault(); addAt(n, e); } }, true);
+    el.addEventListener('click', e => { if (S.addingSkip) { e.stopPropagation(); e.preventDefault(); addAreaAt(n, e); } else if (S.adding) { e.stopPropagation(); e.preventDefault(); addAt(n, e); } }, true);
     el.addEventListener('click', e => { if (e.target.tagName === 'CANVAS' && S.sel) select(null); });
     const pn = h('div', { class: 'ppanel' });
     pgEls.push(el); pnEls.push(pn);
@@ -375,7 +379,7 @@ async function vPaper(eid, sid, mode) {
   }
   function drawPage(n) {
     const first = n === firstUsed();
-    const { canvas, layout, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: first ? header() : null, score: scoreOn(n) });
+    const { canvas, layout, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: first ? header() : null, score: scoreOn(n), skip: skipOn(n) });
     S.lay[n] = units;
     const el = pgEls[n - 1], W = units.W, H = units.H;
     const pct = (x0, y0, x1, y1) => `left:${(G.MARGIN + x0) / W * 100}%;top:${y0 / H * 100}%;width:${(x1 - x0) / W * 100}%;height:${(y1 - y0) / H * 100}%`;
@@ -389,6 +393,12 @@ async function vPaper(eid, sid, mode) {
     const kids = [canvas, h('span', { class: 'no' }, `דף ${n}${drafts.has(n) ? ' · טיוטה' : ''}`), zm, hits];
     const o = markOf(S.sel);
     if (o && o.m.page === n && Array.isArray(o.m.box)) kids.push(boxEditor(o, n, pct));     // handles to move and resize the box
+    for (const a of skipOn(n)) {
+      const b = Array.isArray(a.box) ? a.box : [6, 6, 994, H - 6];
+      if (a.sel && Array.isArray(a.box)) kids.push(areaEditor(a, n, pct));
+      else kids.push(h('button', { class: 'hit skiphit', 'aria-label': `אזור שלא נבדק, ${a.box ? 'חלק מהדף' : 'כל הדף'}`, style: pct(b[0], b[1], b[2], Math.min(b[1] + 34, b[3])),
+        onclick: e => { if (S.adding || S.addingSkip) return; e.stopPropagation(); S.selSkip = a.id; S.sel = null; drawPage(n); } }));
+    }
     set(el, kids);
     el.classList.toggle('adding', S.adding);
     drawPanel(n);
@@ -397,7 +407,7 @@ async function vPaper(eid, sid, mode) {
   function repaint(q) {
     for (let n = 1; n <= pages.length; n++) if (n === firstUsed() || (results[q] && onPage(results[q], n))) {
       const old = pgEls[n - 1]?.querySelector('canvas'); if (!old) continue;
-      const { canvas, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: n === firstUsed() ? header() : null, score: scoreOn(n) });
+      const { canvas, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: n === firstUsed() ? header() : null, score: scoreOn(n), skip: skipOn(n) });
       S.lay[n] = units; old.replaceWith(canvas);
     }
   }
@@ -454,6 +464,85 @@ async function vPaper(eid, sid, mode) {
     });
     bx.addEventListener('pointercancel', () => { st = null; drawPage(n); });
     return bx;
+  }
+  /* ---------------- areas not graded ---------------- */
+  async function saveSkip(n, list, msg) {
+    stu.skip = list; stu.skipDirty = [...new Set([...(stu.skipDirty || []), n])];
+    await patch(sp, { skip: stu.skip, skipDirty: stu.skipDirty });
+    drawPage(n); if (msg) toast(msg);
+  }
+  function areaEditor(a, n, pct) {
+    const bx = h('div', { class: 'bx skipbx', style: pct(a.box[0], a.box[1], a.box[2], a.box[3]), title: 'גררי להזזה, או את הפינות לשינוי גודל' });
+    bx.append(...['nw', 'ne', 'sw', 'se'].map(c => h('span', { class: 'hd ' + c, 'data-c': c })));
+    let st = null;
+    const calc = e => {
+      const dx = (e.clientX - st.x) * st.k, dy = (e.clientY - st.y) * st.k, b = [...st.box], H = S.lay[n].H;
+      if (st.c === 'move') { b[0] += dx; b[2] += dx; b[1] += dy; b[3] += dy; return keepOn(b, n); }
+      if (st.c.includes('w')) b[0] = Math.min(b[0] + dx, b[2] - 40); if (st.c.includes('e')) b[2] = Math.max(b[2] + dx, b[0] + 40);
+      if (st.c.includes('n')) b[1] = Math.min(b[1] + dy, b[3] - 30); if (st.c.includes('s')) b[3] = Math.max(b[3] + dy, b[1] + 30);
+      return [Math.max(0, b[0]), Math.max(0, b[1]), Math.min(1000, b[2]), Math.min(H, b[3])].map(Math.round);
+    };
+    bx.addEventListener('pointerdown', e => { if (e.button) return; e.stopPropagation(); e.preventDefault();
+      st = { c: e.target.dataset.c || 'move', x: e.clientX, y: e.clientY, box: [...a.box], k: S.lay[n].W / pgEls[n - 1].getBoundingClientRect().width }; bx.setPointerCapture(e.pointerId); });
+    bx.addEventListener('pointermove', e => { if (!st) return; const b = calc(e); bx.style.cssText = pct(b[0], b[1], b[2], b[3]); });
+    bx.addEventListener('pointerup', e => { if (!st) return; const b = calc(e), moved = b.some((v, j) => Math.abs(v - st.box[j]) > 1); st = null; if (!moved) return;
+      saveSkip(n, skipList().map(x => x.id === a.id ? { ...x, box: b, by: 'her' } : x)); });
+    bx.addEventListener('pointercancel', () => { st = null; drawPage(n); });
+    return bx;
+  }
+  function addAreaAt(n, e) {
+    const r = pgEls[n - 1].getBoundingClientRect(), { W, H } = S.lay[n];
+    const ux = (e.clientX - r.left) / r.width * W - G.MARGIN, uy = (e.clientY - r.top) / r.height * H;
+    if (ux < 0) { toast('לחצי על הדף עצמו, לא על השוליים.'); return; }
+    const only = pageMode(n) === 'only';
+    const b = keepOn([ux - 180, uy - 110, ux + 180, uy + 110], n), a = { id: newId(), page: n, box: b, why: only ? '' : 'סימנת', by: 'her', ...(only ? { kind: 'only' } : {}) };
+    S.addingSkip = false; S.selSkip = a.id; S.sel = null; pgEls[n - 1].classList.remove('adding');
+    // a frame of "grade only here" on a page that was all off: the whole-page area goes
+    saveSkip(n, [...skipList().filter(x => !(only && x.page === n && x.kind !== 'only')), a], only ? 'נוסף אזור לבדיקה. גררי את הפינות כדי שיכסה בדיוק את מה שצריך לבדוק. אפשר להוסיף עוד.' : 'נוסף אזור שלא לבדוק. גררי את הפינות כדי שיכסה בדיוק את מה שלא צריך לבדוק. אפשר להוסיף עוד.');
+  }
+  // the questions a page holds: graded ones, and the ones Claude found there
+  const qsOn = n => [...new Set([...qList().filter(r => onPage(r, n)).map(r => r.q), ...(stu.map?.questions || []).filter(q => q.pages?.includes(n)).map(q => +q.q)])].sort((a, b) => a - b);
+  async function regradePage(n) {
+    const whole = drafts.has(n), qs = qsOn(n);
+    const remap = !whole && !qs.length ? [n] : [];          // it was a draft: Claude first reads which questions are on it
+    if (!qs.length && !remap.length) { stu.skipDirty = (stu.skipDirty || []).filter(x => x !== n); await patch(sp, { skipDirty: stu.skipDirty }); drawPage(n); return; }
+    snapshot(`בדיקה מחדש של דף ${n}`);
+    for (const q of qs) delete results[q];
+    stu.skipFixed = [...new Set([...(stu.skipFixed || []), n])]; stu.skipDirty = (stu.skipDirty || []).filter(x => x !== n);
+    await flush();
+    await patch(sp, { skip: skipList(), skipFixed: stu.skipFixed, skipDirty: stu.skipDirty, remap: [...new Set([...(stu.remap || []), ...remap])], status: 'new' });
+    toast(qs.length ? `Claude בודק מחדש את ${qs.length > 1 ? 'שאלות' : 'שאלה'} ${qs.join(', ')}, לפי האזורים שסימנת.` : `Claude קורא את דף ${n} ובודק את מה שכתוב בו.`);
+    if (!R.running) run(eid, 1); go('exam-' + eid);
+  }
+  function areasBox(n) {
+    const areas = skipList().filter(a => a.page === n), dirty = (stu.skipDirty || []).includes(n), qs = qsOn(n), only = pageMode(n) === 'only';
+    const setMode = async m => {
+      if (m === pageMode(n)) return;
+      S.mode = { ...(S.mode || {}), [n]: m };
+      if (areas.length) await saveSkip(n, skipList().filter(a => a.page !== n), m === 'only' ? 'עכשיו מסמנים מה כן לבדוק: לחצי על „+ לסמן אזור לבדיקה” ואז על הדף.' : 'עכשיו מסמנים מה לא לבדוק.');
+      else drawPanel(n);
+    };
+    const row = a => h('div', { class: 'skiprow' + (S.selSkip === a.id ? ' on' : '') },
+      h('div', {}, h('b', {}, a.kind === 'only' ? 'נבדק רק מה שבתוך המלבן' : a.box ? 'חלק מהדף לא נבדק' : 'כל הדף לא נבדק'), a.why ? ` · ${a.why}` : '', a.by === 'claude' ? h('span', { class: 'small' }, ' (Claude סימן)') : null),
+      h('div', { class: 'row' },
+        h('button', { class: 'lnk', onclick: () => { S.selSkip = a.id; S.sel = null;
+          if (!a.box) saveSkip(n, skipList().map(x => x.id === a.id ? { ...x, box: [30, 30, 970, Math.round((S.lay[n]?.H || 1414) - 30)], by: 'her' } : x), 'עכשיו גררי את הפינות כדי שהמלבן יכסה רק את מה שלא צריך לבדוק.');
+          else drawPage(n); } }, a.box ? 'לשנות את המלבן' : 'רק חלק מהדף'),
+        h('button', { class: 'lnk', onclick: () => { if (S.selSkip === a.id) S.selSkip = null; saveSkip(n, skipList().filter(x => x.id !== a.id), 'האזור הוסר. לחצי על „לבדוק מחדש את הדף” כדי ש־Claude יבדוק לפי מה שנשאר.'); } }, a.kind === 'only' ? 'להסיר את המלבן' : 'להסיר: לבדוק גם את זה')));
+    return h('details', { class: 'skipbox', open: !!areas.length || dirty },
+      h('summary', {}, areas.length ? (only ? `נבדק רק מה שבמלבנים הירוקים (${areas.length})` : `אזורים שלא נבדקים בדף הזה (${areas.length})`) : 'יש בדף הזה משהו שלא צריך לבדוק?'),
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'מה מסמנים בדף הזה?' },
+        h('button', { class: 'chip' + (!only ? ' on' : ''), onclick: () => setMode('skip') }, 'לסמן מה לא לבדוק'),
+        h('button', { class: 'chip' + (only ? ' on' : ''), onclick: () => setMode('only') }, 'לסמן רק מה לבדוק')),
+      h('p', { class: 'small' }, only ? 'נבדק רק מה שבתוך המלבנים הירוקים, וכל השאר לא נבדק. אפשר כמה מלבנים בדף. התלמיד לא רואה אותם.' : 'מה שבתוך מלבן אפור לא נבדק ולא נספר. אפשר כמה מלבנים בדף. התלמיד לא רואה אותם.'),
+      areas.map(row),
+      h('div', { class: 'row', style: 'margin-top:6px' },
+        h('button', { class: 'btn sec mini' + (S.addingSkip ? ' on' : ''), onclick: () => { S.addingSkip = !S.addingSkip; S.adding = false; pgEls[n - 1].classList.toggle('adding', S.addingSkip); if (S.addingSkip) toast(only ? 'לחצי על הדף במקום שצריך לבדוק.' : 'לחצי על הדף במקום שלא צריך לבדוק.'); drawPanel(n); } },
+          S.addingSkip ? 'ביטול הסימון' : only ? (areas.length ? '+ עוד אזור לבדיקה' : '+ לסמן אזור לבדיקה') : (areas.some(a => a.box) ? '+ עוד אזור שלא לבדוק' : '+ לסמן אזור שלא לבדוק')),
+        drafts.has(n) || only ? null : h('button', { class: 'btn sec mini', onclick: () => saveSkip(n, [...skipList().filter(a => a.page !== n || Array.isArray(a.box)), { id: newId(), page: n, box: null, why: 'סימנת', by: 'her' }], 'כל הדף מסומן כלא לבדיקה.') }, 'כל הדף לא לבדיקה')),
+      dirty || areas.length ? h('div', { class: dirty ? 'msg' : '', style: 'margin-top:8px' },
+        dirty ? h('p', { class: 'small' }, `שינית את האזורים בדף הזה. Claude יבדוק מחדש את ${qs.length ? `${qs.length > 1 ? 'שאלות' : 'שאלה'} ${qs.join(', ')}` : 'מה שכתוב בדף'}: מה שבתוך המלבנים לא נבדק, וכל השאר נבדק. התיקונים שעשית ${qs.length > 1 ? 'בשאלות האלה' : 'בשאלה הזו'} יוחלפו בבדיקה החדשה.`) : null,
+        sure('לבדוק מחדש את הדף לפי האזורים', () => regradePage(n), dirty ? 'btn' : 'btn sec mini')) : null);
   }
   function select(key, scroll) {
     const old = markOf(S.sel), o = markOf(key);
@@ -582,6 +671,7 @@ async function vPaper(eid, sid, mode) {
   function drawPanel(n) {
     const pn = pnEls[n - 1], top = pn.scrollTop, kids = [];
     const rs = pagesFor(n);
+    kids.push(areasBox(n));
     kids.push(h('div', { class: 'phead' }, h('b', {}, `דף ${n}`), rs.length ? ' · ' + rs.map(r => `שאלה ${r.q}`).join(', ') : drafts.has(n) ? ' · טיוטה, לא נבדק' : ' · אין כאן שאלה שנבדקה'));
     for (const r of rs) if (S.answers[r.q]?.page === n) kids.push(S.answers[r.q].el);   // Claude's answer, beside the page she asked from
     // decisions waiting for her, on the part that starts on this page
@@ -685,8 +775,7 @@ async function vPaper(eid, sid, mode) {
     }
     // a question that is not for grading (all crossed out, a page "לא להגשה"): out of the grade, and off the page (her report)
     for (const r of rs) if (r.firstPage === n) kids.push(h('div', { class: 'row small', style: 'margin:6px 0' },
-      h('button', { class: 'lnk', onclick: () => { if (confirm(`לא לבדוק את שאלה ${r.q}? הבדיקה שלה יורדת מהדף, והיא לא נספרת בציון ובמספר השאלות. אפשר להחזיר אותה אחר כך.`)) dropQuestion(r.q, 'המורה הוציאה את השאלה מהבדיקה', 'her'); } },
-        `שאלה ${r.q} מחוקה או לא להגשה? לא לבדוק אותה`)));
+      sure(`שאלה ${r.q} מחוקה או לא להגשה? לא לבדוק אותה`, () => dropQuestion(r.q, 'המורה הוציאה את השאלה מהבדיקה', 'her'), 'lnk')));
     // a comment on a whole question, beside its first page
     for (const r of rs) if (r.firstPage === n) kids.push(h('details', { class: 'qfb', open: !!S.draft['q:' + r.q] },
       h('summary', {}, `משהו לא נכון בשאלה ${r.q}? לכתוב ל־Claude`, (stu.feedback || []).some(f => f.q === r.q) ? h('span', { class: 'small' }, ` · ${(() => { const k = (stu.feedback || []).filter(f => f.q === r.q).length; return k === 1 ? 'הערה אחת קודמת' : k + ' הערות קודמות'; })()}`) : null),
@@ -821,7 +910,7 @@ async function vPaper(eid, sid, mode) {
   }
   async function download(review) {
     toast('מכין את הקובץ…');
-    const canv = pages.map((p, i) => G.render(p, i + 1, pagesFor(i + 1), { review, draft: drafts.has(i + 1), header: i + 1 === firstUsed() ? header() : null, score: scoreOn(i + 1) }).canvas);
+    const canv = pages.map((p, i) => G.render(p, i + 1, pagesFor(i + 1), { review, draft: drafts.has(i + 1), header: i + 1 === firstUsed() ? header() : null, score: scoreOn(i + 1), skip: review ? skipOn(i + 1) : [] }).canvas);
     const g = gradeNow();
     const sum = G.summary(qList(), { student: stu.name, cls: ex.cls, exam: ex.title, finalLine: g.round != null ? [`ציון סופי: ${g.round}`] : [] });
     const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${stu.name}`);
@@ -832,7 +921,7 @@ async function vPaper(eid, sid, mode) {
   const onKey = e => {
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
-    else if (e.key === 'Escape') { if (S.adding) { S.adding = false; drawTools(); pgEls.forEach(el => el.classList.remove('adding')); } else select(null); }
+    else if (e.key === 'Escape') { if (S.addingSkip) { S.addingSkip = false; pgEls.forEach(el => el.classList.remove('adding')); route(); } else if (S.adding) { S.adding = false; drawTools(); pgEls.forEach(el => el.classList.remove('adding')); } else select(null); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel) { e.preventDefault(); const o = markOf(S.sel); if (o) remove(o); }
   };
   if (!main.isConnected) return;     // she left while the pages loaded

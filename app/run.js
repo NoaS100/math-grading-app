@@ -68,6 +68,28 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     if (turned.some((p, i) => p !== stu.pages[i])) { stu.pages = turned; pages = await Promise.all(turned.map(pageCanvas)); }
     await patch(sp, { map, pages: stu.pages });
   }
+  /* areas not graded (her wish, 23.12): a draft page is one area on all of it; she can change them on the paper */
+  let skip = Array.isArray(stu.skip) ? [...stu.skip] : (map.pages || []).filter(p => p.draft).map(p => ({ id: newId(), page: p.page, box: null, why: 'טיוטה', by: 'claude' }));
+  const fixed = [...(stu.skipFixed || [])];
+  if (stu.remap?.length) {          // pages she took out of the drafts: which questions are on them
+    R.now = `${stu.name}: קורא שוב ${stu.remap.length > 1 ? 'את הדפים' : 'את דף'} ${stu.remap.join(', ')}`; tick();
+    const nums = stu.remap.filter(n => pages[n - 1]);
+    const sizes = nums.map(n => G.fitClaude(pages[n - 1].width, pages[n - 1].height));
+    const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [], sizes, notDraft: nums }).replace(/image i = page \S+/, 'image i = the i-th page listed'),
+      await Promise.all(nums.map(n => G.claudeJpeg(pages[n - 1]))), R.ctl.signal, undefined, { job: 'map', eid: ex.id });
+    map = JSON.parse(JSON.stringify(map));
+    for (const [i, n] of nums.entries()) {
+      const got = (m.pages || []).find(x => +x.page === n) || (m.pages || [])[i] || {};
+      map.pages = [...(map.pages || []).filter(x => x.page !== n), { ...got, page: n, draft: false }].sort((a, b) => a.page - b.page);
+      for (const q of (got.questions || []).map(Number)) {
+        let have = (map.questions || []).find(x => +x.q === q);
+        if (!have) { have = { q, pages: [] }; map.questions = [...(map.questions || []), have]; }
+        if (!have.pages.includes(n)) have.pages = [...have.pages, n].sort((a, b) => a - b);
+      }
+    }
+    await patch(sp, { map, remap: [] });
+  }
+  const wholeOff = n => skip.some(a => a.page === n && !Array.isArray(a.box) && a.kind !== 'only') && !skip.some(a => a.page === n && a.kind === 'only');
   const results = { ...(stu.results || {}) }, skipped = [], dropped = [...(stu.dropped || [])];
   const gp = G.grade(stu.results || {}, stu, ex);
   const qs = (map.questions || []).filter(q => q.pages?.length);
@@ -76,13 +98,14 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     const rub = G.rubricSection(rubric, q.q);
     if (!rub.section) { skipped.push(q.q); continue; }
     R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length})`; R.frac = k / qs.length; tick();
-    const pgs = q.pages.filter(p => pages[p - 1]);
+    const pgs = q.pages.filter(p => pages[p - 1] && !wholeOff(p));
+    if (!pgs.length) continue;
     const bands = pgs.length * 2 <= maxImages() ? 2 : 1;
     const vs = [];
     for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
     const used = vs.slice(0, maxImages());
     const statement = (ex.understanding?.questions || []).find(x => x.q === q.q)?.statement;
-    const res = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
+    const res = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', areas: G.areasFor(skip, used), fixed: fixed.filter(p => pgs.includes(p)).length ? fixed.filter(p => pgs.includes(p)) : null, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
       n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); }, { job: 'grade', eid: ex.id });
     if (res && res.dropped === true) {      // all its work crossed out or not for submission: not graded, not counted (her report)
       dropped.push({ q: q.q, why: G.clean(res.why || 'כל העבודה על השאלה מחוקה'), by: 'claude', at: Date.now() });
@@ -91,6 +114,12 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     }
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
     G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
+    // what Claude did not grade as crossed out: she sees it as an area and can change it (not on pages she set herself)
+    const found = (res.skipped || []).filter(a => Array.isArray(a.box) && a.page && !fixed.includes(a.page));
+    delete res.skipped;
+    skip = [...skip.filter(a => !(a.by === 'claude' && +a.q === +q.q && Array.isArray(a.box) && !fixed.includes(a.page))),
+      ...found.map(a => ({ id: newId(), page: a.page, box: a.box, why: G.clean(a.why || 'מחוק'), by: 'claude', q: q.q }))];
+    await patch(sp, { skip });
     res.q = q.q; res.firstPage = pgs[0];
     res.pending = (res.pending || []).map(d => { const c = { ...d }; delete c.chosen; delete c.by; return c; });   // decisions are hers to make
     G.tidy(res, n => pageH(pages[n - 1]));
