@@ -92,7 +92,16 @@ function write(p, fn) {                       // one write at a time per documen
   return run;
 }
 const put = (p, data) => write(p, () => A.db.doc(p).set(data));
-const patch = (p, data) => write(p, () => A.db.doc(p).update(data));
+/* the store's update merges nested objects key by key, so a key the app removed (a question's grading in results)
+ * would stay saved: a field that holds an object is written whole, from the stored document (her report: re-check did nothing) */
+const plainObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const patch = (p, data) => write(p, async () => {
+  const ref = A.db.doc(p);
+  if (!Object.values(data).some(plainObj)) return ref.update(data);
+  const s = await ref.get();
+  if (!s.exists) return ref.update(data);          // rejects, as before: the paper is gone
+  return ref.set({ ...copy(s.data()), ...data });
+});
 const del = p => write(p, () => A.db.doc(p).delete());
 /* deleting is never final at once: an exam gets a deleted mark, a paper moves to its exam's trash.
  * Both come back from the exam lists; after 30 days they go for good. */

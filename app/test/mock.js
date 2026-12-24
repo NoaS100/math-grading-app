@@ -7,7 +7,7 @@
   const segs = p => p.split('/').length;
   const subs = new Map(); const fire = p => (subs.get(p) || []).forEach(f => f(snap(p)));   // live documents, like onSnapshot
   window.__dbSet = (p, d) => { store.set(p, structuredClone(d)); fire(p); };
-  const deep = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = v; return a; };
+  const deep = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? deep(a[k], v) : v; return a; };   // like the store: nested objects merge
   const db = {
     doc: p => { if (segs(p) % 2) throw new Error('odd doc path ' + p); return {
       get: async () => snap(p),
