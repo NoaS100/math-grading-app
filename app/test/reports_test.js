@@ -31,7 +31,7 @@ const res = () => ({ q: 3, parts: [{ part: 'ה', steps: [{ name: 'a', weight: 15
   is('before: only the step that lost points', G.marginLines(r([]), p), ['חסר dx.']);
   is('her mark with no deduction: her text shows too', G.marginLines(r([{ kind: 'deduct', edited: true, part: 'א', step: 1, amount: 0 }]), p), ['ההסבר החדש שלה', 'חסר dx.']);
   is('a mark Claude placed does not add text', G.marginLines(r([{ kind: 'note', part: 'א', step: 0 }]), p), ['חסר dx.']);
-  is('all full and nothing of hers: the first explanation', G.marginLines(r([]), { part: 'א', steps: [p.steps[0]] }), ['נכון, הצבה טובה.']);
+  is('all full and nothing of hers: nothing beside the score (her wish: nothing on what was simply right)', G.marginLines(r([]), { part: 'א', steps: [p.steps[0]] }), []);
 }
 // formulas beside a mark are set as in Word (her report): the linear form is read into a tree
 { const T = f => JSON.stringify(G.mathParse(f), (k, v) => k === 'it' || k === 'un' ? undefined : v);

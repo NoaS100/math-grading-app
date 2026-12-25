@@ -92,7 +92,16 @@ function write(p, fn) {                       // one write at a time per documen
   return run;
 }
 const put = (p, data) => write(p, () => A.db.doc(p).set(data));
-const patch = (p, data) => write(p, () => A.db.doc(p).update(data));
+/* the store's update merges nested objects key by key, so a key the app removed (a question's grading in results)
+ * would stay saved: a field that holds an object is written whole, from the stored document (her report: re-check did nothing) */
+const plainObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const patch = (p, data) => write(p, async () => {
+  const ref = A.db.doc(p);
+  if (!Object.values(data).some(plainObj)) return ref.update(data);
+  const s = await ref.get();
+  if (!s.exists) return ref.update(data);          // rejects, as before: the paper is gone
+  return ref.set({ ...copy(s.data()), ...data });
+});
 const del = p => write(p, () => A.db.doc(p).delete());
 /* deleting is never final at once: an exam gets a deleted mark, a paper moves to its exam's trash.
  * Both come back from the exam lists; after 30 days they go for good. */
@@ -148,10 +157,10 @@ const errText = e => ERR[e?.code] || `משהו השתבש בחיבור ל־Claud
  * model; what writes a summary or suggests rules for her goes on the everyday one, which is faster and uses less
  * of her Claude plan. */
 const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
-  understand: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default' };
+  understand: 'complex', skill: 'complex', scorebox: 'default', transcribe: 'complex', why: 'default', path: 'default', rules: 'default', summary: 'default', student: 'default' };
 const JOB_NAME = { grade: 'בדיקת שאלה', map: 'מציאת השאלות בדפים', fix: 'תיקון במחוון', compare: 'השוואה בין מבחנים',
   reread: 'מבט שני', feedback: 'משהו לא נכון', understand: 'קריאת המחוון', path: 'דרך הפתרון', rules: 'הצעת כללים',
-  summary: 'סיכום מבחן', student: 'סיכום תלמיד', other: 'אחר' };
+  summary: 'סיכום מבחן', student: 'סיכום תלמיד', skill: 'עדכון הסקיל', scorebox: 'מציאת תיבת הציון', transcribe: 'קריאת מחוון PDF', why: 'הסבר להורדה', other: 'אחר' };
 async function ask(prompt, images, signal, onTick, use = {}) {
   if (!A.sample) throw { code: 'no_sample' };
   const job = use.job || 'other', tier = TIER[job] || 'complex';

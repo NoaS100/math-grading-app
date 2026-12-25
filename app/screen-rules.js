@@ -16,6 +16,52 @@ async function skillRules(file) {
   if (m && m[0].length > 2000) return m[0].trim() + '\n';
   throw { message: 'לא מצאתי בקובץ את הכללים (החלק „Part A”). צריך לבחור את קובץ הסקיל math-exam-grading: SKILL.md, או קובץ ה־zip שלו.' };
 }
+/* The whole skill file, up to date, for her to download and upload to Claude. Built from בודקת's copy of the skill
+ * (skill.md): its Part A becomes the rules בודקת grades by now, and her own rules from בודקת are placed by Claude in
+ * the right section of Part A, with a line in "The rules in brief" (the skill's own "Updating this skill"). */
+const SKILL_PART_A = /^# Part A[\s\S]*?(?=^# Part [B-Z]\b)/m;
+async function buildSkill(mine, onTick) {
+  const base = await fetch('skill.md').then(r => r.ok ? r.text() : Promise.reject({ message: 'לא מצאתי את קובץ הסקיל של בודקת.' }));
+  if (!SKILL_PART_A.test(base)) throw { message: 'קובץ הסקיל של בודקת לא במבנה הצפוי.' };
+  let partA = (A.rules || '').trim() + '\n\n';
+  const briefs = [], placed = [];
+  if (mine.length) {
+    const out = await ask(`You keep a math teacher's grading skill up to date. Below is Part A of the skill (her grading rules,
+grouped in "## A…" sections, each rule a "### <id>. <title>" block in English with the reason and the case; her own Hebrew
+words are quoted). After it: rules she set in her grading app. For each app rule decide:
+- it is already covered by a rule in Part A (same meaning) → {"n": <its number>, "covered": "<the exact ### line that covers it>"}
+- otherwise → {"n": <its number>, "section": "<the exact ## line of the section it belongs in>",
+  "md": "### <new id in that section's scheme, not used yet>. <short title>\n<the rule in the same style as its neighbours:
+  what to do, how much to deduct if anything, the reason, and the case if the app rule gives one>",
+  "brief": "- <one or two lines for the skill's 'The rules in brief' list>"}
+Never change or drop anything in Part A. Never put a student's name in the skill. Reply with JSON only:
+{"items": [ ... one per app rule ... ]}
+
+<part_a>
+${partA}</part_a>
+
+<app_rules>
+${mine.map((r, i) => `${i + 1}. ${r.text}${r.from ? ` (from: ${r.from})` : ''}`).join('\n')}
+</app_rules>`, undefined, undefined, onTick, { job: 'skill', eid: null });
+    const lines = partA.split('\n');
+    for (const it of out.items || []) {
+      const r = mine[(+it.n || 0) - 1]; if (!r) continue;
+      if (it.covered) { placed.push(r); continue; }
+      const md = String(it.md || '').trim(); if (!/^### /.test(md)) continue;
+      let at = lines.findIndex(l => l.trim() === String(it.section || '').trim());
+      if (at < 0) { at = lines.length; lines.push('## Rules added in בודקת'); }
+      let end = at + 1; while (end < lines.length && !/^## /.test(lines[end])) end++;
+      while (end > at + 1 && !lines[end - 1].trim()) end--;
+      lines.splice(end, 0, '', ...md.split('\n'));
+      if (it.brief) briefs.push(String(it.brief).trim().replace(/^(?!- )/, '- '));
+      placed.push(r);
+    }
+    partA = lines.join('\n').trim() + '\n\n';
+  }
+  let full = base.replace(SKILL_PART_A, partA);
+  if (briefs.length) full = full.replace(/(^## The rules in brief\n[\s\S]*?)(\n+)(?=^## )/m, (m, body, gap) => body.replace(/\s*$/, '') + '\n' + briefs.join('\n') + gap);
+  return { full, partA: partA.trim() + '\n', placed };
+}
 const ruleTitles = t => (t || '').split('\n').filter(l => /^### /.test(l)).map(l => l.slice(4).trim());
 function copyText(text, okMsg, out) {
   const show = () => { const ta = h('textarea', { class: 'copy', readonly: true }, text); set(out, h('p', {}, `סמני את הטקסט והעתיקי (${KEY}C):`), ta); ta.select(); };
@@ -150,7 +196,26 @@ async function vRules() {
   }
 
   /* the skill ⇄ the app */
-  const syncBox = h('div'), skillOut = h('div'), copyOut = h('div');
+  const syncBox = h('div'), skillOut = h('div'), copyOut = h('div'), dlOut = h('div');
+  const getSkill = async ev => {
+    const b = ev.currentTarget; b.disabled = true;
+    const mine = A.sample ? (await list(path('rules'))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)) : [];
+    set(dlOut, h('p', { class: 'small' }, h('span', { class: 'spin' }), mine.length ? ' Claude מכניס את הכללים שלך לסקיל…' : ' מכין את הקובץ…'));
+    try {
+      const { full, partA, placed } = await buildSkill(mine, n => set(dlOut, h('p', { class: 'small' }, h('span', { class: 'spin' }), ` Claude מכניס את הכללים שלך לסקיל… עברו ${secs(n)}`)));
+      const zip = new JSZip(); zip.file('math-exam-grading/SKILL.md', full);
+      await saveFile('math-exam-grading.zip', await zip.generateAsync({ type: 'blob' }));
+      if (placed.length) {   // they are in the skill now: בודקת grades by it, and does not add them twice
+        const doc = { text: partA, name: 'הסקיל המעודכן מבודקת', at: Date.now() };
+        await put(path('settings', 'skill'), doc); A.skill = doc; pickRules();
+        for (const r of placed) await patch(path('rules', r.id), { on: false, inSkill: true });
+      }
+      set(dlOut, h('div', { class: 'msg' }, h('p', {}, h('b', {}, '✓ הקובץ ירד: math-exam-grading.zip.'), placed.length ? ` ${placed.length === 1 ? 'הכלל שלך נכנס' : `${placed.length} הכללים שלך נכנסו`} לסקיל.` : ''),
+        h('p', { class: 'small' }, 'עכשיו מעלים אותו ל־Claude: בהגדרות, בחלק של הסקילים, מחליפים את הסקיל math-exam-grading בקובץ הזה.')));
+      if (placed.length) setTimeout(() => main.isConnected && route(), 2500);
+    } catch (e) { console.error(e); set(dlOut, h('div', { class: 'msg err' }, e?.code ? errText(e) : (e?.message || 'לא הצלחתי להכין את הקובץ.'))); }
+    b.disabled = false;
+  };
   const skillIn = h('input', { type: 'file', accept: '.md,.zip,.skill,.txt', style: 'display:none', onchange: async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
@@ -182,9 +247,10 @@ async function vRules() {
       h('div', { class: 'syncsteps' },
         h('div', {}, h('h4', {}, 'הסקיל השתנה? (למשל אחרי בדיקה בשיחה עם Claude)'), h('p', { class: 'small' }, 'בוחרים את קובץ הסקיל המעודכן, ובודקת לוקחת ממנו את הכללים.'),
           h('button', { class: 'btn', onclick: () => skillIn.click() }, 'לבחור את קובץ הסקיל'), skillIn, skillOut),
-        h('div', {}, h('h4', {}, `להעביר את הכללים שכאן אל הסקיל${active ? ` (${active})` : ''}`),
-          h('ol', { class: 'small' }, h('li', {}, 'לוחצים על הכפתור. ההוראות והכללים מועתקים.'), h('li', {}, 'פותחים שיחה חדשה עם Claude, מדביקים ושולחים.'), h('li', {}, 'שומרים את קובץ הסקיל ש־Claude מחזיר, ובוחרים אותו כאן משמאל.')),
-          h('button', { class: 'btn sec', disabled: !active, onclick: toSkill }, 'העתקת הכללים שלי'), copyOut)),
+        h('div', {}, h('h4', {}, 'להוריד את הסקיל המעודכן'),
+          h('p', { class: 'small' }, active ? `קובץ הסקיל המלא, עם הכללים של בודקת ועם ${active === 1 ? 'הכלל שהוספת כאן' : `${active} הכללים שהוספת כאן`}: Claude מכניס כל כלל למקום שלו. אחר כך מעלים את הקובץ ל־Claude, בהגדרות, בחלק של הסקילים, במקום הסקיל הקודם.` : 'קובץ הסקיל המלא, עם הכללים שבודקת בודקת לפיהם עכשיו. מעלים אותו ל־Claude, בהגדרות, בחלק של הסקילים, במקום הסקיל הקודם.'),
+          h('button', { class: 'btn', onclick: getSkill }, 'להוריד את הסקיל המעודכן'), dlOut,
+          h('p', { class: 'small' }, h('button', { class: 'lnk small', disabled: !active, onclick: toSkill }, 'או להעתיק את הכללים שלי ולהדביק בשיחה עם Claude')), copyOut)),
       h('details', { style: 'margin-top:16px' }, h('summary', {}, 'להציג את כל הכללים מהסקיל'), h('pre', { class: 'rules' }, A.rules))));
   }
   /* every rule in one place: also the ones she kept for one exam only ("רק למבחן הזה") */

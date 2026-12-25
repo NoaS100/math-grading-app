@@ -133,6 +133,17 @@ async function vExam(eid) {
           ? [h('a', { class: 'btn', href: `#paper-${eid}-${w[0].id}` }, w.length === 1 ? 'לעבור על המבחן האחרון שנשאר' : `לעבור על ${w.length} המבחנים שנשארו`), h('a', { class: 'btn sec', href: '#table-' + eid }, 'טבלת הציונים')]
           : h('a', { class: 'btn blue', href: '#table-' + eid }, 'לטבלת הציונים'));
       })());
+    // by question (her wish): one question across the class, then the next
+    const qsOf = qsOfExam(st);
+    if (qsOf.length && done) kids.push(h('div', { class: 'qbox' },
+      h('b', {}, 'לעבור לפי שאלה'), h('span', { class: 'small' }, ' · שאלה אחת אצל כל הכיתה, ואחר כך הבאה. המבחן נפתח כרגיל, בשאלה הזו.'),
+      left ? h('div', { class: 'small warnc' }, `עוד ${left} מבחנים לא נבדקו, והם לא ברשימה. כדי לעבור על כל הכיתה, קודם „בדיקת כל השאר”.`) : null,
+      h('div', { class: 'qbtns' }, qsOf.map(q => {
+        const line = qLineOf(st, q), fin = line.filter(s => qFin(s, q)).length;     // a paper she approved whole counts as gone over (her report)
+        const first = line.find(s => !qFin(s, q)) || line[0];
+        return h('a', { class: 'btn sec' + (fin === line.length ? ' okq' : ''), href: `#paper-${eid}-${first.id}-q${q}`, title: fin === line.length ? 'עברת על השאלה הזו אצל כולם' : '' },
+          `שאלה ${q}`, h('span', { class: 'small' }, ` (${fin}/${line.length})`));
+      }))));
     // the second look, once the class is graded
     const gradedN = st.filter(s => s.results && (s.status === 'review' || s.status === 'approved')).length;
     if (!left && gradedN >= 2 && !(R.running && mine)) {

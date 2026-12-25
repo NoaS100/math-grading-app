@@ -44,7 +44,9 @@ const NEWS = 'v2612b';
 async function newsCard(exams, counts) {
   const main = VIEW;
   const ui = await getDoc(path('settings', 'ui')).catch(soft(null));
-  if (ui?.news === NEWS || !main.isConnected || !main.querySelector('.top')) return;
+  // "אחר כך": not again in this visit, also when she goes back to "המבחנים שלי" (her report: it came back every time)
+  let later = null; try { later = sessionStorage.getItem('bodeket-news-later'); } catch (e) { /* private mode */ }
+  if (ui?.news === NEWS || later === NEWS || !main.isConnected || !main.querySelector('.top')) return;
   const fixed = exams.flatMap((e, i) => counts[i].filter(s => s.fixedOld && (s.status === 'review' || s.status === 'approved')).map(s => ({ e, s })));
   const done = async () => { box.remove(); const u = (await getDoc(path('settings', 'ui')).catch(soft(null))) || {}; await put(path('settings', 'ui'), { ...u, news: NEWS }); };
   const box = h('div', { class: 'box news' },
@@ -63,7 +65,7 @@ async function newsCard(exams, counts) {
       h('div', { class: 'row' }, fixed.map(x => h('a', { class: 'btn sec mini', href: `#paper-${x.e.id}-${x.s.id}` }, x.s.name || 'בלי שם', x.s.status === 'approved' ? ' ✓' : ''))),
       fixed.some(x => x.s.status === 'approved') ? h('p', { class: 'small', style: 'margin:8px 0 0' }, '✓ = מבחן שכבר אישרת. אם כבר הורדת ממנו PDF, אפשר להוריד אותו שוב עם הסימונים החדשים.') : null) : null,
     h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: done }, 'הבנתי, לא להציג שוב'),
-      h('button', { class: 'btn sec', onclick: () => box.remove() }, 'אחר כך (יופיע שוב בכניסה הבאה)')));
+      h('button', { class: 'btn sec', onclick: () => { try { sessionStorage.setItem('bodeket-news-later', NEWS); } catch (e) { /* private mode */ } box.remove(); } }, 'אחר כך (יופיע שוב כשתפתחי את בודקת)')));
   main.querySelector('.top').after(box);
 }
 
@@ -92,6 +94,26 @@ async function oldMathRules() {
   main.querySelector('.top').after(box);
 }
 
+/* The rubric's text, from Word, text, or a PDF (her wish). A PDF's text is read by Claude off its pages, so a
+ * scanned rubric works too and Hebrew with formulas keeps its order; the text is what grading uses from then on. */
+const RUBRIC_TYPES = '.docx,.pdf,.txt,.md';
+const isPdf = f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
+async function rubricText(f, onTick) {
+  if (/\.docx$/i.test(f.name)) return G.docxText(f);
+  if (!isPdf(f)) return f.text();
+  const imgs = []; let more = 0;
+  await G.pdfEach(f, async c => { if (imgs.length < maxImages()) imgs.push(await G.claudeJpeg(c)); else more++; });
+  if (!imgs.length) throw { mine: 'לא הצלחתי לפתוח את קובץ ה־PDF.' };
+  if (more) throw { mine: `המחוון ארוך מדי (${imgs.length + more} עמודים). אפשר להעלות עד ${imgs.length} עמודים, או את קובץ ה־Word שלו.` };
+  const out = await ask(`These ${imgs.length} images are the pages, in order, of a teacher's rubric (מחוון) for a Hebrew high school math
+exam: the questions, the model solution, how points are split between parts and steps, and the deductions.
+Copy ALL of it into plain text, exactly, in reading order: every question number, part letter, step, weight and percentage,
+every deduction line, and the solution. Hebrew stays Hebrew. Write formulas in a plain linear form (x^2, (x+1)/(x−1), √x,
+∫_(0)^(2) f(x)dx). Tables: one row per line, cells separated by " | ". Leave out nothing and add nothing of your own.
+Reply with only JSON: {"text": "<the whole rubric>"}`, imgs, undefined, onTick, { job: 'transcribe', eid: null });
+  return String(out?.text || '');
+}
+
 /* ------------------------------------------------------------ screen: new exam */
 function vNew() {
   const main = VIEW;
@@ -103,9 +125,9 @@ function vNew() {
     h('input', { type: 'file', accept: '.pdf,.docx,image/*', onchange: e => { examFile = e.target.files[0]; fn2.textContent = examFile ? '✓ \u2068' + examFile.name + '\u2069' : ''; drop2.classList.toggle('has', !!examFile); } }));
   const fn = h('div', { class: 'fn' });
   const drop = h('label', { class: 'drop' },
-    h('div', { class: 'big' }, 'המחוון'), h('div', {}, 'קובץ Word ‏(docx) עם הפתרון, החלוקה לסעיפים וההורדות'),
+    h('div', { class: 'big' }, 'המחוון'), h('div', {}, 'קובץ Word ‏(docx) או PDF עם הפתרון, החלוקה לסעיפים וההורדות'),
     h('div', { class: 'small' }, 'אין מחוון? בצ׳אט עם Claude מצרפים את השאלון וכותבים „תבנה מחוון לשאלון הזה”. Claude מכין קובץ Word, ואותו מעלים כאן.'), fn,
-    h('input', { type: 'file', accept: '.docx,.txt,.md', onchange: e => { file = e.target.files[0]; fn.textContent = file ? '✓ \u2068' + file.name + '\u2069' : ''; drop.classList.toggle('has', !!file); go_.disabled = !file; } }));
+    h('input', { type: 'file', accept: RUBRIC_TYPES, onchange: e => { file = e.target.files[0]; fn.textContent = file ? '✓ \u2068' + file.name + '\u2069' : ''; drop.classList.toggle('has', !!file); go_.disabled = !file; } }));
   const title = h('input', { id: 'exName', placeholder: 'למשל: מתכונת 1' });
   const cls = h('input', { id: 'exClass', placeholder: 'למשל: קבוצת 5 יח׳ יא' });
   const units = unitsSelect('exUnits', A.lastUnits || '');
@@ -117,7 +139,7 @@ function vNew() {
     const say = t => set(msg, h('span', { class: 'spin' }), ' Claude קורא את ' + (examFile ? 'המחוון והשאלון' : 'המחוון') + ' ובודק אותם. זה לוקח בערך דקה או שתיים. לא לסגור את החלון.', h('div', { class: 'small' }, t || ''));
     say();
     try {
-      const text = /\.docx$/i.test(file.name) ? await G.docxText(file) : await file.text();
+      const text = await rubricText(file, n => say(`קורא את ה־PDF · עברו ${secs(n)}`));
       if (text.length < 200) throw { mine: 'לא מצאתי טקסט בקובץ. האם זה המחוון?' };
       let examText = '', imgs = [];
       if (examFile) {
@@ -200,13 +222,13 @@ async function vSetup(eid) {
   drawTrack();
   const msg = h('div', { class: 'msg' });
   const repMsg = h('div');
-  const repIn = h('input', { type: 'file', accept: '.docx,.txt,.md', style: 'display:none', onchange: async e => {
+  const repIn = h('input', { type: 'file', accept: RUBRIC_TYPES, style: 'display:none', onchange: async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     if (!A.sample) { set(repMsg, h('div', { class: 'msg err' }, 'אין חיבור ל־Claude בתצוגה הזו.')); return; }
     const say = t => set(repMsg, h('div', { class: 'msg' }, h('span', { class: 'spin' }), ' Claude קורא את המחוון החדש. זה לוקח דקה או שתיים. לא לסגור את החלון.', h('div', { class: 'small' }, t || '')));
     say();
     try {
-      const text = /\.docx$/i.test(f.name) ? await G.docxText(f) : await f.text();
+      const text = await rubricText(f, n => say(`קורא את ה־PDF · עברו ${secs(n)}`));
       if (text.length < 200) throw { mine: 'לא מצאתי טקסט בקובץ. האם זה המחוון?' };
       const nu = await ask(G.understandPrompt({ rubricText: text, rules: A.rules, examText: '', examImages: 0 }), [], undefined, n => say(`עברו ${secs(n)}`), { job: 'understand', eid });
       await put(path('exams', eid, 'files', 'rubric'), { text: text.slice(0, 240000) });

@@ -156,10 +156,17 @@ const step = m => console.log('▶', m);
   await p.click('text=העתקת עמודת הציונים'); await p.waitForTimeout(500);
   await p.click('text=/הורדת כל המבחנים/'); await p.waitForFunction(() => window.__dl.length >= 2, null, { timeout: 120000 });
   console.log('zip', await p.evaluate(() => window.__dl.at(-1).filename + ' ' + window.__dl.at(-1).size));
+  // the whole table for Excel: weights per track, then every student with each question's % and points
+  await p.click('text=ייצוא הטבלה לאקסל'); await p.waitForFunction(() => window.__dl.at(-1).filename.endsWith('.csv'));
+  const [csv, bom] = await p.evaluate(async () => { const d = window.__dl.at(-1).data; const b = new Uint8Array(await d.slice(0, 3).arrayBuffer()); return [await d.text(), b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf]; });
+  const lines = csv.replace(/^\ufeff/, '').trim().split('\r\n');
+  console.log('csv:', lines.length, 'lines |', lines.join(' ¶ '));
+  if (!bom || !/^שם,כיתת אם,מסלול,שאלה \d+ \(%\)/.test(lines[0]) || !lines.some(l => l.startsWith('משקל:')) || lines.at(-1).split(',')[0] !== 'ממוצע'
+    || lines.length < 3 + 3) throw new Error('the exported table is not as expected');
   step('rubric screen again'); await p.click('.crumbs a >> nth=1'); await p.click('text=המחוון'); await p.waitForSelector('text=כך Claude הבין את המחוון');
   console.log('kept: fix =', await p.inputValue('.box textarea'), '| ask choice =', await p.evaluate(() => [...document.querySelectorAll('.ask')].map(a => [...a.querySelectorAll('.opt')].findIndex(o => o.classList.contains('on'))).join(',')));
   step('replace the rubric'); const c0 = await p.evaluate(() => window.__calls.length);
-  await file('input[accept=".docx,.txt,.md"]', 'rubric.docx', 'מחוון חדש.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  await file('input[accept=".docx,.pdf,.txt,.md"]', 'rubric.docx', 'מחוון חדש.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   await p.waitForFunction(n => window.__calls.length > n && document.querySelector("h1")?.textContent.includes("כך Claude הבין"), c0, { timeout: 30000 }); await p.waitForTimeout(500);
   console.log('after replace: last call', await p.evaluate(() => window.__calls.at(-1).kind), '| fix kept:', await p.inputValue('.box textarea'));
   await p.click('text=הכל נכון, אפשר להתחיל'); await p.waitForSelector('.students'); console.log('exam back to ready; papers:', await p.$$eval('.stu', x => x.length));
@@ -180,7 +187,7 @@ const step = m => console.log('▶', m);
   await p.click('.rule >> nth=0 >> .switch input'); await p.waitForTimeout(400); console.log('switched:', await p.textContent('.rule >> nth=0 >> .switch span'));
   await p.click('.rule >> nth=0 >> .switch input'); await p.waitForTimeout(400); console.log('switched back:', await p.textContent('.rule >> nth=0 >> .switch span'));
   step('copy my rules for the skill'); await p.evaluate(() => { window.__clip = []; navigator.clipboard.writeText = t => { window.__clip.push(t); return Promise.resolve(); }; });
-  await p.click('details.sync > summary'); await p.click('button:has-text("העתקת הכללים שלי")'); await p.waitForTimeout(300); console.log('copied for skill:', await p.evaluate(() => window.__clip.at(-1)?.slice(0, 60) + ' … ' + window.__clip.at(-1)?.split('\n').at(-1)));
+  await p.click('details.sync > summary'); await p.click('button:has-text("או להעתיק את הכללים שלי")'); await p.waitForTimeout(300); console.log('copied for skill:', await p.evaluate(() => window.__clip.at(-1)?.slice(0, 60) + ' … ' + window.__clip.at(-1)?.split('\n').at(-1)));
   step('update from the skill file'); await file('input[accept=".md,.zip,.skill,.txt"]', 'SKILL.md', 'SKILL.md', 'text/markdown');
   await p.waitForSelector('text=/הכללים עודכנו מהסקיל/'); console.log(await p.textContent('.box .msg'));
   await p.click('text=כן, להשבית כאן'); await p.waitForTimeout(500); console.log('my rules after:', await p.$$eval('.rule .switch span', bs => bs.map(b => b.textContent).join(',')));

@@ -7,7 +7,7 @@
   const segs = p => p.split('/').length;
   const subs = new Map(); const fire = p => (subs.get(p) || []).forEach(f => f(snap(p)));   // live documents, like onSnapshot
   window.__dbSet = (p, d) => { store.set(p, structuredClone(d)); fire(p); };
-  const deep = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = v; return a; };
+  const deep = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? deep(a[k], v) : v; return a; };   // like the store: nested objects merge
   const db = {
     doc: p => { if (segs(p) % 2) throw new Error('odd doc path ' + p); return {
       get: async () => snap(p),
@@ -37,6 +37,9 @@
       if (window.__rl && window.__calls.length === window.__rl) throw { code: 'rate_limited', reason: 'usage_limit' };
       if (window.__cut && window.__calls.length === window.__cut) throw { code: 'cancelled' };   // the call cut off by the host, not by her
       if (window.__quiet && window.__calls.length === window.__quiet) throw { code: 'network', message: 'the connection went quiet' };   // the phone left the app mid-call
+      if (/are the pages, in order, of a teacher's rubric/.test(prompt)) return { text: 'שאלה 1. סעיף א: 10%. ' + 'מחוון לבדיקה. '.repeat(40) };
+      if (/Find the printed empty frame where the teacher writes/.test(prompt)) return { scorebox: { img: 1, box: [60, 60, 200, 120] } };
+      if (/You keep a math teacher's grading skill/.test(prompt)) return { items: [{ n: 1, section: '## A2. Deduction rules (calculus)', md: '### R99. כלל מבודקת\nA rule from the app (test).', brief: '- A rule from the app (R99).' }] };
       if (/EXAM SUMMARY DATA/.test(prompt)) return { common: [{ q: 2, part: 'ג', text: 'סכמו את כל 2n האיברים במקום רק את האי־זוגיים.', count: 3 }, { q: 4, part: 'ד', text: 'שכחו את התנאי |q| < 1.', count: 2 }], lessons: ['לפני שמציבים בנוסחת סכום, לבדוק כמה איברים באמת יש.', 'בסדרה מתכנסת תמיד לכתוב את התנאי |q| < 1.', 'לבדוק את התשובה הסופית: סכום של חיוביים לא יוצא שלילי.'], next: ['לתרגל שוב סכום של איברים במקומות זוגיים ואי־זוגיים.', 'להוסיף תרגיל על תנאי התכנסות.'] };
       if (/HER CORRECTION TO THE RUBRIC/.test(prompt)) {   // question 4: the first step that lost points gets them back; 2: needs the page; others: nothing
         const q = +prompt.match(/Question (\d+) of this student/)[1];
@@ -76,6 +79,8 @@
         return { findings: [{ q, part, kind: 'missed', what: 'שגיאת סימן בשורה השנייה שלא סומנה.', why: 'לפי הכלל, טעות חישוב: מורידים 3%.', change: { type: 'add', step: 0, amount: 3, fix: 'x = −2', img: 1, box: [120, 140, 330, 190] }, sure: 'high' }] };
       }
       const base = structuredClone(await q2);
+      if (/the teacher does not see why/.test(prompt)) return { why: 'חסר נימוק לשוויון הזוויות.' };
+      if (/ALREADY GRADED/.test(prompt) && /<comment>\n[^<]*(למחוק את הבדיקה|לא לבדוק)/.test(prompt)) return { dropped: true, answer: 'השאלה הוצאה מהבדיקה.' };
       if (/ALREADY GRADED/.test(prompt)) {
         const prev = JSON.parse(prompt.split('<result>\n')[1].split('\n</result>')[0]);
         prev.parts[0].steps[0].score = 0; prev.parts[0].steps[0].why = 'לפי ההערה: אין ניקוד.';

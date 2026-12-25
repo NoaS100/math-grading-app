@@ -1,7 +1,7 @@
 /* בודקת: screen: one paper (review and fix). */
 'use strict';
 /* ------------------------------------------------------------ screen: one paper (review and fix) */
-async function vPaper(eid, sid) {
+async function vPaper(eid, sid, mode) {
   const main = VIEW;
   const ex = await getDoc(path('exams', eid));
   const sp = path('exams', eid, 'students', sid);
@@ -9,12 +9,19 @@ async function vPaper(eid, sid) {
   if (!ex || !stu) return go('exam-' + eid);
   const all = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
   const idx = all.findIndex(s => s.id === sid), many = all.length > 1;   // around in a circle: after the last comes the first (her report)
-  const prev = many ? all[(idx - 1 + all.length) % all.length] : null, next = many ? all[(idx + 1) % all.length] : null;
+  /* by question (her wish): one question across the class. The line is the papers where that question was graded,
+   * in her order; previous and next walk that line and open each paper at the question. The paper itself is as always. */
+  const byQ = /^q\d+$/.test(mode || '') ? +mode.slice(1) : null;
+  const qLine = byQ ? qLineOf(all, byQ) : null, qAt = byQ ? qLine.findIndex(s => s.id === sid) : -1;
+  const inQ = byQ != null && qAt >= 0;
+  const ring = inQ ? qLine : all, at = inQ ? qAt : idx, many2 = ring.length > 1;
+  const prev = many2 ? ring[(at - 1 + ring.length) % ring.length] : null, next = many2 ? ring[(at + 1) % ring.length] : null;
+  const hrefOf = s => `#paper-${eid}-${s.id}${inQ ? '-q' + byQ : ''}`;
   const crumbs = h('div', { class: 'crumbs' }, h('a', { href: '#exams' }, 'המבחנים שלי'), ' ‹ ', h('a', { href: '#exam-' + eid }, ex.title), ' ‹ ', stu.name,
     stu.pid ? h('a', { class: 'toprof', href: '#student-' + stu.pid }, 'כל המבחנים של התלמיד ←') : null);
   const nav = h('div', { class: 'row' },
-    prev ? h('a', { class: 'btn sec', href: `#paper-${eid}-${prev.id}`, title: idx === 0 ? 'מעבר לאחרון ברשימה' : '' }, '→ הקודם') : null,
-    next ? h('a', { class: 'btn sec', href: `#paper-${eid}-${next.id}`, title: idx === all.length - 1 ? 'חזרה לראשון ברשימה' : '' }, 'הבא ←') : null);
+    prev ? h('a', { class: 'btn sec', href: hrefOf(prev), title: at === 0 ? 'מעבר לאחרון ברשימה' : '' }, '→ הקודם') : null,
+    next ? h('a', { class: 'btn sec', href: hrefOf(next), title: at === ring.length - 1 ? 'חזרה לראשון ברשימה' : '' }, 'הבא ←') : null);
   const nameIn = h('input', { value: stu.name, class: 'namein', 'aria-label': 'שם התלמיד', onchange: e => renamePaper(e.target) });
   // a corrected name: the paper goes to the student with that name, or to a new student (her report)
   async function renamePaper(inp) {
@@ -109,13 +116,29 @@ async function vPaper(eid, sid) {
   // she has seen this paper: from now on nothing changes it behind her back, and Claude grades the next ones
   if (!stu.seen) { stu.seen = Date.now(); patch(sp, { seen: stu.seen }).catch(soft()); }
   keepAhead(eid).catch(soft());
+  /* papers mapped before Claude looked for the "ציון" box: look once, on page 1 only, and write the grade in it */
+  if (stu.map && stu.map.scoreBox === undefined && A.sample && pages[0]) (async () => {
+    const [w, h] = G.fitClaude(pages[0].width, pages[0].height);
+    const o = await ask(G.scoreBoxPrompt(w, h), [await G.claudeJpeg(pages[0])], undefined, undefined, { job: 'scorebox', eid });
+    stu.map.scoreBox = G.scoreBoxUnits(o?.scorebox, [w, h], 0) ?? null;
+    await patch(sp, { map: { ...stu.map } });
+    if (main.isConnected && stu.map.scoreBox) repaint(qList()[0]?.q);
+  })().catch(soft());
+  const qPages = new Set(inQ ? [...((stu.map?.questions || []).find(x => +x.q === byQ)?.pages || []), ...(results[byQ] ? Array.from({ length: pages.length }, (_, i) => i + 1).filter(n => (results[byQ].marks || []).some(m => m.page === n) || (results[byQ].parts || []).some(p => p.page === n) || results[byQ].firstPage === n) : [])] : []);
   const S = { sel: null, adding: false, undo: [], onUndo: [], saveT: null, lay: {}, draft: {}, reopen: {}, answers: {}, busy: {}, whys: new Set(), findSaved: JSON.stringify(stu.findings || []) };
   const qList = () => Object.values(results).filter(r => r && r.parts).sort((a, b) => a.q - b.q);
-  const drafts = new Set((stu.map?.pages || []).filter(p => p.draft).map(p => p.page));
+  /* areas not graded (her wish, 23.12): a draft page is one area on all of it, a crossed-out part a frame; on her copy only */
+  const skipList = () => Array.isArray(stu.skip) ? stu.skip : (stu.map?.pages || []).filter(p => p.draft).map(p => ({ id: 'd' + p.page, page: p.page, box: null, why: 'טיוטה', by: 'claude' }));
+  const drafts = { has: n => skipList().some(a => a.page === n && !Array.isArray(a.box) && a.kind !== 'only') };
+  const pageMode = n => skipList().some(a => a.page === n && a.kind === 'only') ? 'only' : (S.mode?.[n] || 'skip');
+  const skipOn = n => skipList().filter(a => a.page === n).map(a => ({ ...a, sel: S.selSkip === a.id }));
   const onPage = (r, n) => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n;
   const pagesFor = n => qList().filter(r => onPage(r, n));
   const gradeNow = () => G.grade(results, stu, ex);
-  const firstUsed = () => { for (let i = 1; i <= pages.length; i++) if (pagesFor(i).length) return i; return 1; };
+  /* the grade and the list of questions go on page 1 always, also when page 1 holds no answer (her report: they showed
+   * on page 2), and the grade is written in the printed "ציון" box of the form when Claude found it */
+  const firstUsed = () => 1;
+  const scoreOn = n => n === 1 && Array.isArray(stu.map?.scoreBox) && gradeNow().round != null ? { box: stu.map.scoreBox, text: String(gradeNow().round) } : null;
   const header = () => { const g = gradeNow(); return { title: g.round != null ? `ציון: ${g.round}` : 'ציון: לבחירת המורה', lines: qList().map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%` + (g.extra.includes(r.q) ? ' (לא נספרת)' : '')) }; };
   const markOf = key => { if (!key) return null; const [q, i] = key.split(':'); const r = results[q]; return r?.marks?.[+i] ? { r, m: r.marks[+i], i: +i, key } : null; };
   const stepOf = (r, m) => { const p = r.parts.find(p => p.part === m.part); return p ? p.steps[m.step ?? 0] : null; };
@@ -191,6 +214,46 @@ async function vPaper(eid, sid) {
       extraBox,
       why.length ? h('span', { class: 'small' }, why.join(' · ')) : null);
   }
+  /* the by-question part of the bar: where she is in the line, "done with this question here", and the way out */
+  function qBar(open, g) {
+    const extra = g.extra || [], done = qFin(stu, byQ);
+    const left = qList().filter(r => r.q !== byQ && !qFin(stu, r.q) && !extra.includes(r.q));
+    const last = !done && !left.length && stu.status !== 'approved';          // the last question of this paper that waits for her
+    const r = results[byQ], openQ = (r?.pending || []).filter(d => d.chosen == null).length + (stu.findings || []).filter(f => f.state === 'open' && +f.q === byQ).length
+      + unclearMarks().filter(u => +u.key.split(':')[0] === byQ).length + noReasonList().filter(x => x.r.q === byQ).length;
+    const canApprove = last && !open && !g.ask && g.round != null;           // nothing open anywhere in the paper: done and approved in one go
+    return h('div', { class: 'qmode' },
+      h('b', {}, `שאלה ${byQ}`), h('span', { class: 'small' }, `תלמיד ${qAt + 1} מתוך ${qLine.length}`),
+      done ? h('span', { class: 'ok small' }, stu.status === 'approved' ? '✓ המבחן אושר' : `✓ סיימת את שאלה ${byQ}`)
+        : openQ ? h('button', { class: 'btn', title: 'החלטות, כתב לא ברור והורדות בלי הסבר בשאלה הזו. לחיצה מובילה לבא בתור.', onclick: () => goToOpen(byQ) }, `עוד ${openQ === 1 ? 'דבר אחד' : openQ + ' דברים'} בשאלה ${byQ} לפני שמסיימים ←`)
+        : canApprove ? h('button', { class: 'btn', id: 'qDoneBtn', title: 'זו השאלה האחרונה שנשארה במבחן הזה, ואין בו שום דבר פתוח', onclick: e => qDone(e.target, true) }, `✓ סיימתי את שאלה ${byQ} ואישור המבחן`)
+        : h('button', { class: 'btn', id: 'qDoneBtn', title: 'נשמר, ועוברים לתלמיד הבא בשאלה הזו', onclick: e => qDone(e.target) }, `✓ סיימתי את שאלה ${byQ}, לבא ←`),
+      last && !openQ ? h('span', { class: 'small qlast' }, canApprove ? 'זו השאלה האחרונה במבחן הזה: אפשר לאשר אותו.'
+        : g.ask ? 'זו השאלה האחרונה במבחן הזה. לפני האישור: לבחור איך מחושב הציון.' : 'זו השאלה האחרונה במבחן הזה. לפני האישור נשארו דברים פתוחים בשאלות אחרות (הכפתור האדום).') : null,
+      h('a', { class: 'lnk small', href: `#paper-${eid}-${sid}`, title: 'המבחן הזה כרגיל, והקודם והבא לפי הרשימה של המבחן' }, 'יציאה מהמעבר לפי שאלה'));
+  }
+  async function qDone(btn, andApprove) {
+    btn.disabled = true;
+    await flush();                                                    // her edits first
+    stu.qDone = { ...(stu.qDone || {}), [byQ]: Date.now() };
+    await patch(sp, { qDone: stu.qDone });
+    if (andApprove) return approve();                                 // the usual approval, and on to the next answer
+    toast(`✓ שאלה ${byQ} של ${stu.name}`);
+    return qMoveOn();
+  }
+  /* the next answer to this question; when the class is done with it, the first answer of the next question (her wish) */
+  async function qMoveOn(said) {
+    const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const line = qLineOf(fresh, byQ), at2 = line.findIndex(s => s.id === sid);
+    const nx = line.slice(at2 + 1).find(s => !qFin(s, byQ)) || line.find(s => s.id !== sid && !qFin(s, byQ));
+    if (nx) { if (said) toast(said + ` עוברים ל${nx.name}, שאלה ${byQ}.`); return go(`paper-${eid}-${nx.id}-q${byQ}`); }
+    const qs = qsOfExam(fresh), after = [...qs.filter(q => q > byQ), ...qs.filter(q => q < byQ)];
+    for (const q of after) {
+      const first = qLineOf(fresh, q).find(s => !qFin(s, q));
+      if (first) { const t = `${said ? said + ' ' : ''}✓ סיימת את שאלה ${byQ} אצל כל הכיתה. ממשיכים לשאלה ${q}.`; toast(t); try { sessionStorage.setItem('bodeket-qnote', t); } catch (e) { /* private mode */ } return go(`paper-${eid}-${first.id}-q${q}`); }
+    }
+    toast(`${said ? said + ' ' : ''}✓ סיימת את כל השאלות אצל כל הכיתה.`); confetti(110); go('exam-' + eid);
+  }
   function drawBar() {
     const g = gradeNow(), qs = qList();
     const decide = qs.reduce((a, r) => a + (r.pending || []).filter(d => d.chosen == null).length, 0) + (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
@@ -202,6 +265,12 @@ async function vPaper(eid, sid) {
     const found = (stu.findings || []).filter(f => f.state === 'open' && results[f.q]).length;
     drawHist();
     set(bar,
+      // who this is, with the way to the previous and the next: they stay in sight while she scrolls (her wish)
+      h('div', { class: 'rvwho' },
+        prev ? h('a', { class: 'btn sec mini', href: hrefOf(prev), title: 'הקודם: ' + prev.name, 'aria-label': 'המבחן הקודם' }, '→') : null,
+        h('b', { class: 'rvname' }, stu.name),
+        next ? h('a', { class: 'btn sec mini', href: hrefOf(next), title: 'הבא: ' + next.name, 'aria-label': 'המבחן הבא' }, '←') : null),
+      inQ ? qBar(open, g) : null,
       h('div', { class: 'gr' }, h('strong', {}, g.round ?? '?'), h('span', { class: 'small' }, 'מתוך 100')),
       h('div', { class: 'qchips' }, qs.map(r => h('button', { class: 'qchip', title: 'לעמוד של השאלה', onclick: () => pgRows[r.firstPage - 1]?.scrollIntoView({ behavior: 'smooth' }) },
         'שאלה ' + r.q, h('b', { class: 'ltr' }, fmt(G.score(r).pct) + '%')))),
@@ -216,7 +285,7 @@ async function vPaper(eid, sid) {
           found === 1 ? 'הצעה אחת מהבדיקה החוזרת ←' : `${found} הצעות מהבדיקה החוזרת ←`) : null,
         approved && stu.approvedGrade != null && g.round !== stu.approvedGrade ? h('button', { class: 'btn', onclick: async () => { stu.approvedGrade = g.round; await patch(sp, { approvedGrade: g.round, approvedAt: Date.now() }); toast(`✓ אושר שוב, עם הציון ${g.round}`); drawBar(); } }, `לאשר שוב עם ${g.round}`) : null,
         approved ? h('button', { class: 'btn sec', onclick: async () => { stu.status = 'review'; await flush(); drawBar(); } }, 'ביטול האישור')
-          : h('button', { class: 'btn', disabled: g.round == null, title: open ? 'לפני האישור: כל ההחלטות הצהובות, וכל מקום שבו הכתב לא ברור. לחיצה מובילה לבא בתור.' : '', onclick: open ? goToOpen : approve }, open ? openText : '✓ אישור המבחן'),
+          : h('button', { class: inQ && !qFin(stu, byQ) ? 'btn sec' : 'btn', disabled: g.round == null, title: open ? 'לפני האישור: כל ההחלטות הצהובות, וכל מקום שבו הכתב לא ברור. לחיצה מובילה לבא בתור.' : '', onclick: open ? goToOpen : approve }, open ? openText : '✓ אישור המבחן'),
         h('details', { class: 'dl' }, h('summary', { class: 'btn sec' }, 'הורדה'),
           h('div', { class: 'menu' },
             h('button', { class: 'opt', onclick: () => download(false) }, 'המבחן המתוקן (לתלמיד)', h('span', { class: 'small', style: 'display:block' }, 'מה שהתלמיד מקבל: הסימונים, ההסברים והציון')),
@@ -245,16 +314,17 @@ async function vPaper(eid, sid) {
         e.parts.length ? h('div', { class: 'small' }, e.parts.map(x => `שאלה ${x.q} סעיף ${x.part}: ${fmt(x.from)}% ← ${fmt(x.to)}%`).join(' · ')) : null)))
         : h('p', { class: 'small' }, 'עוד לא נרשמו שינויים. מעכשיו כל שינוי בציון נרשם כאן: מתי, למה, ובאיזה סעיף.')));
   }
-  function goToOpen() {      // the next thing that waits for her: scroll to it and make it blink
-    let p = null;
-    for (const r of qList()) { const d = (r.pending || []).find(x => x.chosen == null); if (d) { p = partPage(r, d.part); break; } }
-    if (p == null) { const f = (stu.findings || []).find(x => x.state === 'open' && results[x.q]); if (f) p = f.change?.page || partPage(results[f.q], f.part); }
+  function goToOpen(onlyQ) {      // the next thing that waits for her (in question onlyQ, by question): scroll to it and make it blink
+    let p = null; const inq = q => !onlyQ || +q === onlyQ;
+    if (onlyQ instanceof Event) onlyQ = null;
+    for (const r of qList().filter(r => inq(r.q))) { const d = (r.pending || []).find(x => x.chosen == null); if (d) { p = partPage(r, d.part); break; } }
+    if (p == null) { const f = (stu.findings || []).find(x => x.state === 'open' && results[x.q] && inq(x.q)); if (f) p = f.change?.page || partPage(results[f.q], f.part); }
     if (p == null) {            // a deduction with no reason: open its mark, with the reason box ready
-      const x = noReasonList()[0];
+      const x = noReasonList().filter(x => inq(x.r.q))[0];
       if (x) { select(x.key, true); setTimeout(() => document.querySelector('.card.on textarea[data-f="why"]')?.focus(), 400); toast(`להורדה ליד דף ${x.m.page} אין הסבר לתלמיד. כתבי בשורה „ההסבר לתלמיד” למה ירדו הנקודות.`); return; }
     }
     if (p == null) {            // then every unclear reading, page by page
-      const u = unclearMarks()[0]; if (!u) return;
+      const u = unclearMarks().filter(u => inq(u.key.split(':')[0]))[0]; if (!u) return;
       select(u.key, true); toast(`כתב לא ברור ליד דף ${u.m.page}. Claude קרא נכון? לוחצים „Claude קרא נכון”. כתוב משהו אחר? כותבים לו מה כתוב.`); return;
     }
     if (!pgRows[p - 1]) return;
@@ -280,11 +350,16 @@ async function vPaper(eid, sid) {
     const n = i + 1;
     const el = h('div', { class: 'pg' });
     // in add mode a click anywhere on the page adds a mark there, even on top of another mark
-    el.addEventListener('click', e => { if (S.adding) { e.stopPropagation(); e.preventDefault(); addAt(n, e); } }, true);
+    el.addEventListener('click', e => { if (S.addingSkip) { e.stopPropagation(); e.preventDefault(); addAreaAt(n, e); } else if (S.adding) { e.stopPropagation(); e.preventDefault(); addAt(n, e); } }, true);
     el.addEventListener('click', e => { if (e.target.tagName === 'CANVAS' && S.sel) select(null); });
     const pn = h('div', { class: 'ppanel' });
     pgEls.push(el); pnEls.push(pn);
     pgRows.push(h('div', { class: 'prow' }, el, pn));
+    if (inQ && !qPages.has(n)) {                                      // by question: the rest of the paper is there, dimmed, with where it starts (her report)
+      pgRows.at(-1).classList.add('offq');
+      const before = n < Math.min(...qPages), edge = before ? !qPages.has(n + 1) || n + 1 > pages.length ? null : n : qPages.has(n - 1) ? n : null;
+      if (!before && edge) pgRows.at(-1).before(h('div', { class: 'qedge' }, `כאן נגמרת שאלה ${byQ}. מכאן שאר המבחן`));
+    }
   });
   // the page large, to read small handwriting (on the phone): pinch or the buttons, drag to move
   function zoomPage(cv, n) {
@@ -304,7 +379,7 @@ async function vPaper(eid, sid) {
   }
   function drawPage(n) {
     const first = n === firstUsed();
-    const { canvas, layout, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: first ? header() : null });
+    const { canvas, layout, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: first ? header() : null, score: scoreOn(n), skip: skipOn(n) });
     S.lay[n] = units;
     const el = pgEls[n - 1], W = units.W, H = units.H;
     const pct = (x0, y0, x1, y1) => `left:${(G.MARGIN + x0) / W * 100}%;top:${y0 / H * 100}%;width:${(x1 - x0) / W * 100}%;height:${(y1 - y0) / H * 100}%`;
@@ -318,6 +393,12 @@ async function vPaper(eid, sid) {
     const kids = [canvas, h('span', { class: 'no' }, `דף ${n}${drafts.has(n) ? ' · טיוטה' : ''}`), zm, hits];
     const o = markOf(S.sel);
     if (o && o.m.page === n && Array.isArray(o.m.box)) kids.push(boxEditor(o, n, pct));     // handles to move and resize the box
+    for (const a of skipOn(n)) {
+      const b = Array.isArray(a.box) ? a.box : [6, 6, 994, H - 6];
+      if (a.sel && Array.isArray(a.box)) kids.push(areaEditor(a, n, pct));
+      else kids.push(h('button', { class: 'hit skiphit', 'aria-label': `אזור שלא נבדק, ${a.box ? 'חלק מהדף' : 'כל הדף'}`, style: pct(b[0], b[1], b[2], Math.min(b[1] + 34, b[3])),
+        onclick: e => { if (S.adding || S.addingSkip) return; e.stopPropagation(); S.selSkip = a.id; S.sel = null; drawPage(n); } }));
+    }
     set(el, kids);
     el.classList.toggle('adding', S.adding);
     drawPanel(n);
@@ -326,7 +407,7 @@ async function vPaper(eid, sid) {
   function repaint(q) {
     for (let n = 1; n <= pages.length; n++) if (n === firstUsed() || (results[q] && onPage(results[q], n))) {
       const old = pgEls[n - 1]?.querySelector('canvas'); if (!old) continue;
-      const { canvas, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: n === firstUsed() ? header() : null });
+      const { canvas, units } = G.render(pages[n - 1], n, pagesFor(n), { review: true, sel: S.sel, draft: drafts.has(n), header: n === firstUsed() ? header() : null, score: scoreOn(n), skip: skipOn(n) });
       S.lay[n] = units; old.replaceWith(canvas);
     }
   }
@@ -383,6 +464,85 @@ async function vPaper(eid, sid) {
     });
     bx.addEventListener('pointercancel', () => { st = null; drawPage(n); });
     return bx;
+  }
+  /* ---------------- areas not graded ---------------- */
+  async function saveSkip(n, list, msg) {
+    stu.skip = list; stu.skipDirty = [...new Set([...(stu.skipDirty || []), n])];
+    await patch(sp, { skip: stu.skip, skipDirty: stu.skipDirty });
+    drawPage(n); if (msg) toast(msg);
+  }
+  function areaEditor(a, n, pct) {
+    const bx = h('div', { class: 'bx skipbx', style: pct(a.box[0], a.box[1], a.box[2], a.box[3]), title: 'גררי להזזה, או את הפינות לשינוי גודל' });
+    bx.append(...['nw', 'ne', 'sw', 'se'].map(c => h('span', { class: 'hd ' + c, 'data-c': c })));
+    let st = null;
+    const calc = e => {
+      const dx = (e.clientX - st.x) * st.k, dy = (e.clientY - st.y) * st.k, b = [...st.box], H = S.lay[n].H;
+      if (st.c === 'move') { b[0] += dx; b[2] += dx; b[1] += dy; b[3] += dy; return keepOn(b, n); }
+      if (st.c.includes('w')) b[0] = Math.min(b[0] + dx, b[2] - 40); if (st.c.includes('e')) b[2] = Math.max(b[2] + dx, b[0] + 40);
+      if (st.c.includes('n')) b[1] = Math.min(b[1] + dy, b[3] - 30); if (st.c.includes('s')) b[3] = Math.max(b[3] + dy, b[1] + 30);
+      return [Math.max(0, b[0]), Math.max(0, b[1]), Math.min(1000, b[2]), Math.min(H, b[3])].map(Math.round);
+    };
+    bx.addEventListener('pointerdown', e => { if (e.button) return; e.stopPropagation(); e.preventDefault();
+      st = { c: e.target.dataset.c || 'move', x: e.clientX, y: e.clientY, box: [...a.box], k: S.lay[n].W / pgEls[n - 1].getBoundingClientRect().width }; bx.setPointerCapture(e.pointerId); });
+    bx.addEventListener('pointermove', e => { if (!st) return; const b = calc(e); bx.style.cssText = pct(b[0], b[1], b[2], b[3]); });
+    bx.addEventListener('pointerup', e => { if (!st) return; const b = calc(e), moved = b.some((v, j) => Math.abs(v - st.box[j]) > 1); st = null; if (!moved) return;
+      saveSkip(n, skipList().map(x => x.id === a.id ? { ...x, box: b, by: 'her' } : x)); });
+    bx.addEventListener('pointercancel', () => { st = null; drawPage(n); });
+    return bx;
+  }
+  function addAreaAt(n, e) {
+    const r = pgEls[n - 1].getBoundingClientRect(), { W, H } = S.lay[n];
+    const ux = (e.clientX - r.left) / r.width * W - G.MARGIN, uy = (e.clientY - r.top) / r.height * H;
+    if (ux < 0) { toast('לחצי על הדף עצמו, לא על השוליים.'); return; }
+    const only = pageMode(n) === 'only';
+    const b = keepOn([ux - 180, uy - 110, ux + 180, uy + 110], n), a = { id: newId(), page: n, box: b, why: only ? '' : 'סימנת', by: 'her', ...(only ? { kind: 'only' } : {}) };
+    S.addingSkip = false; S.selSkip = a.id; S.sel = null; pgEls[n - 1].classList.remove('adding');
+    // a frame of "grade only here" on a page that was all off: the whole-page area goes
+    saveSkip(n, [...skipList().filter(x => !(only && x.page === n && x.kind !== 'only')), a], only ? 'נוסף אזור לבדיקה. גררי את הפינות כדי שיכסה בדיוק את מה שצריך לבדוק. אפשר להוסיף עוד.' : 'נוסף אזור שלא לבדוק. גררי את הפינות כדי שיכסה בדיוק את מה שלא צריך לבדוק. אפשר להוסיף עוד.');
+  }
+  // the questions a page holds: graded ones, and the ones Claude found there
+  const qsOn = n => [...new Set([...qList().filter(r => onPage(r, n)).map(r => r.q), ...(stu.map?.questions || []).filter(q => q.pages?.includes(n)).map(q => +q.q)])].sort((a, b) => a - b);
+  async function regradePage(n) {
+    const whole = drafts.has(n), qs = qsOn(n);
+    const remap = !whole && !qs.length ? [n] : [];          // it was a draft: Claude first reads which questions are on it
+    if (!qs.length && !remap.length) { stu.skipDirty = (stu.skipDirty || []).filter(x => x !== n); await patch(sp, { skipDirty: stu.skipDirty }); drawPage(n); return; }
+    snapshot(`בדיקה מחדש של דף ${n}`);
+    for (const q of qs) delete results[q];
+    stu.skipFixed = [...new Set([...(stu.skipFixed || []), n])]; stu.skipDirty = (stu.skipDirty || []).filter(x => x !== n);
+    await flush();
+    await patch(sp, { skip: skipList(), skipFixed: stu.skipFixed, skipDirty: stu.skipDirty, remap: [...new Set([...(stu.remap || []), ...remap])], status: 'new' });
+    toast(qs.length ? `Claude בודק מחדש את ${qs.length > 1 ? 'שאלות' : 'שאלה'} ${qs.join(', ')}, לפי האזורים שסימנת.` : `Claude קורא את דף ${n} ובודק את מה שכתוב בו.`);
+    if (!R.running) run(eid, 1); go('exam-' + eid);
+  }
+  function areasBox(n) {
+    const areas = skipList().filter(a => a.page === n), dirty = (stu.skipDirty || []).includes(n), qs = qsOn(n), only = pageMode(n) === 'only';
+    const setMode = async m => {
+      if (m === pageMode(n)) return;
+      S.mode = { ...(S.mode || {}), [n]: m };
+      if (areas.length) await saveSkip(n, skipList().filter(a => a.page !== n), m === 'only' ? 'עכשיו מסמנים מה כן לבדוק: לחצי על „+ לסמן אזור לבדיקה” ואז על הדף.' : 'עכשיו מסמנים מה לא לבדוק.');
+      else drawPanel(n);
+    };
+    const row = a => h('div', { class: 'skiprow' + (S.selSkip === a.id ? ' on' : '') },
+      h('div', {}, h('b', {}, a.kind === 'only' ? 'נבדק רק מה שבתוך המלבן' : a.box ? 'חלק מהדף לא נבדק' : 'כל הדף לא נבדק'), a.why ? ` · ${a.why}` : '', a.by === 'claude' ? h('span', { class: 'small' }, ' (Claude סימן)') : null),
+      h('div', { class: 'row' },
+        h('button', { class: 'lnk', onclick: () => { S.selSkip = a.id; S.sel = null;
+          if (!a.box) saveSkip(n, skipList().map(x => x.id === a.id ? { ...x, box: [30, 30, 970, Math.round((S.lay[n]?.H || 1414) - 30)], by: 'her' } : x), 'עכשיו גררי את הפינות כדי שהמלבן יכסה רק את מה שלא צריך לבדוק.');
+          else drawPage(n); } }, a.box ? 'לשנות את המלבן' : 'רק חלק מהדף'),
+        h('button', { class: 'lnk', onclick: () => { if (S.selSkip === a.id) S.selSkip = null; saveSkip(n, skipList().filter(x => x.id !== a.id), 'האזור הוסר. לחצי על „לבדוק מחדש את הדף” כדי ש־Claude יבדוק לפי מה שנשאר.'); } }, a.kind === 'only' ? 'להסיר את המלבן' : 'להסיר: לבדוק גם את זה')));
+    return h('details', { class: 'skipbox', open: !!areas.length || dirty },
+      h('summary', {}, areas.length ? (only ? `נבדק רק מה שבמלבנים הירוקים (${areas.length})` : `אזורים שלא נבדקים בדף הזה (${areas.length})`) : 'יש בדף הזה משהו שלא צריך לבדוק?'),
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'מה מסמנים בדף הזה?' },
+        h('button', { class: 'chip' + (!only ? ' on' : ''), onclick: () => setMode('skip') }, 'לסמן מה לא לבדוק'),
+        h('button', { class: 'chip' + (only ? ' on' : ''), onclick: () => setMode('only') }, 'לסמן רק מה לבדוק')),
+      h('p', { class: 'small' }, only ? 'נבדק רק מה שבתוך המלבנים הירוקים, וכל השאר לא נבדק. אפשר כמה מלבנים בדף. התלמיד לא רואה אותם.' : 'מה שבתוך מלבן אפור לא נבדק ולא נספר. אפשר כמה מלבנים בדף. התלמיד לא רואה אותם.'),
+      areas.map(row),
+      h('div', { class: 'row', style: 'margin-top:6px' },
+        h('button', { class: 'btn sec mini' + (S.addingSkip ? ' on' : ''), onclick: () => { S.addingSkip = !S.addingSkip; S.adding = false; pgEls[n - 1].classList.toggle('adding', S.addingSkip); if (S.addingSkip) toast(only ? 'לחצי על הדף במקום שצריך לבדוק.' : 'לחצי על הדף במקום שלא צריך לבדוק.'); drawPanel(n); } },
+          S.addingSkip ? 'ביטול הסימון' : only ? (areas.length ? '+ עוד אזור לבדיקה' : '+ לסמן אזור לבדיקה') : (areas.some(a => a.box) ? '+ עוד אזור שלא לבדוק' : '+ לסמן אזור שלא לבדוק')),
+        drafts.has(n) || only ? null : h('button', { class: 'btn sec mini', onclick: () => saveSkip(n, [...skipList().filter(a => a.page !== n || Array.isArray(a.box)), { id: newId(), page: n, box: null, why: 'סימנת', by: 'her' }], 'כל הדף מסומן כלא לבדיקה.') }, 'כל הדף לא לבדיקה')),
+      dirty || areas.length ? h('div', { class: dirty ? 'msg' : '', style: 'margin-top:8px' },
+        dirty ? h('p', { class: 'small' }, `שינית את האזורים בדף הזה. Claude יבדוק מחדש את ${qs.length ? `${qs.length > 1 ? 'שאלות' : 'שאלה'} ${qs.join(', ')}` : 'מה שכתוב בדף'}: מה שבתוך המלבנים לא נבדק, וכל השאר נבדק. התיקונים שעשית ${qs.length > 1 ? 'בשאלות האלה' : 'בשאלה הזו'} יוחלפו בבדיקה החדשה.`) : null,
+        sure('לבדוק מחדש את הדף לפי האזורים', () => regradePage(n), dirty ? 'btn' : 'btn sec mini')) : null);
   }
   function select(key, scroll) {
     const old = markOf(S.sel), o = markOf(key);
@@ -469,7 +629,23 @@ async function vPaper(eid, sid) {
     }
     if (m.kind === 'deduct') { let typing = false;   // each deduction has its own reason, beside its number in the margin
       const cur = G.reasonOf(r, m);
-      kids.push(h('label', {}, 'ההסבר לתלמיד (בשוליים, ליד המספר)'), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד', value: cur, placeholder: 'למה ירדו הנקודות? למשל: חסר נימוק למעבר בין השורות',
+      if (!cur && +m.amount > 0) {           // she has to write why, and cannot tell (her report): what the step asks, and Claude's reason on request
+        const pt = r.parts.find(p => p.part === m.part), st = pt?.steps?.[m.step ?? 0], wmsg = h('div', { class: 'small' });
+        kids.push(h('div', { class: 'msg warn small whyhelp' },
+          h('div', {}, `ההורדה הזו על סעיף ${m.part}${st?.name ? `, בשלב „${G.clean(st.name)}” (שווה ${fmt(+st.weight || 0)}%)` : ''}.`),
+          st?.read ? h('div', {}, 'מה Claude קרא שם: ', h('span', { class: 'ltr' }, G.uniScripts(st.read))) : null,
+          h('button', { class: 'btn sec mini', style: 'margin-top:6px', onclick: async e => {
+            e.target.disabled = true; set(wmsg, h('span', { class: 'spin' }), ' Claude בודק…');
+            try {
+              const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
+              const out = await ask(G.whyPrompt({ q: r.q, part: m.part, step: st, amount: +m.amount, res: G.compact(r), rubric: G.rubricSection(rubric, r.q) }), [], undefined, undefined, { job: 'why', eid });
+              const w = G.clean(out?.why || '');
+              if (!w) throw { code: 'invalid_json' };
+              snapshot('הסבר להורדה מ־Claude'); m.why = w; save(); changed(r.q); select(o.key);
+            } catch (err) { console.error(err); e.target.disabled = false; wmsg.className = 'msg err small'; set(wmsg, 'לא הצלחתי לקבל הסבר. אפשר לנסות שוב, או לכתוב בעצמך.'); }
+          } }, 'Claude, למה ירדו כאן?'), wmsg));
+      }
+      kids.push(h('label', {}, 'ההסבר לתלמיד (בשוליים, ליד הסעיף)'), h('textarea', { 'data-f': 'why', 'aria-label': 'ההסבר לתלמיד', value: cur, placeholder: 'למה ירדו הנקודות? למשל: חסר נימוק למעבר בין השורות',
         oninput: e => { if (!typing) { snapshot(); typing = true; } m.why = e.target.value; m.edited = true; save(); clearTimeout(S.whyT); S.whyT = setTimeout(() => repaint(r.q), 250); },
         onchange: e => { if (!typing) snapshot(); typing = false; m.why = e.target.value; m.edited = true; save(); clearTimeout(S.whyT); setTimeout(() => changed(r.q)); } }));
       if (m.auto) kids.push(h('div', { class: 'msg warn small', style: 'margin-top:8px' }, 'הסימון הזה נוסף לבד, כי ירדו כאן נקודות בלי סימון על הדף. אפשר לגרור אותו למקום הטעות. ',
@@ -495,6 +671,7 @@ async function vPaper(eid, sid) {
   function drawPanel(n) {
     const pn = pnEls[n - 1], top = pn.scrollTop, kids = [];
     const rs = pagesFor(n);
+    kids.push(areasBox(n));
     kids.push(h('div', { class: 'phead' }, h('b', {}, `דף ${n}`), rs.length ? ' · ' + rs.map(r => `שאלה ${r.q}`).join(', ') : drafts.has(n) ? ' · טיוטה, לא נבדק' : ' · אין כאן שאלה שנבדקה'));
     for (const r of rs) if (S.answers[r.q]?.page === n) kids.push(S.answers[r.q].el);   // Claude's answer, beside the page she asked from
     // decisions waiting for her, on the part that starts on this page
@@ -502,12 +679,12 @@ async function vPaper(eid, sid) {
       if (partPage(r, d.part) !== n) return;
       const id = `d:${r.q}:${di}`;
       if (d.chosen != null && !S.reopen[id]) {      // decided: one closed line, like a ticked task
-        kids.push(doneRow(`שאלה ${r.q}, סעיף ${d.part}`, 'החלטת: ' + (d.options?.[d.chosen]?.label || ''), () => { S.reopen[id] = true; drawPanel(n); }));
+        kids.push(doneRow(`שאלה ${r.q}, סעיף ${d.part}`, 'החלטת: ' + G.clean(d.options?.[d.chosen]?.label || ''), () => { S.reopen[id] = true; drawPanel(n); }));
         return;
       }
-      kids.push(h('div', { class: 'pend' + (d.chosen == null ? '' : ' done') }, h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${d.part}: `), G.iso(d.text)),
+      kids.push(h('div', { class: 'pend' + (d.chosen == null ? '' : ' done') }, h('p', {}, h('b', {}, `שאלה ${r.q}, סעיף ${d.part}: `), G.iso(G.clean(d.text))),
         h('div', { class: 'opts' }, (d.options || []).map((op, j) => h('button', { class: 'opt' + (d.chosen === j ? ' on' : ''),
-          onclick: () => { snapshot(`החלטה בשאלה ${r.q} סעיף ${d.part}: ${op.label || ''}`); d.chosen = j; d.by = 'her'; G.applyDecision(r, d); G.tidy(r, n => pageH(pages[n - 1])); delete S.reopen[id]; save(); changed(r.q); } }, G.iso(op.label), (() => { const w = G.partWith(r, d, j); return h('small', {}, w ? `הסעיף יקבל ${fmt(w.got)}% מתוך ${fmt(w.max)}%` : `${fmt(op.score)}%`); })()))),
+          onclick: () => { snapshot(`החלטה בשאלה ${r.q} סעיף ${d.part}: ${op.label || ''}`); d.chosen = j; d.by = 'her'; G.applyDecision(r, d); G.tidy(r, n => pageH(pages[n - 1])); delete S.reopen[id]; save(); changed(r.q); } }, G.iso(G.clean(op.label)), (() => { const w = G.partWith(r, d, j); return h('small', {}, w ? `הסעיף יקבל ${fmt(w.got)}% מתוך ${fmt(w.max)}%` : `${fmt(op.score)}%`); })()))),
         // none of the options fits: tell Claude in her own words, and it decides this one her way
         h('details', { class: 'other', open: !!S.draft[id] || !!S.busy[id] }, h('summary', {}, 'אחר: לכתוב ל־Claude מה נכון כאן'),
           askForm(id, 'למשל: הנימוק מלא, לא מורידים כאן כלום', (t, say) => sendFeedback(r.q, t, null, say, { index: di, decision: d })))));
@@ -545,7 +722,7 @@ async function vPaper(eid, sid) {
     const ms = rs.flatMap(r => (r.marks || []).map((m, i) => ({ r, m, i, key: `${r.q}:${i}` }))).filter(x => x.m.page === n)
       .sort((a, b) => (a.m.box?.[1] || 0) - (b.m.box?.[1] || 0));
     const numOf = new Map(rs.map(r => [r, G.deductNums(r)]));
-    const label = ({ r, m, i }) => m.kind === 'deduct' ? (+m.amount ? `${G.circled(numOf.get(r)?.get(i) || 0)} −${fmt(m.amount)}%` : 'בחרי סכום') : m.kind === 'ok' ? `✓ ${fmt(G.score(r).parts.find(p => p.part === m.part)?.got ?? m.pct)}%` : m.kind === 'unclear' ? '?' : 'הערה';
+    const label = ({ r, m, i }) => m.kind === 'deduct' ? (+m.amount ? `${G.circled(numOf.get(r)?.get(i) || 0)} −${fmt(m.amount)}%` : 'בחרי סכום') : m.kind === 'ok' ? `✓ ${fmt(G.score(r).parts.find(p => p.part === m.part)?.got ?? m.pct)}%` : m.kind === 'unclear' ? '?' : `${numOf.get(r)?.get(i) ? G.circled(numOf.get(r).get(i)) + ' ' : ''}הערה`;
     for (const x of ms) {
       const on = S.sel === x.key;
       kids.push(h('div', { class: `card k-${x.m.kind}${on ? ' on' : ''}${x.m.auto ? ' auto' : ''}${x.m.kind === 'deduct' && +x.m.amount > 0 && !G.reasonOf(x.r, x.m) ? ' nowhy' : ''}` },
@@ -596,6 +773,9 @@ async function vPaper(eid, sid) {
                 h('span', { class: 'small ltr' }, `/ ${fmt(st.weight)}%`)))))),
         h('p', { class: 'small' }, 'הסימון על הדף מתעדכן לבד: נקודות שיורדות כאן מקבלות סימון ליד הסעיף. כדאי להזיז אותו למקום הטעות ולכתוב הסבר.')));
     }
+    // a question that is not for grading (all crossed out, a page "לא להגשה"): out of the grade, and off the page (her report)
+    for (const r of rs) if (r.firstPage === n) kids.push(h('div', { class: 'row small', style: 'margin:6px 0' },
+      sure(`שאלה ${r.q} מחוקה או לא להגשה? לא לבדוק אותה`, () => dropQuestion(r.q, 'המורה הוציאה את השאלה מהבדיקה', 'her'), 'lnk')));
     // a comment on a whole question, beside its first page
     for (const r of rs) if (r.firstPage === n) kids.push(h('details', { class: 'qfb', open: !!S.draft['q:' + r.q] },
       h('summary', {}, `משהו לא נכון בשאלה ${r.q}? לכתוב ל־Claude`, (stu.feedback || []).some(f => f.q === r.q) ? h('span', { class: 'small' }, ` · ${(() => { const k = (stu.feedback || []).filter(f => f.q === r.q).length; return k === 1 ? 'הערה אחת קודמת' : k + ' הערות קודמות'; })()}`) : null),
@@ -607,6 +787,23 @@ async function vPaper(eid, sid) {
     set(pn, kids);
     pn.scrollTop = top;
     if (f) pn.querySelector(`[data-f="${f}"]`)?.focus({ preventScroll: true });
+  }
+
+  /* ---------------- a question out of the grading, and back ---------------- */
+  async function dropQuestion(q, why, by) {
+    snapshot(`שאלה ${q} לא נבדקת`);
+    const was = results[q] ? JSON.parse(JSON.stringify(results[q])) : null;
+    stu.dropped = [...(stu.dropped || []).filter(d => +d.q !== +q), { q: +q, why: G.clean(why || ''), by, at: Date.now(), was }];
+    delete results[q];
+    await flush(); await patch(sp, { dropped: stu.dropped });
+    toast(`✓ שאלה ${q} לא נבדקת ולא נספרת.`); route();
+  }
+  async function undrop(q) {
+    const d = (stu.dropped || []).find(x => +x.q === +q); if (!d) return;
+    stu.dropped = stu.dropped.filter(x => x !== d);
+    if (d.was) { snapshot(`שאלה ${q} חזרה לבדיקה`); results[q] = d.was; await flush(); await patch(sp, { dropped: stu.dropped }); toast(`✓ שאלה ${q} חזרה, עם הבדיקה שהייתה לה.`); return route(); }
+    await patch(sp, { dropped: stu.dropped, status: 'new' });         // Claude did not grade it: it grades it now
+    toast(`Claude בודק עכשיו את שאלה ${q}.`); if (!R.running) run(eid, 1); go('exam-' + eid);
   }
 
   /* ---------------- asking Claude about a question or one mark ---------------- */
@@ -654,6 +851,11 @@ async function vPaper(eid, sid) {
       sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
       mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
       decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick, { job: 'feedback', eid });
+    if (out?.dropped === true) {        // her comment: not for grading (her report: "delete the grading" left 18 empty marks)
+      stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, answer: out.answer || 'השאלה הוצאה מהבדיקה', rule: '', at: Date.now() }];
+      await patch(sp, { feedback: stu.feedback });
+      return dropQuestion(q, comment.slice(0, 120), 'her');
+    }
     if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
     snapshot(`תשובה של Claude להערה שלך על שאלה ${q}`);
     const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
@@ -697,6 +899,10 @@ async function vPaper(eid, sid) {
   async function approve() {
     stu.status = 'approved'; await flush(); stu.approvedGrade = gradeNow().round ?? null; await patch(sp, { approvedAt: Date.now(), approvedGrade: stu.approvedGrade });
     keepAhead(eid).catch(soft());
+    if (inQ) {                                                        // by question: on to the next answer to this question
+      confetti(40);                                                   // as when approving a whole paper (her wish)
+      return qMoveOn('המבחן אושר ✓');
+    }
     const fresh = (await list(path('exams', eid, 'students'))).sort((a, b) => (a.order || 0) - (b.order || 0));
     const at = fresh.findIndex(s => s.id === sid), after = fresh.slice(at + 1).find(s => s.status === 'review'), nx = after || fresh.find(s => s.status === 'review' && s.id !== sid);
     toast(nx && !after ? `המבחן אושר ✓ זה היה האחרון ברשימה, אז חוזרים ל${nx.name}, שעוד מחכה לך.` : nx ? `המבחן אושר ✓ עוברים ל${nx.name}.` : 'המבחן אושר ✓ אין עוד מבחנים שמחכים לך.'); confetti(nx ? 40 : 110);
@@ -704,7 +910,7 @@ async function vPaper(eid, sid) {
   }
   async function download(review) {
     toast('מכין את הקובץ…');
-    const canv = pages.map((p, i) => G.render(p, i + 1, pagesFor(i + 1), { review, draft: drafts.has(i + 1), header: i + 1 === firstUsed() ? header() : null }).canvas);
+    const canv = pages.map((p, i) => G.render(p, i + 1, pagesFor(i + 1), { review, draft: drafts.has(i + 1), header: i + 1 === firstUsed() ? header() : null, score: scoreOn(i + 1), skip: review ? skipOn(i + 1) : [] }).canvas);
     const g = gradeNow();
     const sum = G.summary(qList(), { student: stu.name, cls: ex.cls, exam: ex.title, finalLine: g.round != null ? [`ציון סופי: ${g.round}`] : [] });
     const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${stu.name}`);
@@ -715,7 +921,7 @@ async function vPaper(eid, sid) {
   const onKey = e => {
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
-    else if (e.key === 'Escape') { if (S.adding) { S.adding = false; drawTools(); pgEls.forEach(el => el.classList.remove('adding')); } else select(null); }
+    else if (e.key === 'Escape') { if (S.addingSkip) { S.addingSkip = false; pgEls.forEach(el => el.classList.remove('adding')); route(); } else if (S.adding) { S.adding = false; drawTools(); pgEls.forEach(el => el.classList.remove('adding')); } else select(null); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel) { e.preventDefault(); const o = markOf(S.sel); if (o) remove(o); }
   };
   if (!main.isConnected) return;     // she left while the pages loaded
@@ -734,11 +940,20 @@ async function vPaper(eid, sid) {
       h('button', { class: 'lnk', onclick: async ev => { u.ok = true; await patch(sp, { updates: stu.updates }); ev.target.closest('p').remove(); } }, 'בסדר')))) : null;
   set(main, crumbs, h('div', { class: 'top' }, nameIn, nav),
     notes.length ? h('p', { class: 'small' }, notes.join(' · ')) : null,
+    (stu.dropped || []).filter(d => !results[d.q]).map(d => h('p', { class: 'small dropped' }, `שאלה ${d.q} לא נבדקת ולא נספרת בציון${d.why ? `: ${d.why}` : ''}. `,
+      h('button', { class: 'lnk', onclick: () => undrop(d.q) }, 'להחזיר אותה לבדיקה'))),
+    (() => { let t = null; try { t = sessionStorage.getItem('bodeket-qnote'); sessionStorage.removeItem('bodeket-qnote'); } catch (e) { /* private mode */ }
+      return inQ && t ? h('div', { class: 'msg ok qnote' }, t, ' ', h('button', { class: 'lnk', onclick: e => e.target.closest('.qnote').remove() }, 'סגירה')) : null; })(),
     updBox, bar, trkHost, histBox, h('div', { class: 'rows' }, pgRows),
     h('p', { class: 'small', style: 'margin-top:18px' }, `קיצורים: ${MAC ? 'Delete (⌫)' : 'Delete'} מוחק את הסימון שנבחר, ${KEY}Z מבטל, Esc סוגר.`), dangerZone());
   drawTools(); drawBar();
   for (let n = 1; n <= pages.length; n++) drawPage(n);
   drawBar();
+  if (inQ && results[byQ]?.firstPage) setTimeout(() => {
+    const row = pgRows[results[byQ].firstPage - 1]; if (!row || !main.isConnected) return;
+    const top = row.getBoundingClientRect().top + scrollY - (document.querySelector('header')?.offsetHeight || 0) - (bar.offsetHeight || 0) - 12;
+    scrollTo({ top: Math.max(0, top) });
+  }, 60);
   onLeave(() => { document.removeEventListener('keydown', onKey); document.documentElement.style.removeProperty('--barh'); if (S.saveT) flush(); });
 }
 function pageThumbs(stu) {
@@ -757,12 +972,19 @@ async function paperPdf(ex, s) {      // the corrected paper, as the student get
   const rs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q);
   const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
-  let first = 1; for (let i = 1; i <= pages.length; i++) if (on(i).length) { first = i; break; }
+  const first = 1;     // the grade always on page 1
   const gr = G.grade(s.results, s, ex);
   const head = { title: `ציון: ${gr.round}`, lines: rs.map(r => `שאלה ${r.q}: ${fmt(G.score(r).pct)}%` + (gr.extra.includes(r.q) ? ' (לא נספרת)' : '')) };
-  const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null }).canvas);
+  const canv = pages.map((p, i) => G.render(p, i + 1, on(i + 1), { draft: drafts.has(i + 1), header: i + 1 === first ? head : null, score: i === 0 && Array.isArray(s.map?.scoreBox) ? { box: s.map.scoreBox, text: String(gr.round) } : null }).canvas);
   const sum = G.summary(rs, { student: s.name, cls: ex.cls, exam: ex.title, finalLine: [`ציון סופי: ${gr.round}`, ...(gr.extra.length ? [`${gr.extra.length === 1 ? 'שאלה ' + gr.extra[0] + ' נבדקה' : 'שאלות ' + gr.extra.join(', ') + ' נבדקו'} ללמידה בלבד ולא ${gr.extra.length === 1 ? 'נכנסה' : 'נכנסו'} לציון.`] : [])] });
   const bytes = await G.pdf([...canv, ...sum], `${ex.title} ${s.name}`);
   canv.forEach(c => c.width = 0);
   return bytes;
+}
+
+/* by question: the papers where question q was graded, in her order (status review or approved) */
+const qFin = (s, q) => !!s.qDone?.[q] || s.status === 'approved';     // she went over it: by question, or the whole paper approved
+const qsOfExam = sts => [...new Set(sts.flatMap(s => Object.values(s.results || {}).filter(r => r?.parts).map(r => +r.q)))].sort((a, b) => a - b).filter(q => qLineOf(sts, q).length);
+function qLineOf(sts, q) {
+  return sts.filter(s => (s.status === 'review' || s.status === 'approved') && s.results?.[q]?.parts).sort((a, b) => (a.order || 0) - (b.order || 0));
 }

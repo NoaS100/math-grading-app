@@ -35,6 +35,26 @@ async function vTable(eid) {
     await saveFile(`${ex.title} - מבחנים מתוקנים.zip`, await zip.generateAsync({ type: 'blob' }));
     zipBtn.disabled = false; zipBtn.textContent = 'הורדת כל המבחנים המאושרים (ZIP)';
   } }, 'הורדת כל המבחנים המאושרים (ZIP)');
+  /* the whole table as a file Excel opens (CSV, UTF-8 with BOM so Hebrew shows right): a row of what each question is
+   * worth in every track, then per student the track, each question's % and points, the exact and the rounded grade */
+  const exportTable = async () => {
+    const cell = v => { let t = v == null ? '' : String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const num = v => v == null || v === '' ? '' : String(Math.round(v * 100) / 100);
+    const sc = G.scheme(ex), rows = [];
+    rows.push(['שם', 'כיתת אם', 'מסלול', ...qn.flatMap(q => [`שאלה ${q} (%)`, `שאלה ${q} (נקודות)`]), 'ציון מדויק', 'ציון', 'מצב']);
+    for (const t of sc.tracks) rows.push([`משקל: ${t.name || 'מסלול'}`, '', `${t.n} שאלות נספרות`, ...qn.flatMap(q => ['', num(G.qPoints(t, q))]), '100', '', '']);
+    for (const s of st) {
+      const ok = s.status === 'review' || s.status === 'approved', gr = ok && s.results ? G.grade(s.results, s, ex) : null;
+      rows.push([s.name, home(s), gr ? (gr.acc ? `הקלה (${gr.acc} שאלות)` : gr.name) : '',
+        ...qn.flatMap(q => { const r = s.results?.[q]; if (!r?.parts || !gr) return ['', ''];
+          const pct = G.score(r).pct; return [num(pct), gr.extra.includes(q) ? 'לא נספרה' : num(pct * gr.points(q) / 100)]; }),
+        gr ? num(gr.exact) : '', gr ? gr.round : '', (ST[s.status] || ST.new)[1]]);
+    }
+    rows.push(['ממוצע', '', '', ...qn.flatMap(q => { const xs = graded.filter(s => s.results?.[q]?.parts).map(s => G.score(s.results[q]).pct); return [xs.length ? avg(xs) : '', '']; }), '', avg(graded.map(g)), '']);
+    const csv = '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+    await saveFile(`${ex.title} - טבלת ציונים.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    toast('✓ הטבלה ירדה. אפשר לפתוח אותה באקסל.');
+  };
   const notAll = st.some(s => s.status !== 'approved');
   const graded = st.filter(s => g(s) != null);
   const avg = xs => xs.length ? fmt(Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10) : '';
@@ -160,6 +180,7 @@ ${JSON.stringify(data)}`, undefined, undefined, undefined, { job: 'summary', eid
     h('div', { class: 'row', style: 'margin-top:20px' },
       h('button', { class: 'btn', onclick: () => copy(st.map(s => g(s) ?? '').join('\n'), 'הציונים') }, 'העתקת עמודת הציונים'),
       h('button', { class: 'btn sec', onclick: () => copy(st.map(s => `${s.name}\t${g(s) ?? ''}`).join('\n'), 'השמות והציונים') }, 'העתקת שמות וציונים'),
+      h('button', { class: 'btn sec', onclick: exportTable }, 'ייצוא הטבלה לאקסל'),
       zipBtn),
     h('p', { class: 'small' }, `במשוב: פותחים את הזנת הציונים של המבחן, לוחצים על התא של התלמיד הראשון ומדביקים (${KEY}V). כדאי לוודא שהסדר זהה.`),
     out, insightsBox);
