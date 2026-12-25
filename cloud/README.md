@@ -6,6 +6,10 @@ is unchanged and stays what the teacher uses. Read [`PLAN.md`](PLAN.md) first.
 
 | Path | What |
 |---|---|
+| [`../CLAUDE.md`](../CLAUDE.md) | the rules for working in this repo (read first) |
+| [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) | בעברית: מה האפליקציה חייבת להיות (כללי הפלטפורמה, שימושיות, עיצוב, יציבות) |
+| [`docs/TASKS.md`](docs/TASKS.md) | בעברית: רשימת המשימות |
+| [`docs/TOOLS.md`](docs/TOOLS.md) | בעברית: כלים וסקילים לבנייה |
 | [`PLAN.md`](PLAN.md) | architecture, privacy, hosting, Claude cost, migration, open decisions |
 | [`FLOW.md`](FLOW.md) | בעברית: סדר הפעולות לפי שאלה, ומה הולך לאיזה מודל |
 | [`api/openapi.yaml`](api/openapi.yaml) | the API contract between frontend and backend |
@@ -42,6 +46,7 @@ In PowerShell: `$env:BODEKET_DEV="1"; node src/server.js`.
 | `BODEKET_PRICES` | prices per tier in USD per million tokens, JSON, for the usage screen |
 | `BODEKET_FAKE_RATE_LIMIT_AT` | make the fake Claude answer "rate limited" on call N, to see a run wait and go on |
 | `PORT`, `HOST`, `BODEKET_WORKERS` | server port and address, jobs at a time |
+| `BODEKET_CLOUD_BYQ` | `1` adds the cloud's own by-question screens to the app (off: the app now has its own; see docs/TASKS.md) |
 | `BODEKET_AHEAD` | how many papers (or answers to one question) are kept ready ahead of her; default 2 |
 
 ## A test kit (invented papers and a rubric that matches them)

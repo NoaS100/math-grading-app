@@ -435,6 +435,7 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   /* /            → the app she knows (app/, unchanged, with the bridge: /app/)
    * /skeleton/   → the small screens of the new API (cloud/frontend)
    * /legacy/     → the bridge's own files (cloud/frontend/legacy) */
+  const byq = String(env.BODEKET_CLOUD_BYQ || '').trim() === '1';
   const APP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
     "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
   const SKEL_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
@@ -452,7 +453,8 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     let buf; try { buf = await fs.readFile(f); } catch { throw notFound(); }
     if (root === APP && path.basename(f) === 'index.html')        // the bridge goes in before the app's own scripts
       buf = Buffer.from(buf.toString('utf8').replace(/<script src="https:\/\/cdnjs/, '<script src="/legacy/platform.js"></script>\n$&')
-        .replace('<script src="start.js"></script>', '$&\n<script src="/legacy/byquestion.js"></script>'));   // and working by question (§11), after the app's screens
+        .replace('<script src="start.js"></script>', byq ? '$&\n<script src="/legacy/byquestion.js"></script>' : '$&'));
+        // the cloud's own by-question screens (§11) only when asked: the app now has its own by-question mode (TASKS.md, B2)
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)], 'Content-Security-Policy': csp, 'Cache-Control': 'no-cache' });
     res.end(buf);
   }

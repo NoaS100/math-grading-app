@@ -21,7 +21,8 @@ export function guessJob(prompt) {
   return /HER CORRECTION TO THE RUBRIC/.test(p) ? 'fix' : /final consistency check/.test(p) ? 'compare' : /THIS IS A SECOND LOOK/.test(p) ? 'reread'
     : /Before any paper/.test(p) ? 'understand' : /ONE student/.test(p) ? 'map' : /ALREADY GRADED/.test(p) ? 'feedback'
     : /keeps going wrong|EXAM SUMMARY DATA/.test(p) ? 'summary' : /SUGGEST RULES/.test(p) ? 'rules' : /"paths":/.test(p) ? 'path'
-    : /TASK: grade question/.test(p) ? 'grade' : 'other';
+    : /TASK: grade question/.test(p) ? 'grade' : /labeled "ציון"/.test(p) ? 'scorebox' : /\{"why"/.test(p) ? 'why'
+    : /pages, in order, of a teacher's rubric/.test(p) ? 'transcribe' : /grading skill up to date/.test(p) ? 'skill' : 'other';
 }
 
 export function compatRoutes({ r, store, space, json, body, status, HttpError }) {

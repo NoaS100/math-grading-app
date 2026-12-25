@@ -19,10 +19,10 @@ const check = process.argv.includes('--check');
 const KEEP = [
   'MP', 'MARGIN', 'fitClaude',
   'topicKinds', 'rulesFor', 'rubricSection', 'iso',
-  'understandPrompt', 'mapPrompt', 'prompt', 'feedbackPrompt', 'pathPrompt', 'compact', 'fixPrompt', 'comparePrompt', 'rereadPrompt',
+  'understandPrompt', 'mapPrompt', 'scoreBoxPrompt', 'whyPrompt', 'prompt', 'feedbackPrompt', 'pathPrompt', 'compact', 'fixPrompt', 'comparePrompt', 'rereadPrompt',
   'toPage', 'toPixels', 'tidy', 'unmarked', 'markFor', 'normalize', 'reasonOf', 'noReason', 'deductNums', 'circled',
   'applyDecision', 'marginLines', 'keepHerMarks', 'keepHerDecisions', 'syncMarks', 'renumber', 'partWith',
-  'score', 'scheme', 'qPoints', 'trackText', 'grade', 'fmt',
+  'score', 'scheme', 'qPoints', 'trackText', 'grade', 'fmt', 'isMissing', 'heb', 'markLine0', 'markLine', 'short', 'clean',
   'isMath', 'mathParse', 'uniScripts',
 ];
 // Left in the browser (they draw on a canvas or read files there): pdfPages pdfEach jpeg claudeJpeg imagePage

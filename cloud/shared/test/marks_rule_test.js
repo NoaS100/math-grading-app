@@ -40,9 +40,18 @@ r.parts[0].steps[1].score = 8;
 const nums = G.deductNums(r);
 ok(nums.get(2) === 1 && nums.get(0) === 2 && !nums.has(1), 'numbered top to bottom, a mark at 0 has no number');
 const lines = G.marginLines(r, r.parts[0]);
-ok(lines[0] === '① −2%: סימן' && lines[1] === '② −3%: חסר נימוק', 'margin lines: ' + JSON.stringify(lines));
-// an empty part graded 0 by Claude with no mark gets one
+ok(JSON.stringify(lines) === '["① −2%: סימן","② −3%: חסר נימוק"]', 'margin: one line per number on the page (her wish, 23.12): ' + JSON.stringify(lines));
+r.parts[0].note = 'הדרך נכונה, חסרים נימוקים.'; ok(G.marginLines(r, r.parts[0])[0] === 'הדרך נכונה, חסרים נימוקים.' && G.marginLines(r, r.parts[0]).length === 3, 'the part\'s note first, then the numbers');
+r.marks.push({ kind: 'note', part: 'א', page: 1, box: [100, 400, 200, 440], fix: 'g(x)', fixDir: 'ltr', why: 'כתבת f(x) במקום g(x).' });
+ok(G.marginLines(r, r.parts[0]).at(-1) === '③: כתבת f(x) במקום g(x).', 'a note without deduction has its number too: ' + JSON.stringify(G.marginLines(r, r.parts[0])));
+// a part not answered: no empty box on the page (her report), one line in the margin
 r = { q: 1, firstPage: 1, parts: [{ part: 'א', page: 1, y: 300, steps: [{ weight: 30, score: 0, why: 'הסעיף לא נפתר' }] }], marks: [] };
 G.normalize(r);
-ok(r.marks.length === 1 && r.marks[0].amount === 30 && G.reasonOf(r, r.marks[0]) === 'הסעיף לא נפתר', 'an empty part gets a −30% mark with its reason');
+ok(r.marks.length === 0 && G.isMissing(r, r.parts[0]), 'a part not answered gets no mark ' + JSON.stringify(r.marks));
+ok(JSON.stringify(G.marginLines(r, r.parts[0])) === '["הסעיף לא נפתר."]', 'and one line in the margin');
+r.parts[0].missing = false; G.normalize(r); ok(r.marks.length === 1, 'a part Claude says was answered still gets its mark');
+// rule labels never reach her (her report: "לפי R10d זו נגזרת שגויה")
+ok(G.clean('לפי R10d זו נגזרת שגויה') === 'זו נגזרת שגויה', 'rule label gone: ' + G.clean('לפי R10d זו נגזרת שגויה'));
+ok(G.clean('נגזרת שגויה (R10d): 0 לשלב') === 'נגזרת שגויה: 0 לשלב', 'in parentheses too: ' + G.clean('נגזרת שגויה (R10d): 0 לשלב'));
+ok(G.clean('AC = 3, BC = 4') === 'AC = 3, BC = 4', 'math stays');
 console.log(bad ? `${bad} failed` : 'no problems found'); process.exit(bad ? 1 : 0);

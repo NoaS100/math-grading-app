@@ -1,0 +1,57 @@
+# בודקת: rules for working in this repository (branch `cloud`)
+
+Read this first. Product requirements: `cloud/docs/REQUIREMENTS.md`. Tasks: `cloud/docs/TASKS.md`. Plan and decisions:
+`cloud/PLAN.md`. The order of work and which model does what: `cloud/FLOW.md`. Tools and skills: `cloud/docs/TOOLS.md`.
+
+## What this is
+A Hebrew (RTL) app that helps a high-school math teacher in Israel grade scanned exams with Claude. Two versions live here:
+- `app/`: **the artifact the teacher uses today**, inside Claude. Its source of truth is the `main` branch, worked on in another
+  session. On `cloud`, `app/` must stay identical to `main`: never edit it here; bring changes in with `git merge origin/main`.
+- `cloud/`: the cloud version (own site, backend, Claude API). Nothing is deployed yet.
+
+## Hard rules
+1. **Student data never enters the repo**: no scans, PDFs, `.docx`, zips, screenshots of real papers, real student or teacher
+   names. `private/` is git-ignored (local test files, test output). Fixtures use only the invented names in
+   `app/test/make_fake_exams.py`; the test kit (`cloud/testkit/make_kit.py`) is generated into `private/kit`.
+2. **No grade changes without the teacher.** Any automatic change to a paper she opened or approved is a proposal she accepts
+   (`cloud/PLAN.md` §9). Approving never changes a grade.
+3. **Claude is called only by the server**; no API key in the browser, in the repo, or in env files. Model ids are host settings
+   (`BODEKET_MODEL_COMPLEX`, `BODEKET_MODEL_DEFAULT`), never written in code, docs, commits or comments.
+4. **No network calls to Claude in tests.** Tests use `FakeClaude` (`cloud/backend/src/claude.js`).
+5. **Work on branch `cloud` only**, push to `cloud`, never open a pull request unless the owner asks.
+6. **Do not publish or edit the teacher's artifact, and do not write to its db.**
+
+## Commits
+`git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, a message that says what changed and why, ending with
+the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
+
+## Layout
+| Path | What |
+|---|---|
+| `cloud/shared/` | the pure grading logic, **generated** from `app/engine.js` by `build.mjs` (never edit `grader.cjs` or `test/`) |
+| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
+| `cloud/frontend/legacy/` | phase 0: `platform.js` gives the app's screens their platform over the backend; `byquestion.js` the cloud's by-question screens (off unless `BODEKET_CLOUD_BYQ=1`) |
+| `cloud/frontend/` (rest) | the skeleton's own screens at `/skeleton/` (tests the new API; not the teacher's UI) |
+| `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
+| `cloud/docs/` | requirements, tasks, tools |
+
+## Before every commit
+```bash
+node cloud/shared/build.mjs --check && node cloud/shared/run-tests.mjs     # the copy matches app/, its unit tests pass
+node --test cloud/backend/test/*_test.mjs                                   # backend, contract, corrections, survey
+node cloud/frontend/test/ui_test.mjs                                        # skeleton screens (Playwright)
+LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
+```
+Say in the report which of these ran and what they printed. A UI change gets screenshots at 1920×913 and at phone size
+(390×844), looked at, not only taken.
+
+## After merging `main`
+Run `node cloud/shared/build.mjs`. If it stops with "uses G.x, which stays in the browser", read `G.x` in `app/engine.js`: if it
+does not touch the DOM or a canvas, add it to `KEEP`; otherwise the server needs its own version. Then run all the tests. Two things a merge often brings:
+- a new job in `TIER` (`app/core.js`): add it to `TIER` in `cloud/backend/src/claude.js` (`contract_test` fails until you do);
+- a new request to Claude: the real-app browser test shows a 502 in the page. Give `FakeClaude` an answer for it (by a marker
+  in the prompt) and give `guessJob` in `compat.js` its job name.
+
+## Writing for the teacher
+Hebrew, short sentences, feminine second person, the button names exactly as in the app and the teacher's guide. No technical
+words on screen. Never show a student's name to Claude; prompts say "תלמיד/ה".

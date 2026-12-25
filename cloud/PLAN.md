@@ -597,3 +597,9 @@ grading prompt: longer and costlier, and it may confuse. The kit has a question 
 - while she works by question, the app's rolling grading of whole papers waits, so the two never compete.
 Not yet here: the grading still runs in the open window (as all of phase 0); the class survey and the card "לפני שמתחילים" (§10)
 are still only on the skeleton's screens; the second look and rubric corrections work as in the app today (whole papers).
+
+**After merging `main` (25.12):** the app on `main` now has its own by-question mode (the exam screen's "לעבור לפי שאלה", the
+review screen at `#paper-<exam>-<student>-q<n>`, "סיימתי את שאלה", stored as `qDone`), shown once the class is graded. The cloud's
+extension above does the same with grading question by question (two ready) and its own field (`qApproved`). Two systems would
+confuse her, so the extension is off unless `BODEKET_CLOUD_BYQ=1`, and the choice is task B2 in `docs/TASKS.md`. The likely shape:
+keep the app's mode and field, and add from the cloud only the grading of the next answers question by question.

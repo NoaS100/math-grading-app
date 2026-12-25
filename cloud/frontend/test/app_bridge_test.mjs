@@ -27,7 +27,8 @@ const pdfs = (await fs.readdir(path.join(KIT, 'מבחנים'))).filter(f => f.en
 await fs.mkdir(OUT, { recursive: true });
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-bridge-'));
 const fake = new FakeClaude({ delayMs: 20 });
-const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir }, claude: fake, log: e => console.error('server:', e) });
+const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_CLOUD_BYQ: '1' },   // with the cloud's by-question screens (off by default)
+  claude: fake, log: e => console.error('server:', e) });
 const { port } = await app.listen(0);
 const base = `http://127.0.0.1:${port}/`;
 const browser = await chromium.launch();
@@ -51,7 +52,8 @@ try {
     await p.waitForLoadState('networkidle'); await p.click('text=+ מבחן חדש'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(500);
     await p.fill('#exClass', 'יא 5');
     // (Playwright drops a file whose path is in Hebrew without a word: the files go in as contents, with their Hebrew names)
-    await p.setInputFiles('input[type=file][accept=".docx,.txt,.md"]', { name: 'מחוון.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await fs.readFile(path.join(KIT, 'מחוון.docx')) });
+    // the rubric's file field: on the new-exam screen, the one that is not the questionnaire's (".pdf,.docx,image/*")
+    await p.setInputFiles('main input[type=file]:not([accept=".pdf,.docx,image/*"])', { name: 'מחוון.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await fs.readFile(path.join(KIT, 'מחוון.docx')) });
     await p.click('text=Claude, תקרא את המחוון');
     await p.waitForSelector('text=כך Claude הבין את המחוון', { timeout: 30000 });
     const txt = await p.evaluate(() => document.body.innerText);

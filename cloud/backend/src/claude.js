@@ -9,7 +9,8 @@
 // unless BODEKET_CLAUDE=anthropic.
 
 export const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
-  understand: 'complex', path: 'default', rules: 'default', summary: 'default', student: 'default',          // = app/core.js
+  understand: 'complex', skill: 'complex', scorebox: 'default', transcribe: 'complex', why: 'default',
+  path: 'default', rules: 'default', summary: 'default', student: 'default',                                  // = app/core.js
   filter: 'default', refix: 'complex',   // cloud only: rolling rubric corrections (filter: text only; refix: with the pages)
   analyze: 'complex' };                   // cloud only: the class survey of one question, text only
 /* a prompt is a string, or { fixed, rest }: the fixed part (same for many papers) first, so it can be cached */
@@ -194,6 +195,11 @@ export class FakeClaude {
       };
     }
     /* what the full app (app/) also asks: a rubric fix on a graded paper, the class comparison, the second look, summaries */
+    /* added on main in December: the score box on page 1, a reason for a deduction, a rubric from a PDF, the skill update */
+    if (/labeled "ציון"/.test(prompt)) return { scorebox: null };
+    if (/Reply with only JSON: \{"why"/.test(prompt)) return { why: 'טעות חישוב (נימוק לדוגמה).' };
+    if (/pages, in order, of a teacher's rubric/.test(prompt)) return { text: 'מחוון לדוגמה\nשאלה 1 – אלגברה\nסעיף א (50%)\nסעיף ב (50%)' };
+    if (/You keep a math teacher's grading skill up to date/.test(prompt)) return { items: [] };
     if (/HER CORRECTION TO THE RUBRIC/.test(prompt)) {
       const r = JSON.parse(prompt.split('<result>\n')[1].split('\n</result>')[0]);
       return { result: r, changed: false, look: false, answer: 'לפי התיקון לא היה צריך לשנות כאן (תשובה לדוגמה).' };
