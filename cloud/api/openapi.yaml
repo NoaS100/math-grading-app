@@ -86,6 +86,55 @@ paths:
         (complex / default) as with `sample` today. Errors keep the artifact's codes (rate_limited, invalid_json, …).
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { prompt: { type: string }, modelTier: { enum: [complex, default] }, images: { type: array, items: { type: object, properties: { type: { type: string }, data: { type: string, contentEncoding: base64 } } } } } } } } }
       responses: { '200': { description: '{ value }' }, '429': { $ref: '#/components/responses/Error' }, '502': { $ref: '#/components/responses/Error' } }
+  /compat/batches:
+    get:
+      tags: [compat]
+      x-skeleton: true
+      summary: |
+        Phase 0 bridge, grading in a batch from her screens (frontend/legacy/batch.js, docs/MODELS.md): the batches not finished
+        yet (eid narrows to one exam), so a page opened again picks up the one it sent. status draft → sent → ended → applied | cancelled
+      parameters: [ { name: eid, in: query, schema: { type: string } } ]
+      responses: { '200': { description: Batches } }
+    post:
+      tags: [compat]
+      x-skeleton: true
+      summary: A new batch (a draft), for one step of one exam
+      requestBody: { content: { application/json: { schema: { type: object, properties: { eid: { type: string }, round: { type: integer } } } } } }
+      responses: { '200': { description: '{ id }' } }
+  /compat/batches/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    get:
+      tags: [compat]
+      x-skeleton: true
+      summary: The batch; once Claude answered all of it, its results (in the order of the items). Claude is asked at most once a minute
+      responses: { '200': { description: '{ id, eid, round, status, items: [{ meta }], results, retryMs }' }, '404': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [compat]
+      x-skeleton: true
+      summary: She stopped it; it is cancelled at Claude too
+      responses: { '200': { description: Cancelled } }
+  /compat/batches/{id}/items:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [compat]
+      x-skeleton: true
+      summary: One paper's requests (prompt, tier, page images, and what the browser needs to save the answer), added to a draft
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object, properties: { prompt: { type: string }, modelTier: { enum: [complex, default] }, meta: { type: object }, images: { type: array, items: { type: object } } } } } } } } } }
+      responses: { '200': { description: '{ items }' }, '409': { $ref: '#/components/responses/Error' } }
+  /compat/batches/{id}/send:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [compat]
+      x-skeleton: true
+      summary: Send the draft to Claude (Message Batches API, half the price). The page images are deleted here once sent
+      responses: { '200': { description: The batch } }
+  /compat/batches/{id}/done:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [compat]
+      x-skeleton: true
+      summary: The browser saved the answers on the papers; the results are not kept
+      responses: { '200': { description: Done } }
 
   /me:
     get:

@@ -14,14 +14,15 @@
 import crypto from 'node:crypto';
 import { imageSize } from './images.js';
 import { ClaudeError } from './claude.js';
+import { send, collect } from './batch.js';
 
 /** which job a prompt from the screens is, for the usage records (the same markers as app/test/mock.js) */
 export function guessJob(prompt) {
   const p = String(prompt);
   return /HER CORRECTION TO THE RUBRIC/.test(p) ? 'fix' : /final consistency check/.test(p) ? 'compare' : /THIS IS A SECOND LOOK/.test(p) ? 'reread'
-    : /Before any paper/.test(p) ? 'understand' : /ONE student/.test(p) ? 'map' : /ALREADY GRADED/.test(p) ? 'feedback'
+    : /Before any paper/.test(p) ? 'understand' : /TASK: find only the work the STUDENT CROSSED OUT/.test(p) ? 'cross' : /ONE student/.test(p) ? 'map' : /ALREADY GRADED/.test(p) ? 'feedback'
     : /keeps going wrong|EXAM SUMMARY DATA/.test(p) ? 'summary' : /SUGGEST RULES/.test(p) ? 'rules' : /"paths":/.test(p) ? 'path'
-    : /TASK: grade question/.test(p) ? 'grade' : /STUDENT CROSSED OUT/.test(p) ? 'cross' : /labeled "ציון"/.test(p) ? 'scorebox' : /\{"why"/.test(p) ? 'why'
+    : /TASK: grade question/.test(p) ? 'grade' : /labeled "ציון"/.test(p) ? 'scorebox' : /\{"why"/.test(p) ? 'why'
     : /pages, in order, of a teacher's rubric/.test(p) ? 'transcribe' : /grading skill up to date/.test(p) ? 'skill' : 'other';
 }
 
@@ -89,6 +90,70 @@ export function compatRoutes({ r, store, space, json, body, status, HttpError })
       const code = e instanceof ClaudeError ? e.code : e?.code || 'error';
       return status(code === 'rate_limited' ? 429 : 502, { error: { code, message: String(e?.message || code).slice(0, 300), retryAfter: e?.retryAfter ?? null } });
     }
+  });
+
+  /* ---------------------------------------- grading in a batch, from her screens (cloud/frontend/legacy/batch.js).
+   * The browser builds each round's requests with the app's own code, one paper at a time, and uploads them here; the
+   * server sends them to Claude as one batch (half the price) and holds the answers until the browser takes them.
+   * t/<tid>/cbatch/<id>: { eid, round, status: draft → sent → ended → applied | cancelled, items: [{ job, tier, meta }], results }
+   * The requests themselves (page images) wait as blobs until they are sent, and are then deleted. */
+  const pollS = Math.max(1, +space('-').batchPoll || 60);
+  const BD = (tid, id) => ['t', tid, 'cbatch', id], BI = (tid, id, i) => ['t', tid, 'cbatch-items', id, String(i)];
+  const mine = async (who, id) => { if (!/^[\w-]{1,40}$/.test(id)) throw new HttpError(404, 'not_found', 'no such batch'); const d = await store.get(BD(who.tid, id)); if (!d) throw new HttpError(404, 'not_found', 'no such batch'); return d; };
+  const outOf = d => ({ id: d.id, eid: d.eid, round: d.round, status: d.status, items: d.items.map(x => ({ meta: x.meta })), results: d.status === 'ended' ? d.results : null, retryMs: pollS * 1000 });
+  r.post('/api/v1/compat/batches', async ({ who, req }) => {
+    const b = await json(req); const id = Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+    await store.put(BD(who.tid, id), { id, eid: String(b.eid || '').slice(0, 80), round: +b.round || 0, status: 'draft', items: [], created: Date.now() });
+    return { id };
+  });
+  r.post('/api/v1/compat/batches/{id}/items', async ({ who, p, req }) => {          // a paper's requests (its page images)
+    const d = await mine(who, p.id); if (d.status !== 'draft') throw new HttpError(409, 'sent', 'the batch was sent already');
+    const b = await json(req, 80 * 1024 * 1024), add = [];
+    for (const [k, it] of (Array.isArray(b.items) ? b.items : []).entries()) {
+      const prompt = String(it.prompt || ''), images = (Array.isArray(it.images) ? it.images : []).slice(0, 20).map(i => ({ type: i.type || 'image/jpeg', data: String(i.data || '') }));
+      await store.putBlob(BI(who.tid, d.id, d.items.length + k), Buffer.from(JSON.stringify({ prompt, images })));
+      add.push({ job: guessJob(prompt), tier: it.modelTier === 'default' ? 'default' : 'complex', meta: it.meta ?? null });
+    }
+    const n = (await store.patch(BD(who.tid, d.id), x => ({ items: [...x.items, ...add] }))).items.length;
+    return { items: n };
+  });
+  r.post('/api/v1/compat/batches/{id}/send', async ({ who, p }) => {
+    const d = await mine(who, p.id); if (d.status !== 'draft') return outOf(d);
+    const reqs = [];
+    for (const [i, it] of d.items.entries()) {
+      const x = JSON.parse((await store.getBlob(BI(who.tid, d.id, i))).toString('utf8'));
+      reqs.push({ id: 'i' + i, job: it.job, tier: it.tier, prompt: x.prompt, images: x.images.map(m => ({ type: m.type, data: Buffer.from(m.data, 'base64') })) });
+    }
+    const claude = reqs.length ? await send(space(who.tid), reqs) : [];
+    const nd = await store.patch(BD(who.tid, d.id), { status: reqs.length ? 'sent' : 'ended', claude, sentAt: Date.now(), polled: 0, results: reqs.length ? null : [] });
+    await store.delBlobTree(['t', who.tid, 'cbatch-items', d.id]);                   // sent: the page images are not kept here
+    return outOf(nd);
+  });
+  r.get('/api/v1/compat/batches', async ({ who, query }) => (await store.list(['t', who.tid, 'cbatch']))
+    .filter(d => ['draft', 'sent', 'ended'].includes(d.status) && (!query.get('eid') || d.eid === query.get('eid'))).sort((a, b) => a.created - b.created).map(outOf));
+  r.get('/api/v1/compat/batches/{id}', async ({ who, p }) => {
+    let d = await mine(who, p.id);
+    if (d.status === 'sent' && Date.now() - (d.polled || 0) >= pollS * 1000) {          // Claude is asked at most once in pollS
+      await store.patch(BD(who.tid, d.id), { polled: Date.now() });
+      const got = await collect(space(who.tid), d.claude, d.eid || null);
+      if (got) {
+        const results = d.items.map((_, i) => { const a = got['i' + i]; return a?.error ? { error: { code: a.error.code || 'error', message: String(a.error.message || '').slice(0, 200) } } : { value: a.value }; });
+        d = await store.patch(BD(who.tid, d.id), { status: 'ended', results, endedAt: Date.now() });
+      }
+    }
+    return outOf(d);
+  });
+  r.post('/api/v1/compat/batches/{id}/done', async ({ who, p }) => {                 // the browser saved the answers on the papers
+    const d = await mine(who, p.id);
+    await store.patch(BD(who.tid, d.id), { status: d.status === 'ended' ? 'applied' : d.status, results: null });
+    return { ok: true };
+  });
+  r.del('/api/v1/compat/batches/{id}', async ({ who, p }) => {                       // she stopped: Claude stops too
+    const d = await mine(who, p.id);
+    if (d.status === 'sent') for (const b of d.claude || []) await space(who.tid).claude.cancelBatch(b.id).catch(() => {});
+    await store.delBlobTree(['t', who.tid, 'cbatch-items', d.id]);
+    await store.patch(BD(who.tid, d.id), { status: 'cancelled', results: null });
+    return { ok: true };
   });
 
   /** GET /_blob/<id>: a page image, for <img src> (signed in by cookie) */

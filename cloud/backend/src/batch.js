@@ -20,7 +20,7 @@ const sizeOf = r => (typeof r.prompt === 'string' ? r.prompt.length : r.prompt.f
 const pending = (sp, why) => new ClaudeError('batch_pending', why, { retryAfter: sp.batchPoll || 60 });
 
 /** split the requests into batches that fit BATCH_MAX, send each */
-async function send(sp, reqs) {
+export async function send(sp, reqs) {
   const out = [];
   let cur = [], bytes = 0;
   const flush = async () => { if (!cur.length) return; out.push({ id: await sp.claude.submitBatch(cur), reqs: cur.map(r => ({ id: r.id, job: r.job, ...(r.tier ? { tier: r.tier } : {}) })) }); cur = []; bytes = 0; };
@@ -33,7 +33,7 @@ async function send(sp, reqs) {
   return out;
 }
 /** every batch of the round: null while one still runs, else all the answers by request id */
-async function collect(sp, batches, eid) {
+export async function collect(sp, batches, eid) {
   const all = {};
   for (const b of batches) {
     const got = await sp.claude.pollBatch(b.id, b.reqs);

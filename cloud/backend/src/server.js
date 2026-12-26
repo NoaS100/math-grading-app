@@ -459,8 +459,9 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     let buf; try { buf = await fs.readFile(f); } catch { throw notFound(); }
     if (root === APP && path.basename(f) === 'index.html')        // the bridge goes in before the app's own scripts
       buf = Buffer.from(buf.toString('utf8').replace(/<script src="https:\/\/cdnjs/, '<script src="/legacy/platform.js"></script>\n$&')
-        .replace('<script src="start.js"></script>', byq ? '$&\n<script src="/legacy/byquestion.js"></script>' : '$&'));
-        // the cloud's own by-question screens (§11) only when asked: the app now has its own by-question mode (TASKS.md, B2)
+        .replace('<script src="start.js"></script>', '$&' + (byq ? '\n<script src="/legacy/byquestion.js"></script>' : '') + '\n<script src="/legacy/batch.js"></script>'));
+        // the cloud's own by-question screens (§11) only when asked: the app now has its own by-question mode (TASKS.md, B2);
+        // the batch button ("בדיקת כל השאר עד מחר, בחצי מחיר", legacy/batch.js) always
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)], 'Content-Security-Policy': csp, 'Cache-Control': 'no-cache' });
     res.end(buf);
   }

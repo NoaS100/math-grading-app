@@ -30,7 +30,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 |---|---|
 | `cloud/shared/` | the pure grading logic, **generated** from `app/engine.js` by `build.mjs` (never edit `grader.cjs` or `test/`) |
 | `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `batch.js` (grading through the Message Batches API), `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
-| `cloud/frontend/legacy/` | phase 0: `platform.js` gives the app's screens their platform over the backend; `byquestion.js` the cloud's by-question screens (off unless `BODEKET_CLOUD_BYQ=1`) |
+| `cloud/frontend/legacy/` | phase 0: `platform.js` gives the app's screens their platform over the backend; `byquestion.js` the cloud's by-question screens (off unless `BODEKET_CLOUD_BYQ=1`); `batch.js` "בדיקת כל השאר עד מחר, בחצי מחיר" (grades as `gradeStudent` does, step by step for the class, through the Message Batches API) |
 | `cloud/frontend/` (rest) | the skeleton's own screens at `/skeleton/` (tests the new API; not the teacher's UI) |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
 | `cloud/docs/` | requirements, tasks, tools |
@@ -41,6 +41,7 @@ node cloud/shared/build.mjs --check && node cloud/shared/run-tests.mjs     # the
 node --test cloud/backend/test/*_test.mjs                                   # backend, contract, corrections, survey
 node cloud/frontend/test/ui_test.mjs                                        # skeleton screens (Playwright)
 LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
+LIBS=<same> node cloud/frontend/test/batch_bridge_test.mjs   # the batch button: the same grades as the regular run
 ```
 Say in the report which of these ran and what they printed. A UI change gets screenshots at 1920×913 and at phone size
 (390×844), looked at, not only taken.
@@ -49,6 +50,8 @@ Say in the report which of these ran and what they printed. A UI change gets scr
 Run `node cloud/shared/build.mjs`. If it stops with "uses G.x, which stays in the browser", read `G.x` in `app/engine.js`: if it
 does not touch the DOM or a canvas, add it to `KEEP`; otherwise the server needs its own version. Then run all the tests. Two things a merge often brings:
 - a new job in `TIER` (`app/core.js`): add it to `TIER` in `cloud/backend/src/claude.js` (`contract_test` fails until you do);
+- a change in `gradeStudent` (`app/run.js`): `cloud/frontend/legacy/batch.js` does the same steps, and `batch_bridge_test` fails
+  until it does them the same way again;
 - a new request to Claude: the real-app browser test shows a 502 in the page. Give `FakeClaude` an answer for it (by a marker
   in the prompt) and give `guessJob` in `compat.js` its job name.
 

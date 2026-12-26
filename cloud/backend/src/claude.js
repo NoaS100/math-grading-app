@@ -180,6 +180,11 @@ export class FakeClaude {
   }
   async cancelBatch(id) { const b = this.batches?.get(id); if (b) b.cancelled = true; }
   answer(prompt) {
+    if (/find only the work the STUDENT CROSSED OUT/.test(prompt)) {   // before "ONE student": this prompt says it too
+      // one small crossed-out block at the top of the last page, when there is more than one (both readings find it)
+      const pages = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
+      return { pages: pages.length > 1 ? [{ page: pages.at(-1), areas: [{ box: [80, 60, 420, 120], how: 'קווים על הכתב' }] }] : [] };
+    }
     if (/Before any paper/.test(prompt)) {
       // the questions and part weights as the rubric writes them ("שאלה 2 – סדרות", "סעיף א (30%)"); else 2, 4, 6 with א 40 / ב 60
       const rub = (prompt.split('<rubric>')[1] || '').split('</rubric>')[0];
@@ -264,7 +269,6 @@ export class FakeClaude {
     }
     /* what the full app (app/) also asks: a rubric fix on a graded paper, the class comparison, the second look, summaries */
     /* added on main in December: the score box on page 1, a reason for a deduction, a rubric from a PDF, the skill update */
-    if (/find only the work the STUDENT CROSSED OUT/.test(prompt)) return { pages: [] };
     if (/labeled "ציון"/.test(prompt)) return { scorebox: null };
     if (/Reply with only JSON: \{"why"/.test(prompt)) return { why: 'טעות חישוב (נימוק לדוגמה).' };
     if (/pages, in order, of a teacher's rubric/.test(prompt)) return { text: 'מחוון לדוגמה\nשאלה 1 – אלגברה\nסעיף א (50%)\nסעיף ב (50%)' };
