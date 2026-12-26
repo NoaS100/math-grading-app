@@ -1,0 +1,141 @@
+/* B5, first look round: three visual directions for the paper review screen (layout B, as she chose).
+   The layout, the controls and the button names are the same in all three; each look changes only
+   type, palette, density and one signature move (Impeccable, operate mode). Pinned in all three:
+   red correction ink, the grade circled in blue, the red check logo, a dark header with math symbols. */
+
+/* ===================================================== A. לוח וטושים: the classroom whiteboard and its four markers
+   Palette: board white, graphite frame; state colours are the markers: blue, red, green, black.
+   Signature move: where she is gets a marker stroke, as she marks the board: under the open question,
+   around the selected reason. Nothing else is drawn by hand. */
+.look-board{--bg:#f7f8f5;--card:#ffffff;--line:#dfe2dc;--ink:#1b1e21;--mute:#565d63;--band:#272b2e;
+  --red:#d3262c;--blue:#1b56c8;--green:#167f3f;--pink:#fff;--bluet:#fff;--greent:#fff}
+.look-board{background:var(--bg)}
+.look-board header.app{border-bottom:5px solid #b9bfc3}
+.look-board header.app::after{opacity:.12}
+.look-board .abar{background:var(--bg);border-bottom:0}
+.look-board .who h1,.look-board .abar h1{font:800 28px Rubik,sans-serif}
+.look-board .btn{border-radius:10px;font-family:Rubik,sans-serif;font-weight:700}
+.look-board .btn.sec{background:#fff;border-color:#c9cec6}
+.look-board .ico{background:#fff;border-color:#c9cec6}
+.look-board .rail a{border:0;background:transparent;padding:10px 12px 14px}
+.look-board .rail a b{font:700 20px Rubik,sans-serif}
+.look-board .rail a span{font:800 20px Rubik,sans-serif}
+.look-board .rail a.on{background:transparent;border:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'%3E%3Cpath d='M3 8 C40 3 80 10 120 6 S180 4 197 7' fill='none' stroke='%231b56c8' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-size:90% 12px;background-position:right 12px bottom 2px}
+.look-board .rail a.wait small{color:#b35c00}
+.look-board .pg{box-shadow:0 1px 0 #0001,0 0 0 1px #e3e6e0}
+.look-board .mk{background:#fff;border:0;box-shadow:0 0 0 1px #e3e6e0;border-radius:6px;padding:12px 14px}
+.look-board .mk .amt{font:800 20px Rubik,sans-serif}
+.look-board .mk.on{outline:0;position:relative}
+.look-board .mk.on::after{content:"";position:absolute;inset:-7px;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cpath d='M14 18 C120 6 300 4 388 14 C396 50 394 80 386 106 C280 116 120 116 12 108 C4 80 6 40 16 12' fill='none' stroke='%231b56c8' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+.look-board .bnotes .mk::before{display:none}
+.look-board .orig{border:0;border-radius:6px;box-shadow:0 0 0 1px #e3e6e0;background:#fff}
+.look-board .orig b{font:800 19px Rubik,sans-serif}
+.look-board .origbtn{border-color:#c9cec6}
+.look-board .grade strong{font-weight:800}
+.look-board details.box{background:#fff;border-radius:6px}
+
+/* ===================================================== B. שאלון בגרות: the matriculation booklet
+   Palette: white paper, black print, the booklet's grey band ruled in black; red and blue stay ink only.
+   Type: Frank Ruhl Libre (the booklet's serif) for question titles and the original question; Assistant for the tool.
+   Signature move: the code strip under the header (exam · class · questionnaire), and every question
+   as the booklet sets it: number in a box, its points, its parts hanging as א. ב. */
+.look-bagrut{--bg:#ffffff;--card:#f3f3f0;--line:#cfcfc9;--ink:#111214;--mute:#4f5256;--band:#111418;
+  --red:#c8102e;--blue:#1446b8;--green:#1f6b3a;--pink:#fff;--bluet:#fff;--greent:#fff;--yelt:#fff8d9}
+.look-bagrut header.app::after{opacity:.07}
+.look-bagrut .abar{background:#ececE7;border-top:1px solid #111;border-bottom:1px solid #111}
+.look-bagrut .abar .state.code{font:600 15px Assistant,sans-serif;color:#111;letter-spacing:.02em}
+.look-bagrut .who h1,.look-bagrut .abar h1,.look-bagrut .pbar h1{font:700 27px "Frank Ruhl Libre",serif}
+.look-bagrut .btn{border-radius:3px}
+.look-bagrut .btn.sec{border:1px solid #111;background:#fff}
+.look-bagrut .ico{border-radius:3px;border:1px solid #111}
+.look-bagrut .rail{gap:0;border-top:1px solid #111}
+.look-bagrut .rail a{border:0;border-bottom:1px solid #cfcfc9;border-radius:0;padding:12px 10px}
+.look-bagrut .rail a b{font:700 19px "Frank Ruhl Libre",serif}
+.look-bagrut .rail a span{font:700 18px Assistant,sans-serif;color:var(--blue)}
+.look-bagrut .rail a.on{background:#fff;border:2px solid #111;border-radius:0}
+.look-bagrut .rail .grade{border-bottom:0}
+.look-bagrut .pg{border-radius:0;box-shadow:0 0 0 1px #bbb}
+.look-bagrut .mk{border-radius:0;background:#fff;border:0;border-top:1px solid #111;padding:10px 2px}
+.look-bagrut .mk.minus{background:#fff;border-top-color:var(--red)}
+.look-bagrut .mk.on{outline:0;box-shadow:inset 0 0 0 2px var(--blue);padding:10px 10px}
+.look-bagrut .mk .amt{font:700 18px Assistant,sans-serif}
+.look-bagrut .bnotes .mk::before{display:none}
+.look-bagrut .orig{border:0;border-top:2px solid #111;border-bottom:1px solid #111;border-radius:0;padding:12px 2px 14px}
+.look-bagrut .orig b{font:700 20px "Frank Ruhl Libre",serif}
+.look-bagrut .orig p,.look-bagrut .orig li{font:500 19px/1.7 "Frank Ruhl Libre",serif}
+.look-bagrut .orig ol{padding-inline-start:1.8em}
+.look-bagrut .origbtn{border-radius:3px}
+.look-bagrut details.box{border-radius:0;background:#fff;border:1px solid #111}
+.look-bagrut .grade strong{font-family:Assistant,sans-serif;font-weight:700}
+
+/* ===================================================== C. הרגיל: the category standard (Sumi's education recipe, played straight)
+   Soft grey page, white cards with soft shadows, generous rounding, friendly blue accents, Rubik as the rounded face.
+   The red primary button, the red ink and the blue circle stay: they are hers. */
+.look-usual{--bg:#f4f6fb;--card:#ffffff;--line:#e4e8f0;--ink:#1e2533;--mute:#647087;--band:#1e2a44;
+  --blue:#3b6fe0;--bluet:#eaf1ff;--pink:#fff1f1;--greent:#effaf3}
+.look-usual{background:var(--bg)}
+.look-usual .abar{background:#fff;box-shadow:0 1px 3px #0f172a10;border-bottom:0}
+.look-usual .who h1,.look-usual .abar h1{font:700 24px Rubik,sans-serif}
+.look-usual .btn{border-radius:999px}
+.look-usual .btn.sec{background:#fff;border-color:#dfe4ee}
+.look-usual .ico{border-radius:999px}
+.look-usual .rail{background:#fff;border-radius:20px;padding:12px;box-shadow:0 4px 18px #0f172a0d}
+.look-usual .rail a{border-radius:14px}
+.look-usual .rail a.on{border:0;background:var(--bluet)}
+.look-usual .pg{border-radius:16px;box-shadow:0 8px 30px #0f172a14}
+.look-usual .mk{border-radius:16px;border:0;box-shadow:0 4px 16px #0f172a0f;background:#fff;padding:14px 16px}
+.look-usual .mk.minus{background:#fff}
+.look-usual .mk.on{outline:2px solid var(--blue)}
+.look-usual .bnotes .mk::before{display:none}
+.look-usual .orig{border:0;border-radius:20px;box-shadow:0 4px 18px #0f172a12}
+.look-usual .origbtn{border-radius:999px}
+.look-usual details.box{border-radius:16px;background:#fff;border:0;box-shadow:0 4px 16px #0f172a0d}
+
+/* ---- committed further, after the first look at all three side by side (they read as one look) */
+/* A: the frame is graphite (header and action bar as one dark frame), the work area is the board, the inks are bold */
+.look-board{--bg:#eef0ec}
+.look-board header.app{border-bottom:0}
+.look-board .abar{background:#33383c;color:#f2f4f1;border-bottom:6px solid #b9bfc3}
+.look-board .abar .state{color:#c9d0d4}
+.look-board .abar .btn.sec,.look-board .abar .ico{background:transparent;color:#f2f4f1;border-color:#6b7378}
+.look-board .abar .ico{color:#fff}
+.look-board .rail .grade strong{font-size:56px!important;position:relative;padding:4px 10px}
+.look-board .rail .grade strong::after{content:"";position:absolute;inset:-8px -14px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 120' preserveAspectRatio='none'%3E%3Cpath d='M30 20 C80 0 170 6 188 46 C200 92 120 118 60 108 C10 98 0 50 34 18' fill='none' stroke='%231b56c8' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+.look-board .rail a span{color:var(--blue)}
+.look-board .rail a.wait span{color:#d3262c}
+.look-board .mk .why{font-size:17px}
+.look-board .mk.minus .amt{font-size:24px}
+.look-board .mk.plus .amt{font-size:22px}
+.look-board .orig{border-top:6px solid #1b1e21}
+
+/* B: the booklet on a grey table: grey ground, boxed question numbers, heavy black rules, serif at a real size */
+.look-bagrut{--bg:#e8e7e2}
+.look-bagrut{background:var(--bg)}
+.look-bagrut .abar{background:#fff;border-top:3px solid #111;border-bottom:3px solid #111}
+.look-bagrut .bgrid{gap:28px}
+.look-bagrut .rail{background:#fff;border:2px solid #111;padding:0}
+.look-bagrut .rail .grade{padding:12px!important;border-bottom:2px solid #111!important}
+.look-bagrut .rail a{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;padding:10px}
+.look-bagrut .rail a b{font-size:0}
+.look-bagrut .rail a b::before{font:700 22px "Frank Ruhl Libre",serif;display:inline-grid;place-items:center;width:40px;height:40px;border:2px solid #111}
+.look-bagrut .rail a:nth-of-type(1) b::before{content:"1"}.look-bagrut .rail a:nth-of-type(2) b::before{content:"2"}
+.look-bagrut .rail a:nth-of-type(3) b::before{content:"3"}.look-bagrut .rail a:nth-of-type(4) b::before{content:"4"}
+.look-bagrut .rail a small{grid-column:2;grid-row:1;font:500 15px "Frank Ruhl Libre",serif;color:#333}
+.look-bagrut .rail a span{grid-column:3}
+.look-bagrut .rail a.on{border:0;background:#111;color:#fff}.look-bagrut .rail a.on b::before{border-color:#fff}
+.look-bagrut .rail a.on small{color:#ddd}.look-bagrut .rail a.on span{color:#9dbbff}
+.look-bagrut .bnotes{background:#fff;border:2px solid #111;padding:14px 16px}
+.look-bagrut .orig{border-top:3px solid #111}
+.look-bagrut .pg{box-shadow:0 0 0 2px #111}
+.look-board .rail a.wait span{color:var(--blue)}
+.look-bagrut .rail a{gap:2px 10px}
+.look-bagrut .rail a small{white-space:nowrap;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:700px){.look-bagrut .bnotes{padding:10px}.look-bagrut .rail{border-width:1px}.look-board .rail .grade strong::after{display:none}}
+/* detector: contrast and padding */
+.look-board .rail a.wait small{color:#9a4d00}
+.look-usual{--blue:#2b58c4;--mute:#56627a}
+.look-bagrut .orig{padding-inline:10px}.look-bagrut .mk{padding-inline:10px}

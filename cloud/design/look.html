@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מסך הבדיקה: שלושה מראות</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Assistant:wght@400;600;700&family=Caveat:wght@500;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap">
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="look.css">
+<style>
+.who{display:flex;align-items:center;gap:8px;flex:none}
+.who h1{font-size:24px;white-space:nowrap}
+.grade{display:flex;align-items:baseline;gap:6px;flex:none;padding-inline:6px}
+.grade strong{font:700 34px/1 Rubik,sans-serif;color:var(--blue)}
+.qj{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.qj a{display:grid;place-items:center;min-height:48px;min-width:62px;padding:2px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:13px;line-height:1.2}
+.qj a b{font-size:16px}
+.qj a.on{border:2px solid var(--blue);background:var(--bluet)}
+.qj a.wait{background:var(--yelt);border-color:#e9cf55}
+/* A: two pages, open like a notebook, and a sticky panel */
+.spread{display:grid;grid-template-columns:auto auto minmax(380px,1fr);gap:20px;padding-block:16px 40px;align-items:start}
+.spread .pg{height:calc(100dvh - var(--hdr) - var(--bar) - 32px);width:auto}
+.panel{position:sticky;top:calc(var(--hdr) + var(--bar) + 16px);max-height:calc(100dvh - var(--hdr) - var(--bar) - 32px);overflow:auto;display:grid;gap:10px;align-content:start;padding:2px}
+.panel h3{font-size:17px;margin-top:6px}
+.thumbs{display:flex;gap:6px;align-items:center;font-size:15px;color:var(--mute)}
+.thumbs a{display:grid;place-items:center;min-width:44px;min-height:44px;border-radius:8px;border:1px solid var(--line);text-decoration:none;color:var(--ink);font-weight:600}
+.thumbs a.on{border:2px solid var(--blue);background:var(--bluet)}
+.ask{display:flex;gap:8px}
+.ask input{flex:1;min-height:48px;border:2px solid var(--line);border-radius:10px;padding:0 12px}
+/* B: one big page, notes in the margin beside it, a question rail */
+.bgrid{display:grid;grid-template-columns:200px minmax(0,900px) minmax(300px,420px);gap:24px;justify-content:center;padding-block:16px 40px;align-items:start}
+.rail{position:sticky;top:calc(var(--hdr) + var(--bar) + 16px);display:grid;gap:6px}
+.rail a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:10px 12px;border-radius:10px;text-decoration:none;color:inherit;border:1px solid transparent}
+.rail a b{font-size:17px}.rail a span{font:700 17px Rubik,sans-serif;color:var(--blue)}
+.rail a small{grid-column:1/-1;color:var(--mute);font-size:14px}
+.rail a.on{background:var(--bluet);border-color:var(--blue)}
+.rail a.wait small{color:var(--orange);font-weight:700}
+.bnotes{position:relative;display:grid;gap:12px;align-content:start}
+.bnotes .mk{position:relative}
+.bnotes .mk::before{content:"";position:absolute;inset-inline-end:100%;top:20px;width:24px;height:2px;background:var(--red)}
+.bnotes .mk.plus::before{background:var(--green)}
+.pagesB{display:grid;gap:24px}
+/* C: one question across the class */
+.cgrid{display:grid;grid-template-columns:260px minmax(0,1fr) minmax(360px,440px);gap:24px;padding-block:16px 40px;align-items:start}
+.crop{position:relative;border-radius:8px;overflow:hidden;box-shadow:0 2px 14px #0002;aspect-ratio:1/0.78;max-height:calc(100dvh - var(--hdr) - var(--bar) - 32px)}
+.crop .pg{position:absolute;inset-inline:0;top:0;box-shadow:none;border-radius:0}
+.crop .pg .no,.crop .pg .circle{display:none}
+.crop .cap{position:absolute;top:10px;inset-inline-start:12px;background:#16233bcc;color:#fff;font-size:14px;padding:2px 10px;border-radius:20px;z-index:2}
+.class{position:sticky;top:calc(var(--hdr) + var(--bar) + 16px);display:grid;gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.class .srow{grid-template-columns:minmax(0,1fr) auto}
+.class .srow.on{background:var(--bluet);box-shadow:inset -4px 0 0 var(--blue)}
+.qline{font-size:15px;color:var(--mute);white-space:nowrap}
+.orig{border:2px solid var(--ink);border-radius:12px;padding:14px 16px;background:var(--bg);display:grid;gap:8px}
+.orig .t{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.orig p{font-size:17px;line-height:1.6}
+.orig ol{margin:0;padding-inline-start:1.6em;display:grid;gap:4px;list-style-type:hebrew}
+.origbtn{justify-self:start}
+.rail .origbtn{margin:4px 12px 0}
+@media(max-width:1500px){.spread{grid-template-columns:auto minmax(360px,1fr)}.spread .pg:nth-of-type(2){display:none}}
+@media(max-width:700px){
+  .abar{display:none}
+  .class{display:none}
+  .pbar{display:grid;gap:10px;padding-block:12px}
+  .pbar .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .spread,.bgrid,.cgrid{grid-template-columns:1fr;gap:14px;padding-block:4px 20px}
+  .spread .pg{height:auto;width:100%}
+  .panel,.rail,.class{position:static;max-height:none}
+  .rail{display:flex;overflow-x:auto;gap:6px}.rail a{flex:none}
+  .bnotes .mk::before{display:none}
+  .crop{aspect-ratio:1/0.8}
+  .hide-phone{display:none}
+}
+@media(min-width:701px){.pbar{display:none}}
+</style>
+</head>
+<body>
+<template id="page1">
+  <div class="pg"><span class="no">דף 1</span>
+    <div class="hw">
+      <div class="he">שם: אדם רוזן &nbsp;·&nbsp; שאלה 1</div>
+      <div class="he">א.</div>
+      <div>v·t = 150</div>
+      <div>(v + 20)(t − 0.5) = 150</div>
+      <div>20t − 0.5v = 10</div>
+      <div><span class="ok">✓ 50%&nbsp;&nbsp;</span>v = 60 , t = 2.5</div>
+      <div class="he">ב.</div>
+      <div>t = 150 / v</div>
+      <div><span class="tag">① −5%</span><span class="box-red">t = 150 / 60 = 2.4</span></div>
+      <div class="x">t = 2</div>
+      <div>t = 2.4 h</div>
+    </div>
+    <div class="margin"><p>שאלה 1: 95%</p><p>סעיף א: 50% מתוך 50%</p><p>סעיף ב: 45% מתוך 50%<small>① −5%: טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</small></p></div>
+    <span class="circle">95%</span>
+  </div>
+</template>
+<template id="page3">
+  <div class="pg"><span class="no">דף 3</span>
+    <div class="hw">
+      <div class="he">שאלה 2</div>
+      <div>a₄ = 1</div>
+      <div>b_n = 3·a_n</div>
+      <div><span class="ok">✓ 30%&nbsp;&nbsp;</span>q = 3 , a₁ = 1/27</div>
+      <div class="x">m² = 12 → m = ±√12</div>
+      <div>S₁ = b₁(9ⁿ − 1)/8</div>
+      <div><span class="ok">✓ 30%&nbsp;&nbsp;</span>b(n+1)/b_n = 3</div>
+      <div><span class="tag">① −5%</span><span class="box-red">a₇² = a₁ q⁶ = 12</span></div>
+      <div>m² = 12 → m = ±√12</div>
+    </div>
+    <div class="margin"><p>שאלה 2: 95%</p><p>סעיף א: 30% מתוך 30%</p><p>סעיף ב: 30% מתוך 30%</p><p>סעיף ג: 35% מתוך 40%<small>① −5%: הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.</small></p></div>
+    <span class="circle">95%</span>
+  </div>
+</template>
+
+
+<section class="variant look-board" id="a" data-name="לוח וטושים">
+<header class="app"><div class="wrap">
+  <a class="logo" href="#"><b>✓</b>בודקת</a>
+  <nav aria-label="תפריט"><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים שלי</a><a href="#">הכללים שלי</a></nav>
+  <div class="tools"><span class="claude-line"><span class="dot busy"></span>Claude בודק את יונתן אבוטבול</span><a href="#">⚑ דיווח על תקלה</a></div>
+  <button class="menu-btn" aria-label="תפריט">☰ תפריט</button>
+</div></header>
+
+  <div class="abar"><div class="wrap">
+    <div class="who"><a class="ico" href="#" aria-label="התלמיד הקודם">→</a><h1>אדם רוזן</h1><a class="ico" href="#" aria-label="התלמיד הבא">←</a></div>
+    <span class="state">מבחן לדוגמה · תלמיד 1 מתוך 8 · נשארו 7 שמחכים לך</span>
+    <div class="acts" style="margin-inline-start:auto"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button>
+      <details class="more"><summary class="btn sec mini">עוד ▾</summary></details><button class="btn">✓ אישור המבחן</button></div>
+  </div></div>
+  <div class="wrap pbar"><div class="top"><div class="who"><a class="ico" href="#">→</a><h1>אדם רוזן</h1><a class="ico" href="#">←</a></div>
+    <div class="grade"><strong class="num">94</strong><span class="small">מתוך 100</span></div></div></div>
+  <div class="wrap bgrid">
+    <nav class="rail" aria-label="שאלות">
+      <div class="grade hide-phone" style="padding:0 12px 8px"><strong class="num" style="font-size:44px">94</strong><span class="small">מתוך 100</span></div>
+      <a class="on" href="#"><b>שאלה 1</b><span>95%</span><small>דף 1</small></a>
+      <a class="wait" href="#"><b>שאלה 2</b><span>95%</span><small>דבר אחד מחכה לך</small></a>
+      <a href="#"><b>שאלה 3</b><span>95%</span><small>דפים 4–5</small></a>
+      <a href="#"><b>שאלה 4</b><span>90%</span><small>דף 6</small></a>
+    </nav>
+    <div class="pagesB"><div data-tpl="page1"></div><div data-tpl="page3"></div></div>
+    <div class="bnotes">
+      <button class="btn sec mini origbtn on" aria-expanded="true">השאלה המקורית: שאלה 1 ▴</button>
+      <div class="orig" id="orig1"><div class="t"><b>שאלה 1, מתוך השאלון</b><button class="lnk">לסגור</button></div>
+        <p>רכב נסע מעיר א לעיר ב, מרחק של 150 ק״מ. אילו נסע במהירות גבוהה ב־20 קמ״ש, היה מגיע חצי שעה מוקדם יותר.</p>
+        <ol type="א"><li>מצאי את מהירות הרכב.</li><li>כמה זמן נמשכה הנסיעה?</li></ol></div>
+      <div class="mk plus" style="margin-top:20px"><span class="amt">✓ 50%</span><span class="where">שאלה 1 · א</span></div>
+      <div class="mk minus on" style="margin-top:60px"><span class="amt">① −5%</span><span class="where">שאלה 1 · ב</span>
+        <span class="why">טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</span>
+        <span class="why" style="display:flex;gap:16px"><button class="lnk">לשנות</button><button class="lnk">למחוק</button></span></div>
+      <details class="box" style="padding:12px 16px;margin-top:40px"><summary><b>משהו לא נכון בשאלה 1? לכתוב ל־Claude</b></summary></details>
+    </div>
+  </div>
+  <div class="dock"><a class="ico" href="#" aria-label="הקודם">→</a><button class="btn">✓ אישור המבחן</button><a class="ico" href="#" aria-label="הבא">←</a><button class="ico" aria-label="עוד">⋯</button></div>
+
+</section>
+<section class="variant look-bagrut" id="b" data-name="שאלון בגרות">
+<header class="app"><div class="wrap">
+  <a class="logo" href="#"><b>✓</b>בודקת</a>
+  <nav aria-label="תפריט"><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים שלי</a><a href="#">הכללים שלי</a></nav>
+  <div class="tools"><span class="claude-line"><span class="dot busy"></span>Claude בודק את יונתן אבוטבול</span><a href="#">⚑ דיווח על תקלה</a></div>
+  <button class="menu-btn" aria-label="תפריט">☰ תפריט</button>
+</div></header>
+
+  <div class="abar"><div class="wrap">
+    <div class="who"><a class="ico" href="#" aria-label="התלמיד הקודם">→</a><h1>אדם רוזן</h1><a class="ico" href="#" aria-label="התלמיד הבא">←</a></div>
+    <span class="state code">מבחן לדוגמה · יא 5 · שאלון 000 · תלמיד 1 מתוך 8 · נשארו 7</span>
+    <div class="acts" style="margin-inline-start:auto"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button>
+      <details class="more"><summary class="btn sec mini">עוד ▾</summary></details><button class="btn">✓ אישור המבחן</button></div>
+  </div></div>
+  <div class="wrap pbar"><div class="top"><div class="who"><a class="ico" href="#">→</a><h1>אדם רוזן</h1><a class="ico" href="#">←</a></div>
+    <div class="grade"><strong class="num">94</strong><span class="small">מתוך 100</span></div></div></div>
+  <div class="wrap bgrid">
+    <nav class="rail" aria-label="שאלות">
+      <div class="grade hide-phone" style="padding:0 12px 8px"><strong class="num" style="font-size:44px">94</strong><span class="small">מתוך 100</span></div>
+      <a class="on" href="#"><b>שאלה 1</b><span>95%</span><small>דף 1</small></a>
+      <a class="wait" href="#"><b>שאלה 2</b><span>95%</span><small>דבר אחד מחכה לך</small></a>
+      <a href="#"><b>שאלה 3</b><span>95%</span><small>דפים 4–5</small></a>
+      <a href="#"><b>שאלה 4</b><span>90%</span><small>דף 6</small></a>
+    </nav>
+    <div class="pagesB"><div data-tpl="page1"></div><div data-tpl="page3"></div></div>
+    <div class="bnotes">
+      <button class="btn sec mini origbtn on" aria-expanded="true">השאלה המקורית: שאלה 1 ▴</button>
+      <div class="orig" id="orig1"><div class="t"><b>שאלה 1, מתוך השאלון</b><button class="lnk">לסגור</button></div>
+        <p>רכב נסע מעיר א לעיר ב, מרחק של 150 ק״מ. אילו נסע במהירות גבוהה ב־20 קמ״ש, היה מגיע חצי שעה מוקדם יותר.</p>
+        <ol type="א"><li>מצאי את מהירות הרכב.</li><li>כמה זמן נמשכה הנסיעה?</li></ol></div>
+      <div class="mk plus" style="margin-top:20px"><span class="amt">✓ 50%</span><span class="where">שאלה 1 · א</span></div>
+      <div class="mk minus on" style="margin-top:60px"><span class="amt">① −5%</span><span class="where">שאלה 1 · ב</span>
+        <span class="why">טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</span>
+        <span class="why" style="display:flex;gap:16px"><button class="lnk">לשנות</button><button class="lnk">למחוק</button></span></div>
+      <details class="box" style="padding:12px 16px;margin-top:40px"><summary><b>משהו לא נכון בשאלה 1? לכתוב ל־Claude</b></summary></details>
+    </div>
+  </div>
+  <div class="dock"><a class="ico" href="#" aria-label="הקודם">→</a><button class="btn">✓ אישור המבחן</button><a class="ico" href="#" aria-label="הבא">←</a><button class="ico" aria-label="עוד">⋯</button></div>
+
+</section>
+<section class="variant look-usual" id="c" data-name="הרגיל">
+<header class="app"><div class="wrap">
+  <a class="logo" href="#"><b>✓</b>בודקת</a>
+  <nav aria-label="תפריט"><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים שלי</a><a href="#">הכללים שלי</a></nav>
+  <div class="tools"><span class="claude-line"><span class="dot busy"></span>Claude בודק את יונתן אבוטבול</span><a href="#">⚑ דיווח על תקלה</a></div>
+  <button class="menu-btn" aria-label="תפריט">☰ תפריט</button>
+</div></header>
+
+  <div class="abar"><div class="wrap">
+    <div class="who"><a class="ico" href="#" aria-label="התלמיד הקודם">→</a><h1>אדם רוזן</h1><a class="ico" href="#" aria-label="התלמיד הבא">←</a></div>
+    <span class="state">מבחן לדוגמה · תלמיד 1 מתוך 8 · נשארו 7 שמחכים לך</span>
+    <div class="acts" style="margin-inline-start:auto"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button>
+      <details class="more"><summary class="btn sec mini">עוד ▾</summary></details><button class="btn">✓ אישור המבחן</button></div>
+  </div></div>
+  <div class="wrap pbar"><div class="top"><div class="who"><a class="ico" href="#">→</a><h1>אדם רוזן</h1><a class="ico" href="#">←</a></div>
+    <div class="grade"><strong class="num">94</strong><span class="small">מתוך 100</span></div></div></div>
+  <div class="wrap bgrid">
+    <nav class="rail" aria-label="שאלות">
+      <div class="grade hide-phone" style="padding:0 12px 8px"><strong class="num" style="font-size:44px">94</strong><span class="small">מתוך 100</span></div>
+      <a class="on" href="#"><b>שאלה 1</b><span>95%</span><small>דף 1</small></a>
+      <a class="wait" href="#"><b>שאלה 2</b><span>95%</span><small>דבר אחד מחכה לך</small></a>
+      <a href="#"><b>שאלה 3</b><span>95%</span><small>דפים 4–5</small></a>
+      <a href="#"><b>שאלה 4</b><span>90%</span><small>דף 6</small></a>
+    </nav>
+    <div class="pagesB"><div data-tpl="page1"></div><div data-tpl="page3"></div></div>
+    <div class="bnotes">
+      <button class="btn sec mini origbtn on" aria-expanded="true">השאלה המקורית: שאלה 1 ▴</button>
+      <div class="orig" id="orig1"><div class="t"><b>שאלה 1, מתוך השאלון</b><button class="lnk">לסגור</button></div>
+        <p>רכב נסע מעיר א לעיר ב, מרחק של 150 ק״מ. אילו נסע במהירות גבוהה ב־20 קמ״ש, היה מגיע חצי שעה מוקדם יותר.</p>
+        <ol type="א"><li>מצאי את מהירות הרכב.</li><li>כמה זמן נמשכה הנסיעה?</li></ol></div>
+      <div class="mk plus" style="margin-top:20px"><span class="amt">✓ 50%</span><span class="where">שאלה 1 · א</span></div>
+      <div class="mk minus on" style="margin-top:60px"><span class="amt">① −5%</span><span class="where">שאלה 1 · ב</span>
+        <span class="why">טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</span>
+        <span class="why" style="display:flex;gap:16px"><button class="lnk">לשנות</button><button class="lnk">למחוק</button></span></div>
+      <details class="box" style="padding:12px 16px;margin-top:40px"><summary><b>משהו לא נכון בשאלה 1? לכתוב ל־Claude</b></summary></details>
+    </div>
+  </div>
+  <div class="dock"><a class="ico" href="#" aria-label="הקודם">→</a><button class="btn">✓ אישור המבחן</button><a class="ico" href="#" aria-label="הבא">←</a><button class="ico" aria-label="עוד">⋯</button></div>
+
+</section>
+
+<script>document.querySelectorAll('[data-tpl]').forEach(d => d.replaceWith(document.getElementById(d.dataset.tpl).content.cloneNode(true)));</script>
+<script src="mock.js"></script>
+</body>
+</html>
