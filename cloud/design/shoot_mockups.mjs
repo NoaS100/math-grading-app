@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(here, '../../private/out/design/mockups');
-const PAGES = { look2: ['a', 'b'], look: ['a', 'b', 'c'], exam: ['d', 'a', 'b', 'c'], paper: ['d', 'e', 'e2', 'a', 'b', 'c'], setup: ['c1', 'c2', 'c3', 'c8', 'a', 'b'], states: [''], map: [''], break: [''] };
+const PAGES = { redesign: ['a', 'b', 'c'], look2: ['a', 'b'], look: ['a', 'b', 'c'], exam: ['d', 'a', 'b', 'c'], paper: ['d', 'e', 'e2', 'a', 'b', 'c'], setup: ['c1', 'c2', 'c3', 'c8', 'a', 'b'], states: [''], map: [''], break: [''] };
 const only = process.argv.slice(2);
 await fs.mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
@@ -20,7 +20,7 @@ for (const [size, opts] of sizes) {
     if (only.length && !only.includes(name)) continue;
     for (const v of vs) {
       await p.goto(pathToFileURL(path.join(here, name + '.html')).href + '?shot' + (v ? '#' + v : ''));
-      await p.waitForLoadState('networkidle'); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(300);
+      await p.waitForLoadState('networkidle'); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(500);
       const tag = `${name}${v ? '-' + v : ''}-${size}`;
       await p.screenshot({ path: path.join(OUT, tag + '.png') });
       await p.screenshot({ path: path.join(OUT, tag + '-full.png'), fullPage: true });

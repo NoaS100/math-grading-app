@@ -1,0 +1,144 @@
+/* B5, a new design (after "everything stays the same"): three redesigns of the paper review screen that change the
+   structure, the type and the interaction, not only colours. Kept: the student's page as the PDF (red ink, blue circle),
+   what she can do, and the button names. Nothing of the old shell (dark header, top action bar, cards) is used. */
+body{margin:0}
+.variant button{font:inherit;cursor:pointer}
+
+/* ===================================================== A. תעודה: a framed document and its grade sheet
+   Frank Ruhl Libre and Heebo; cream, deep green, a double rule; approving is signing at the foot of the sheet. */
+.rd-cert{--cr:#f4efe3;--gr:#1e4d3b;--ink:#1b1a17;--mu:#6a6458;background:var(--cr);color:var(--ink);font:17px/1.6 Heebo,sans-serif;min-height:100vh}
+.c-top{display:flex;align-items:center;gap:28px;height:60px;padding:0 40px;border-bottom:1px solid #d8cfbd}
+.c-mark{display:flex;align-items:center;gap:8px;font:900 24px "Frank Ruhl Libre",serif;color:var(--ink);text-decoration:none}
+.c-mark i{font-style:normal;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#c8202a;color:#fff;font:700 14px Heebo}
+.c-crumb{color:var(--mu);font-size:15px}.c-crumb a{color:inherit}
+.c-nav{margin-inline-start:auto;display:flex;gap:22px}.c-nav a{color:var(--ink);text-decoration:none;font-size:15px}
+.c-grid{display:grid;grid-template-columns:400px minmax(0,1fr) 400px;gap:40px;padding:28px 40px 40px;align-items:start}
+.c-sheet,.c-notes{position:sticky;top:20px}
+.c-who{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--mu)}
+.c-step{color:var(--gr);font-weight:700;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.c-sheet h1{font:900 56px/1 "Frank Ruhl Libre",serif;margin:6px 0 22px}
+.c-tab{width:100%;border-collapse:collapse;border-top:3px double var(--ink);border-bottom:3px double var(--ink)}
+.c-tab th{font:500 14px Heebo;color:var(--mu);text-align:start;padding:8px 6px;border-bottom:1px solid var(--ink)}
+.c-tab td{padding:12px 6px;border-bottom:1px solid #d8cfbd;font:500 18px "Frank Ruhl Libre",serif}
+.c-tab td:last-child{text-align:end;font:700 19px Heebo;color:#1446b8}
+.c-tab td em{display:block;font:700 14px Heebo;font-style:normal;color:#9a4d00}
+.c-tab tr.on td{background:#e9e1cf;font-weight:700}
+.c-tab tfoot td{font:700 18px Heebo;border-bottom:0;padding-top:14px}
+.c-tab tfoot b{font:900 46px/1 "Frank Ruhl Libre",serif;color:#1446b8}
+.c-sign{margin-top:26px;display:grid;gap:8px}
+.c-line{border-bottom:1px dashed var(--ink);height:1px;margin-bottom:6px}
+.c-btn{min-height:54px;border:0;border-radius:2px;background:var(--gr);color:#fff;font:700 19px Heebo;padding:0 22px}
+.c-note{font-size:14px;color:var(--mu)}
+.c-tools{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:16px}
+.c-ghost{background:none;border:0;border-bottom:1px solid var(--ink);padding:6px 0;min-height:44px;color:var(--ink);font:500 16px Heebo}
+.c-desk{display:grid;place-items:start center}
+.c-frame{padding:14px;border:1px solid #bdb19a;outline:6px double #bdb19a;outline-offset:6px;background:#fbf8f1;width:min(100%,720px)}
+.c-frame .pg{box-shadow:none}
+.c-notes h2{font:900 34px "Frank Ruhl Libre",serif;display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--ink);padding-bottom:8px;margin-bottom:14px}
+.c-notes h2 span{font:700 26px Heebo;color:#1446b8}
+.c-orig{background:#fbf8f1;border:1px solid #d8cfbd;padding:12px 16px;margin-bottom:18px}
+.c-orig summary{font:700 15px Heebo;color:var(--gr);cursor:pointer;min-height:32px}
+.c-orig p,.c-orig li{font:500 18px/1.7 "Frank Ruhl Libre",serif}
+.c-orig ol{list-style-type:hebrew;margin:4px 0 0;padding-inline-start:1.6em}
+.c-fn{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.c-fn li{display:grid;gap:2px;padding:10px 0 12px;border-bottom:1px solid #d8cfbd}
+.c-fn b{font:700 17px Heebo;direction:rtl}
+.c-fn .minus b{color:#c8202a}.c-fn .plus b{color:#1d6b3e}
+.c-fn li.on{background:#fff;border:1px solid var(--ink);padding:12px 14px}
+.c-acts{display:flex;gap:18px}.c-acts button{background:none;border:0;color:var(--gr);text-decoration:underline;padding:0;min-height:36px}
+.c-ask{margin-top:18px}.c-ask summary{font:700 16px Heebo;cursor:pointer}
+.c-dock{display:none}
+@media(max-width:1500px){.c-grid{grid-template-columns:340px minmax(0,1fr) 340px;gap:28px;padding-inline:28px}.c-sheet h1{font-size:44px}}
+
+/* ===================================================== B. ספר לימוד בשני צבעים: half the screen is the question
+   One spot colour (petrol) and black, Heebo at full weight; reasons as the book's key boxes; the page zoomed to the question. */
+.rd-book{--pt:#006a73;--pt2:#00545b;--ink:#0d1a1c;font:17px/1.55 Heebo,sans-serif;color:var(--ink)}
+.b-split{display:grid;grid-template-columns:minmax(560px,46%) minmax(0,1fr);min-height:100vh}
+.b-panel{background:var(--pt);color:#fff;padding:22px 44px 28px;display:flex;flex-direction:column;gap:20px;position:sticky;top:0;height:100vh;overflow:auto}
+.b-head{display:flex;justify-content:space-between;align-items:center}
+.b-mark{color:#fff;text-decoration:none;font:900 22px Heebo;display:flex;gap:8px;align-items:center}
+.b-mark i{font-style:normal;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e2382f;font-size:14px}
+.b-menu{background:transparent;border:2px solid #ffffff55;color:#fff;border-radius:8px;min-height:44px;padding:0 14px}
+.b-student{display:flex;align-items:center;gap:14px}
+.b-student a{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#ffffff1f;color:#fff;text-decoration:none;font-weight:900}
+.b-student div{display:grid}.b-student b{font:900 26px Heebo}.b-student span{font-size:15px;opacity:.85}
+.b-student strong{margin-inline-start:auto;font:900 46px/1 Heebo}
+.b-qs{display:flex;gap:10px}
+.b-qs a{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;border:2px solid #ffffff66;color:#fff;text-decoration:none;font:900 22px Heebo}
+.b-qs a.on{background:#fff;color:var(--pt);border-color:#fff}
+.b-qs a.wait{border-color:#ffd45c;box-shadow:inset 0 0 0 3px #ffd45c}
+.b-kick{font:700 19px Heebo;opacity:.9}
+.b-big{font:900 120px/0.95 Heebo;letter-spacing:-.02em}
+.b-orig{background:var(--pt2);padding:14px 18px;border-radius:4px}
+.b-orig span{font:700 13px Heebo;opacity:.8}.b-orig p{margin:4px 0 0;font-size:17px;line-height:1.65}
+.b-keys{display:grid;gap:14px}
+.b-key{background:#fff;color:var(--ink);border-radius:4px;padding:14px 18px 14px;position:relative}
+.b-tab{display:inline-block;font:800 15px Heebo;padding:3px 10px;border-radius:3px;background:#d9eef0;color:var(--pt);margin-bottom:6px}
+.b-key.minus .b-tab{background:#c8202a;color:#fff}.b-key.plus .b-tab{background:#d9eef0;color:#1d6b3e}
+.b-key p{margin:0;font-size:18px}
+.b-key.on{box-shadow:0 0 0 4px #ffd45c}
+.b-acts{display:flex;gap:16px;margin-top:6px}.b-acts button{background:none;border:0;color:var(--pt);font-weight:700;text-decoration:underline;padding:0;min-height:36px}
+.b-bar{margin-top:auto;display:flex;gap:12px;flex-wrap:wrap}
+.b-btn{min-height:56px;padding:0 28px;border:0;border-radius:999px;background:#fff;color:var(--pt);font:900 20px Heebo}
+.b-ghost{min-height:56px;padding:0 20px;border:2px solid #ffffff66;border-radius:999px;background:transparent;color:#fff;font:700 17px Heebo}
+.b-page{background:#e6ecec;padding:24px 36px;display:grid;gap:14px;align-content:start}
+.b-zoom{position:relative;overflow:hidden;height:calc(100vh - 110px);border-radius:4px;box-shadow:0 1px 0 #0001}
+.b-zoom .pg{position:absolute;inset-inline-start:0;top:0;width:150%;box-shadow:none}
+.b-thumbs{display:flex;gap:8px;align-items:center;font-size:15px;color:#3d5254}
+.b-thumbs a{display:grid;place-items:center;width:44px;height:44px;background:#fff;border-radius:4px;color:var(--ink);text-decoration:none;font-weight:700}
+.b-thumbs a.on{background:var(--pt);color:#fff}
+
+/* ===================================================== C. כרזה: one thing at a time
+   Secular One for the big words, Heebo for the rest; cream, black, red. The line from the page is the hero; the
+   decision is two big buttons; the strip below is every mark of the paper, and "אישור המבחן" waits at its end. */
+.rd-poster{--cr:#f3ead6;--ink:#121110;--rd:#d7261e;background:var(--cr);color:var(--ink);font:18px/1.5 Heebo,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+.p-top{display:flex;align-items:center;gap:24px;padding:18px 44px}
+.p-mark{font:400 30px "Secular One",sans-serif;color:var(--ink);text-decoration:none;display:flex;gap:6px;align-items:center}
+.p-mark i{font-style:normal;color:var(--rd)}
+.p-who{font-size:18px}.p-who b{font:400 22px "Secular One"}
+.p-all{margin-inline-start:auto;color:var(--ink);font-weight:700}
+.p-menu{background:var(--ink);color:var(--cr);border:0;width:48px;height:48px;border-radius:50%;font-size:20px}
+.p-main{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:48px;padding:10px 44px 24px;align-items:center}
+.p-crop{position:relative;height:min(62vh,560px);overflow:hidden;border-radius:6px;background:#fff;box-shadow:12px 12px 0 var(--ink)}
+.p-in{position:absolute;inset-inline-start:0;top:0;width:200%}
+.p-in .pg{box-shadow:none}
+.p-cap{position:absolute;bottom:12px;inset-inline-start:12px;background:var(--ink);color:var(--cr);font-size:14px;padding:3px 10px;border-radius:3px}
+.p-say{display:grid;gap:14px;align-content:center}
+.p-count{font:700 16px Heebo;letter-spacing:.02em}
+.p-amt{font:400 150px/0.9 "Secular One",sans-serif;color:var(--rd);direction:ltr;text-align:end}
+.p-why{font:400 40px/1.2 "Secular One",sans-serif;margin:0}
+.p-sub{margin:0;font-size:19px;color:#4a443a}
+.p-choose{display:flex;gap:14px;margin-top:8px}
+.p-yes,.p-no{min-height:64px;padding:0 34px;border-radius:999px;font:400 24px "Secular One",sans-serif}
+.p-yes{background:var(--ink);color:var(--cr);border:0}.p-no{background:transparent;color:var(--ink);border:3px solid var(--ink)}
+.p-link{justify-self:start;background:none;border:0;padding:0;text-decoration:underline;color:var(--ink);min-height:44px}
+.p-strip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:16px 44px 22px;border-top:3px solid var(--ink)}
+.p-strip span{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font:700 16px Heebo;border:2px solid var(--ink)}
+.p-done{background:transparent;color:#1d6b3e;border-color:#1d6b3e!important}.p-now{background:var(--ink);color:var(--cr)}
+.p-wait{background:#ffd45c;border-color:#ffd45c!important}.p-rest{border-style:dashed!important;color:#4a443a}
+.p-approve{margin-inline-start:auto;min-height:56px;padding:0 26px;border-radius:999px;border:0;background:var(--rd);color:#fff;font:400 22px "Secular One"}
+.p-approve[disabled]{opacity:.4}
+
+/* ===================================================== the phone */
+@media(max-width:700px){
+  .c-top{padding:0 16px;gap:12px}.c-crumb,.c-nav{display:none}
+  .c-grid{grid-template-columns:1fr;gap:18px;padding:14px 16px 100px}
+  .c-sheet,.c-notes{position:static}.c-sheet h1{font-size:40px;margin-bottom:12px}
+  .c-sign,.c-tools{display:none}
+  .c-frame{outline-width:3px;outline-offset:3px;padding:6px}
+  .c-dock{display:flex;position:fixed;inset-inline:0;bottom:0;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--cr);border-top:3px double var(--ink);z-index:9}
+  .c-dock .c-btn{flex:1}.c-dock a{display:grid;place-items:center;width:52px;border:1px solid var(--ink);color:var(--ink);text-decoration:none;font-weight:900}
+  .b-split{grid-template-columns:1fr}
+  .b-panel{position:static;height:auto;padding:16px 16px 20px;gap:14px}
+  .b-big{font-size:72px}.b-student strong{font-size:34px}
+  .b-bar{position:fixed;inset-inline:0;bottom:0;background:var(--pt);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:9;margin:0}
+  .b-bar .b-btn{flex:1}.b-bar .b-ghost{display:none}
+  .b-page{padding:14px 16px 90px}.b-zoom{height:420px}
+  .p-top{padding:12px 16px;gap:10px}.p-who{font-size:15px}.p-who b{font-size:18px}.p-all{display:none}
+  .p-main{grid-template-columns:1fr;gap:20px;padding:6px 16px 16px}
+  .p-crop{height:260px;box-shadow:6px 6px 0 var(--ink)}
+  .p-amt{font-size:90px}.p-why{font-size:28px}
+  .p-choose{display:grid;grid-template-columns:1fr 1fr}.p-yes,.p-no{padding:0 10px;font-size:21px}
+  .p-strip{padding:12px 16px 16px;gap:8px}.p-strip span{font-size:14px;min-height:40px;padding:0 12px}.p-rest{display:none!important}
+  .p-approve{width:100%;margin:0}
+}

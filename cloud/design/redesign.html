@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מסך הבדיקה: עיצוב חדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@400;500;700;800;900&family=Secular+One&family=Caveat:wght@500;700&family=Rubik:wght@700&display=swap">
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="redesign.css">
+</head>
+<body>
+<template id="page1">
+  <div class="pg"><span class="no">דף 1</span>
+    <div class="hw">
+      <div class="he">שם: אדם רוזן &nbsp;·&nbsp; שאלה 1</div>
+      <div class="he">א.</div>
+      <div>v·t = 150</div>
+      <div>(v + 20)(t − 0.5) = 150</div>
+      <div>20t − 0.5v = 10</div>
+      <div><span class="ok">✓ 50%&nbsp;&nbsp;</span>v = 60 , t = 2.5</div>
+      <div class="he">ב.</div>
+      <div>t = 150 / v</div>
+      <div><span class="tag">① −5%</span><span class="box-red">t = 150 / 60 = 2.4</span></div>
+      <div class="x">t = 2</div>
+      <div>t = 2.4 h</div>
+    </div>
+    <div class="margin"><p>שאלה 1: 95%</p><p>סעיף א: 50% מתוך 50%</p><p>סעיף ב: 45% מתוך 50%<small>① −5%: טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</small></p></div>
+    <span class="circle">95%</span>
+  </div>
+</template>
+<template id="page3">
+  <div class="pg"><span class="no">דף 3</span>
+    <div class="hw">
+      <div class="he">שאלה 2</div>
+      <div>a₄ = 1</div>
+      <div>b_n = 3·a_n</div>
+      <div><span class="ok">✓ 30%&nbsp;&nbsp;</span>q = 3 , a₁ = 1/27</div>
+      <div class="x">m² = 12 → m = ±√12</div>
+      <div>S₁ = b₁(9ⁿ − 1)/8</div>
+      <div><span class="ok">✓ 30%&nbsp;&nbsp;</span>b(n+1)/b_n = 3</div>
+      <div><span class="tag">① −5%</span><span class="box-red">a₇² = a₁ q⁶ = 12</span></div>
+      <div>m² = 12 → m = ±√12</div>
+    </div>
+    <div class="margin"><p>שאלה 2: 95%</p><p>סעיף א: 30% מתוך 30%</p><p>סעיף ב: 30% מתוך 30%</p><p>סעיף ג: 35% מתוך 40%<small>① −5%: הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.</small></p></div>
+    <span class="circle">95%</span>
+  </div>
+</template>
+
+
+<!-- ================================================================ A. תעודה -->
+<section class="variant rd-cert" id="a" data-name="א · תעודה">
+  <div class="c-top"><a class="c-mark" href="#"><i>✓</i>בודקת</a><span class="c-crumb"><a href="#">המבחנים שלי</a> · מבחן לדוגמה · יא 5</span>
+    <nav class="c-nav"><a href="#">המבחנים שלי</a><a href="#">התלמידים שלי</a><a href="#">הכללים שלי</a></nav></div>
+  <div class="c-grid">
+    <aside class="c-sheet">
+      <div class="c-who"><a href="#" class="c-step">→ הקודם</a><span>תלמיד 1 מתוך 8</span><a href="#" class="c-step">הבא ←</a></div>
+      <h1>אדם רוזן</h1>
+      <table class="c-tab"><thead><tr><th>שאלה</th><th>נושא</th><th>ציון</th></tr></thead><tbody>
+        <tr class="on"><td>1</td><td>אלגברה, בעיית תנועה</td><td>95%</td></tr>
+        <tr class="wait"><td>2</td><td>סדרות <em>דבר אחד מחכה לך</em></td><td>95%</td></tr>
+        <tr><td>3</td><td>הסתברות</td><td>95%</td></tr>
+        <tr><td>4</td><td>גאומטריה</td><td>90%</td></tr></tbody>
+        <tfoot><tr><td colspan="2">הציון במבחן</td><td><b>94</b></td></tr></tfoot></table>
+      <div class="c-sign"><span class="c-line"></span><button class="c-btn">✓ אישור המבחן</button><span class="c-note">אישור לא משנה אף ציון.</span></div>
+      <div class="c-tools"><button class="c-ghost">↶ ביטול</button><button class="c-ghost">+ הוספת הורדה</button><button class="c-ghost">הורדה</button></div>
+    </aside>
+    <div class="c-desk"><div class="c-frame"><div data-tpl="page1"></div></div></div>
+    <aside class="c-notes">
+      <h2>שאלה 1 <span>95%</span></h2>
+      <details class="c-orig" open><summary>השאלה המקורית</summary>
+        <p>רכב נסע מעיר א לעיר ב, מרחק של 150 ק״מ. אילו נסע במהירות גבוהה ב־20 קמ״ש, היה מגיע חצי שעה מוקדם יותר.</p>
+        <ol><li>מצאי את מהירות הרכב.</li><li>כמה זמן נמשכה הנסיעה?</li></ol></details>
+      <ol class="c-fn">
+        <li class="plus"><b>סעיף א · <bdi dir="ltr">✓ 50%</bdi></b><span>הדרך והתשובה נכונות.</span></li>
+        <li class="minus on"><b>סעיף ב · <bdi dir="ltr">① −5%</bdi></b><span>טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</span><span class="c-acts"><button>לשנות</button><button>למחוק</button></span></li>
+      </ol>
+      <details class="c-ask"><summary>משהו לא נכון בשאלה 1? לכתוב ל־Claude</summary></details>
+    </aside>
+  </div>
+  <div class="c-dock"><a href="#">→</a><button class="c-btn">✓ אישור המבחן</button><a href="#">←</a></div>
+</section>
+
+<!-- ================================================================ B. ספר לימוד בשני צבעים -->
+<section class="variant rd-book" id="b" data-name="ב · ספר לימוד">
+  <div class="b-split">
+    <div class="b-panel">
+      <div class="b-head"><a class="b-mark" href="#">בודקת <i>✓</i></a><button class="b-menu">☰ תפריט</button></div>
+      <div class="b-student"><a href="#" aria-label="הקודם">→</a><div><b>אדם רוזן</b><span>תלמיד 1 מתוך 8 · מבחן לדוגמה</span></div><a href="#" aria-label="הבא">←</a><strong>94</strong></div>
+      <nav class="b-qs" aria-label="שאלות"><a class="on" href="#">1</a><a class="wait" href="#">2</a><a href="#">3</a><a href="#">4</a></nav>
+      <div class="b-q"><span class="b-kick">שאלה 1 · אלגברה, בעיית תנועה</span><div class="b-big">95%</div></div>
+      <div class="b-orig"><span>מתוך השאלון</span><p>רכב נסע מעיר א לעיר ב, מרחק של 150 ק״מ. אילו נסע במהירות גבוהה ב־20 קמ״ש, היה מגיע חצי שעה מוקדם יותר. <b>א.</b> מצאי את מהירות הרכב. <b>ב.</b> כמה זמן נמשכה הנסיעה?</p></div>
+      <div class="b-keys">
+        <div class="b-key plus"><span class="b-tab">סעיף א · <bdi dir="ltr">✓ 50%</bdi></span><p>הדרך והתשובה נכונות.</p></div>
+        <div class="b-key minus on"><span class="b-tab">סעיף ב · <bdi dir="ltr">① −5%</bdi></span><p>טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</p><div class="b-acts"><button>לשנות</button><button>למחוק</button></div></div>
+      </div>
+      <div class="b-bar"><button class="b-btn">✓ אישור המבחן</button><button class="b-ghost">+ הוספת הורדה</button><button class="b-ghost">↶ ביטול</button></div>
+    </div>
+    <div class="b-page">
+      <div class="b-zoom"><div data-tpl="page1"></div></div>
+      <div class="b-thumbs"><span>דפים</span><a class="on" href="#">1</a><a href="#">2</a><a href="#">3</a><a href="#">4</a><a href="#">5</a><a href="#">6</a></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ C. כרזה: אחד בכל פעם -->
+<section class="variant rd-poster" id="c" data-name="ג · אחד בכל פעם">
+  <div class="p-top"><a class="p-mark" href="#">בודקת<i>✓</i></a><span class="p-who"><b>אדם רוזן</b> · 94 · תלמיד 1 מתוך 8</span><a class="p-all" href="#">כל הדף</a><button class="p-menu">☰</button></div>
+  <div class="p-main">
+    <div class="p-crop"><div class="p-in"><div data-tpl="page1"></div></div><span class="p-cap">דף 1 · שאלה 1 · סעיף ב</span></div>
+    <div class="p-say">
+      <span class="p-count">דבר 1 מתוך 2 לבדוק</span>
+      <div class="p-amt">−5%</div>
+      <p class="p-why">טעות חישוב בסוף: 150 חלקי 60 הם 2.5.</p>
+      <p class="p-sub">Claude מציע להוריד 5%. כדאי לבדוק בהצבה.</p>
+      <div class="p-choose"><button class="p-yes">להשאיר כך</button><button class="p-no">לשנות</button></div>
+      <button class="p-link">למחוק את ההורדה</button>
+    </div>
+  </div>
+  <div class="p-strip">
+    <span class="p-done">שאלה 1 · א · <bdi dir="ltr">✓ 50%</bdi></span><span class="p-now">שאלה 1 · ב · <bdi dir="ltr">① −5%</bdi></span><span class="p-wait">שאלה 2 · ג · מחכה לך</span>
+    <span class="p-rest">שאלות 3, 4: בלי הורדות</span>
+    <button class="p-approve" disabled>✓ אישור המבחן</button>
+  </div>
+</section>
+<script>document.querySelectorAll('[data-tpl]').forEach(d => d.replaceWith(document.getElementById(d.dataset.tpl).content.cloneNode(true)));</script>
+<script src="mock.js"></script>
+<script>
+/* the crop centres on the mark, as a crop made around it on the server would (task C4) */
+function aim(win, mover, target, fx, fy) {
+  const W = win.getBoundingClientRect(), M = mover.getBoundingClientRect(), T = target.getBoundingClientRect();
+  const dx = (W.left + W.width * fx) - (T.left + T.width / 2), dy = (W.top + W.height * fy) - (T.top + T.height / 2);
+  mover.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+function aimAll() {
+  document.querySelectorAll('.variant.on .p-crop').forEach(w => { const m = w.querySelector('.p-in'); m.style.transform = ''; aim(w, m, m.querySelector('.box-red'), .58, .5); });
+  document.querySelectorAll('.variant.on .b-zoom').forEach(w => { const m = w.querySelector('.pg'); m.style.transform = ''; aim(w, m, m.querySelectorAll('.hw div')[6], .5, .45); });
+}
+addEventListener('load', () => setTimeout(aimAll, 50)); addEventListener('hashchange', () => setTimeout(aimAll, 50)); addEventListener('resize', aimAll);
+document.fonts.ready.then(() => setTimeout(aimAll, 50));
+</script>
+
+</body>
+</html>
