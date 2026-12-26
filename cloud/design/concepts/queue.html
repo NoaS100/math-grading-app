@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מוק 1: תור ההחלטות</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&family=Caveat:wght@500;700&family=Assistant:wght@700&family=Heebo:wght@600&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+/* Inbox zero for a class: only what needs her, across all papers, riskiest first. Plex Sans Hebrew, ink on white,
+   one red for what is taken off, blue only for "where you are". Keys 1 2 3 decide; the list empties as she works. */
+body{background:#f6f6f2;color:#111;font:17px/1.5 "IBM Plex Sans Hebrew",sans-serif}
+.top{height:56px;display:flex;align-items:center;gap:24px;padding:0 28px;background:#111;color:#f6f6f2}
+.top b{font-size:20px;font-weight:700}.top .ck{color:#ff4d4d}
+.top .prog{display:flex;align-items:center;gap:12px;font-size:15px;color:#c9c9c2}
+.top .bar{width:260px;height:6px;background:#333;border-radius:3px;overflow:hidden}.top .bar i{display:block;height:100%;width:78%;background:#f6f6f2}
+.top .run{margin-inline-start:auto;font-size:14px;color:#c9c9c2}
+.wrap{display:grid;grid-template-columns:420px minmax(0,1fr) 320px;height:calc(100vh - 56px)}
+.list{border-inline-end:1px solid #ddddd5;overflow:auto;background:#fff}
+.list h2{font-size:14px;font-weight:600;color:#666;margin:0;padding:16px 20px 8px;letter-spacing:.02em}
+.it{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;padding:12px 20px;border-bottom:1px solid #eee;text-decoration:none;color:inherit;align-items:baseline}
+.it .k{grid-row:1/3;width:10px;height:10px;border-radius:50%;margin-top:6px;align-self:start}
+.it .k.u{background:#f2a900}.it .k.b{background:#d0021b}.it .k.x{border:2px solid #111;background:#fff}
+.it b{font-weight:600}.it .q{font-size:14px;color:#666}.it .why{grid-column:2/4;font-size:14px;color:#444}
+.it .amt{font-weight:700;color:#d0021b;direction:ltr}
+.it.on{background:#e6eeff}
+.it.done b,.it.done .amt{color:#555}.it.done .k{opacity:.5}.it.done .why::before{content:"✓ החלטת · "}
+.spot{margin:16px 20px;padding:14px 16px;border:1px dashed #999;border-radius:8px;font-size:15px}
+.spot b{display:block;margin-bottom:4px}
+.spot button{margin-top:8px;background:none;border:1px solid #111;border-radius:6px;min-height:44px;padding:0 14px;font-weight:600}
+.main{display:flex;flex-direction:column;justify-content:center;gap:22px;padding:28px 56px;overflow:auto}
+.ctx{font-size:16px;color:#555}.ctx b{color:#111;font-size:22px;font-weight:700;margin-inline-end:10px}
+.main .strip{min-height:150px;padding:24px 36px;box-shadow:0 1px 0 #0002,0 0 0 1px #e3e3dc;background-size:100% 48px}
+.main .strip .hw{font-size:60px}.main .strip .tag{font-size:20px;padding:2px 12px}
+.prop{display:flex;align-items:baseline;gap:18px}
+.prop .amt{font-size:64px;font-weight:700;color:#d0021b;direction:ltr;line-height:1}
+.prop p{margin:0;font-size:26px;font-weight:500;line-height:1.35}
+.unsure{background:#fff6dc;border-inline-start:0;padding:12px 16px;border-radius:8px;font-size:17px}
+.unsure b{font-weight:600}
+.keys{display:flex;gap:12px;flex-wrap:wrap}
+.key{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 22px;border-radius:10px;border:2px solid #111;background:#fff;font-size:19px;font-weight:600}
+.key kbd{font:700 14px "IBM Plex Sans Hebrew";border:1.5px solid currentColor;border-radius:5px;padding:1px 7px}
+.key.main1{background:#111;color:#fff}
+.hint{font-size:14px;color:#666}
+.side{border-inline-start:1px solid #ddddd5;padding:20px;display:grid;gap:14px;align-content:start;background:#fbfbf8}
+.side h3{margin:0;font-size:15px;font-weight:600;color:#666}
+.mini{position:relative;aspect-ratio:1/1.32;background:#fffefb;box-shadow:0 0 0 1px #ddd;border-radius:3px;
+  background-image:linear-gradient(transparent 95%,#d9e6f5 95%);background-size:100% 5%}
+.mini i{position:absolute;inset-inline:12% 34%;height:2.2%;background:#2a355033;border-radius:2px}
+.mini .here{position:absolute;inset-inline:8% 30%;top:52%;height:7%;border:3px solid #1f5fbf;border-radius:4px}
+.mini::after{content:"";position:absolute;inset-block:0;inset-inline-end:26%;width:2px;background:#cf2328}
+.facts{font-size:15px;display:grid;gap:6px}.facts div{display:flex;justify-content:space-between;border-bottom:1px solid #e5e5de;padding-bottom:6px}
+.dock{display:none}
+@media(max-width:700px){
+  .top{height:52px;padding:0 16px;gap:12px}.top .prog,.top .run{display:none}
+  .prop{flex-wrap:wrap;gap:6px 12px}
+  .wrap{grid-template-columns:1fr;height:auto}
+  .list{order:2;border:0}.list .it:nth-child(n+6){display:none}.spot{display:none}
+  .side{display:none}
+  .main{padding:16px;gap:14px}
+  .main .strip{min-height:96px;padding:12px 14px;background-size:100% 32px}.main .strip .hw{font-size:34px}.main .strip .tag{font-size:14px}
+  .prop .amt{font-size:40px}.prop p{font-size:20px}
+  .keys{display:none}.hint{display:none}
+  .dock{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;position:sticky;bottom:0;background:#f6f6f2;padding:10px 0 calc(10px + env(safe-area-inset-bottom));border-top:1px solid #ddddd5}
+  .dock .key{min-height:56px;padding:0 8px;justify-content:center;font-size:17px}.dock kbd{display:none}
+}
+</style>
+</head>
+<body>
+<div class="top"><b>בודקת <span class="ck">✓</span></b>
+  <span class="prog">מבחן לדוגמה · יא 5 · <span class="bar"><i></i></span> נשארו 4 החלטות מתוך 18</span>
+  <span class="run">Claude בדק את כל 8 המבחנים</span></div>
+<div class="wrap">
+  <nav class="list" aria-label="מה מחכה לך">
+    <h2>מחכה לך, מהמסוכן לפשוט</h2>
+    <a class="it on" href="#"><span class="k u"></span><b>אדם רוזן</b><span class="amt">−5%</span><span class="q">שאלה 1 · סעיף ב</span><span class="why">Claude לא בטוח: הספרה האחרונה מטושטשת</span></a>
+    <a class="it" href="#"><span class="k b"></span><b>נועה ברק</b><span class="amt">−40%</span><span class="q">שאלה 2 · סעיף ג</span><span class="why">הורדה גדולה: כל הסעיף</span></a>
+    <a class="it" href="#"><span class="k x"></span><b>עומר פרץ</b><span class="amt">?</span><span class="q">שאלה 4</span><span class="why">חלק מחוק: לבדוק אם לבדוק אותו</span></a>
+    <a class="it" href="#"><span class="k u"></span><b>שירה דהן</b><span class="amt">−10%</span><span class="q">שאלה 6 · סעיף א</span><span class="why">פתרון אחד מתוך שניים</span></a>
+    <a class="it done" href="#"><span class="k u"></span><b>איתי לוי</b><span class="amt">−5%</span><span class="q">שאלה 2 · סעיף ג</span><span class="why">השארת</span></a>
+    <a class="it done" href="#"><span class="k b"></span><b>ליה מזרחי</b><span class="amt">−25%</span><span class="q">שאלה 3</span><span class="why">שינית ל־−15%</span></a>
+    <div class="spot"><b>בדיקה מדגמית</b>על 64 סימונים Claude בטוח. הם לא אושרו: מחכים לך כמו כל השאר. כדאי לעבור על 5 מהם, לבחירה אקראית.
+      <button>להראות לי 5</button></div>
+  </nav>
+  <main class="main">
+    <div class="ctx"><b>אדם רוזן</b>שאלה 1 · סעיף ב · דף 1</div>
+    <div class="strip"><span class="tag">① −5%</span><span class="hw"><span class="box">t = 150 / 60 = 2.4</span></span></div>
+    <div class="prop"><span class="amt">−5%</span><p>טעות חישוב בסוף: 150 חלקי 60 הם 2.5.</p></div>
+    <div class="unsure"><b>למה זה אצלך:</b> Claude לא בטוח שהספרה האחרונה היא 4. אם היא 5, אין טעות.</div>
+    <div class="keys"><button class="key main1"><kbd>1</kbd>להשאיר את ההורדה</button><button class="key"><kbd>2</kbd>לשנות</button><button class="key"><kbd>3</kbd>בלי הורדה</button></div>
+    <span class="hint">אחרי כל החלטה עוברים לבאה. ↶ ביטול: Ctrl+Z. ההחלטה לא מאשרת את המבחן.</span>
+    <div class="dock"><button class="key main1">להשאיר</button><button class="key">לשנות</button><button class="key">בלי הורדה</button></div>
+  </main>
+  <aside class="side">
+    <h3>איפה זה בדף</h3>
+    <div class="mini"><i style="top:10%"></i><i style="top:16%"></i><i style="top:22%"></i><i style="top:28%"></i><i style="top:34%"></i><i style="top:46%"></i><i style="top:54%"></i><i style="top:60%"></i><span class="here"></span></div>
+    <div class="facts"><div><span>הציון של אדם</span><b>94</b></div><div><span>שאלה 1</span><b>95%</b></div><div><span>עוד אצל אדם</span><b>1 החלטה</b></div></div>
+  </aside>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

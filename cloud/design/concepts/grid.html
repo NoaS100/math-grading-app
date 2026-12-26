@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מוק 3: מפת הכיתה</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=Caveat:wght@500;700&family=Assistant:wght@700&family=Heebo:wght@600&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+/* The whole class on one screen: students in rows, questions in columns. The tint of a cell is the score (one amber
+   ramp: the lower, the deeper); its state is a shape, never a colour alone: ● waits for you, dashed = Claude unsure,
+   ✓ you went over it. A cell opens a drawer with that answer, so she never leaves the map. Rubik, cool slate. */
+body{background:#f3f5f8;color:#18202e;font:17px/1.5 Rubik,sans-serif}
+.top{display:flex;align-items:center;gap:22px;padding:0 32px;height:60px;background:#18202e;color:#fff}
+.top b{font:800 21px Rubik}.top b i{font-style:normal;color:#ff5a5f}
+.top nav{display:flex;gap:4px}.top nav a{color:#fff;opacity:.75;text-decoration:none;padding:8px 12px;border-radius:8px;font-size:15px}.top nav a.on{opacity:1;background:#ffffff1f}
+.top .st{margin-inline-start:auto;font-size:14px;opacity:.8}
+.page{display:grid;grid-template-columns:minmax(0,1fr) 520px;height:calc(100vh - 60px)}
+.left{padding:22px 32px;overflow:auto}
+.left h1{margin:0 0 4px;font:800 30px Rubik}
+.left .sub{color:#56627a;margin-bottom:16px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:#56627a;margin-bottom:12px;align-items:center}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.sw{width:18px;height:14px;border-radius:3px;display:inline-block}
+table{border-collapse:separate;border-spacing:4px;width:100%}
+th{font:600 14px Rubik;color:#56627a;text-align:center;padding:4px}
+th:first-child{text-align:start}
+th a{color:inherit;text-decoration:none;display:block;padding:6px;border-radius:6px}th a:hover{background:#e3e8f0}
+td{height:52px;border-radius:6px;text-align:center;font:600 18px Rubik;position:relative}
+td.nm{text-align:start;font:500 17px Rubik;background:transparent;padding-inline-start:4px;white-space:nowrap}
+td.tot{font-weight:800;background:transparent}
+td.na{background:transparent;color:#5f6b80;font-size:14px;font-weight:400}
+td.wait::after{content:"";position:absolute;top:6px;inset-inline-start:6px;width:8px;height:8px;border-radius:50%;background:#18202e}
+td.unsure{outline:2px dashed #18202e;outline-offset:-4px}
+td.ok::after{content:"✓";position:absolute;top:2px;inset-inline-start:6px;font-size:12px;color:#18202e}
+td.on{outline:3px solid #1f5fbf;outline-offset:1px}
+.s100{background:#fffaf0}.s95{background:#fff3d6}.s90{background:#ffe9b8}.s80{background:#ffd98a}.s70{background:#f8c25e}.s60{background:#ee9f3a}.s40{background:#d9772a;color:#18202e}
+tfoot td{font:700 16px Rubik;background:#e3e8f0}
+tfoot td.hard{background:#18202e;color:#fff}
+.note{margin-top:14px;padding:12px 16px;background:#fff;border-radius:10px;font-size:16px;display:flex;gap:12px;align-items:center}
+.note b{font-weight:700}
+.drawer{background:#fff;box-shadow:0 0 0 1px #dfe4ec;padding:22px 24px;display:grid;gap:14px;align-content:start;overflow:auto}
+.drawer .dh{display:flex;align-items:baseline;gap:12px}.drawer h2{margin:0;font:800 24px Rubik}.drawer .dh span{color:#56627a}
+.drawer .x{margin-inline-start:auto;background:none;border:0;font-size:22px;min-width:44px;min-height:44px}
+.drawer .strip{min-height:110px;box-shadow:0 0 0 1px #e3e8f0}
+.mk{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding:12px 14px;border-radius:10px;background:#f3f5f8}
+.mk .a{font:800 20px Rubik;direction:ltr}.mk.m .a{color:#cf2328}.mk.p .a{color:#11703d}
+.mk .w{grid-column:1/-1;font-size:16px}
+.mk .l{display:flex;gap:16px}.mk .l button{background:none;border:0;padding:0;color:#1f5fbf;text-decoration:underline;min-height:36px;font-size:15px}
+.dacts{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+.p1{min-height:52px;padding:0 22px;border-radius:10px;border:0;background:#cf2328;color:#fff;font:700 18px Rubik}
+.p2{min-height:52px;padding:0 18px;border-radius:10px;border:2px solid #d5dbe5;background:#fff;font:600 16px Rubik}
+.nextc{font-size:15px;color:#56627a}
+@media(max-width:700px){
+  .top{padding:0 16px;height:52px}.top nav,.top .st{display:none}
+  .page{grid-template-columns:1fr;height:auto}
+  .left{padding:14px 12px}.left h1{font-size:24px}.legend{font-size:13px;gap:10px}
+  table{border-spacing:3px}td{height:44px;font-size:15px}td.nm{font-size:14px;max-width:92px;overflow:hidden;text-overflow:ellipsis}th{font-size:12px}
+  .drawer{position:fixed;inset-inline:0;bottom:0;max-height:62vh;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px #0003;padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+  .drawer::before{content:"";justify-self:center;width:44px;height:5px;border-radius:3px;background:#c5ccd8}
+  .drawer .strip .hw{font-size:26px}
+  .note{display:none}
+}
+</style>
+</head>
+<body>
+<div class="top"><b>בודקת <i>✓</i></b><nav><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים שלי</a><a href="#">הכללים שלי</a></nav><span class="st">Claude בדק 8 מתוך 8</span></div>
+<div class="page">
+  <div class="left">
+    <h1>מבחן לדוגמה · יא 5</h1>
+    <div class="sub">8 תלמידים · 4 שאלות נספרות מתוך 6 · נשארו 6 דברים שמחכים לך</div>
+    <div class="legend"><span><i class="sw s100"></i>100</span><span><i class="sw s80"></i>80</span><span><i class="sw s60"></i>60</span><span><i class="sw s40"></i>40</span>
+      <span>● מחכה לך</span><span style="outline:2px dashed #18202e;padding:0 6px">Claude לא בטוח</span><span>✓ עברת</span></div>
+    <table>
+      <thead><tr><th>תלמיד</th><th><a href="#">שאלה 1</a></th><th><a href="#">שאלה 2</a></th><th><a href="#">שאלה 3</a></th><th><a href="#">שאלה 4</a></th><th><a href="#">שאלה 5</a></th><th><a href="#">שאלה 6</a></th><th>ציון</th></tr></thead>
+      <tbody>
+        <tr><td class="nm">אדם רוזן</td><td class="s95 unsure wait on">95</td><td class="s95">95</td><td class="s95">95</td><td class="s90">90</td><td class="na">לא בחר</td><td class="na">לא בחר</td><td class="tot">94</td></tr>
+        <tr><td class="nm">איתי לוי</td><td class="s80 ok">80</td><td class="s60 ok">60</td><td class="s70">75</td><td class="na">לא בחר</td><td class="s70">70</td><td class="na">לא בחר</td><td class="tot">72</td></tr>
+        <tr><td class="nm">יונתן אבוטבול</td><td class="s100">100</td><td class="s60">65</td><td class="s95">95</td><td class="s100">100</td><td class="na">לא בחר</td><td class="na">לא בחר</td><td class="tot">90</td></tr>
+        <tr><td class="nm">ליה מזרחי</td><td class="s90">90</td><td class="s100">100</td><td class="s70 wait">70</td><td class="na">לא ענתה</td><td class="na">לא בחרה</td><td class="s90">90</td><td class="tot">88</td></tr>
+        <tr><td class="nm">מאיה כהן שלום</td><td class="s100">100</td><td class="s60">60</td><td class="s100">100</td><td class="s95">95</td><td class="na">לא בחרה</td><td class="na">לא בחרה</td><td class="tot">89</td></tr>
+        <tr><td class="nm">נועה ברק</td><td class="s95">95</td><td class="s40 wait">40</td><td class="s90">90</td><td class="na">לא בחרה</td><td class="s80">80</td><td class="na">לא בחרה</td><td class="tot">77</td></tr>
+        <tr><td class="nm">עומר פרץ</td><td class="s80">80</td><td class="s60 unsure wait">55</td><td class="s80">85</td><td class="s70 unsure wait">70</td><td class="na">לא בחר</td><td class="na">לא בחר</td><td class="tot">73</td></tr>
+        <tr><td class="nm">שירה דהן</td><td class="s95">95</td><td class="s60">65</td><td class="na">לא בחרה</td><td class="s90">90</td><td class="na">לא בחרה</td><td class="s80 wait">80</td><td class="tot">83</td></tr>
+      </tbody>
+      <tfoot><tr><td class="nm">ממוצע</td><td>92</td><td class="hard">68</td><td>87</td><td>89</td><td>75</td><td>85</td><td>83</td></tr></tfoot>
+    </table>
+    <div class="note"><b>שאלה 2 הייתה קשה לכיתה</b> (ממוצע 68). 4 מתוך 7 עשו את אותה טעות בסעיף ג. לעבור עליהם יחד?<button class="p2">כן, לשאלה 2</button></div>
+  </div>
+  <aside class="drawer" aria-label="התשובה">
+    <div class="dh"><h2>אדם רוזן</h2><span>שאלה 1 · 95%</span><button class="x" aria-label="לסגור">×</button></div>
+    <div class="strip"><span class="tag">① −5%</span><span class="hw"><span class="box">t = 150 / 60 = 2.4</span></span></div>
+    <div class="mk p"><span class="a">✓ 50%</span><span>סעיף א · הדרך והתשובה נכונות</span></div>
+    <div class="mk m"><span class="a">① −5%</span><span>סעיף ב · Claude לא בטוח בספרה האחרונה</span><span class="w">טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</span><span class="l"><button>לשנות</button><button>למחוק</button><button>כל הדף</button></span></div>
+    <div class="dacts"><button class="p1">✓ סיימתי את שאלה 1, לבא ←</button><button class="p2">↶ ביטול</button></div>
+    <span class="nextc">הבא: ליה מזרחי · שאלה 3 (מחכה לך)</span>
+  </aside>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>
