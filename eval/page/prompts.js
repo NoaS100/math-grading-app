@@ -68,7 +68,8 @@ return G.mapPrompt; })() },
 G.mapPrompt = function ({ pages, questions, sizes, notDraft }) {
   return `These are ${pages.length} scanned pages of ONE student's handwritten math exam (Hebrew), image i = page ${pages[0]}+i−1:
 ${pages.map((p, i) => `image ${i + 1} = page ${p}${sizes?.[i] ? ` (${sizes[i][0]}×${sizes[i][1]} px)` : ''}`).join(', ')}.
-The exam's questions: ${questions.map(q => `${q.q} (${q.topic})`).join(', ')}.
+The exam's questions (match the work on a page to what each question and its sections ask):
+${questions.map(q => `${q.q}. ${q.topic || ''}${q.statement ? ': ' + String(q.statement).slice(0, 400) : ''}`).join('\n')}
 Students write the question number at the top ("2. סדרות", "שאלה 4"); a page may hold two questions in
 columns; a question may continue on another page (an arrow or "המשך"); pages may be scanned out of order.
 EVERY STUDENT MARKS THEIR WORK DIFFERENTLY. Before you sort, work out how THIS student marks questions, sections

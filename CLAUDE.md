@@ -21,6 +21,8 @@ Cases:
 - `eval/messy/`: an invented messy paper (`make_messy.py`): no names, safe to commit.
 - `private/eval/real/<case>/`: real scans (`p-NN.jpg`, `labels.json`). Personal data of minors: git-ignored, never
   commit, never write names from them anywhere.
+  Their `labels.json` holds `questions` as the app has them (number, topic and a short statement of the question and
+  its sections, taken from the questionnaire), so the sorter gets what it gets in the teacher's app.
 
 Never assume how students mark questions, sections or pages. Each student marks differently; the prompt must make
 Claude work it out from the pages.

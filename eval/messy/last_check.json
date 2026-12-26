@@ -1,7 +1,7 @@
 {
- "hash": "8df3c166dfbcfe3a",
- "at": "2026-12-26T17:36:35.944Z",
- "pass": false,
+ "hash": "74d1784802a88686",
+ "at": "2026-12-26T17:48:38.981Z",
+ "pass": true,
  "perCall": 4,
  "results": [
   {
@@ -79,17 +79,13 @@
    "case": "יג",
    "real": true,
    "pages": 17,
-   "right": 14,
-   "acc": 0.8235294117647058,
+   "right": 17,
+   "acc": 1,
    "wrongSkip": 0,
    "missedDraft": 0,
-   "orderRight": 3,
+   "orderRight": 4,
    "questions": 4,
-   "wrong": [
-    1,
-    2,
-    3
-   ]
+   "wrong": []
   },
   {
    "version": "app",
