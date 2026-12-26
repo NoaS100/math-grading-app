@@ -1122,14 +1122,17 @@ G.markLine0 = function (res, m) {
   if (!stepWhy) return G.short(G.reasonOf(res, m) || 'חסר הסבר.', 160);
   return G.short(stepWhy, 160);                                                           // papers graded before: the step said it
 };
-G.marginLines = function (res, p) {
+G.marginLines = function (res, p, onPage) {
+  /* onPage: the lines for that page only (her report, 26.12: the line of ⑤ stood on page 5 while ⑤ is on page 6).
+   * On the part's own page: its note, its marks there and the steps with no mark; on a later page: its marks there. */
   /* her wish (23.12): beside each part its score (the title), one line on the part, then one short line per number
    * on the page: "① −5%: …" for a deduction, "② …" for a note. Nothing on what was simply right. */
   const rp = (res.parts || []).find(x => x.part === p.part) || p;
   const same = (a, b) => { const n = t => t.replace(/[\s.,:;!?"'״׳()−-]/g, ''); return n(a).includes(n(b)) || n(b).includes(n(a)); };
   if (G.isMissing(res, p) && !(res.marks || []).some(m => m.part === p.part && m.edited)) return ['הסעיף לא נפתר.'];
   const nums = G.deductNums(res);
-  const ms = (res.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.part === p.part && nums.has(x.i)).sort((a, b) => nums.get(a.i) - nums.get(b.i));
+  const home = onPage == null || onPage === p.page, there = m => onPage == null || (m.page != null && m.page !== p.page ? m.page === onPage : home);
+  const ms = (res.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.part === p.part && nums.has(x.i) && there(x.m)).sort((a, b) => nums.get(a.i) - nums.get(b.i));
   const rows = [];                                                                        // marks with the same line share it
   for (const { m, i } of ms) {
     const t = G.markLine(res, m), tag = `${G.circled(nums.get(i))}${m.kind === 'deduct' ? ` −${fmt(m.amount)}%` : ''}`;
@@ -1137,8 +1140,9 @@ G.marginLines = function (res, p) {
   }
   const out = [];
   const note = String(rp.note || '').trim();
-  if (note && !rows.some(r => same(r.t, note))) out.push(G.short(note, 160));
+  if (home && note && !rows.some(r => same(r.t, note))) out.push(G.short(note, 160));
   for (const r of rows) out.push(`${r.tags.join(' ')}: ${r.t}`);
+  if (!home) return out;
   // her own words on a mark with no number (a deduction she set to nothing), and a step that lost points with no mark
   const marked = new Set(ms.map(x => +(x.m.step ?? 0)));
   for (const m of res.marks || []) if (m.part === p.part && m.edited && m.kind !== 'ok' && !ms.some(x => x.m === m)) {
@@ -1686,8 +1690,16 @@ G.render = function (page, pageNo, ress, opts = {}) {
     const placed = sc.parts.map(p => G.isMissing(res, p) ? { ...p, page: lastPg, y: endY + sc.parts.indexOf(p) } : p);   // not answered: at the end, in rubric order (her report)
     for (const p of placed.filter(p => p.page === pageNo)) {
       const pend = (res.pending || []).some(d => d.part === p.part && d.chosen == null);
-      const lines = G.marginLines(res, p);
+      const lines = G.marginLines(res, p, pageNo);
       notes.push({ y: p.y, hl: pend && opts.review, title: `סעיף ${p.part}: ${fmt(p.got)}% מתוך ${fmt(p.max)}%`, lines });
+    }
+    // a part's numbered marks on a later page: their lines in the margin of that page, beside them
+    const nums = G.deductNums(res);
+    for (const p of sc.parts.filter(p => !G.isMissing(res, p) && p.page !== pageNo)) {
+      const ms = (res.marks || []).filter((m, i) => m.part === p.part && m.page === pageNo && nums.has(i));
+      if (!ms.length) continue;
+      const lines = G.marginLines(res, p, pageNo);
+      if (lines.length) notes.push({ y: Math.min(...ms.map(m => Array.isArray(m.box) ? m.box[1] : 0)), title: `סעיף ${p.part} (המשך)`, lines });
     }
     for (const n of (res.pageNotes || []).filter(n => n.page === pageNo)) notes.push({ y: n.y, title: '', lines: [G.short(n.text, 180)] });
   }

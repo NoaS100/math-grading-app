@@ -40,6 +40,13 @@ const back = G.keepHidden({ parts: [{ part: 'א', page: 1, y: 90 }, { part: 'ה'
 is('back: marks of the pages not sent are back, on their own pages', back.marks.map(x => x.page), [2, 5, 6, 6]);
 is('back: a part on a page not sent keeps its place', [back.parts[1].page, back.parts[1].y, back.total.page], [6, 50, 6]);
 
+// the line of a mark stands in the margin of the page the mark is on (her report, 26.12: ⑤ on page 6, its line on page 5)
+const two = { parts: [{ part: 'ג', page: 5, y: 100, note: 'סיכום הסעיף.', steps: [{ weight: 30, score: 26, why: 'x' }] }],
+  marks: [{ kind: 'deduct', part: 'ג', step: 0, amount: 2, page: 5, box: [100, 400, 200, 450], why: 'חסר פסילה.' }, { kind: 'note', part: 'ג', step: 0, page: 6, box: [100, 900, 200, 950], why: 'כתיבה שגויה.' }] };
+is('page of the part: its note and its own mark only', G.marginLines(two, two.parts[0], 5), ['סיכום הסעיף.', '① −2%: חסר פסילה.']);
+is('the next page: the mark that is there', G.marginLines(two, two.parts[0], 6), ['②: כתיבה שגויה.']);
+is('no page given: all of it, as before', G.marginLines(two, two.parts[0]).length, 3);
+
 // the app's grading code sends what gradeGroups gives: no slice to the first images left anywhere
 for (const f of ['run.js', 'screen-paper.js']) is(`${f}: no page cut to the image limit`, /vs\.slice\(0, maxImages\(\)\)/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), false);
 
