@@ -37,10 +37,17 @@ async function page(opts) {
   await p.route('https://fonts.googleapis.com/**', r => r.abort());
   return p;
 }
+/** sign in, and wait for the app to have drawn its home screen. The header ("המבחנים שלי") is in the page before sign-in
+ *  too, so it says nothing: going on before the sign-in's reload has loaded cancels that reload, and the page stays signed
+ *  out ("רגע, טוען…", then "צריך לפתוח את הדף מתוך Claude"). "+ מבחן חדש" is drawn only once the app reached the server. */
+async function signIn(p) {
+  await p.goto(base); await p.waitForSelector('text=כניסה לבודקת'); await p.click('form button');
+  await p.waitForSelector('text=+ מבחן חדש', { timeout: 60000 });
+}
 /** + מבחן חדש with the kit, confirmed, its 8 papers uploaded, the first 2 graded: the exam's id */
 async function examWithPilot(p, cls) {
   await p.goto(base + 'app/#exams'); await p.waitForLoadState('networkidle');
-  await p.click('text=+ מבחן חדש'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(500);
+  await p.waitForSelector('text=+ מבחן חדש', { timeout: 60000 }); await p.click('text=+ מבחן חדש'); await p.waitForLoadState('networkidle'); await p.waitForTimeout(500);
   await p.fill('#exClass', cls);
   await p.setInputFiles('main input[type=file]:not([accept=".pdf,.docx,image/*"])', { name: 'מחוון.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await fs.readFile(path.join(KIT, 'מחוון.docx')) });
   await p.click('text=Claude, תקרא את המחוון');
@@ -67,8 +74,7 @@ const graded = s => clean({ status: s.status, map: s.map, crossed: s.crossed, sk
 
 try {
   const p = await page({ viewport: { width: 1920, height: 913 } });
-  await p.goto(base); await p.waitForSelector('text=כניסה לבודקת'); await p.click('form button');
-  await p.waitForSelector('text=המבחנים שלי', { timeout: 20000 });
+  await signIn(p);
 
   // A: as today
   const A = await examWithPilot(p, 'יא 1');
@@ -120,8 +126,7 @@ try {
 
   // the phone
   const ph = await page({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await ph.goto(base); await ph.waitForSelector('text=כניסה לבודקת'); await ph.click('form button');
-  await ph.waitForSelector('text=המבחנים שלי', { timeout: 20000 });
+  await signIn(ph);
   await ph.goto(`${base}app/#exam-${C}`);
   await ph.waitForSelector('.bt-batch', { timeout: 60000 }).catch(async e => {
     await ph.screenshot({ path: path.join(OUT, 'x-phone-no-button.png'), fullPage: true });
