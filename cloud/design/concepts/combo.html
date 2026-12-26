@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מוק 2+4: קבוצות בעיפרון ועט</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+/* 2 + 4. The work goes by groups (one decision for every answer where the same thing happened); every mark is in the
+   pencil-and-pen language: Claude's proposal in grey pencil, her decision in red ink. A group decision inks all its
+   strips at once. Opening one student shows the whole page: what she decided in a group is already ink, only what is
+   left is pencil. One language, two zoom levels. Desk grey, Assistant, Heebo for the big numbers, one dark tool row. */
+body{background:#d6d2c9;color:#1d1d1b;font:17px/1.5 Assistant,sans-serif}
+.st{display:none}.st.on{display:block}
+.steps{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:4px;background:#333c;border-radius:8px;padding:4px;font:13px system-ui}
+.steps a{color:#fff;text-decoration:none;padding:6px 10px;border-radius:5px}.steps a.on{background:#fff;color:#222}
+body.shot .steps{display:none}
+/* pencil and ink, on strips and on the page */
+.pen-p{outline:2px dashed #8a8a86;outline-offset:5px;border-radius:3px}
+.tag-p{direction:ltr;font:700 15px Assistant;color:#6f6f68;border:2px dashed #8a8a86;border-radius:999px;padding:0 8px;white-space:nowrap}
+.pen-i{outline:2.5px solid #cf2328;outline-offset:5px;border-radius:3px}
+.tag-i{direction:ltr;font:800 15px Assistant;color:#cf2328;border:2.5px solid #cf2328;border-radius:999px;padding:0 8px;white-space:nowrap}
+.ok-p{direction:ltr;font:700 15px Assistant;color:#6f6f68}.ok-i{direction:ltr;font:800 15px Assistant;color:#11703d}
+/* top line */
+.top{display:flex;align-items:center;gap:18px;padding:14px 32px}
+.top .logo{font:900 22px Heebo}.top .logo i{font-style:normal;color:#cf2328}
+.qs{display:flex;gap:6px;margin-inline-start:18px}
+.qs a{display:grid;place-items:center;min-width:48px;height:44px;padding:0 10px;border-radius:999px;text-decoration:none;color:#1d1d1b;font-weight:800;background:#ece8e0}
+.qs a.on{background:#1d1d1b;color:#fff}.qs a.dn{background:#fffefb;color:#11703d}
+.top .key{margin-inline-start:auto;display:flex;gap:16px;font-size:15px;color:#444}
+.top .key span{display:flex;gap:6px;align-items:center}.top .key i{width:22px;border-top:2px dashed #8a8a86}.top .key i.r{border-top:2.5px solid #cf2328}
+.head{padding:4px 32px 12px;display:flex;align-items:baseline;gap:14px}
+.head h1{margin:0;font:900 34px Heebo}.head span{color:#444}
+/* groups */
+.groups{padding:0 32px 130px;display:grid;gap:16px}
+.g{background:#fffefb;border-radius:14px;padding:16px 18px;display:grid;gap:12px;box-shadow:0 1px 0 #0001}
+.gh{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.n{display:grid;place-items:center;min-width:50px;height:50px;border-radius:50%;font:900 23px Heebo;border:2.5px dashed #8a8a86;color:#6f6f68}
+.g.inked .n{border:2.5px solid #cf2328;color:#cf2328}.g.ok .n{border-color:#11703d;color:#11703d;border-style:dashed}
+.g h2{margin:0;font:800 21px Assistant}.gh p{flex-basis:100%;margin:-6px 0 0;padding-inline-start:64px;color:#444}
+.act{margin-inline-start:auto;display:flex;gap:10px}
+.ink{min-height:52px;padding:0 22px;border-radius:999px;border:0;background:#cf2328;color:#fff;font:800 18px Assistant}
+.out{min-height:52px;padding:0 18px;border-radius:999px;border:2px solid #1d1d1b;background:transparent;font:700 17px Assistant}
+.sheet{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.sheet .strip{min-height:84px;padding:22px 12px 8px;box-shadow:0 0 0 1px #e6e2d8;cursor:pointer;text-decoration:none}
+.sheet .strip .hw{font-size:27px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.done{display:flex;align-items:center;gap:10px;font-weight:700;color:#cf2328}
+.undo{background:none;border:0;text-decoration:underline;color:#1d1d1b;min-height:44px}
+/* the dark tool row, the same on both levels */
+.tools{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:#1d1d1b;color:#fff;border-radius:999px;padding:8px 10px;box-shadow:0 12px 30px -8px #0008;white-space:nowrap}
+.tools button{min-height:48px;min-width:48px;padding:0 16px;border-radius:999px;border:0;background:transparent;color:#fff;font-weight:700;font-size:16px}
+.tools .sep{width:1px;height:30px;background:#ffffff33;margin:0 4px}
+.tools .left{font-size:15px;color:#ddd;padding:0 10px}
+.tools .ap{background:#fff;color:#1d1d1b}.tools .pen{background:#cf2328}
+.bar{width:180px;height:6px;border-radius:3px;background:#ffffff33;overflow:hidden}.bar i{display:block;height:100%;background:#fff}
+/* level 2: one student's page */
+.desk{display:grid;justify-items:center;padding:0 0 120px}
+.ph{width:min(1120px,94vw);display:flex;align-items:center;gap:14px;padding:6px 0 12px}
+.ph a.back{color:#1d1d1b;font-weight:700}
+.ph h1{margin:0;font:900 28px Heebo}.ph span{color:#444}
+.ph .arr{margin-inline-start:auto;display:flex;gap:8px}.ph .arr a{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#ece8e0;color:#1d1d1b;text-decoration:none;font-weight:800}
+.pg{position:relative;width:min(1120px,94vw);aspect-ratio:1/1.32;background:#fffefb;box-shadow:0 20px 50px -20px #0006;
+  background-image:linear-gradient(transparent calc(100% - 1px),#d9e6f5 1px);background-size:100% 4.6%;background-position:0 6%;container-type:inline-size}
+.pg .hw{position:absolute;inset-inline-start:7%;inset-inline-end:30%;top:6.5%;font:500 4cqi/1 Caveat,cursive;color:#2a3550}
+.pg .hw div{direction:ltr;text-align:end;height:6.07cqi;display:flex;align-items:center;justify-content:flex-end;gap:2cqi;white-space:nowrap}
+.pg .hw .he{direction:rtl;justify-content:flex-start;font:600 2.2cqi Assistant}
+.pg .x{text-decoration:line-through}
+.pg .tag-p,.pg .tag-i,.pg .ok-p,.pg .ok-i{font-size:1.9cqi}
+.pg .from{font:600 1.5cqi Assistant;color:#cf2328;direction:rtl}
+.margin{position:absolute;inset-block:0;inset-inline-end:0;width:25%;border-inline-start:2px solid #cf2328;padding:6% 2.4%;font-size:1.55cqi;line-height:1.4}
+.margin p{margin:0 0 1.3em}.margin .gr{color:#6f6f68}.margin .rd{color:#cf2328;font-weight:700}
+.circle{position:absolute;inset-inline-start:48%;top:3%;font:800 4cqi/1 Assistant;color:#1f5fbf;border:3px solid #1f5fbf;border-radius:50%;padding:.35em .45em}
+@media(max-width:700px){
+  .top{padding:12px 16px;flex-wrap:wrap;gap:10px}.qs{margin:0;order:3;width:100%;overflow-x:auto}.top .key{display:none}
+  .head{padding:0 16px 8px;flex-wrap:wrap}.head h1{font-size:25px}
+  .groups{padding:0 16px 110px;gap:12px}.sheet{grid-template-columns:1fr!important}.sheet .strip .hw{font-size:24px}
+  .gh p{padding-inline-start:0;margin:0}.act{width:100%}.act .ink{flex:1}
+  .row2{grid-template-columns:1fr}
+  .tools{left:8px;right:8px;transform:none;justify-content:space-between;bottom:12px}.tools .sep,.tools .bar,.tools .hide{display:none}.tools .left{font-size:14px;padding:0 4px}
+  .ph{padding:6px 12px 10px;width:100%}.ph h1{font-size:22px}.pg{width:100vw}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="שלבים במוק"><a href="#s1">1 · קבוצה בעיפרון</a><a href="#s2">2 · אחרי העט</a><a href="#s3">3 · מבחן אחד</a></nav>
+
+<!-- ============================================================ 1: the groups of one question, all in pencil -->
+<section class="st" id="s1">
+  <div class="top"><span class="logo">בודקת <i>✓</i></span>
+    <nav class="qs" aria-label="שאלות"><a class="dn" href="#">1 ✓</a><a class="on" href="#">2ג</a><a href="#">3</a><a href="#">4</a><a href="#">5</a><a href="#">6</a></nav>
+    <span class="key"><span><i></i>עיפרון: Claude מציע</span><span><i class="r"></i>דיו: את החלטת</span></span></div>
+  <div class="head"><h1>שאלה 2, סעיף ג</h1><span>7 ענו · Claude חילק לשלוש קבוצות</span></div>
+  <div class="groups">
+    <section class="g">
+      <div class="gh"><span class="n">4</span><h2>אותה טעות: <span class="math">a₇² = 12</span> בלי להוציא שורש</h2>
+        <div class="act"><button class="ink">בעט: להוריד 5% לכל ה־4</button><button class="out">לשנות</button></div>
+        <p>Claude מציע להוריד 5% לכל אחד, לפי הכלל שלך על טעויות חישוב. לחיצה על שורה פותחת את כל הדף.</p></div>
+      <div class="sheet">
+        <a class="strip" href="#s3"><span class="who">אדם רוזן</span><span class="tag-p">−5% ?</span><span class="hw"><span class="pen-p">a₇² = a₁ q⁶ = 12</span></span></a>
+        <a class="strip" href="#s3"><span class="who">איתי לוי</span><span class="tag-p">−5% ?</span><span class="hw"><span class="pen-p">a₇² = 12 → a₇ = 12</span></span></a>
+        <a class="strip" href="#s3"><span class="who">מאיה כהן שלום</span><span class="tag-p">−5% ?</span><span class="hw"><span class="pen-p">a₁q⁶ = 12</span></span></a>
+        <a class="strip" href="#s3"><span class="who">שירה דהן</span><span class="tag-p">−5% ?</span><span class="hw"><span class="pen-p">(a₇)² = 12</span></span></a>
+      </div>
+    </section>
+    <div class="row2">
+      <section class="g ok">
+        <div class="gh"><span class="n">2</span><h2>נכון</h2><div class="act"><button class="out">בעט: לאשר את שניהם</button></div></div>
+        <div class="sheet" style="grid-template-columns:1fr 1fr">
+          <div class="strip"><span class="who">ליה מזרחי</span><span class="hw small">b(n+1)/bₙ = 3 <span class="ok-p">✓ 40% ?</span></span></div>
+          <div class="strip"><span class="who">נועה ברק</span><span class="hw small">bₙ₊₁ = 3·bₙ <span class="ok-p">✓ 40% ?</span></span></div>
+        </div>
+      </section>
+      <section class="g">
+        <div class="gh"><span class="n">1</span><h2>אחרת: לבד</h2><div class="act"><button class="out">לפתוח את הדף</button></div></div>
+        <div class="sheet" style="grid-template-columns:1fr">
+          <div class="strip"><span class="who">עומר פרץ</span><span class="tag-p">−20% ?</span><span class="hw small"><span class="x">bₙ = 3aₙ</span> &nbsp;<span class="pen-p">bₙ = aₙ + 3</span></span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="tools" role="toolbar"><span class="left">שאלה 2ג · 0 מתוך 7 בדיו</span><span class="bar"><i style="width:0"></i></span><span class="sep"></span><button>↶</button><button class="ap">לשאלה הבאה ←</button></div>
+</section>
+
+<!-- ============================================================ 2: after the pen: the group of 4 in ink, the next group waits -->
+<section class="st" id="s2">
+  <div class="top"><span class="logo">בודקת <i>✓</i></span>
+    <nav class="qs" aria-label="שאלות"><a class="dn" href="#">1 ✓</a><a class="on" href="#">2ג</a><a href="#">3</a><a href="#">4</a><a href="#">5</a><a href="#">6</a></nav>
+    <span class="key"><span><i></i>עיפרון: Claude מציע</span><span><i class="r"></i>דיו: את החלטת</span></span></div>
+  <div class="head"><h1>שאלה 2, סעיף ג</h1><span>4 מתוך 7 בדיו · נשארו 2 קבוצות</span></div>
+  <div class="groups">
+    <section class="g inked">
+      <div class="gh"><span class="n">4</span><h2>אותה טעות: <span class="math">a₇² = 12</span> בלי להוציא שורש</h2>
+        <div class="act"><span class="done">✓ בעט: −5% לכל ה־4</span><button class="undo">↶ ביטול</button></div></div>
+      <div class="sheet">
+        <div class="strip"><span class="who">אדם רוזן</span><span class="tag-i">① −5%</span><span class="hw"><span class="pen-i">a₇² = a₁ q⁶ = 12</span></span></div>
+        <div class="strip"><span class="who">איתי לוי</span><span class="tag-i">① −5%</span><span class="hw"><span class="pen-i">a₇² = 12 → a₇ = 12</span></span></div>
+        <div class="strip"><span class="who">מאיה כהן שלום</span><span class="tag-i">① −5%</span><span class="hw"><span class="pen-i">a₁q⁶ = 12</span></span></div>
+        <div class="strip"><span class="who">שירה דהן</span><span class="tag-i">① −5%</span><span class="hw"><span class="pen-i">(a₇)² = 12</span></span></div>
+      </div>
+    </section>
+    <div class="row2">
+      <section class="g ok" style="outline:3px solid #1f5fbf;outline-offset:2px">
+        <div class="gh"><span class="n">2</span><h2>נכון · הבא בתור</h2><div class="act"><button class="ink">בעט: לאשר את שניהם</button></div></div>
+        <div class="sheet" style="grid-template-columns:1fr 1fr">
+          <div class="strip"><span class="who">ליה מזרחי</span><span class="hw small">b(n+1)/bₙ = 3 <span class="ok-p">✓ 40% ?</span></span></div>
+          <div class="strip"><span class="who">נועה ברק</span><span class="hw small">bₙ₊₁ = 3·bₙ <span class="ok-p">✓ 40% ?</span></span></div>
+        </div>
+      </section>
+      <section class="g">
+        <div class="gh"><span class="n">1</span><h2>אחרת: לבד</h2><div class="act"><button class="out">לפתוח את הדף</button></div></div>
+        <div class="sheet" style="grid-template-columns:1fr">
+          <div class="strip"><span class="who">עומר פרץ</span><span class="tag-p">−20% ?</span><span class="hw small"><span class="x">bₙ = 3aₙ</span> &nbsp;<span class="pen-p">bₙ = aₙ + 3</span></span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="tools" role="toolbar"><span class="left">שאלה 2ג · 4 מתוך 7 בדיו</span><span class="bar"><i style="width:57%"></i></span><span class="sep"></span><button>↶</button><button class="ap">לשאלה הבאה ←</button></div>
+</section>
+
+<!-- ============================================================ 3: one student's whole page: group decisions already in ink -->
+<section class="st" id="s3">
+  <div class="desk">
+    <div class="ph"><a class="back" href="#s2">→ חזרה לקבוצות של שאלה 2ג</a></div>
+    <div class="ph"><h1>אדם רוזן</h1><span>דף 3 מתוך 6 · שאלה 2</span><span class="arr"><a href="#" aria-label="התלמיד הקודם">→</a><a href="#" aria-label="התלמיד הבא">←</a></span></div>
+    <div class="pg">
+      <span class="circle">94</span>
+      <div class="hw">
+        <div class="he">שאלה 2</div>
+        <div>a₄ = 1</div>
+        <div>bₙ = 3·aₙ</div>
+        <div><span class="ok-i">✓ 30%</span>q = 3 , a₁ = 1/27</div>
+        <div class="x">m² = 12 → m = ±√12</div>
+        <div>S₁ = b₁(9ⁿ − 1)/8</div>
+        <div><span class="ok-p">✓ 30% ?</span>b(n+1)/bₙ = 3</div>
+        <div><span class="from">(בקבוצה)</span><span class="tag-i">① −5%</span><span class="pen-i">a₇² = a₁ q⁶ = 12</span></div>
+        <div>m² = 12 → m = ±√12</div>
+      </div>
+      <div class="margin"><p class="rd">שאלה 2: 95%</p><p class="rd">סעיף א: 30% מתוך 30%</p><p class="gr">Claude מציע: סעיף ב, 30% מתוך 30%</p><p class="rd">סעיף ג: 35% מתוך 40%<br>① −5%: טעות חישוב, הדרך נכונה. (החלטת בקבוצה של 4)</p></div>
+    </div>
+  </div>
+  <div class="tools" role="toolbar"><button class="pen">✎ עט</button><button class="hide">+ הוספת הורדה</button><button>↶</button><span class="sep"></span><span class="left">נשאר 1 בעיפרון</span><button class="hide">בעט: כל העיפרון בדף</button><button class="ap">✓ אישור המבחן</button></div>
+</section>
+<script>
+const show = () => { const id = location.hash.slice(1) || 's1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="nav.js"></script>
+</body>
+</html>
