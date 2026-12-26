@@ -31,7 +31,7 @@
   const sample = {
     limits: async () => ({ images: { maxCount: window.__max || 20 } }),      // __max: a plan that takes fewer images a call
     json: async (prompt, opts = {}) => {
-      window.__calls.push({ kind: /HER CORRECTION TO THE RUBRIC/.test(prompt) ? 'fix' : /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : /keeps going wrong/.test(prompt) ? 'summary' : /EXAM SUMMARY DATA/.test(prompt) ? 'exam-summary' : /SUGGEST RULES/.test(prompt) ? 'suggest' : 'grade', len: prompt.length, images: opts.images?.length || 0, tier: opts.modelTier, prompt });
+      window.__calls.push({ kind: /find only the work the STUDENT CROSSED OUT/.test(prompt) ? 'cross' : /HER CORRECTION TO THE RUBRIC/.test(prompt) ? 'fix' : /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : /keeps going wrong/.test(prompt) ? 'summary' : /EXAM SUMMARY DATA/.test(prompt) ? 'exam-summary' : /SUGGEST RULES/.test(prompt) ? 'suggest' : 'grade', len: prompt.length, images: opts.images?.length || 0, tier: opts.modelTier, prompt });
       await new Promise(r => setTimeout(r, 150));
       if (opts.signal?.aborted) throw { code: 'cancelled' };
       if (window.__rl && window.__calls.length === window.__rl) throw { code: 'rate_limited', reason: 'usage_limit' };
@@ -56,6 +56,7 @@
       if (/keeps going wrong/.test(prompt)) return { lines: ['בטריגונומטריה מתבלבל בין סינוס לקוסינוס.', 'בסדרות שוכח לבדוק את התשובה הסופית.', 'שיפור: הנימוקים בגאומטריה מלאים יותר.'] };
       if (/\{"paths":/.test(prompt)) return { paths: JSON.parse(prompt.match(/<parts>\n([\s\S]*?)\n<\/parts>/)[1]).map(p => ({ part: p.part, path: `בסעיף ${p.part} התלמיד פתר משוואה ובדק את התשובה.` })) };
       if (/Before any paper/.test(prompt)) return structuredClone(UNDERSTAND);
+      if (/find only the work the STUDENT CROSSED OUT/.test(prompt)) return window.__cross ? window.__cross(prompt) : { pages: [] };
       if (/ONE student/.test(prompt)) {
         const n = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
         const qs = window.__longQ ? [2, 2, 2, 2, 2, 5] : [2, 2, 4, 6, 6, 5];     // __longQ: question 2 on five pages

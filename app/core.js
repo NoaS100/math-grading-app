@@ -156,7 +156,7 @@ const errText = e => ERR[e?.code] || `משהו השתבש בחיבור ל־Claud
 /* Which model does which job. Everything that reads the students' work or decides points stays on the strongest
  * model; what writes a summary or suggests rules for her goes on the everyday one, which is faster and uses less
  * of her Claude plan. */
-const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
+const TIER = { grade: 'complex', map: 'complex', cross: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
   understand: 'complex', skill: 'complex', scorebox: 'default', transcribe: 'complex', why: 'default', path: 'default', rules: 'default', summary: 'default', student: 'default' };
 const JOB_NAME = { grade: 'בדיקת שאלה', map: 'מציאת השאלות בדפים', fix: 'תיקון במחוון', compare: 'השוואה בין מבחנים',
   reread: 'מבט שני', feedback: 'משהו לא נכון', understand: 'קריאת המחוון', path: 'דרך הפתרון', rules: 'הצעת כללים',

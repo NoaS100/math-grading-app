@@ -5,6 +5,7 @@ eval(fs.readFileSync(path.join(__dirname, '../engine.js'), 'utf8'));
 const G = window.Grader;
 let bad = 0;
 const is = (what, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log((ok ? '✓ ' : '✗ ') + what + (ok ? '' : `: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`)); };
+const ok = (cond, what) => is(what, !!cond, true);
 
 // the grading calls of a question: all its pages, none twice, and no call over the image limit
 for (const n of [2, 4, 5, 8, 20]) for (let len = 1; len <= 12; len++) {
@@ -46,6 +47,23 @@ const two = { parts: [{ part: 'ג', page: 5, y: 100, note: 'סיכום הסעי�
 is('page of the part: its note and its own mark only', G.marginLines(two, two.parts[0], 5), ['סיכום הסעיף.', '① −2%: חסר פסילה.']);
 is('the next page: the mark that is there', G.marginLines(two, two.parts[0], 6), ['②: כתיבה שגויה.']);
 is('no page given: all of it, as before', G.marginLines(two, two.parts[0]).length, 3);
+
+// what is crossed out: found before grading, kept only where two readings agree (her wish, 26.12)
+{
+  const sizes = [[500, 700], [1000, 1400]], nums = [11, 12];
+  const A = G.crossAreas({ pages: [{ page: 11, areas: [{ box: [100, 100, 200, 150], how: 'קשקוש' }, { box: [10, 600, 300, 690] }] }] }, nums, sizes);
+  is('pixels to page units', A[0].box, [200, 200, 400, 300]);
+  const B = G.crossAreas({ pages: [{ page: 1, areas: [{ box: [110, 105, 210, 150] }] }, { page: 2, areas: [{ box: [0, 0, 50, 50] }] }] }, nums, sizes);
+  is('a page counted inside the call maps back', B.map(a => a.page), [11, 12]);
+  const ag = G.agreeAreas(A, B);
+  is('only what both found counts', ag.length, 1);
+  is('both boxes together', ag[0].box, [200, 200, 420, 300]);
+  is('nothing found twice: nothing skipped', G.agreeAreas(A, []).length, 0);
+  ok(/CROSSED OUT/.test(G.crossPrompt({ pages: nums, sizes })) && /redone elsewhere|solved again elsewhere/.test(G.crossPrompt({ pages: nums, sizes })), 'the prompt: solved again is not crossed out');
+  ok(/ONLY parts there that are not graded/.test(G.prompt({ q: 8, points: 100, rules: '', rubric: '', views: [{ page: 11, w: 10, h: 10, y0: 0, y1: 1414 }], areas: [{ img: 1, box: [0, 0, 5, 5], kind: 'skip' }], fixed: [], decided: [11] })), 'grading is told what was decided');
+}
+const runSrc = require('fs').readFileSync(__dirname + '/../run.js', 'utf8');
+ok(/decided\.includes\(a\.page\)/.test(runSrc), 'grading cannot skip more on a page already decided');
 
 // the app's grading code sends what gradeGroups gives: no slice to the first images left anywhere
 for (const f of ['run.js', 'screen-paper.js']) is(`${f}: no page cut to the image limit`, /vs\.slice\(0, maxImages\(\)\)/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), false);

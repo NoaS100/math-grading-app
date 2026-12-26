@@ -344,6 +344,63 @@ A page here with no question heading that goes on with that work belongs to the 
 question of page ${last.at(-1).page}).`;
 };
 
+/* What the student crossed out, found BEFORE grading, in two separate readings (her wish, 26.12: Claude skipped a first
+ * attempt that was not crossed out at all, because it was solved again on the next page). Only what both readings
+ * find counts; grading then grades everything else. */
+G.crossPrompt = function ({ pages, sizes }) {
+  return `These are ${pages.length} scanned pages of ONE student's handwritten math exam (Hebrew), image i = page ${pages[0]}+i−1:
+${pages.map((p, i) => `image ${i + 1} = page ${p} (${sizes[i][0]}×${sizes[i][1]} px)`).join(', ')}.
+TASK: find only the work the STUDENT CROSSED OUT, so that it is not graded. Nothing else.
+CROSSED OUT (the teacher's rule): writing the student clearly struck out: scribbled over, an X across it, lines drawn
+through the writing itself, or a note on it such as "לא לבדיקה", "טיוטה", "לא להגשה".
+NOT CROSSED OUT, even if it looks unneeded: work the student solved again elsewhere (on this page or another) without
+striking it out; a wrong, messy or unfinished solution; a frame, a box, an arrow or a circle around writing; a line or
+a curve between columns or beside the writing that does not run through it; the printed form and the page header.
+When in doubt, it is NOT crossed out (it is graded).
+One box for each separate crossed-out block, tight around the struck-out writing only: never take in clean lines above,
+below or beside it. A page crossed out as a whole (one big X, or lines across all of it): one box over all its writing.
+"page" is the PAGE number listed above, never the image number. Pixel coordinates in that image, [x1,y1,x2,y2] =
+top-left and bottom-right corners. Leave out pages with nothing crossed out.
+REPLY WITH ONLY ONE JSON OBJECT:
+{"pages":[{"page":${pages[0]},"areas":[{"box":[x1,y1,x2,y2],"how":"short Hebrew: קשקוש / X על הכתב / קווים על הכתב / כתוב לא לבדיקה"}]}]}`;
+};
+/* one reading → areas in page units (the width is 1000); a page number counted inside the call is mapped back */
+G.crossAreas = function (m, nums, sizes) {
+  const out = [];
+  const ps = (m?.pages || []).filter(p => p && Array.isArray(p.areas));
+  const inside = ps.every(p => nums.includes(+p.page)), counted = !inside && ps.every(p => +p.page >= 1 && +p.page <= nums.length);
+  for (const p of ps) {
+    const page = inside ? +p.page : counted ? nums[+p.page - 1] : null, i = nums.indexOf(page);
+    if (i < 0) continue;
+    const k = 1000 / sizes[i][0];
+    for (const a of p.areas) {
+      if (!Array.isArray(a?.box) || a.box.length !== 4 || a.box.some(v => !isFinite(+v))) continue;
+      const [x1, y1, x2, y2] = a.box.map(Number);
+      const b = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)].map(v => Math.round(v * k));
+      if (b[2] - b[0] < 8 || b[3] - b[1] < 8) continue;
+      out.push({ page, box: b, why: String(a.how || 'מחוק').slice(0, 40) });
+    }
+  }
+  return out;
+};
+/* the areas both readings found: a pair that overlaps by at least half of the smaller one; the two boxes together */
+G.agreeAreas = function (a, b) {
+  const area = r => Math.max(0, r[2] - r[0]) * Math.max(0, r[3] - r[1]);
+  const out = [], used = new Set();
+  for (const x of a) {
+    let best = -1, bestOv = 0;
+    b.forEach((y, j) => {
+      if (used.has(j) || y.page !== x.page) return;
+      const inter = area([Math.max(x.box[0], y.box[0]), Math.max(x.box[1], y.box[1]), Math.min(x.box[2], y.box[2]), Math.min(x.box[3], y.box[3])]);
+      const ov = inter / Math.max(1, Math.min(area(x.box), area(y.box)));
+      if (ov > bestOv) { bestOv = ov; best = j; }
+    });
+    if (best < 0 || bestOv < 0.5) continue;
+    used.add(best); const y = b[best];
+    out.push({ page: x.page, box: [Math.min(x.box[0], y.box[0]), Math.min(x.box[1], y.box[1]), Math.max(x.box[2], y.box[2]), Math.max(x.box[3], y.box[3])], why: x.why });
+  }
+  return out;
+};
 /* A question whose work is on more pages than one call can take is graded over several calls (her report,
  * 26.12: pages 5, 6, 11 and 16 were never sent, so "k was not found" while k was on page 5).
  * Each call sees some of the pages; later calls get the result so far and update it. */
@@ -431,7 +488,7 @@ G.mergeGrade = function (before, res) {
 };
 
 /* 3. Grade one question. */
-G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay, areas, fixed, more }) {
+G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay, areas, fixed, more, decided }) {
   const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, page ${v.page}, ${v.whole ? 'the whole page' : (v.y0 < 1 ? 'top' : 'bottom') + ' part of the page'}`).join('\n') + G.gradeMore(more);
   return `You grade one question of a scanned Hebrew high school math exam for a teacher in Israel.
 Grade exactly as the teacher's rules and the rubric say. Write every text for the student in Hebrew,
@@ -487,7 +544,11 @@ WHAT COUNTS AS CROSSED OUT (her rule, 23.12): only work that is clearly struck o
    ${areas.map(a => a.kind === 'none' ? `image ${a.img}: grade NOTHING in it` : a.kind === 'only' ? `image ${a.img}: grade ONLY the work inside [${a.box.join(', ')}], nothing outside it` : `image ${a.img}: do not grade the work inside [${a.box.join(', ')}]${a.why ? ` (${a.why})` : ''}`).join(';\n   ')}.
    Work you do not grade gets no grade and no mark.` : ''}${fixed ? `
    The teacher checked ${fixed.length > 1 ? 'pages' : 'page'} ${fixed.join(', ')} herself: there, the areas above are the ONLY parts not graded.
-   Grade all other work of question ${q} on ${fixed.length > 1 ? 'these pages' : 'this page'}, even what looks crossed out or like a draft to you.` : ''}
+   Grade all other work of question ${q} on ${fixed.length > 1 ? 'these pages' : 'this page'}, even what looks crossed out or like a draft to you.` : ''}${decided?.length ? `
+   WHAT THE STUDENT CROSSED OUT ON ${decided.length > 1 ? 'PAGES' : 'PAGE'} ${decided.join(', ')} WAS FOUND BEFORE GRADING, in two separate readings that agree${areas?.length ? ': the areas above are the ONLY parts there that are not graded' : ': nothing there is crossed out'}.
+   Grade all other work of question ${q} on ${decided.length > 1 ? 'these pages' : 'this page'}, also work that you think was redone elsewhere, and list
+   nothing of ${decided.length > 1 ? 'them' : 'it'} in "skipped". A question solved twice with neither attempt crossed out: grade the first attempt and add
+   a pending decision (she may choose the other).` : ''}
    If ALL of question ${q}'s work is crossed out or is on such pages, the question is not graded and does not count
    at all (her rule): reply with only {"q": ${q}, "dropped": true, "why": "short Hebrew: why, e.g. כל העבודה מחוקה"}.
    A question solved more than

@@ -90,6 +90,25 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     }
     await patch(sp, { map, remap: [] });
   }
+  // what the student crossed out: found before grading, in two separate readings; only what both find is not graded
+  // (her wish, 26.12). Pages she set herself keep her areas. Done once a paper ("בדיקה מחדש מההתחלה" does it again).
+  if (!Array.isArray(stu.crossed)) {
+    const todo = (map.pages || []).filter(p => !p.draft && (p.questions || []).length && pages[p.page - 1] && !fixed.includes(p.page)).map(p => +p.page).sort((a, b) => a - b);
+    const found = [];
+    for (const ix of todo.length ? G.mapSplit(todo.length, maxImages()) : []) {
+      const nums = ix.map(i => todo[i - 1]);
+      R.now = `${stu.name}: בודק מה מחוק בדפים ${nums.join(', ')}`; tick();
+      const imgs = await Promise.all(nums.map(p => G.claudeJpeg(pages[p - 1])));
+      const sizes = nums.map(p => G.fitClaude(pages[p - 1].width, pages[p - 1].height));
+      const pr = G.crossPrompt({ pages: nums, sizes }), reads = [];
+      for (let r = 0; r < 2; r++) reads.push(G.crossAreas(await ask(pr, imgs, R.ctl.signal, undefined, { job: 'cross', eid: ex.id }), nums, sizes));
+      found.push(...G.agreeAreas(reads[0], reads[1]));
+    }
+    skip = [...skip.filter(a => !a.cross), ...found.map(a => ({ id: newId(), page: a.page, box: a.box, why: G.clean(a.why || 'מחוק'), by: 'claude', cross: true }))];
+    stu.crossed = todo;
+    await patch(sp, { skip, crossed: todo });
+  }
+  const decided = (stu.crossed || []).filter(p => !fixed.includes(p));
   const wholeOff = n => skip.some(a => a.page === n && !Array.isArray(a.box) && a.kind !== 'only') && !skip.some(a => a.page === n && a.kind === 'only');
   const results = { ...(stu.results || {}) }, skipped = [], dropped = [...(stu.dropped || [])];
   const gp = G.grade(stu.results || {}, stu, ex);
@@ -110,7 +129,8 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
       for (const p of g.pages) for (const v of await G.views(pages[p - 1], g.bands)) used.push({ ...v, page: p, whole: g.bands === 1 });
       const more = groups.length > 1 ? { all: pgs, seen: g.pages, of: groups.length, done, before: res } : null;
       const gFixed = fixed.filter(p => g.pages.includes(p));
-      const r = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', areas: G.areasFor(skip, used), fixed: gFixed.length ? gFixed : null, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, more }), used.map(v => v.blob), R.ctl.signal,
+      const gDecided = decided.filter(p => g.pages.includes(p));
+      const r = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', areas: G.areasFor(skip, used), fixed: gFixed.length ? gFixed : null, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, more, decided: gDecided.length ? gDecided : null }), used.map(v => v.blob), R.ctl.signal,
         n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length})${groups.length > 1 ? ` · דפים ${g.pages.join(', ')}` : ''} · ${secs(n)}`; R.onNow?.(); }, { job: 'grade', eid: ex.id });
       if (r && r.dropped === true) { if (!res) dropWhy = dropWhy || r.why || ''; done = [...done, ...g.pages]; continue; }   // crossed out here; the other pages may hold the work
       if (!Array.isArray(r?.parts)) throw { code: 'invalid_json' };
@@ -128,7 +148,7 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     // an area with marks in it was graded after all: it is not shown as "not graded" over those marks (her report, 26.12)
     const inside = (a, m) => m.page === a.page && Array.isArray(m.box) && (() => { const cx = (m.box[0] + m.box[2]) / 2, cy = (m.box[1] + m.box[3]) / 2;
       return cx >= Math.min(a.box[0], a.box[2]) && cx <= Math.max(a.box[0], a.box[2]) && cy >= Math.min(a.box[1], a.box[3]) && cy <= Math.max(a.box[1], a.box[3]); })();
-    const found = (res.skipped || []).filter(a => Array.isArray(a.box) && a.page && !fixed.includes(a.page) && !(res.marks || []).some(m => inside(a, m)));
+    const found = (res.skipped || []).filter(a => Array.isArray(a.box) && a.page && !fixed.includes(a.page) && !decided.includes(a.page) && !(res.marks || []).some(m => inside(a, m)));
     delete res.skipped;
     skip = [...skip.filter(a => !(a.by === 'claude' && +a.q === +q.q && Array.isArray(a.box) && !fixed.includes(a.page))),
       ...found.map(a => ({ id: newId(), page: a.page, box: a.box, why: G.clean(a.why || 'מחוק'), by: 'claude', q: q.q }))];

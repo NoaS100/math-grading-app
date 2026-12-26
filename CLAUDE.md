@@ -38,3 +38,8 @@ solution path) sends the pages `G.pickPages` chooses and keeps the marks of the 
 ## Other rules
 - Push to `main`. Never merge `cloud` into `main`.
 - No scans, graded PDFs, rubrics or student names in the repo.
+
+## What the student crossed out is decided before grading
+`gradeStudent` (app/run.js) first asks Claude, in two separate readings (`G.crossPrompt`), what the student crossed out;
+only areas both readings find (`G.agreeAreas`) are not graded. On those pages grading may not add skipped areas of its own
+(the teacher's report: a first attempt that was redone on another page, not crossed out, was skipped). Tests: all_pages_test.
