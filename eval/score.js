@@ -13,10 +13,10 @@
       return { page: +lp.page, ok: wantD === gotD && same(wantQ, gotQ), wantD, gotD, wantQ, gotQ, note: g.note || '', rotate: +g.rotate || 0 };
     });
     const gq = new Map((m?.questions || []).map(q => [+q.q, (q.pages || []).map(Number)]));
-    const wantQs = {};
+    const wantQs = {}, labeled = new Set(labels.pages.map(lp => +lp.page));
     for (const lp of labels.pages) if (!lp.draft) for (const q of lp.questions || []) (wantQs[q] = wantQs[q] || []).push(+lp.page);
     const questions = Object.entries(wantQs).map(([q, pgs]) => {
-      const ord = labels.order?.[q], want = ord ? ord.map(Number) : pgs, g = gq.get(+q) || [];
+      const ord = labels.order?.[q], want = ord ? ord.map(Number) : pgs, g = (gq.get(+q) || []).filter(p => labeled.has(p));   // pages she did not label do not count
       return { q: +q, ok: ord ? same(want, g) : same(setOf(want), setOf(g)), want, got: g };
     });
     return {

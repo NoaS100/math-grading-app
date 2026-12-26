@@ -1,10 +1,16 @@
 # Page sorting accuracy test
 
-**The easy way: the test page** (artifact "בדיקת דיוק למיון דפים", slug `74205b33-48b5-4312-841e-49d8f5345d8d`).
-It runs in claude.ai on your own plan, with the same model setting as the app, and needs no key. Its code is
-`eval/page/index.html`, with `app/engine.js`, `eval/score.js` and `eval/page/prompts.js` beside it. After a
-change to the prompt, run `node eval/build_page.js` and update the artifact with those four files. Results are
-saved in its database (`runs`), labels in `cases`; the scans are never saved.
+**The easy way: the page** (artifact "מדידת דיוק המיון", slug `42b0c417-3fc0-497f-9c36-145998a6fd6e`).
+It runs in claude.ai on your own plan, with the app's model tier (`complex`), and needs no key. It sorts the
+pages exactly as the app does: the same pictures, the same batches of `limits().images.maxCount` pages, the
+same note and the same merge. Labels are one text box (`דף 1: 2`, `דף 3: טיוטה`, `סדר 2: 2,3,1`); a page
+with nothing written is not scored.
+
+Its code is `eval/page/index.html`, with `app/engine.js`, `eval/score.js` and `eval/page/prompts.js` beside it.
+After a change to the prompt, run `node eval/build_page.js` (the newest version is listed first and is the
+default) and update the artifact with those four files. The database holds `tests/<id>` = `{name, labels,
+topics, pages, at}` and `runs/<id>` = one run of one version on one test, with its score. The scan stays in the
+browser (IndexedDB) and is never saved.
 
 The script below does the same from a terminal with an API key, and can compare named models.
 
