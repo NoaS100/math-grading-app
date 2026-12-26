@@ -172,7 +172,9 @@ $('zoom').addEventListener('click', () => $('zoom').close());
 /* ---------- the labels ---------- */
 const nums = s => String(s || '').split(/[^\d]+/).filter(Boolean).map(Number);
 function labels() {
-  const questions = $('qs').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(\d+)\s*[.:\-–]?\s*(.*)$/); return m ? { q: +m[1], topic: m[2] || '' } : null; }).filter(Boolean);
+  // any way of writing it: "2 סדרות", "שאלה 2 - סדרות", "סדרות 2"; with nothing written, the questions marked on the pages
+  let questions = $('qs').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/\d+/); return m ? { q: +m[0], topic: l.replace(m[0], '').replace(/שאלה|[.:\-–,]/g, ' ').replace(/\s+/g, ' ').trim() } : null; }).filter(Boolean);
+  if (!questions.length) questions = [...new Set(S.labels.flatMap(L => nums(L.questions)))].sort((a, b) => a - b).map(q => ({ q, topic: '' }));
   const order = {};
   for (const l of $('order').value.split('\n')) { const m = l.match(/^\s*(\d+)\s*:\s*(.+)$/); if (m) order[m[1]] = nums(m[2]); }
   return { name: $('cname').value.trim(), questions, order, pages: S.labels.map((L, i) => ({ page: i + 1, questions: nums(L.questions), draft: !!L.draft })) };
@@ -187,7 +189,7 @@ function setLabels(c) {
 function problems() {
   const L = labels(), out = [];
   if (!S.pages.length) out.push('צריך להעלות סריקה');
-  if (!L.questions.length) out.push('צריך לכתוב את השאלות במבחן');
+  if (!L.questions.length) out.push('לא מצאתי מספרי שאלות: כתבי ליד כל דף אילו שאלות יש בו, או את השאלות בתיבה „השאלות במבחן” למעלה');
   const unl = L.pages.filter(p => !p.draft && !p.questions.length).map(p => p.page);
   if (unl.length) out.push(`בדפים ${unl.join(', ')} לא סומנה שאלה (אם אין בהם כלום, סמני טיוטה)`);
   if (S.pages.length > S.max) out.push(`יש ${S.pages.length} דפים, ו־Claude מקבל עד ${S.max} תמונות בקריאה אחת: הבדיקה תחלק אותם כמו בבודקת`);
