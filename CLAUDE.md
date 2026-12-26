@@ -33,7 +33,9 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | `cloud/frontend/legacy/` | phase 0: `platform.js` gives the app's screens their platform over the backend; `byquestion.js` the cloud's by-question screens (off unless `BODEKET_CLOUD_BYQ=1`); `batch.js` "בדיקת כל השאר עד מחר, בחצי מחיר" (grades as `gradeStudent` does, step by step for the class, through the Message Batches API) |
 | `cloud/frontend/` (rest) | the skeleton's own screens at `/skeleton/` (tests the new API; not the teacher's UI) |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
-| `cloud/docs/` | requirements, tasks, tools |
+| `cloud/docs/` | requirements, tasks, tools, the UX review and the design audit |
+| `cloud/design/` | B3/B4 mockups (static HTML, kit content only) and the screenshot scripts; pictures go to `private/out/design/` |
+| `PRODUCT.md`, `DESIGN.md`, `.impeccable/` | what Impeccable reads: product truth and the incumbent visual system |
 | `.claude/` | third-party design skills (Impeccable, Sumi, jakubkrehel/skills), pinned and read before they came in: `.claude/THIRD_PARTY.md`. Use them on the test kit only |
 
 ## Before every commit

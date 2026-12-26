@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>בדיקת עמידות: פס הפעולה</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600;700&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="mock.css">
+<style>
+.abar{position:static;margin-bottom:6px}
+.lbl{font:600 14px system-ui,sans-serif;color:#666;padding:14px 32px 2px;direction:rtl}
+.found{font:600 14px system-ui,sans-serif;color:#b00;padding:0 32px 10px}
+.who{display:flex;align-items:center;gap:8px;min-width:0}
+.who h1{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grade{display:flex;align-items:baseline;gap:6px;flex:none}.grade strong{font:700 34px/1 Rubik,sans-serif;color:var(--blue)}
+.qj{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-width:0;flex:0 1 auto}
+.qj a{display:grid;place-items:center;min-height:48px;min-width:62px;padding:2px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:13px;line-height:1.2;flex:none}
+.qj a b{font-size:16px}.qj a.wait{background:var(--yelt);border-color:#e9cf55}
+@media(max-width:700px){body{padding-bottom:0}.abar{display:block}.abar .acts{display:flex;width:100%}.abar .acts .btn.sec{display:none}.abar .acts .btn{flex:1;white-space:normal;line-height:1.15;padding:6px 14px}.abar .where{display:flex}}
+</style>
+</head>
+<body>
+<section class="variant on" id="all" data-name="בדיקת עמידות">
+<p class="lbl">1. רגיל: אדם רוזן, 4 שאלות</p>
+<div class="abar"><div class="wrap"><div class="who"><a class="ico" href="#">→</a><h1>אדם רוזן</h1><a class="ico" href="#">←</a></div>
+  <div class="grade"><strong>94</strong><span class="small">מתוך 100</span></div>
+  <nav class="qj"><a href="#">שאלה 1<b>95%</b></a><a href="#">שאלה 2<b>95%</b></a><a href="#">שאלה 3<b>95%</b></a><a href="#">שאלה 4<b>90%</b></a></nav>
+  <div class="acts" style="margin-inline-start:auto"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button><button class="btn">✓ אישור המבחן</button></div></div></div>
+
+<p class="found">נמצא ותוקן: ב־1280 ומטה השם נחתך ל„אדם …”. עכשיו השם לא מתכווץ, ו„↶ ביטול” ו„+ הוספת הורדה” עוברים ל„עוד ▾” מתחת ל־1440. נשאר: ב־1024, כפתורי השאלות נגללים לצד (השאלה הבאה מציצה מהקצה).</p>
+<p class="lbl">2. השם הארוך בערכה, ו־6 שאלות שאחת מחכה לך</p>
+<div class="abar"><div class="wrap"><div class="who"><a class="ico" href="#">→</a><h1>מאיה כהן שלום</h1><a class="ico" href="#">←</a></div>
+  <div class="grade"><strong>100</strong><span class="small">מתוך 100</span></div>
+  <nav class="qj"><a href="#">שאלה 1<b>100%</b></a><a href="#">שאלה 2<b>100%</b></a><a class="wait" href="#">שאלה 3<b>?</b></a><a href="#">שאלה 4<b>100%</b></a><a href="#">שאלה 5<b>100%</b></a><a href="#">שאלה 6<b>100%</b></a></nav>
+  <div class="acts" style="margin-inline-start:auto"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button><button class="btn">✓ אישור המבחן</button></div></div></div>
+
+<p class="lbl">3. לפי שאלה: הכפתור הארוך ביותר</p>
+<div class="abar"><div class="wrap"><div class="where"><h1>שאלה 2 · סדרות</h1><span class="state">מאיה כהן שלום · תלמיד 5 מתוך 7 · נשארו 2</span></div>
+  <div class="acts"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn">✓ סיימתי את שאלה 2, לבא ←</button></div></div></div>
+
+<p class="lbl">4. עמוד המבחן: שם מבחן ארוך ושני כפתורים ארוכים</p>
+<div class="abar"><div class="wrap"><div class="where"><span class="crumb"><a href="#">המבחנים שלי</a> ›</span><h1 title="מבחן מסכם במתמטיקה, 5 יחידות, מועד ב׳">מבחן מסכם במתמטיקה, 5 יחידות, מועד ב׳</h1><span class="state">יא 5 · 12 מחכים לך · 16 עוד לא נבדקו</span></div>
+  <div class="acts"><button class="btn sec mini">בדיקת כל השאר עד מחר, בחצי מחיר</button><button class="btn">לעבור על 12 המבחנים שמוכנים</button></div></div></div>
+
+<p class="found">נמצא ותוקן: ב־1024 שורת המצב עלתה על הכפתור. עכשיו היא יורדת שורה. נשאר: ב־1024 שם מבחן ארוך מקוצר עם „…” (השם המלא בכותרת העמוד ובמבחנים שלי).</p>
+<p class="lbl">5. נוסחה בתוך הכותרת (כיוון מעורב)</p>
+<div class="abar"><div class="wrap"><div class="where"><h1>שאלה 6 · חדו״א, <span class="math">f′(x) = 3x² − 3</span></h1><span class="state">תלמיד 1 מתוך 3</span></div>
+  <div class="acts"><button class="btn">✓ סיימתי את שאלה 6, לבא ←</button></div></div></div>
+</section>
+<script src="mock.js"></script>
+</body>
+</html>

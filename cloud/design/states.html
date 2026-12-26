@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מסך המבחן: "השלב הבא" בכל מצב</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600;700&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="mock.css">
+<style>
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding-block:20px 60px}
+.st{display:grid;gap:10px;align-content:start}
+.st .cap{font-size:15px;color:var(--mute);font-weight:700}
+.next{border:2px solid var(--ink);border-radius:14px;padding:18px 20px;display:grid;gap:12px;background:var(--bg);align-content:start}
+.next .lbl{font-weight:700;color:var(--red);font-size:14px}
+.next h2{font-size:21px}
+.next .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.next .btn{white-space:normal;text-align:center;line-height:1.2}
+.inbar{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--mute);border-top:1px dashed var(--line);padding-top:10px}
+.inbar .btn{min-height:40px;font-size:15px;padding:0 14px}
+.drop{border:3px dashed var(--line);border-radius:14px;padding:18px;text-align:center;background:var(--card)}
+.drop b{font:700 20px Rubik,sans-serif;display:block}
+.top{padding-top:20px}
+@media(max-width:1100px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.grid{grid-template-columns:1fr}body{padding-bottom:0}}
+</style>
+</head>
+<body>
+<header class="app"><div class="wrap"><a class="logo" href="#"><b>✓</b>בודקת</a>
+  <nav aria-label="תפריט"><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים שלי</a><a href="#">הכללים שלי</a></nav>
+  <button class="menu-btn" aria-label="תפריט">☰ תפריט</button></div></header>
+<main class="wrap">
+  <div class="top"><h1>מסך המבחן: „השלב הבא” בכל מצב</h1>
+    <p class="small">בכל מצב יש כפתור אדום אחד, או אף אחד כש־Claude עובד והיא לא צריכה לעשות כלום. בהצעה א הוא בתיבה, בהצעות ב ו־ג בפס העליון (השורה האחרונה בכל תיבה).</p></div>
+  <section class="variant on" id="all" data-name="כל המצבים">
+  <div class="grid">
+    <div class="st"><span class="cap">1. המחוון אושר, עוד אין מבחנים</span>
+      <div class="next"><span class="lbl">השלב הבא</span><h2>להעלות את המבחנים הסרוקים</h2>
+        <div class="drop"><b>מבחנים סרוקים</b><span class="small">קובץ PDF לכל תלמיד, ושם הקובץ הוא שם התלמיד. אפשר לגרור לכאן.</span></div>
+        <div class="row"><button class="btn">העלאת מבחנים</button></div>
+        <div class="inbar">בפס: <button class="btn">העלאת מבחנים</button></div></div></div>
+    <div class="st"><span class="cap">2. הועלו 8 מבחנים</span>
+      <div class="next"><span class="lbl">השלב הבא</span><h2>נתחיל בשני מבחנים. תעברי עליהם ותתקני מה שצריך.</h2>
+        <div class="row"><button class="btn">בדיקת 2 מבחנים ראשונים</button></div>
+        <div class="inbar">בפס: <button class="btn">בדיקת 2 מבחנים ראשונים</button></div></div></div>
+    <div class="st"><span class="cap">3. Claude בודק את שני הראשונים</span>
+      <div class="next"><span class="lbl">עכשיו</span><h2><span class="spin"></span> Claude בודק את אדם רוזן (1 מתוך 2)</h2>
+        <p>אין מה לעשות כרגע. המבחן הראשון יהיה מוכן בעוד כמה דקות.</p>
+        <div class="row"><button class="btn sec mini">עצירה</button></div>
+        <div class="inbar">בפס: אין כפתור אדום · <span class="spin"></span> Claude בודק</div></div></div>
+    <div class="st"><span class="cap">4. שני הראשונים מוכנים</span>
+      <div class="next"><span class="lbl">השלב הבא</span><h2>2 מבחנים מוכנים לך. תעברי עליהם ותתקני מה שצריך.</h2>
+        <div class="row"><button class="btn">לעבור על 2 המבחנים שמוכנים</button></div>
+        <p class="small">אחרי שתעברי עליהם: „בדיקת כל השאר עכשיו (6)” או „בדיקת כל השאר עד מחר, בחצי מחיר”.</p>
+        <div class="inbar">בפס: <button class="btn">לעבור על 2 המבחנים שמוכנים</button></div></div></div>
+    <div class="st"><span class="cap">5. „בדיקת כל השאר עד מחר, בחצי מחיר” רצה</span>
+      <div class="next"><span class="lbl">השלב הבא</span><h2>3 מבחנים מוכנים לך. את 5 השאר Claude בודק בחצי מחיר.</h2>
+        <div class="row"><button class="btn">לעבור על 3 המבחנים שמוכנים</button></div>
+        <p class="small"><span class="spin"></span> בדרך כלל עד שעה או שעתיים. אם סוגרים את הדף, הבדיקה ממשיכה כשפותחים שוב.</p>
+        <div class="inbar">בפס: <button class="btn">לעבור על 3 המבחנים שמוכנים</button></div></div></div>
+    <div class="st"><span class="cap">6. כל המבחנים נבדקו</span>
+      <div class="next"><span class="lbl">השלב הבא</span><h2>כל המבחנים נבדקו. נשארו 8 שמחכים לך.</h2>
+        <div class="row"><button class="btn">לעבור על 8 המבחנים שנשארו</button><button class="btn sec mini">לעבור לפי שאלה</button></div>
+        <div class="inbar">בפס: <button class="btn">לעבור על 8 המבחנים שנשארו</button></div></div></div>
+    <div class="st"><span class="cap">7. כל המבחנים אושרו</span>
+      <div class="next"><span class="lbl">סיימת</span><h2>כל המבחנים אושרו. כל הכבוד!</h2>
+        <p class="small">אפשר להעתיק את הציונים למשוב ולהוריד את המבחנים המתוקנים.</p>
+        <div class="row"><button class="btn blue">לטבלת הציונים</button><button class="btn sec mini">בדיקה חוזרת: לוודא שלא התפספס כלום</button></div>
+        <div class="inbar">בפס: <button class="btn blue">לטבלת הציונים</button></div></div></div>
+    <div class="st"><span class="cap">8. הגעת למגבלת השימוש של Claude</span>
+      <div class="next"><span class="lbl">עכשיו</span><h2>אמשיך לבד בשעה 21:40</h2>
+        <p class="small">כל מה שנבדק נשמר. כדי שזה יעבוד: להשאיר את החלון פתוח, ושהמחשב לא ייכנס לשינה.</p>
+        <div class="row"><button class="btn sec mini">לנסות עכשיו</button><button class="lnk">לא להמשיך לבד</button></div>
+        <div class="inbar">בפס: אין כפתור אדום · אמשיך ב־21:40</div></div></div>
+    <div class="st"><span class="cap">9. מבחן אחד לא הצליח</span>
+      <div class="next"><span class="lbl">השלב הבא</span><h2>מבחן אחד לא נבדק בקבוצה. הוא חזר לתור.</h2>
+        <div class="row"><button class="btn">בדיקת כל השאר עכשיו (1)</button></div>
+        <div class="inbar">בפס: <button class="btn">בדיקת כל השאר עכשיו (1)</button></div></div></div>
+  </div>
+  </section>
+</main>
+<script src="mock.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T22:30:00Z",
+  "title": "Design System: בודקת",
+  "extensions": {
+    "colorMeta": {
+      "correction-red": {
+        "role": "primary",
+        "displayName": "Correction Red",
+        "canonical": "light-dark(#cf2328, #ff5a5f)"
+      },
+      "grade-blue": {
+        "role": "primary",
+        "displayName": "Grade Blue",
+        "canonical": "light-dark(#1f5fbf, #6ea6ff)"
+      },
+      "band": {
+        "role": "neutral",
+        "displayName": "Desk Navy",
+        "canonical": "light-dark(#16233b, #0c1220)"
+      }
+    },
+    "shadows": [
+      {
+        "name": "page",
+        "value": "0 2px 14px #0002",
+        "purpose": "The student's page lifts off the desk."
+      },
+      {
+        "name": "toast",
+        "value": "0 6px 24px #0004",
+        "purpose": "The toast."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "one-column",
+        "value": "900px"
+      }
+    ],
+    "narrative": "The red pen on her own desk: quiet navy chrome, red for what was taken off and the next step, blue for the grade, the page stays paper."
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "ab6b1b8553638cd4cc05109b0d00f95fab8a811474e3de238b77140a5bea94d1"
+  }
+}

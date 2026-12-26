@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>כך Claude הבין את המחוון: הצעות</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600;700&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="mock.css">
+<style>
+.sg{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:28px;padding-block:20px 60px;align-items:start}
+.stack{display:grid;gap:18px}
+.ask{border:2px solid var(--ink);border-radius:14px;padding:18px 20px;display:grid;gap:12px;background:var(--bg)}
+.ask .lbl{font-weight:700;color:var(--red);font-size:15px}
+.opts{display:flex;gap:10px;flex-wrap:wrap}
+.opt{min-height:48px;padding:6px 16px;border-radius:10px;border:2px solid var(--line);background:var(--bg);text-align:start;font-weight:600}
+.opt small{display:block;color:var(--mute);font-size:14px;font-weight:400}
+.opt.on{border-color:var(--blue);background:var(--bluet)}
+.field{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.field input{min-height:48px;border:2px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);width:5em;text-align:center;font-weight:700}
+textarea{width:100%;min-height:80px;border:2px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);resize:vertical}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:start;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:15px;color:var(--mute);font-weight:600}
+td.n{font:700 18px Rubik,sans-serif;width:2.5em}
+td .tp{font-weight:700}
+.w{display:inline-flex;gap:4px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px 8px;margin:2px;font-weight:600;font-size:16px;white-space:nowrap}
+td.ans{direction:rtl}
+.tblbox{border:1px solid var(--line);border-radius:14px;padding:4px 16px 8px}
+.tblbox h2{padding:14px 0 4px}
+tr.q td{background:var(--yelt);border-bottom:2px solid #f0dd8a}
+tr.q td:first-child{border-start-start-radius:10px}
+.line{display:flex;gap:16px 28px;align-items:center;flex-wrap:wrap;padding:14px 0}
+.wrap.narrow{max-width:1400px}
+@media(max-width:700px){
+  .sg{grid-template-columns:1fr;gap:16px;padding-block:8px 24px}
+  th.hp,td.hp{display:none}
+  td{padding:10px 6px}
+  .tblbox{padding:2px 10px 6px}
+}
+</style>
+</head>
+<body>
+<header class="app"><div class="wrap">
+  <a class="logo" href="#"><b>✓</b>בודקת</a>
+  <nav aria-label="תפריט"><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים שלי</a><a href="#">הכללים שלי</a></nav>
+  <div class="tools"><span class="claude-line"><span class="dot"></span>Claude קרא את המחוון: 6 שאלות</span><a href="#">⚑ דיווח על תקלה</a></div>
+  <button class="menu-btn" aria-label="תפריט">☰ תפריט</button>
+</div></header>
+
+<template id="rubric">
+  <tr><td class="n">1</td><td><span class="tp">אלגברה, בעיית תנועה</span></td><td><span class="w">א: 50%</span><span class="w">ב: 50%</span></td><td class="ans hp">מהירות הרכב: <span class="math">60</span> קמ״ש · <span class="math">2.5</span> שעות</td></tr>
+  <tr><td class="n">2</td><td><span class="tp">סדרות</span></td><td><span class="w">א: 30%</span><span class="w">ב: 30%</span><span class="w">ג: 40%</span></td><td class="ans hp"><span class="math">q = 3 , a₁ = 1/27 , m = ±√12</span></td></tr>
+  <tr><td class="n">3</td><td><span class="tp">הסתברות</span></td><td><span class="w">א: 40%</span><span class="w">ב: 60%</span></td><td class="ans hp"><span class="math">0.3 ; 0.42</span></td></tr>
+  <tr><td class="n">4</td><td><span class="tp">גאומטריה</span></td><td><span class="w">א: 40%</span><span class="w">ב: 30%</span><span class="w">ג: 30%</span></td><td class="ans hp"><span class="math">ΔABM ≅ ΔACM ; AM = 8 ; S = 48</span></td></tr>
+  <tr><td class="n">5</td><td><span class="tp">טריגונומטריה</span></td><td><span class="w">א: 50%</span><span class="w">ב: 50%</span></td><td class="ans hp"><span class="math">x = 30° + 360°k , x = 150° + 360°k</span></td></tr>
+  <tr><td class="n">6</td><td><span class="tp">חדו״א</span></td><td><span class="w">א: 40%</span><span class="w">ב: 30%</span><span class="w">ג: 30%</span></td><td class="ans hp">מינימום <span class="math">(1, −2)</span> · מקסימום <span class="math">(−1, 2)</span> · <span class="math">S = 4/3</span></td></tr>
+</template>
+
+<!-- =============================================================== A: the bar on top, her questions first -->
+<section class="variant" id="a" data-name="א · פס קבוע ושאלות קודם">
+  <div class="abar"><div class="wrap">
+    <div class="where"><span class="crumb"><a href="#">המבחנים שלי</a> › מבחן לדוגמה ›</span><h1>כך Claude הבין את המחוון</h1></div>
+    <div class="acts"><span class="state">Claude שואל דבר אחד, וההצעה שלו כבר מסומנת</span><button class="btn">הכל נכון, אפשר להתחיל</button></div>
+  </div></div>
+  <div class="wrap sg">
+    <div class="stack">
+      <div class="ask">
+        <span class="lbl">שאלה של Claude אלייך</span>
+        <h3>סקיצה בלי חישוב: לתת ניקוד חלקי?</h3>
+        <div class="opts"><button class="opt on">ההצעה שלי: לא<small>ההצעה של Claude</small></button><button class="opt">כן, חצי מהניקוד</button><button class="opt">תשובה אחרת</button></div>
+      </div>
+      <div class="box stack" style="gap:12px">
+        <h3>איך מחושב הציון</h3>
+        <div class="field"><span>כמה שאלות נספרות</span><input value="4" aria-label="כמה שאלות נספרות"><span class="small">מתוך 6</span></div>
+        <div class="opts"><button class="opt on">ניקוד שווה<small>25 נקודות לכל שאלה</small></button><button class="opt">ניקוד לפי שאלה<small>כששאלות שוות ניקוד שונה</small></button></div>
+        <button class="lnk" style="justify-self:start">+ עוד מסלול (למשל מבחן בלבד)</button>
+      </div>
+      <div class="box"><h3 style="margin-bottom:8px">משהו לא נכון? (לא חובה)</h3><textarea placeholder="למשל: בשאלה 4 סעיף ב שווה 30% ולא 25%"></textarea></div>
+    </div>
+    <div class="tblbox">
+      <h2>המחוון</h2>
+      <table><thead><tr><th>שאלה</th><th>נושא</th><th>סעיפים ומשקל</th><th class="hp">תשובות סופיות</th></tr></thead><tbody data-tpl="rubric"></tbody></table>
+      <p class="small" style="padding-top:10px">סכום המשקלות בכל שאלה הוא 100%. לחיצה על שאלה מראה איך Claude הבין אותה.</p>
+    </div>
+  </div>
+  <div class="dock"><button class="btn">הכל נכון, אפשר להתחיל</button></div>
+</section>
+
+<!-- =============================================================== B: the rubric is the page, her questions inside it -->
+<section class="variant" id="b" data-name="ב · המחוון במרכז, השאלות בתוכו">
+  <div class="abar"><div class="wrap narrow">
+    <div class="where"><span class="crumb"><a href="#">המבחנים שלי</a> › מבחן לדוגמה ›</span><h1>כך Claude הבין את המחוון</h1></div>
+    <div class="acts"><button class="btn">הכל נכון, אפשר להתחיל</button></div>
+  </div></div>
+  <div class="wrap narrow" style="padding-block:4px 60px">
+    <div class="line">
+      <div class="field"><span>נספרות</span><input value="4" aria-label="כמה שאלות נספרות"><span class="small">מתוך 6 שאלות</span></div>
+      <div class="opts"><button class="opt on">ניקוד שווה<small>25 נקודות לכל שאלה</small></button><button class="opt">ניקוד לפי שאלה</button></div>
+      <button class="lnk">+ עוד מסלול</button>
+    </div>
+    <div class="tblbox">
+      <table><thead><tr><th>שאלה</th><th>נושא</th><th>סעיפים ומשקל</th><th class="hp">תשובות סופיות</th></tr></thead>
+        <tbody>
+          <tr class="q"><td></td><td colspan="3"><div style="display:grid;gap:10px"><b>שאלה של Claude לכל השאלות: סקיצה בלי חישוב, לתת ניקוד חלקי?</b>
+            <div class="opts"><button class="opt on">ההצעה שלי: לא<small>ההצעה של Claude</small></button><button class="opt">כן, חצי מהניקוד</button><button class="opt">תשובה אחרת</button></div></div></td></tr>
+        </tbody>
+        <tbody data-tpl="rubric"></tbody></table>
+    </div>
+    <details class="box" style="margin-top:16px"><summary><b>משהו לא נכון? (לא חובה)</b> <span class="small">למשל: בשאלה 4 סעיף ב שווה 30% ולא 25%</span></summary></details>
+  </div>
+  <div class="dock"><button class="btn">הכל נכון, אפשר להתחיל</button></div>
+</section>
+<script>document.querySelectorAll('[data-tpl]').forEach(d => d.replaceChildren(document.getElementById(d.dataset.tpl).content.cloneNode(true)));</script>
+<script src="mock.js"></script>
+</body>
+</html>

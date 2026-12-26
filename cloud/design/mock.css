@@ -1,0 +1,152 @@
+/* בודקת: mockups for B4. Her identity as it is in app/index.html (DESIGN.md): the navy band with math symbols, the red
+   check logo, Assistant/Rubik/Caveat, red correction ink, the grade in blue. Static, invented content from the test kit only. */
+:root{color-scheme:light;
+--bg:#ffffff;--ink:#18202e;--mute:#5b6576;--line:#e3e7ee;--card:#f5f7fa;--band:#16233b;--bandink:#f3f6fb;
+--red:#cf2328;--blue:#1f5fbf;--green:#11703d;--yel:#fff1a8;--orange:#b35c00;--paper:#fffefb;--grid:#d9e6f5;--pencil:#2a3550;
+--pink:#fbe9ea;--bluet:#e8f0fc;--greent:#e6f3ec;--yelt:#fff8d6;
+--hdr:56px;--bar:64px;--wrap:1760px}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:calc(var(--hdr) + var(--bar) + 8px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Assistant,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:Rubik,Assistant,sans-serif;line-height:1.15;margin:0}
+h1{font-size:30px}h2{font-size:22px}h3{font-size:19px}h4{font-size:17px}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.math{direction:ltr;unicode-bidi:isolate;font-family:Caveat,cursive;font-size:1.25em;line-height:1;white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+.small{font-size:15px;color:var(--mute)}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 32px}
+
+/* ---- the mockup's own switcher (not part of the design) */
+.picker{position:fixed;inset-block-end:12px;inset-inline-start:12px;z-index:99;display:flex;gap:4px;align-items:center;background:#333a;
+  backdrop-filter:none;color:#fff;border-radius:8px;padding:4px 6px;font:13px/1 system-ui,sans-serif}
+.picker a{color:#fff;text-decoration:none;padding:6px 9px;border-radius:5px}
+.picker a.on{background:#fff;color:#222}
+.picker b{padding:0 6px;font-weight:600}
+.variant{display:none}.variant.on{display:block}
+@media(max-width:700px){.picker{inset-block-end:auto;inset-block-start:6px;inset-inline-start:auto;inset-inline-end:6px;opacity:.85}}
+body.shot .picker{display:none}
+
+/* ---- header: one line on the Mac and the phone */
+header.app{position:sticky;top:0;z-index:30;background:var(--band);color:var(--bandink);height:var(--hdr);overflow:hidden}
+header.app::after{content:"∫  π  √x  Σ  x²  △  ∞  ½  ∠  f′(x)  ∫  π  √x  Σ  x²  △  ∞  ½  ∠  f′(x)";position:absolute;inset-inline-start:200px;top:50%;
+  transform:translateY(-50%) rotate(-3deg);font:700 28px Caveat,cursive;word-spacing:1.1em;white-space:nowrap;opacity:.08;pointer-events:none}
+header.app .wrap{position:relative;z-index:1;display:flex;align-items:center;gap:20px;height:100%}
+.logo{font:700 22px Rubik,sans-serif;display:flex;align-items:center;gap:9px;color:inherit;text-decoration:none;flex:none}
+.logo b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-size:16px;flex:none}
+header.app nav{display:flex;gap:4px}
+header.app nav a{color:inherit;text-decoration:none;padding:8px 14px;border-radius:8px;opacity:.82;font-size:16px}
+header.app nav a.on{background:#ffffff1f;opacity:1}
+header.app .tools{margin-inline-start:auto;display:flex;gap:8px}
+header.app .tools a{color:inherit;opacity:.75;font-size:15px;text-decoration:none;padding:6px 10px;border:1px solid #ffffff33;border-radius:999px}
+.menu-btn{display:none}
+.claude-line{display:flex;align-items:center;gap:8px;font-size:15px;color:#d8e1f0;white-space:nowrap}
+.claude-line .dot{width:9px;height:9px;border-radius:50%;background:#4cd18a;flex:none}
+.claude-line .dot.busy{background:#ffaa4d}
+
+/* ---- buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:12px;border:2px solid transparent;
+  background:var(--red);color:#fff;font-weight:700;font-size:18px;text-decoration:none;white-space:nowrap;flex:none}
+.btn.sec{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.blue{background:var(--blue)}
+.btn.mini{min-height:44px;padding:0 14px;font-size:16px}
+.lnk{background:none;border:0;padding:0;color:var(--blue);text-decoration:underline;font:inherit;cursor:pointer}
+.ico{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);font-weight:700;flex:none}
+
+/* ---- the action bar: under the header on the Mac, at the bottom on the phone (REQUIREMENTS §4.2) */
+.abar{position:sticky;top:var(--hdr);z-index:20;background:var(--bg);border-bottom:1px solid var(--line);min-height:var(--bar)}
+.abar .wrap{display:flex;align-items:center;gap:16px;min-height:var(--bar);padding-block:8px}
+.abar .where{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 10px;min-width:0;flex:1 1 auto}
+.abar .where .crumb{color:var(--mute);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abar .where h1{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abar .acts{display:flex;align-items:center;gap:12px;flex:none}
+.abar .state{font-size:15px;color:var(--mute)}
+.who h1{flex:none;overflow:visible!important;text-overflow:clip!important}
+.more-only{display:none}
+@media(max-width:1440px) and (min-width:701px){.abar .sec2{display:none}.more-only{display:inline-flex}}
+
+/* ---- boxes, lists */
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.pill{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 8px;border-radius:999px;background:var(--card);
+  border:1px solid var(--line);font-size:14px;font-weight:700;flex:none}
+.pill.red{background:var(--red);border-color:var(--red);color:#fff}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto 3.2em 1.6em;gap:12px;align-items:center;min-height:52px;padding:6px 16px;border-top:1px solid var(--line);
+  text-decoration:none;color:inherit;background:var(--bg)}
+.srow:first-child{border-top:0}
+.srow .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .nt{font-size:15px;color:var(--mute);white-space:nowrap}
+.srow .nt.fresh{color:var(--blue);font-weight:700}.srow .nt.has{color:var(--orange);font-weight:700}
+.srow .gr{font:700 18px Rubik,sans-serif;text-align:center}
+.srow .ck{color:var(--green);font-weight:800}
+.list{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.list-h{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+.list-h b{font-size:17px}
+.track{height:10px;border-radius:6px;background:var(--line);overflow:hidden}
+.track i{display:block;height:100%;background:var(--blue);border-radius:6px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.note{background:var(--yelt);border:1px solid #f0dd8a;border-radius:12px;padding:12px 16px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);
+  font-weight:600;font-size:16px;text-decoration:none;color:inherit;white-space:nowrap}
+.chip .small{font-weight:600}
+.chip.on{border-color:var(--blue);background:var(--bluet)}
+.chip.done{border-color:#bfe0cc;background:var(--greent)}
+.more{position:relative}
+.more summary{list-style:none;cursor:pointer}
+.more summary::-webkit-details-marker{display:none}
+
+/* ---- the student's page: invented handwriting on squared paper, Claude's red ink, the blue grade */
+.pg{position:relative;background:var(--paper);border-radius:6px;box-shadow:0 2px 14px #0002;overflow:hidden;aspect-ratio:1/1.32;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px);background-size:100% 5%;background-position:0 7%}
+.pg .no{position:absolute;top:10px;inset-inline-start:12px;background:#16233bcc;color:#fff;font-size:14px;padding:2px 10px;border-radius:20px}
+.pg .margin{position:absolute;inset-block:0;inset-inline-end:0;width:27%;border-inline-start:2px solid var(--red);padding:5% 3%;color:var(--red);
+  font-size:max(11px,1.05cqi);line-height:1.35;background:#fffefbcc}
+.pg{container-type:inline-size}
+.pg .margin p{margin-bottom:1.2em;font-weight:600}
+.pg .margin p small{display:block;font-weight:400}
+.pg .hw{position:absolute;inset-inline-start:6%;inset-inline-end:31%;top:7%;font:500 4.3cqi/1.2 Caveat,cursive;color:var(--pencil)}
+.pg .hw div{direction:ltr;text-align:end;height:6.6cqi;white-space:nowrap}
+.pg .hw .he{direction:rtl;text-align:start;font-family:Assistant,sans-serif;font-size:2.4cqi}
+.pg .x{text-decoration:line-through;text-decoration-color:#555}
+.pg .ok{color:var(--green);font-family:Assistant,sans-serif;font-weight:700;font-size:2.4cqi}
+.pg .box-red{outline:2px solid var(--red);outline-offset:3px;border-radius:4px}
+.pg .tag{color:var(--red);font-family:Assistant,sans-serif;font-weight:700;font-size:2.3cqi;border:2px solid var(--red);border-radius:999px;padding:0 .6em;margin-inline-end:.6em}
+.pg .circle{position:absolute;inset-inline-start:30%;bottom:9%;font:700 4.6cqi/1 Rubik,sans-serif;color:var(--blue);border:3px solid var(--blue);border-radius:50%;padding:.35em .55em}
+.pg .dim{position:absolute;inset:0;background:#ffffffb0}
+.pg .hl{position:absolute;inset-inline:0;border:3px solid var(--blue);border-radius:4px}
+
+/* ---- mark cards (no side stripe: tinted, with a leading sign; the detector's side-tab finding) */
+.mk{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.mk .amt{font:700 17px Rubik,sans-serif;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+.mk.minus{background:var(--pink);border-color:#f2c5c7}.mk.minus .amt{color:var(--red)}
+.mk.plus .amt{color:var(--green)}
+.mk.wait{background:var(--yelt);border-color:#f0dd8a}.mk.wait .amt{color:var(--orange)}
+.mk.on{outline:3px solid var(--blue);outline-offset:1px}
+.mk .why{grid-column:1/-1;font-size:16px}
+.mk .where{font-size:15px;color:var(--mute)}
+
+/* ---- the phone */
+@media(max-width:700px){
+  :root{--hdr:52px;--bar:0px}
+  .wrap{padding:0 16px}
+  header.app nav,header.app .tools{display:none}
+  header.app::after{inset-inline-start:120px;font-size:24px}
+  .menu-btn{display:inline-flex;margin-inline-start:auto;align-items:center;gap:6px;color:inherit;background:transparent;border:1px solid #ffffff40;border-radius:10px;
+    min-height:40px;padding:0 12px;font-size:16px}
+  .claude-line{font-size:14px}
+  .abar{position:static;border-bottom:0}
+  .abar .wrap{flex-wrap:wrap;padding-block:12px 4px}
+  .abar .where{flex-direction:column;align-items:start;gap:2px;width:100%}
+  .abar .where h1{font-size:24px;white-space:normal}
+  .abar .acts{display:none}
+  .dock{position:fixed;inset-inline:0;inset-block-end:0;z-index:40;background:var(--bg);border-top:1px solid var(--line);
+    padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;box-shadow:0 -2px 12px #0001}
+  .dock .btn{flex:1 1 auto;white-space:normal;line-height:1.15;padding:6px 14px}
+  .dock .ico{flex:none}
+  body{padding-bottom:84px}
+}
+@media(min-width:701px){.dock{display:none}}

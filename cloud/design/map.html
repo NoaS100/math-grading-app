@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מפת המסכים של בודקת (B3)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600;700&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="mock.css">
+<style>
+main{padding-block:24px 60px}
+.flow{display:flex;flex-wrap:wrap;gap:12px 0;align-items:stretch;margin-top:18px}
+.scr{width:230px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);display:grid;gap:6px;align-content:start}
+.scr h3{font-size:18px}
+.scr code{direction:ltr;unicode-bidi:isolate;font-size:13px;color:var(--mute)}
+.scr .pa{display:inline-block;background:var(--red);color:#fff;border-radius:8px;padding:3px 10px;font-weight:700;font-size:14px;justify-self:start}
+.scr .pa.blue{background:var(--blue)}
+.scr .pa.none{background:var(--card);color:var(--mute);border:1px solid var(--line)}
+.scr small{font-size:14px;color:var(--mute)}
+.scr.core{border:2px solid var(--ink)}
+.arr{display:grid;place-items:center;width:44px;color:var(--mute);font:700 22px Rubik}
+.arr.back{font-size:15px}
+.lane{margin-top:30px}
+.lane h2{font-size:20px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:230px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:15px;color:var(--mute);margin-top:8px}
+.notes{margin-top:30px;display:grid;gap:8px;max-width:110ch}
+@media(max-width:700px){.flow{flex-direction:column}.scr,.two{width:100%}.arr{width:100%;height:30px;transform:rotate(-90deg)}body{padding-bottom:0}}
+</style>
+</head>
+<body>
+<header class="app"><div class="wrap"><a class="logo" href="#"><b>✓</b>בודקת</a>
+  <nav aria-label="תפריט"><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים שלי</a><a href="#">הכללים שלי</a></nav>
+  <button class="menu-btn" aria-label="תפריט">☰ תפריט</button></div></header>
+<main class="wrap">
+<section class="variant on" id="map" data-name="מפה">
+  <h1>מפת המסכים</h1>
+  <p class="small">לכל מסך: השם שלו באפליקציה, הכתובת, והפעולה הראשית (הכפתור האדום). מסגרת שחורה: שלושת המסכים שבשרטוטים.</p>
+  <div class="legend"><span><span class="pill red">&nbsp;</span> פעולה ראשית</span><span><span class="pill" style="background:var(--blue);border-color:var(--blue)">&nbsp;</span> סיום</span><span>← המעבר הרגיל</span></div>
+
+  <div class="lane"><h2>הזרימה של מבחן</h2>
+  <div class="flow">
+    <div class="scr"><h3>המבחנים שלי</h3><code>#exams</code><span class="pa">+ מבחן חדש</span><small>ליד כל מבחן: משפט אחד על המצב שלו, ו„להמשיך”</small></div>
+    <div class="arr">←</div>
+    <div class="scr"><h3>מבחן חדש</h3><code>#new</code><span class="pa">Claude, תקרא את המחוון</span><small>מחוון ב־Word, ואם יש גם השאלון</small></div>
+    <div class="arr">←</div>
+    <div class="scr core"><h3>כך Claude הבין את המחוון</h3><code>#setup-…</code><span class="pa">הכל נכון, אפשר להתחיל</span><small>עד 4 שאלות של Claude אלייך</small></div>
+    <div class="arr">←</div>
+    <div class="scr core"><h3>עמוד המבחן</h3><code>#exam-…</code><span class="pa">„השלב הבא” (9 מצבים)</span><small>העלאה ← 2 ראשונים ← לעבור עליהם ← כל השאר (עכשיו או עד מחר, בחצי מחיר)</small></div>
+    <div class="arr">←</div>
+    <div class="two" style="width:auto;display:grid;grid-template-columns:230px;gap:12px">
+      <div class="scr core"><h3>לפי שאלה (ברירת המחדל)</h3><code>#paper-…-…-q2</code><span class="pa">✓ סיימתי את שאלה 2, לבא ←</span><small>רק הדפים של השאלה; תלמיד אחרי תלמיד</small></div>
+      <div class="scr core"><h3>בדיקת מבחן של תלמיד</h3><code>#paper-…-…</code><span class="pa">✓ אישור המבחן</span><small>כל המבחן של תלמיד אחד; הבא בתור אחריו</small></div>
+    </div>
+    <div class="arr">←</div>
+    <div class="scr"><h3>טבלת ציונים</h3><code>#table-…</code><span class="pa blue">העתקת עמודת הציונים</span><small>ו־ZIP של המבחנים המתוקנים</small></div>
+  </div></div>
+
+  <div class="lane"><h2>מסביב (בתפריט, ובטלפון מאחורי „☰ תפריט”)</h2>
+  <div class="flow">
+    <div class="scr"><h3>התלמידים שלי</h3><code>#students</code><span class="pa none">אין פעולה ראשית</span><small>רמות, כיתות אם, הערות</small></div>
+    <div class="arr">←</div>
+    <div class="scr"><h3>תלמיד</h3><code>#student-…</code><span class="pa none">אין פעולה ראשית</span><small>המבחנים שלו, ← בדיקת מבחן של תלמיד</small></div>
+    <div class="arr"></div>
+    <div class="scr"><h3>הכללים שלי</h3><code>#rules</code><span class="pa">הוספה</span><small>הרשימה ראשונה; „Claude למד” מתחתיה</small></div>
+    <div class="arr"></div>
+    <div class="scr"><h3>כמה עבד Claude</h3><code>#usage</code><span class="pa none">אין פעולה ראשית</span></div>
+    <div class="arr"></div>
+    <div class="scr"><h3>דיווח על תקלה</h3><code>בכל מסך</code><span class="pa">שליחה</span><small>עם תמונה של המסך ואיפה היא הייתה</small></div>
+  </div></div>
+
+  <div class="notes">
+    <h2>כללי המיקום (B4)</h2>
+    <p><b>1. פעולה ראשית אחת, תמיד באותו מקום.</b> במחשב: בקצה השמאלי של הפס שמתחת לכותרת. בטלפון: בפס התחתון, בהישג האגודל. אדום מלא, וכל השאר מסגרת.</p>
+    <p><b>2. „איפה אני” מימין באותו פס:</b> מבחן › שאלה › תלמיד, ו„נשארו N שמחכים לך”.</p>
+    <p><b>3. מה Claude עושה, בשורה אחת בכותרת</b> (למשל „Claude בודק את יונתן אבוטבול”), בכל מסך. בטלפון: בשורה מתחת לכותרת כשהוא עובד.</p>
+    <p><b>4. בלי לגלול ב־1920×913:</b> בבדיקה, הדף כולו, ההסבר והכפתור. בעמוד המבחן, „השלב הבא” ו„מחכים לך”.</p>
+    <p><b>5. מחיקה ופעולות נדירות ב„עוד ▾”</b>, רחוק מהכפתור הראשי, עם אישור.</p>
+    <p><b>6. לפי שאלה הוא ברירת המחדל</b> (REQUIREMENTS §3.4); לפי תלמיד זמין תמיד, מאותו עמוד מבחן. (מחכה להחלטה B2 איזה מצב לפי שאלה נשאר.)</p>
+  </div>
+</section>
+</main>
+<script src="mock.js"></script>
+</body>
+</html>
