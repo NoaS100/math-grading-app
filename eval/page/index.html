@@ -68,7 +68,7 @@ dialog::backdrop{background:#0009}
 
 <section>
   <h2>1. המבחן</h2>
-  <p class="hint">הסריקה נשארת רק בדפדפן ולא נשמרת. נשמר רק התיוג: שם המבחן, השאלות והסימונים. כדאי לתת שם בלי שם התלמיד, למשל „מתכונת 571, מבחן 3”.</p>
+  <p class="hint">הסריקה נשמרת רק בדפדפן הזה, כדי שלא תצטרכי להעלות אותה שוב אחרי רענון. היא לא נשלחת לשמירה אצל Claude. בשמירה אצל Claude נשמר רק התיוג: שם המבחן, השאלות והסימונים. כדאי לתת שם בלי שם התלמיד, למשל „מתכונת 571, מבחן 3”.</p>
   <div class="two">
     <div>
       <label for="cname">שם המבחן לבדיקה</label>
@@ -138,11 +138,32 @@ const RULES = `29. שאלה שכל הפתרון שלה מחוק נחשבת שא�
 
 const S = { pages: [], labels: [], busy: false, stop: false, sample: null, db: null, max: 20 };
 
+/* ---------- the scan stays in this browser only (IndexedDB), so a refresh or an update of the page keeps it ---------- */
+const idb = () => new Promise((ok, no) => { try { const r = indexedDB.open('bodeket-eval', 1); r.onupgradeneeded = () => r.result.createObjectStore('scans'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } });
+async function keepScan(key) {
+  try { const d = await idb(); const tx = d.transaction('scans', 'readwrite'); tx.objectStore('scans').put({ at: Date.now(), pages: S.pages.map(p => ({ stored: p.stored, send: p.send, size: p.size })) }, key); await new Promise(r => { tx.oncomplete = r; tx.onerror = r; }); }
+  catch (e) { console.warn('scan not kept', e); }
+}
+async function scanOf(key) {
+  try { const d = await idb(); return await new Promise(ok => { const r = d.transaction('scans').objectStore('scans').get(key); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); }
+  catch { return null; }
+}
+async function restoreScan(key) {
+  const sc = await scanOf(key); if (!sc?.pages?.length) return false;
+  S.pages = sc.pages.map(p => ({ ...p, url: URL.createObjectURL(p.stored) }));
+  while (S.labels.length < S.pages.length) S.labels.push({ questions: '', draft: false });
+  S.labels.length = S.pages.length;
+  $('prep').textContent = `${S.pages.length} דפים (הסריקה מהפעם הקודמת, שמורה רק בדפדפן הזה)`;
+  drawPages(); ready(); return true;
+}
+const rememberCase = n => { try { localStorage.setItem('evalLast', n || ''); } catch {} };
+const lastCase = () => { try { return localStorage.getItem('evalLast') || ''; } catch { return ''; } };
+
 /* ---------- the pictures, made as בודקת makes them ---------- */
 async function keep(c) {
   const stored = await G.jpeg(c, 4.2e6, 0.72), img = new Image(); img.src = URL.createObjectURL(stored); await img.decode();
   const d = document.createElement('canvas'); d.width = img.naturalWidth; d.height = img.naturalHeight; d.getContext('2d').drawImage(img, 0, 0);
-  S.pages.push({ url: img.src, send: await G.claudeJpeg(d), size: G.fitClaude(d.width, d.height) });
+  S.pages.push({ url: img.src, stored, send: await G.claudeJpeg(d), size: G.fitClaude(d.width, d.height) });
   $('prep').textContent = `${S.pages.length} דפים מוכנים`;
 }
 $('file').addEventListener('change', async e => {
@@ -158,6 +179,7 @@ $('file').addEventListener('change', async e => {
   while (S.labels.length < S.pages.length) S.labels.push({ questions: '', draft: false });
   S.labels.length = S.pages.length;
   drawPages(); ready();
+  await keepScan('last'); if ($('cname').value.trim()) await keepScan('case:' + $('cname').value.trim());
 });
 function drawPages() {
   $('pages').innerHTML = S.pages.map((p, i) => `<div class="pg"><img src="${p.url}" alt="דף ${i + 1}" data-i="${i}"><b>דף ${i + 1}</b>
@@ -191,7 +213,7 @@ function problems() {
   if (!S.pages.length) out.push(S.labels.length ? 'התיוג נטען. עכשיו צריך לבחור שוב את קובץ הסריקה למעלה, ב„הסריקה”: היא לא נשמרת בין כניסות' : 'צריך לבחור את קובץ הסריקה למעלה, ב„הסריקה”');
   if (!L.questions.length) out.push('לא מצאתי מספרי שאלות: כתבי ליד כל דף אילו שאלות יש בו, או את השאלות בתיבה „השאלות במבחן” למעלה');
   const unl = L.pages.filter(p => !p.draft && !p.questions.length).map(p => p.page);
-  if (unl.length) out.push(`בדפים ${unl.join(', ')} לא סומנה שאלה (אם אין בהם כלום, סמני טיוטה)`);
+  if (unl.length) out.push(`שימי לב: בדפים ${unl.join(', ')} לא סומנה שאלה, אז הם נבדקים כדפים בלי שאלה`);
   if (S.pages.length > S.max) out.push(`יש ${S.pages.length} דפים, ו־Claude מקבל עד ${S.max} תמונות בקריאה אחת: הבדיקה תחלק אותם כמו בבודקת`);
   return out;
 }
@@ -200,11 +222,12 @@ function versions() {
   return $('withrules').checked ? [...on, ...on.map(p => ({ ...p, rules: true }))] : on;
 }
 function ready() {
-  const pr = problems().filter(x => !/תחלק/.test(x)), n = versions().length * (+$('runs').value || 1) * Math.ceil(Math.max(1, S.pages.length) / S.max);
+  const all = problems(), pr = all.filter(x => !/תחלק|שימי לב/.test(x)), warn = all.filter(x => /שימי לב/.test(x)), n = versions().length * (+$('runs').value || 1) * Math.ceil(Math.max(1, S.pages.length) / S.max);
   $('run').disabled = S.busy || !S.sample || pr.length > 0 || !versions().length;
-  $('cost').textContent = pr.length ? pr.join(' · ') : `${n} קריאות ל־Claude, בערך ${Math.max(1, Math.round(n * 0.6))}–${n} דקות`;
+  $('cost').textContent = pr.length ? pr.join(' · ') : [`${n} קריאות ל־Claude, בערך ${Math.max(1, Math.round(n * 0.6))}–${n} דקות`, ...warn].join(' · ');
 }
 ['qs', 'order', 'cname', 'runs', 'withrules', 'rules'].forEach(id => $(id).addEventListener('input', ready));
+$('cname').addEventListener('change', () => { rememberCase($('cname').value.trim()); if (S.pages.length && $('cname').value.trim()) keepScan('case:' + $('cname').value.trim()); });
 $('vers').innerHTML = window.PROMPTS.map((p, i) => `<label><input type="checkbox" id="v-${esc(p.id)}" ${i < 3 ? 'checked' : ''}> <span><b class="ltr">${esc(p.id)}</b> · ${esc(p.label)}</span></label>`).join('');
 $('vers').addEventListener('change', ready);
 $('rules').value = RULES;
@@ -302,18 +325,18 @@ async function loadCases() {
   try { const s = await S.db.collection('cases').get(); S.cases = s.docs.map(d => d.data()); $('saved').innerHTML = '<option value="">בחירה…</option>' + S.cases.map((c, i) => `<option value="${i}">${esc(c.name)} (${c.pages.length} דפים)</option>`).join(''); }
   catch (e) { console.error(e); }
 }
-$('load').addEventListener('click', () => { const i = $('saved').value; if (i !== '') setLabels(S.cases[+i]); });
+$('load').addEventListener('click', async () => { const i = $('saved').value; if (i === '') return; const c = S.cases[+i]; setLabels(c); rememberCase(c.name); if (!(await restoreScan('case:' + c.name))) ready(); });
 $('savecase').addEventListener('click', async () => {
   const L = labels(); if (!L.name) { $('savemsg').textContent = 'צריך לתת שם למבחן.'; return; }
   const id = Array.from(new TextEncoder().encode(L.name)).map(b => b.toString(36)).join('').slice(0, 120);
-  try { await S.db.collection('cases').doc(id).set(L); $('savemsg').textContent = '✓ נשמר'; loadCases(); }
+  try { await S.db.collection('cases').doc(id).set(L); $('savemsg').textContent = '✓ נשמר'; rememberCase(L.name); if (S.pages.length) keepScan('case:' + L.name); loadCases(); }
   catch (e) { console.error(e); $('savemsg').textContent = 'לא נשמר: ' + (e?.code || ''); }
 });
 
 /* ---------- start ---------- */
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ ...labels(), labelsRaw: S.labels }));
-const boot = d => { if (d?.labelsRaw) { setLabels(d); S.labels = d.labelsRaw; } ready(); };
+const boot = d => { if (d?.labelsRaw) { setLabels(d); S.labels = d.labelsRaw; S.booted = true; } ready(); };
 hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
 (async () => {
   const use = async n => { try { return await window.claude?.use(n); } catch { return null; } };
@@ -321,7 +344,11 @@ hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
   if (!S.sample) $('nocap').hidden = false;
   else { const lim = await S.sample.limits?.().catch(() => null); S.max = Math.max(2, lim?.images?.maxCount || 20); }
   ready();
-  if (S.db) { loadCases(); loadHistory(); } else $('history').textContent = 'אין חיבור לשמירה.';
+  if (S.db) { await loadCases(); loadHistory(); } else $('history').textContent = 'אין חיבור לשמירה.';
+  // back to where she was: the last label she worked on, and its scan if this browser kept it
+  const last = lastCase(), c = (S.cases || []).find(x => x.name === last);
+  if (!S.booted && c) { setLabels(c); $('saved').value = String(S.cases.indexOf(c)); }
+  if (!S.pages.length) await restoreScan(c ? 'case:' + c.name : 'last') || await restoreScan('last');
 })();
 }
 </script>
