@@ -8,7 +8,7 @@
 // @anthropic-ai/sdk package and a key, neither of which is in this skeleton). The real one is never created
 // unless BODEKET_CLAUDE=anthropic.
 
-export const TIER = { grade: 'complex', map: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
+export const TIER = { grade: 'complex', map: 'complex', cross: 'complex', fix: 'complex', compare: 'complex', reread: 'complex', feedback: 'complex',
   understand: 'complex', skill: 'complex', scorebox: 'default', transcribe: 'complex', why: 'default',
   path: 'default', rules: 'default', summary: 'default', student: 'default',                                  // = app/core.js
   filter: 'default', refix: 'complex',   // cloud only: rolling rubric corrections (filter: text only; refix: with the pages)
@@ -196,6 +196,7 @@ export class FakeClaude {
     }
     /* what the full app (app/) also asks: a rubric fix on a graded paper, the class comparison, the second look, summaries */
     /* added on main in December: the score box on page 1, a reason for a deduction, a rubric from a PDF, the skill update */
+    if (/find only the work the STUDENT CROSSED OUT/.test(prompt)) return { pages: [] };
     if (/labeled "ציון"/.test(prompt)) return { scorebox: null };
     if (/Reply with only JSON: \{"why"/.test(prompt)) return { why: 'טעות חישוב (נימוק לדוגמה).' };
     if (/pages, in order, of a teacher's rubric/.test(prompt)) return { text: 'מחוון לדוגמה\nשאלה 1 – אלגברה\nסעיף א (50%)\nסעיף ב (50%)' };

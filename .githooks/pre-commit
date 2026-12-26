@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs before every commit. Turn on once per clone: git config core.hooksPath .githooks
+cd "$(git rev-parse --show-toplevel)" || exit 1
+for t in decisions grade marks_rule rules_for score_change skill_copy reports all_pages; do
+  node "app/test/${t}_test.js" >/dev/null 2>&1 || { echo "pre-commit: app/test/${t}_test.js failed"; exit 1; }
+done
+# The page-sorting check: the sorting code must be the code the last check ran on, and that check must have passed.
+node eval/messy_check.js gate || exit 1

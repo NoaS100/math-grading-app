@@ -55,3 +55,14 @@ does not touch the DOM or a canvas, add it to `KEEP`; otherwise the server needs
 ## Writing for the teacher
 Hebrew, short sentences, feminine second person, the button names exactly as in the app and the teacher's guide. No technical
 words on screen. Never show a student's name to Claude; prompts say "תלמיד/ה".
+
+## Rules that come from `main` (for `app/` and `eval/`)
+`main` has its own `CLAUDE.md`; these parts of it hold here too, because `app/` and `eval/` come from `main` unchanged:
+- **Page sorting** (`G.mapPrompt`, `G.mapSplit`, `G.mapCarry`, `G.mapPages` in `app/engine.js`, `mapPaper` in `app/run.js`)
+  is changed only on `main`, and only after its fixed check passes (`eval/messy_check.js`, see `eval/README.md`).
+  `.githooks/pre-commit` runs `app/` tests and `node eval/messy_check.js gate`; never skip it with `--no-verify`.
+- **Every page of a question is graded** (`G.gradeGroups`, `G.gradeMore`, `G.mergeGrade`, `G.pickPages`): never cut pages
+  to the first images. The cloud's server grading (task C1) must keep this.
+- **Crossed-out work is decided before grading**, by two readings that must agree (`G.crossPrompt`, `G.agreeAreas`).
+- `eval/messy/` is an invented paper, safe to commit. `private/eval/real/` holds real scans: never commit, never copy names.
+- `main`'s "push to `main`" is for that branch; here it is `cloud`. Never merge `cloud` into `main`.

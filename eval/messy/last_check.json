@@ -1,0 +1,104 @@
+{
+ "hash": "74d1784802a88686",
+ "at": "2026-12-26T17:48:38.981Z",
+ "pass": true,
+ "perCall": 4,
+ "results": [
+  {
+   "version": "337500a",
+   "case": "messy",
+   "real": false,
+   "pages": 12,
+   "right": 11,
+   "acc": 0.9166666666666666,
+   "wrongSkip": 0,
+   "missedDraft": 0,
+   "orderRight": 3,
+   "questions": 4,
+   "wrong": [
+    {
+     "page": 5,
+     "want": [
+      4
+     ],
+     "got": [
+      5
+     ],
+     "note": "סעיף ג בלבד, המשך של שאלה 5 (טריגונומטריה) מעמוד קודם"
+    }
+   ]
+  },
+  {
+   "version": "337500a",
+   "case": "מק",
+   "real": true,
+   "pages": 16,
+   "right": 10,
+   "acc": 0.625,
+   "wrongSkip": 0,
+   "missedDraft": 0,
+   "orderRight": 1,
+   "questions": 3,
+   "wrong": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "version": "app",
+   "case": "messy",
+   "real": false,
+   "pages": 12,
+   "right": 12,
+   "acc": 1,
+   "wrongSkip": 0,
+   "missedDraft": 0,
+   "orderRight": 4,
+   "questions": 4,
+   "wrong": []
+  },
+  {
+   "version": "app",
+   "case": "בא",
+   "real": true,
+   "pages": 18,
+   "right": 18,
+   "acc": 1,
+   "wrongSkip": 0,
+   "missedDraft": 0,
+   "orderRight": 2,
+   "questions": 3,
+   "wrong": []
+  },
+  {
+   "version": "app",
+   "case": "יג",
+   "real": true,
+   "pages": 17,
+   "right": 17,
+   "acc": 1,
+   "wrongSkip": 0,
+   "missedDraft": 0,
+   "orderRight": 4,
+   "questions": 4,
+   "wrong": []
+  },
+  {
+   "version": "app",
+   "case": "מק",
+   "real": true,
+   "pages": 16,
+   "right": 16,
+   "acc": 1,
+   "wrongSkip": 0,
+   "missedDraft": 0,
+   "orderRight": 3,
+   "questions": 3,
+   "wrong": []
+  }
+ ]
+}

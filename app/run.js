@@ -38,19 +38,20 @@ const tick = () => R.onChange?.();
 async function activeRules() { return (await list(path('rules')).catch(soft([]))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text); }
 
 async function mapPaper(stu, pages, ex) {
-  const n = maxImages(), out = { pages: [], questions: [], notes: '' };
-  for (let s = 0; s < pages.length; s += n) {
-    const nums = pages.slice(s, s + n).map((_, i) => s + i + 1);
+  const n = maxImages(), out = { pages: [], questions: [], notes: '', marking: '' };
+  // even batches (no page alone), and each call is told how the pages before it were sorted and how this student marks
+  for (const nums of G.mapSplit(pages.length, n)) {
     const imgs = await Promise.all(nums.map(p => G.claudeJpeg(pages[p - 1])));
     const part = pages.length > n ? `\nNOTE: this paper has ${pages.length} pages and you see only pages ${nums[0]} to ${nums.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
     const sizes = nums.map(p => G.fitClaude(pages[p - 1].width, pages[p - 1].height));
-    const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [], sizes }) + part, imgs, R.ctl.signal, undefined, { job: 'map', eid: ex.id });
+    const m = G.mapPages(await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [], sizes }) + part + G.mapCarry(out), imgs, R.ctl.signal, undefined, { job: 'map', eid: ex.id }), nums);
     out.pages.push(...(m.pages || []));
     for (const q of m.questions || []) {
       const have = out.questions.find(x => x.q === q.q);
       if (have) have.pages.push(...q.pages.filter(p => !have.pages.includes(p))); else out.questions.push({ q: q.q, pages: [...q.pages] });
     }
     if (m.notes) out.notes += (out.notes ? ' ' : '') + m.notes;
+    if (m.marking) out.marking = m.marking;
     if (nums[0] === 1 && 'scorebox' in m) out.scoreBox = G.scoreBoxUnits(m.scorebox, sizes[0], (m.pages || []).find(p => +p.page === 1)?.rotate);
   }
   if (pages.length > n) out.notes = out.notes.split(/(?<=[.!?])\s+/).filter(x => !/לא נמצא|לא נמצאו|אין תשוב|לא ענ|חסר/.test(x)).join(' ');
@@ -89,6 +90,25 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     }
     await patch(sp, { map, remap: [] });
   }
+  // what the student crossed out: found before grading, in two separate readings; only what both find is not graded
+  // (her wish, 26.12). Pages she set herself keep her areas. Done once a paper ("בדיקה מחדש מההתחלה" does it again).
+  if (!Array.isArray(stu.crossed)) {
+    const todo = (map.pages || []).filter(p => !p.draft && (p.questions || []).length && pages[p.page - 1] && !fixed.includes(p.page)).map(p => +p.page).sort((a, b) => a - b);
+    const found = [];
+    for (const ix of todo.length ? G.mapSplit(todo.length, maxImages()) : []) {
+      const nums = ix.map(i => todo[i - 1]);
+      R.now = `${stu.name}: בודק מה מחוק בדפים ${nums.join(', ')}`; tick();
+      const imgs = await Promise.all(nums.map(p => G.claudeJpeg(pages[p - 1])));
+      const sizes = nums.map(p => G.fitClaude(pages[p - 1].width, pages[p - 1].height));
+      const pr = G.crossPrompt({ pages: nums, sizes }), reads = [];
+      for (let r = 0; r < 2; r++) reads.push(G.crossAreas(await ask(pr, imgs, R.ctl.signal, undefined, { job: 'cross', eid: ex.id }), nums, sizes));
+      found.push(...G.agreeAreas(reads[0], reads[1]));
+    }
+    skip = [...skip.filter(a => !a.cross), ...found.map(a => ({ id: newId(), page: a.page, box: a.box, why: G.clean(a.why || 'מחוק'), by: 'claude', cross: true }))];
+    stu.crossed = todo;
+    await patch(sp, { skip, crossed: todo });
+  }
+  const decided = (stu.crossed || []).filter(p => !fixed.includes(p));
   const wholeOff = n => skip.some(a => a.page === n && !Array.isArray(a.box) && a.kind !== 'only') && !skip.some(a => a.page === n && a.kind === 'only');
   const results = { ...(stu.results || {}) }, skipped = [], dropped = [...(stu.dropped || [])];
   const gp = G.grade(stu.results || {}, stu, ex);
@@ -100,22 +120,35 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length})`; R.frac = k / qs.length; tick();
     const pgs = q.pages.filter(p => pages[p - 1] && !wholeOff(p));
     if (!pgs.length) continue;
-    const bands = pgs.length * 2 <= maxImages() ? 2 : 1;
-    const vs = [];
-    for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
-    const used = vs.slice(0, maxImages());
+    // every page of the question is graded: more pages than one call takes go in more calls (her report, 26.12)
     const statement = (ex.understanding?.questions || []).find(x => x.q === q.q)?.statement;
-    const res = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', areas: G.areasFor(skip, used), fixed: fixed.filter(p => pgs.includes(p)).length ? fixed.filter(p => pgs.includes(p)) : null, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement }), used.map(v => v.blob), R.ctl.signal,
-      n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length}) · ${secs(n)}`; R.onNow?.(); }, { job: 'grade', eid: ex.id });
-    if (res && res.dropped === true) {      // all its work crossed out or not for submission: not graded, not counted (her report)
-      dropped.push({ q: q.q, why: G.clean(res.why || 'כל העבודה על השאלה מחוקה'), by: 'claude', at: Date.now() });
+    const groups = G.gradeGroups(pgs, maxImages());
+    let res = null, done = [], allDropped = true, dropWhy = '';
+    for (const [gi, g] of groups.entries()) {
+      const used = [];
+      for (const p of g.pages) for (const v of await G.views(pages[p - 1], g.bands)) used.push({ ...v, page: p, whole: g.bands === 1 });
+      const more = groups.length > 1 ? { all: pgs, seen: g.pages, of: groups.length, done, before: res } : null;
+      const gFixed = fixed.filter(p => g.pages.includes(p));
+      const gDecided = decided.filter(p => g.pages.includes(p));
+      const r = await ask(G.prompt({ q: q.q, points: gp.points(q.q), rules: G.rulesFor(A.rules, topicOf(ex, q.q)), rubric: rub, views: used, studentLabel: 'תלמיד/ה', sessionRules: rules, herWay: herWayOf?.(q.q) || '', areas: G.areasFor(skip, used), fixed: gFixed.length ? gFixed : null, examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, more, decided: gDecided.length ? gDecided : null }), used.map(v => v.blob), R.ctl.signal,
+        n => { R.now = `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length})${groups.length > 1 ? ` · דפים ${g.pages.join(', ')}` : ''} · ${secs(n)}`; R.onNow?.(); }, { job: 'grade', eid: ex.id });
+      if (r && r.dropped === true) { if (!res) dropWhy = dropWhy || r.why || ''; done = [...done, ...g.pages]; continue; }   // crossed out here; the other pages may hold the work
+      if (!Array.isArray(r?.parts)) throw { code: 'invalid_json' };
+      allDropped = false;
+      G.toPage(r, used, g.pages); G.snapAll(r, n => pages[n - 1]);
+      res = G.mergeGrade(res, r);
+      done = [...done, ...g.pages];
+    }
+    if (allDropped) {      // all its work crossed out or not for submission: not graded, not counted (her report)
+      dropped.push({ q: q.q, why: G.clean(dropWhy || 'כל העבודה על השאלה מחוקה'), by: 'claude', at: Date.now() });
       await patch(sp, { dropped });
       continue;
     }
-    if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
-    G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
     // what Claude did not grade as crossed out: she sees it as an area and can change it (not on pages she set herself)
-    const found = (res.skipped || []).filter(a => Array.isArray(a.box) && a.page && !fixed.includes(a.page));
+    // an area with marks in it was graded after all: it is not shown as "not graded" over those marks (her report, 26.12)
+    const inside = (a, m) => m.page === a.page && Array.isArray(m.box) && (() => { const cx = (m.box[0] + m.box[2]) / 2, cy = (m.box[1] + m.box[3]) / 2;
+      return cx >= Math.min(a.box[0], a.box[2]) && cx <= Math.max(a.box[0], a.box[2]) && cy >= Math.min(a.box[1], a.box[3]) && cy <= Math.max(a.box[1], a.box[3]); })();
+    const found = (res.skipped || []).filter(a => Array.isArray(a.box) && a.page && !fixed.includes(a.page) && !decided.includes(a.page) && !(res.marks || []).some(m => inside(a, m)));
     delete res.skipped;
     skip = [...skip.filter(a => !(a.by === 'claude' && +a.q === +q.q && Array.isArray(a.box) && !fixed.includes(a.page))),
       ...found.map(a => ({ id: newId(), page: a.page, box: a.box, why: G.clean(a.why || 'מחוק'), by: 'claude', q: q.q }))];
@@ -337,9 +370,9 @@ const teacherWords = sts => sts.flatMap(s => (s.feedback || []).map(f => f.comme
 async function viewsFor(stu, pages, q, res) {
   const qmap = (stu.map?.questions || []).find(x => x.q === q);
   const pgs = (qmap?.pages || [...new Set((res?.parts || []).map(p => p.page))]).filter(p => pages[p - 1]);
-  const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
-  for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
-  return { pgs, used: vs.slice(0, maxImages()) };
+  const pick = G.pickPages(pgs, maxImages(), res), vs = [];
+  for (const p of pick.pages) for (const v of await G.views(pages[p - 1], pick.bands)) vs.push({ ...v, page: p, whole: pick.bands === 1 });
+  return { pgs, used: vs, sent: pick.pages, hidden: pick.hidden };
 }
 function classNotes(sts, q, except) {
   const lines = [];
@@ -420,17 +453,18 @@ async function runCheck(eid, mode, who, auto) {
           const res = s.results[q]; if (!res?.parts) continue;
           R.now = `קורא שוב: ${s.name}, שאלה ${q} (${k + 1} מתוך ${targets.length})`; tick();
           pages = pages || await Promise.all(s.pages.map(pageCanvas));
-          const { pgs, used } = await viewsFor(s, pages, q, res); if (!used.length) { prog.done.push(key); continue; }
-          const previous = G.toPixels(res, used);
+          const { pgs, used, sent, hidden } = await viewsFor(s, pages, q, res); if (!used.length) { prog.done.push(key); continue; }
+          const previous = G.toPixels(G.onlySent(res, sent), used);
+          const idx = (res.marks || []).map((m, i) => [m, i]).filter(([m]) => sent.includes(m.page)).map(([, i]) => i);   // previous.marks[j] = res.marks[idx[j]]
           const out = await ask(G.rereadPrompt({ q, points: G.grade(s.results, s, ex).points(q), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
-            sessionRules: rules, examNotes: notes, statement: statementOf(q), previous, classNotes: classNotes(sts, q, s.id) }), used.map(v => v.blob), R.ctl.signal,
+            sessionRules: rules, examNotes: notes, statement: statementOf(q), previous, classNotes: classNotes(sts, q, s.id), more: hidden.length ? { hidden } : null }), used.map(v => v.blob), R.ctl.signal,
             n => { R.now = `קורא שוב: ${s.name}, שאלה ${q} (${k + 1} מתוך ${targets.length}) · ${secs(n)}`; R.onNow?.(); }, { job: 'reread', eid });
           const items = [];
           for (const f of out?.findings || []) {
             if (!f?.what) continue;
             const c = f.change && typeof f.change === 'object' ? { ...f.change } : null;
-            if (c && (c.type === 'amount' || c.type === 'remove')) { const m = res.marks?.[+c.mark]; if (!m) continue; c.fp = markFp(m); c.from = m.kind === 'deduct' ? m.amount : null; c.page = m.page; }
-            if (c && c.type === 'add') { const fake = { marks: [{ img: c.img, box: c.box }] }; if (c.img != null) { G.toPage(fake, used, pgs); c.page = fake.marks[0].page; c.box = fake.marks[0].box; } delete c.img; }
+            if (c && (c.type === 'amount' || c.type === 'remove')) { const m = res.marks?.[idx[+c.mark]]; if (!m) continue; c.mark = idx[+c.mark]; c.fp = markFp(m); c.from = m.kind === 'deduct' ? m.amount : null; c.page = m.page; }
+            if (c && c.type === 'add') { const fake = { marks: [{ img: c.img, box: c.box }] }; if (c.img != null) { G.toPage(fake, used, sent); c.page = fake.marks[0].page; c.box = fake.marks[0].box; } delete c.img; }
             if (c && (c.type === 'score' || c.type === 'add')) { const st = res.parts?.find(p => p.part === f.part)?.steps?.[c.step ?? 0]; if (!st) continue; c.from = st.score; }
             items.push({ q, part: f.part || '', kind: f.kind || '', what: f.what, why: f.why || '', sure: f.sure || '', change: c });
           }

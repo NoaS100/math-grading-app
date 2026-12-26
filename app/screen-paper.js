@@ -825,9 +825,8 @@ async function vPaper(eid, sid, mode) {
     const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
     const pgs = (qmap?.pages || [...new Set(res.parts.map(p => p.page))]).filter(p => pages[p - 1]);
     if (!pgs.length) throw { code: 'no_pages' };
-    const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
-    for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
-    const used = vs.slice(0, maxImages());
+    const pick = G.pickPages(pgs, maxImages(), res), used = [];
+    for (const p of pick.pages) for (const v of await G.views(pages[p - 1], pick.bands)) used.push({ ...v, page: p, whole: pick.bands === 1 });
     const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
     const parts = res.parts.map(p => ({ part: p.part, read: (p.steps || []).map(s => s.read).filter(Boolean) }));
     const out = await ask(G.pathPrompt({ q, statement, parts, views: used }), used.map(v => v.blob), undefined, undefined, { job: 'path', eid });
@@ -841,15 +840,18 @@ async function vPaper(eid, sid, mode) {
     const res = results[q], qmap = (stu.map?.questions || []).find(x => x.q === q);
     const pgs = (qmap?.pages || [...new Set(res.parts.map(p => p.page))]).filter(p => pages[p - 1]);
     if (!pgs.length) throw { code: 'no_pages', message: 'לא נמצאו הדפים של השאלה' };
-    const bands = pgs.length * 2 <= maxImages() ? 2 : 1, vs = [];
-    for (const p of pgs) for (const v of await G.views(pages[p - 1], bands)) vs.push({ ...v, page: p });
-    const used = vs.slice(0, maxImages());
+    // more pages than one call takes: the pages around the mark she means; marks on the other pages stay as they are
+    const focus = markIndex != null ? res.marks?.[markIndex]?.page : null;
+    const pick = G.pickPages(pgs, maxImages(), res, focus), sent = pick.pages, used = [];
+    for (const p of sent) for (const v of await G.views(pages[p - 1], pick.bands)) used.push({ ...v, page: p, whole: pick.bands === 1 });
     const rubric = (await getDoc(path('exams', eid, 'files', 'rubric')))?.text || '';
-    const previous = G.toPixels(res, used);
+    const idx = (res.marks || []).map((m, i) => [m, i]).filter(([m]) => sent.includes(m.page)).map(([, i]) => i);   // previous.marks[j] = res.marks[idx[j]]
+    const previous = G.toPixels(G.onlySent(res, sent), used);
+    const mi = markIndex != null ? idx.indexOf(markIndex) : -1;
     const statement = (ex.understanding?.questions || []).find(x => x.q === q)?.statement;
     const out = await ask(G.feedbackPrompt({ q, points: gradeNow().points(q), rules: G.rulesFor(A.rules, topicOf(ex, q)), rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה',
       sessionRules: await activeRules(), examNotes: [...(ex.setupNotes || []), ...(ex.notes || [])], statement, previous, comment,
-      mark: markIndex != null ? { index: markIndex, mark: previous.marks?.[markIndex] } : null,
+      mark: mi >= 0 ? { index: mi, mark: previous.marks?.[mi] } : null, more: pick.hidden.length ? { hidden: pick.hidden } : null,
       decision: dec ? { index: dec.index, decision: { text: dec.decision.text, part: dec.decision.part, options: dec.decision.options } } : null }), used.map(v => v.blob), undefined, onTick, { job: 'feedback', eid });
     if (out?.dropped === true) {        // her comment: not for grading (her report: "delete the grading" left 18 empty marks)
       stu.feedback = [...(stu.feedback || []), { q, comment, mark: markIndex ?? null, answer: out.answer || 'השאלה הוצאה מהבדיקה', rule: '', at: Date.now() }];
@@ -859,10 +861,11 @@ async function vPaper(eid, sid, mode) {
     if (!Array.isArray(out.result?.parts)) throw { code: 'invalid_json' };
     snapshot(`תשובה של Claude להערה שלך על שאלה ${q}`);
     const oldPages = [...Array(pages.length)].map((_, i) => i + 1).filter(n => onPage(res, n));   // pages the old result touched
-    healPositions(out.result, previous, used, markIndex);
+    healPositions(out.result, previous, used, mi >= 0 ? mi : null);
     const before = JSON.stringify(res), pctBefore = G.score(res).pct;
     if (before !== sentAs) toast(`שינויים שעשית בשאלה ${q} בזמן ש־Claude חשב הוחלפו בתשובה שלו. אפשר להחזיר אותם עם ↶ ביטול.`);
-    const nr = G.toPage(out.result, used, pgs); G.snapAll(nr, n => pages[n - 1]);
+    const nr = G.toPage(out.result, used, sent); G.snapAll(nr, n => pages[n - 1]);
+    G.keepHidden(nr, res, sent);
     // a decision she answered in her own words is settled by this answer: it must not wait for her again
     G.keepHerDecisions(res, nr, dec ? dec.decision : null);
     if (dec) nr.pending = (nr.pending || []).filter(d => !(d.chosen == null && d.part === dec.decision.part && d.text === dec.decision.text));

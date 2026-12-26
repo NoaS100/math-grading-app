@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מדידת דיוק המיון</title>
+<meta name="claude:search" content="כלי פשוט למדידת הדיוק של שלב מיון הדפים לשאלות באפליקציית בודקת. מעלים מבחן סרוק, כותבים בתיבת טקסט מה יש בכל דף, ומריצים. כל הרצה נשמרת, וטבלה מסכמת את הדיוק של כל גרסה לאורך כל המבחנים.">
+<script type="application/json" id="claude-artifacts-manifest">{"capabilities":{"sample":{"images":true},"db":{}}}</script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#141414,#e9eef1);--mute:light-dark(#5a6670,#9fb0ba);--line:light-dark(#d5dee3,#2a3a44);--panel:light-dark(#eef3f5,#17252c);--red:light-dark(#c8102e,#ff6b62);--ok:light-dark(#11703d,#4cd18a);--blue:light-dark(#2e6f8e,#7fb8d4)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:20px;margin:28px 0 6px;padding-top:14px;border-top:2px solid var(--ink)}
+h3{font-size:17px;margin:18px 0 4px}
+p{margin:0 0 10px}.mute{color:var(--mute);font-size:14px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input[type=text],input[type=number],select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+textarea{min-height:260px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;line-height:1.6}
+input[type=file]{font:inherit}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border-radius:6px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.box{background:var(--panel);border-radius:6px;padding:10px 12px;margin:10px 0}
+.err{color:var(--red);font-weight:700}.ok{color:var(--ok);font-weight:700}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding:6px 0}
+.thumbs figure{margin:0;flex:0 0 auto;text-align:center;font-size:13px}
+.thumbs img{height:110px;display:block;border:1px solid var(--line);background:#fff;cursor:zoom-in}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{border-bottom:2px solid var(--ink)}
+tr.click{cursor:pointer}tr.click:hover,tr.sel{background:var(--panel)}
+.scroll{overflow-x:auto}
+.ltr{direction:ltr;unicode-bidi:isolate}
+ul{margin:6px 0;padding-inline-start:20px}li{margin:4px 0}
+dialog{border:0;padding:0;background:var(--bg)}dialog img{max-width:94vw;max-height:90vh;display:block}dialog::backdrop{background:#000a}
+</style>
+</head>
+<body>
+<main>
+<h1>מדידת דיוק המיון</h1>
+<p class="mute">לפני הבדיקה בודקת ממיינת את הדפים: איזו שאלה יש בכל דף, ואיזה דף הוא טיוטה. כאן מודדים כמה המיון הזה נכון מול מה שאת כותבת. ההרצה שולחת ל־Claude רק את שלב המיון, לא בדיקה מלאה.</p>
+<div id="nocap" class="box err" hidden>החיבור ל־Claude לא זמין. צריך לפתוח את הדף ב־claude.ai.</div>
+
+<h2>1. מבחן</h2>
+<label for="test">איזה מבחן</label>
+<select id="test"><option value="">מבחן חדש</option></select>
+<label for="name">שם (בלי שם התלמיד)</label>
+<input type="text" id="name" placeholder="מתכונת 571, מבחן 3">
+<label for="file">הסריקה</label>
+<input type="file" id="file" accept=".pdf,image/*" multiple>
+<p id="scanmsg" class="mute">הסריקה נשמרת רק בדפדפן הזה, ולא נשלחת לשמירה.</p>
+<div id="thumbs" class="thumbs"></div>
+
+<h2>2. מה יש בכל דף</h2>
+<p class="mute">שורה לכל דף: אחרי הנקודתיים, מספר השאלה (אפשר להוסיף אחריו סעיפים, למשל <b>5 א 1 2</b>: נספר רק המספר שלפני האות). דף שלא לבדיקה: <b>טיוטה</b>. אם שאלה לא הולכת לפי סדר הדפים, מוסיפים שורת <b>סדר</b>. דף שלא כתבת לידו כלום לא נספר.</p>
+<div class="box mute">דף 1: 2<br>דף 2: 2, 5<br>דף 3: טיוטה<br>סדר 2: 2,3,1</div>
+<textarea id="labels" spellcheck="false" aria-label="מה יש בכל דף"></textarea>
+<label for="topics">כל השאלות בשאלון, עם הנושא (לא חובה. בלי זה נשלחות שאלות 1 עד 8 בלי נושא)</label>
+<input type="text" id="topics" placeholder="1 סדרות, 2 הסתברות, 3 גאומטריה, 4 טריגונומטריה, 5 גאומטריה, 6 חדו״א, 7 חדו״א, 8 חדו״א שורש">
+<p id="check" class="mute" aria-live="polite"></p>
+
+<h2>3. הרצה</h2>
+<div class="row">
+  <div style="flex:2 1 260px"><label for="ver">גרסה</label><select id="ver"></select></div>
+  <div style="flex:1 1 120px"><label for="runs">כמה פעמים</label><input type="number" id="runs" min="1" max="5" value="1"></div>
+</div>
+<div class="row" style="margin-top:14px"><button class="go" id="run" type="button" disabled>להריץ</button><button id="stop" type="button" hidden>עצירה</button><span id="why" class="err"></span></div>
+<p id="progress" aria-live="polite"></p>
+
+<h2>4. תוצאות</h2>
+<p class="mute">כל הרצה נשמרת. הטבלה הראשונה מסכמת כל גרסה על כל המבחנים שנמדדו.</p>
+<div id="summary" class="scroll"></div>
+<h3>כל ההרצות</h3>
+<p class="mute">לחיצה על שורה מראה מה היה לא נכון.</p>
+<div id="list" class="scroll"></div>
+<div id="detail"></div>
+</main>
+<dialog id="zoom" aria-label="הדף בגדול"><img alt=""></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="engine.js"></script>
+<script src="score.js"></script>
+<script src="prompts.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), G = window.Grader, MS = window.MapScore;
+if (window.pdfjsLib && globalThis.pdfjsWorker) pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const pct = x => Math.round(100 * x) + '%';
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const S = { id: '', pages: [], tests: [], runs: [], sample: null, db: null, max: 20, busy: false, stop: false, err: '' };
+
+/* ---------- the scan: kept in this browser only (IndexedDB) ---------- */
+const idb = () => new Promise((ok, no) => { const r = indexedDB.open('bodeket-sort-eval', 1); r.onupgradeneeded = () => r.result.createObjectStore('scans'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+async function putScan(id) {
+  if (!id || !S.pages.length) return;
+  try { const d = await idb(), tx = d.transaction('scans', 'readwrite'); tx.objectStore('scans').put(S.pages.map(p => ({ stored: p.stored, send: p.send, size: p.size })), id); await new Promise(r => { tx.oncomplete = tx.onerror = r; }); } catch (e) { console.warn(e); }
+}
+async function getScan(id) {
+  try { const d = await idb(); return await new Promise(ok => { const r = d.transaction('scans').objectStore('scans').get(id); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch { return null; }
+}
+async function loadScan(id) {
+  const sc = id ? await getScan(id) : null;
+  if (sc?.length) { S.pages = sc.map(p => ({ ...p, url: URL.createObjectURL(p.stored) })); showScan('(מהפעם הקודמת)'); return true; }
+  S.pages = []; showScan();
+  if (id && S.tests.some(t => t.id === id)) $('scanmsg').innerHTML = '<b>צריך לבחור שוב את קובץ הסריקה של המבחן הזה.</b> אחרי זה הוא יישמר בדפדפן הזה.';
+  return false;
+}
+function showScan(note) {
+  $('thumbs').innerHTML = S.pages.map((p, i) => `<figure><img src="${p.url}" alt="דף ${i + 1}" data-i="${i}"><figcaption>${i + 1}</figcaption></figure>`).join('');
+  $('scanmsg').innerHTML = S.pages.length ? `<span class="ok">${S.pages.length} דפים</span> ${note || ''}` : 'הסריקה נשמרת רק בדפדפן הזה, ולא נשלחת לשמירה.';
+}
+$('thumbs').addEventListener('click', e => { const i = e.target.dataset?.i; if (i == null) return; $('zoom').querySelector('img').src = S.pages[+i].url; $('zoom').showModal(); });
+$('zoom').addEventListener('click', () => $('zoom').close());
+
+/* the pictures are made exactly as בודקת makes them */
+async function addPage(c) {
+  const stored = await G.jpeg(c, 4.2e6, 0.72), img = new Image(); img.src = URL.createObjectURL(stored); await img.decode();
+  const d = document.createElement('canvas'); d.width = img.naturalWidth; d.height = img.naturalHeight; d.getContext('2d').drawImage(img, 0, 0);
+  S.pages.push({ url: img.src, stored, send: await G.claudeJpeg(d), size: G.fitClaude(d.width, d.height) });
+  $('scanmsg').textContent = `מכין דף ${S.pages.length}…`;
+}
+$('file').addEventListener('change', async e => {
+  const files = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, 'he', { numeric: true }));
+  if (!files.length) return;
+  S.pages = []; S.busy = true; update();
+  try { for (const f of files) { if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) await G.pdfEach(f, addPage); else await addPage(await G.imagePage(f)); } }
+  catch (err) { console.error(err); S.pages = []; S.busy = false; showScan(); $('scanmsg').innerHTML = '<span class="err">לא הצלחתי לקרוא את הקובץ.</span>'; update(); return; }
+  S.busy = false;
+  if (!S.id) S.id = newId();
+  if (!$('labels').value.trim()) $('labels').value = S.pages.map((_, i) => `דף ${i + 1}: `).join('\n');
+  showScan(); update(); remember();
+  await putScan(S.id);
+});
+
+/* ---------- the labels: one text box ---------- */
+const nums = s => String(s || '').split(/[^\d]+/).filter(Boolean).map(Number);
+function parse() {
+  const pages = [], order = {}, bad = [], empty = [];
+  $('labels').value.split('\n').forEach((raw, i) => {
+    const l = raw.trim(); if (!l) return;
+    let m = l.match(/^סדר\s*(?:שאלה\s*)?(\d+)\s*[:\-–]?\s*(.*)$/);
+    if (m) { const o = nums(m[2]); if (o.length) order[m[1]] = o; else bad.push(i + 1); return; }
+    m = l.match(/^(?:דף\s*)?(\d+)\s*[:\-–.]?\s*(.*)$/);
+    if (!m) { bad.push(i + 1); return; }
+    const page = +m[1], rest = m[2].trim();
+    if (/טיוט|draft/i.test(rest)) pages.push({ page, questions: [], draft: true });
+    else {
+      const head = rest.replace(/^(שאלות|שאלה)\s*/, '').split(/[\u05d0-\u05ea(]/)[0];   // "5 א 1 2" = question 5, section א, items 1 and 2
+      if (nums(head).length) pages.push({ page, questions: [...new Set(nums(head))], draft: false }); else empty.push(page);
+    }
+  });
+  const seen = new Set(), dup = [];
+  let clean = pages.filter(p => { if (seen.has(p.page)) { dup.push(p.page); return false; } seen.add(p.page); return true; }).sort((a, b) => a.page - b.page);
+  const outside = S.pages.length ? clean.filter(p => p.page < 1 || p.page > S.pages.length).map(p => p.page) : [];
+  clean = clean.filter(p => !outside.includes(p.page));
+  const topic = {}; $('topics').value.split(/[,;\n،]+/).forEach(t => { const m = t.trim().match(/^(\d+)\s*[.:\-–]?\s*(.*)$/); if (m) topic[m[1]] = m[2].trim(); });
+  const own = Object.keys(topic).map(Number), top = Math.max(8, ...clean.flatMap(p => p.questions), ...own);
+  const qs = own.length ? [...new Set([...own, ...clean.flatMap(p => p.questions)])].sort((a, b) => a - b) : Array.from({ length: top }, (_, i) => i + 1);
+  return { pages: clean, order, questions: qs.map(q => ({ q, topic: topic[q] || '' })), bad, empty, dup, outside };
+}
+function update() {
+  const L = parse(), msgs = [];
+  if (L.pages.length) {
+    const byQ = {}; L.pages.forEach(p => p.questions.forEach(q => (byQ[q] = byQ[q] || []).push(p.page)));
+    const dr = L.pages.filter(p => p.draft).map(p => p.page);
+    msgs.push(`<span class="ok">${L.pages.length} דפים מתויגים.</span> ` + [...Object.entries(byQ).map(([q, p]) => `שאלה ${q}: דפים ${p.join(',')}`), dr.length ? `טיוטה: ${dr.join(',')}` : '', ...Object.entries(L.order).map(([q, o]) => `סדר שאלה ${q}: ${o.join(',')}`)].filter(Boolean).join(' · '));
+  }
+  msgs.push(`השאלות שנשלחות ל־Claude כשאלות המבחן: ${L.questions.map(q => q.q + (q.topic ? ' ' + q.topic : '')).join(', ')}`);
+  if (L.empty.length) msgs.push(`לא נספרים כי לא כתבת לידם כלום: דפים ${L.empty.join(', ')}`);
+  if (L.bad.length) msgs.push(`<span class="err">לא הבנתי את שורה ${L.bad.join(', ')}</span>`);
+  if (L.dup.length) msgs.push(`<span class="err">דף ${L.dup.join(', ')} כתוב פעמיים. נלקחה השורה הראשונה.</span>`);
+  if (L.outside.length) msgs.push(`<span class="err">אין דף ${L.outside.join(', ')} בסריקה</span>`);
+  $('check').innerHTML = msgs.join('<br>');
+  const calls = jobs().length * Math.max(1, Math.ceil(S.pages.length / S.max));
+  const why = !S.sample ? 'אין חיבור ל־Claude' : S.busy ? '' : !S.pages.length ? 'צריך לבחור את קובץ הסריקה בשלב 1' : !L.pages.length ? 'צריך לכתוב בשלב 2 מה יש לפחות בדף אחד' : '';
+  $('run').disabled = !!why || S.busy;
+  $('run').textContent = S.busy ? 'רץ…' : `להריץ · ${calls === 1 ? 'קריאה אחת' : calls + ' קריאות'} ל־Claude`;
+  $('why').textContent = why;
+}
+['labels', 'topics', 'name', 'runs', 'ver'].forEach(id => $(id).addEventListener('input', () => { update(); remember(); }));
+['labels', 'topics', 'name'].forEach(id => $(id).addEventListener('change', () => saveTest()));
+
+/* ---------- saved tests: the name and the labels, never the scan ---------- */
+async function saveTest() {
+  if (!S.db || !$('labels').value.trim()) return;
+  if (!S.id) S.id = newId();
+  const t = { name: $('name').value.trim() || 'בלי שם', labels: $('labels').value, topics: $('topics').value, pages: S.pages.length, at: Date.now() };
+  try { await S.db.collection('tests').doc(S.id).set(t); const h = S.tests.find(x => x.id === S.id); h ? Object.assign(h, t) : S.tests.push({ id: S.id, ...t }); fillTests(); }
+  catch (e) { console.error(e); $('check').innerHTML += '<br><span class="err">התיוג לא נשמר. נסי שוב.</span>'; }
+}
+function fillTests() {
+  $('test').innerHTML = '<option value="">מבחן חדש</option>' + S.tests.slice().sort((a, b) => b.at - a.at).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  $('test').value = S.tests.some(t => t.id === S.id) ? S.id : '';
+}
+$('test').addEventListener('change', async () => {
+  const t = S.tests.find(x => x.id === $('test').value);
+  S.id = t?.id || ''; $('name').value = t?.name || ''; $('labels').value = t?.labels || ''; $('topics').value = t?.topics || ''; $('file').value = '';
+  await loadScan(S.id); update(); remember();
+});
+
+/* what was on the screen comes back after a refresh or an update of the page */
+const hot = window.claude?.hot;
+hot?.snapshot(() => ({ id: S.id, name: $('name').value, labels: $('labels').value, topics: $('topics').value, ver: $('ver').value, runs: $('runs').value }));
+function remember() { try { localStorage.setItem('sortEval', JSON.stringify({ id: S.id, name: $('name').value, labels: $('labels').value, topics: $('topics').value })); } catch {} }
+function recall() { try { return JSON.parse(localStorage.getItem('sortEval') || 'null'); } catch { return null; } }
+
+/* ---------- versions: the newest is what בודקת uses now ---------- */
+const V = window.PROMPTS || [];
+$('ver').innerHTML = V.map((v, i) => `<option value="${i}">${esc(v.label)}</option>`).reverse().join('') + (V.length > 1 ? '<option value="all">כל הגרסאות</option>' : '');
+$('ver').value = String(V.length - 1);
+function jobs() {
+  const vs = $('ver').value === 'all' ? V : [V[+$('ver').value]].filter(Boolean), R = Math.max(1, Math.min(5, Math.round(+$('runs').value) || 1)), out = [];
+  for (let r = 1; r <= R; r++) for (const v of vs) out.push({ v, r });
+  return out;
+}
+
+/* ---------- one sorting run, exactly as בודקת sorts: same batches, same note, same merge ---------- */
+async function sortPages(v, L) {
+  const n = S.max, total = S.pages.length, out = { pages: [], questions: [], notes: '' };
+  const old = []; for (let s = 0; s < total; s += n) old.push(S.pages.slice(s, s + n).map((_, i) => s + i + 1));
+  const batches = v.ctx ? G.mapSplit(total, n) : old;   // older versions: batches of n as בודקת sent them then
+  for (const pg of batches) {
+    if (S.stop) return null;
+    const part = total > n ? `\nNOTE: this paper has ${total} pages and you see only pages ${pg[0]} to ${pg.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
+    const prompt = v.fn({ pages: pg, questions: L.questions, sizes: pg.map(p => S.pages[p - 1].size) }) + part + (v.ctx ? G.mapCarry(out) : '');
+    let m = MS.parse(await S.sample.json(prompt, { modelTier: 'complex', cache: false, images: pg.map(p => S.pages[p - 1].send) }));
+    if (v.ctx && m) m = G.mapPages(m, pg);
+    if (!m) throw { message: 'התשובה של Claude לא נקראה' };
+    out.pages.push(...(m.pages || []));
+    for (const q of m.questions || []) { const h = out.questions.find(x => x.q === q.q); if (h) h.pages.push(...(q.pages || []).filter(p => !h.pages.includes(p))); else out.questions.push({ q: q.q, pages: [...(q.pages || [])] }); }
+    if (m.notes) out.notes += (out.notes ? ' ' : '') + m.notes;
+    if (m.marking) out.marking = m.marking;
+  }
+  return out;
+}
+$('stop').addEventListener('click', () => { S.stop = true; $('stop').disabled = true; $('progress').textContent = 'עוצר אחרי מה שרץ עכשיו…'; });
+$('run').addEventListener('click', async () => {
+  const L = parse(), list = jobs(), name = $('name').value.trim() || 'בלי שם';
+  S.busy = true; S.stop = false; S.err = ''; update(); $('stop').hidden = false; $('stop').disabled = false;
+  await saveTest(); await putScan(S.id);
+  let done = 0, failed = 0, k = 0;
+  const show = () => { $('progress').textContent = `רץ… ${done} מתוך ${list.length} הרצות${failed ? ` (${failed} נכשלו)` : ''}. להשאיר את הדף פתוח.`; };
+  show();
+  const one = async ({ v, r }) => {
+    try {
+      const m = await sortPages(v, L); if (!m) return;
+      const rec = { at: Date.now(), testId: S.id, test: name, v: v.id, vlabel: v.label, r, labels: { pages: L.pages, order: L.order }, sent: L.questions.map(q => q.q), pages: S.pages.length, perCall: S.max, s: MS.score(L, m), notes: m.notes || '' };
+      const id = newId(); S.runs.unshift({ id, ...rec });
+      try { await S.db?.collection('runs').doc(id).set(JSON.parse(JSON.stringify(rec))); } catch (e) { console.error(e); S.err = 'תוצאה אחת לא נשמרה'; }
+    } catch (e) {
+      console.error(e); failed++;
+      S.err = e?.code === 'rate_limited' ? 'הגעת למגבלת השימוש של Claude. אפשר לנסות שוב מאוחר יותר.' : (e?.message || e?.code || 'שגיאה');
+      if (e?.code === 'rate_limited') S.stop = true;
+    }
+    done++; show(); drawResults();
+  };
+  await Promise.all([0, 1].map(async () => { while (k < list.length && !S.stop) await one(list[k++]); }));
+  S.busy = false; $('stop').hidden = true; update();
+  $('progress').innerHTML = (S.stop ? 'נעצר. ' : '') + `<span class="ok">הסתיימו ${done - failed} הרצות.</span>` + (S.err ? ` <span class="err">${failed ? failed + ' נכשלו: ' : ''}${esc(S.err)}</span>` : '') + ' התוצאות למטה.';
+  drawResults(S.runs[0]?.id);
+});
+
+/* ---------- results ---------- */
+const what = (d, q) => d ? 'טיוטה' : q.length ? 'שאלה ' + q.join(', ') : 'בלי שאלה';
+function drawResults(open) {
+  const runs = S.runs;
+  if (!runs.length) { $('summary').innerHTML = '<p class="mute">עוד אין הרצות.</p>'; $('list').innerHTML = ''; return; }
+  const by = {}; runs.forEach(x => (by[x.v] = by[x.v] || []).push(x));
+  const rank = id => { const i = V.findIndex(v => v.id === id); return i < 0 ? -1 : i; };
+  const ids = Object.keys(by).sort((a, b) => rank(b) - rank(a));
+  $('summary').innerHTML = `<table><thead><tr><th>גרסה</th><th>מבחנים</th><th>הרצות</th><th>דפים שמוינו נכון</th><th>דף עם עבודה שסומן טיוטה</th><th>טיוטה שנבדקה</th><th>שאלות שכל הדפים שלהן בסדר הנכון</th></tr></thead><tbody>` +
+    ids.map(id => {
+      const xs = by[id], pg = xs.flatMap(x => x.s.pages), q = xs.flatMap(x => x.s.questions), ok = pg.filter(p => p.ok).length;
+      return `<tr><td><b>${esc(xs[0].vlabel)}</b></td><td>${new Set(xs.map(x => x.testId)).size}</td><td>${xs.length}</td><td><b>${pct(ok / (pg.length || 1))}</b> <span class="mute">(${ok} מתוך ${pg.length})</span></td><td>${xs.reduce((a, x) => a + x.s.wrongSkip, 0)}</td><td>${xs.reduce((a, x) => a + x.s.missedDraft, 0)}</td><td>${q.filter(z => z.ok).length} מתוך ${q.length}</td></tr>`;
+    }).join('') + '</tbody></table>';
+  $('list').innerHTML = `<table><thead><tr><th>מתי</th><th>מבחן</th><th>גרסה</th><th>דפים נכון</th><th>מה לא נכון</th></tr></thead><tbody>` +
+    runs.map(x => {
+      const wrong = x.s.pages.filter(p => !p.ok).length, wq = x.s.questions.filter(q => !q.ok).length;
+      return `<tr class="click" data-id="${esc(x.id)}" tabindex="0"><td>${when(x.at)}</td><td>${esc(x.test)}</td><td>${esc(x.vlabel)}</td><td><b>${pct(x.s.pageAcc)}</b></td><td>${[wrong ? `${wrong} דפים` : '', wq ? `הסדר ב־${wq === 1 ? 'שאלה אחת' : wq + ' שאלות'}` : ''].filter(Boolean).join(' · ') || '<span class="ok">הכול נכון</span>'}</td></tr>`;
+    }).join('') + '</tbody></table>';
+  if (open) showRun(open);
+}
+function showRun(id) {
+  const x = S.runs.find(r => r.id === id); if (!x) return;
+  document.querySelectorAll('#list tr.sel').forEach(t => t.classList.remove('sel'));
+  document.querySelector(`#list tr[data-id="${CSS.escape(id)}"]`)?.classList.add('sel');
+  const wp = x.s.pages.filter(p => !p.ok), wq = x.s.questions.filter(q => !q.ok);
+  $('detail').innerHTML = `<div class="box"><b>${esc(x.test)} · ${esc(x.vlabel)} · ${when(x.at)}</b>
+    <p class="mute">${x.pages} דפים. Claude ראה ${x.perCall} דפים בכל קריאה${x.pages > x.perCall ? `, כלומר המבחן נשלח ב־${Math.ceil(x.pages / x.perCall)} חלקים, וכל חלק לא ראה את האחרים` : ''}.</p>
+    ${wp.length ? `<b>דפים שמוינו לא נכון</b><ul>${wp.map(p => `<li>דף ${p.page}: היה צריך <b>${what(p.wantD, p.wantQ)}</b>, Claude אמר <b>${what(p.gotD, p.gotQ)}</b>${p.note ? `<br><span class="mute">מה שהוא כתב על הדף: ${esc(p.note)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="ok">כל הדפים מוינו נכון.</p>'}
+    ${wq.length ? `<b>סדר הדפים</b><ul>${wq.map(q => `<li>שאלה ${q.q}: היה צריך <span class="ltr">${q.want.join(', ')}</span>, Claude אמר <span class="ltr">${q.got.join(', ') || 'אף דף'}</span></li>`).join('')}</ul>` : ''}
+    ${x.notes ? `<b>ההערות של Claude</b><p class="mute">${esc(x.notes)}</p>` : ''}</div>`;
+}
+$('list').addEventListener('click', e => { const t = e.target.closest('tr[data-id]'); if (t) showRun(t.dataset.id); });
+$('list').addEventListener('keydown', e => { const t = e.target.closest('tr[data-id]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showRun(t.dataset.id); } });
+
+/* ---------- start ---------- */
+async function start(snap) {
+  const use = async n => { try { return await window.claude?.use(n); } catch { return null; } };
+  [S.sample, S.db] = await Promise.all([use('sample'), use('db')]);
+  if (!S.sample) $('nocap').hidden = false;
+  else { const lim = await S.sample.limits?.().catch(() => null); S.max = Math.max(2, lim?.images?.maxCount || 20); }
+  if (S.db) {
+    const [t, r] = await Promise.all([S.db.collection('tests').get().catch(() => null), S.db.collection('runs').get().catch(() => null)]);
+    S.tests = (t?.docs || []).map(d => ({ id: d.id, ...d.data() }));
+    S.runs = (r?.docs || []).map(d => ({ id: d.id, ...d.data() })).filter(x => x.s?.pages).sort((a, b) => b.at - a.at);
+  }
+  let was = snap && snap.labels !== undefined ? snap : recall();
+  if (!was && S.tests.length) { const t = S.tests.slice().sort((a, b) => b.at - a.at)[0]; was = { id: t.id, name: t.name, labels: t.labels, topics: t.topics }; }
+  if (was) {
+    S.id = was.id || ''; $('name').value = was.name || ''; $('labels').value = was.labels || ''; $('topics').value = was.topics || '';
+    if (snap?.ver && [...$('ver').options].some(o => o.value === snap.ver)) $('ver').value = snap.ver;
+    if (snap?.runs) $('runs').value = snap.runs;
+    await loadScan(S.id);
+  }
+  fillTests(); update(); drawResults();
+}
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>

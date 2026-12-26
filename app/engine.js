@@ -283,9 +283,16 @@ pixel coordinates tight around the frame itself (not its label), or {"scorebox":
 G.mapPrompt = function ({ pages, questions, sizes, notDraft }) {
   return `These are ${pages.length} scanned pages of ONE student's handwritten math exam (Hebrew), image i = page ${pages[0]}+i−1:
 ${pages.map((p, i) => `image ${i + 1} = page ${p}${sizes?.[i] ? ` (${sizes[i][0]}×${sizes[i][1]} px)` : ''}`).join(', ')}.
-The exam's questions: ${questions.map(q => `${q.q} (${q.topic})`).join(', ')}.
+The exam's questions (match the work on a page to what each question and its sections ask):
+${questions.map(q => `${q.q}. ${q.topic || ''}${q.statement ? ': ' + String(q.statement).slice(0, 400) : ''}`).join('\n')}
 Students write the question number at the top ("2. סדרות", "שאלה 4"); a page may hold two questions in
 columns; a question may continue on another page (an arrow or "המשך"); pages may be scanned out of order.
+EVERY STUDENT MARKS THEIR WORK DIFFERENTLY. Before you sort, work out how THIS student marks questions, sections
+and pages, from all the pages you see (and the pages sorted before these): which marks open a new question and
+which mark only a section, an item or a page number of their own. Do not assume a fixed meaning for any mark.
+Then sort by what the work is: its content against the topics of the exam's questions, and its flow from page to
+page (the same function, figure or letters of sections going on). When a number you read does not fit the content
+and the flow, follow the content and the flow, and say so in that page's note.
 A page marked "לא להגשה", a page headed "טיוטה", or a page crossed out as a whole is a draft.
 WHAT COUNTS AS CROSSED OUT (her rule, 23.12): only work that is clearly struck out: scribbled over, an X across it,
 lines drawn through the writing itself, or a note on it such as "לא לבדיקה", "טיוטה", "לא להגשה". A single line or
@@ -297,25 +304,200 @@ REPLY WITH ONLY ONE JSON OBJECT:
 {"pages":[{"page":1,"questions":[2],"draft":false,"rotate":0,"note":""}],
  "questions":[{"q":2,"pages":[1,2]}],
  "notes":"Hebrew, one line: anything the teacher should know (pages out of order, a missing question, two students in one file)",
+ "marking":"Hebrew, one line: how THIS student marks a new question, a section and a page (for the next pages)",
  "scorebox":{"img":1,"box":[x1,y1,x2,y2]}}
 "scorebox" = on page 1 only: the printed empty frame where the teacher writes the grade, labeled "ציון" (often at the
 top). Pixel coordinates in that image, tight around the frame itself, not its label. null if page 1 has none or you do
 not see page 1.
+"page" (in "pages" and in "questions") is the PAGE number listed above (page ${pages[0]}, ...), never the image number.
 "rotate" = degrees clockwise needed to make the page upright (0, 90, 180, 270).
 In "questions", list each answered question's pages in READING order (follow "המשך" arrows). Drafts are not listed there.`;
 };
 
+/* The pages go to Claude in batches of at most n (the platform's image limit). Even sizes, so no page goes alone:
+   17 pages, 4 a call -> 4,4,3,3,3. */
+G.mapSplit = function (total, n) {
+  const k = Math.ceil(total / n), out = []; let s = 0;
+  for (let i = 0; i < k; i++) { const size = Math.floor(total / k) + (i < total % k ? 1 : 0); out.push(Array.from({ length: size }, (_, j) => s + j + 1)); s += size; }
+  return out;
+};
+/* Claude sometimes numbers the pages of a call 1, 2, 3 instead of by the paper (13, 14, 15). Then every page it names
+   is outside this call: map them to the call's pages in their order. */
+G.mapPages = function (m, nums) {
+  const ps = m?.pages || []; if (!ps.length || ps.every(p => nums.includes(+p.page))) return m;
+  const out = ps.every(p => +p.page >= 1 && +p.page <= nums.length) ? p => nums[+p - 1] : null;
+  if (!out) return m;
+  return { ...m, pages: ps.map(p => ({ ...p, page: out(p.page) })), questions: (m.questions || []).map(q => ({ ...q, pages: (q.pages || []).map(p => +p >= 1 && +p <= nums.length && !nums.includes(+p) ? out(p) : +p) })),
+    scorebox: m.scorebox };
+};
+/* What the earlier calls found, for the next call: a question that goes on into these pages keeps its number. */
+G.mapCarry = function (done) {
+  if (!done?.pages?.length) return '';
+  const last = done.pages.slice().sort((a, b) => a.page - b.page).slice(-4);
+  const said = p => p.draft ? 'a draft' : (p.questions || []).length ? 'question ' + p.questions.join(' and ') : 'no question found';
+  const seen = (done.questions || []).filter(q => q.pages?.length).map(q => `question ${q.q} on pages ${q.pages.join(',')}`).join('; ');
+  return `\nTHE PAGES BEFORE THESE were sorted in an earlier call (you do not see them now):
+${last.map(p => `page ${p.page}: ${said(p)}${p.note ? ` (${String(p.note).slice(0, 140)})` : ''}`).join('\n')}${seen ? `
+So far: ${seen}. A question may go on here, or come back later ("המשך שאלה ...").` : ''}${done.marking ? `
+How this student marks questions, sections and pages, as read on the earlier pages: ${String(done.marking).slice(0, 300)}` : ''}
+A page here with no question heading that goes on with that work belongs to the same question (most often the
+question of page ${last.at(-1).page}).`;
+};
+
+/* What the student crossed out, found BEFORE grading, in two separate readings (her wish, 26.12: Claude skipped a first
+ * attempt that was not crossed out at all, because it was solved again on the next page). Only what both readings
+ * find counts; grading then grades everything else. */
+G.crossPrompt = function ({ pages, sizes }) {
+  return `These are ${pages.length} scanned pages of ONE student's handwritten math exam (Hebrew), image i = page ${pages[0]}+i−1:
+${pages.map((p, i) => `image ${i + 1} = page ${p} (${sizes[i][0]}×${sizes[i][1]} px)`).join(', ')}.
+TASK: find only the work the STUDENT CROSSED OUT, so that it is not graded. Nothing else.
+CROSSED OUT (the teacher's rule): writing the student clearly struck out: scribbled over, an X across it, lines drawn
+through the writing itself, or a note on it such as "לא לבדיקה", "טיוטה", "לא להגשה".
+NOT CROSSED OUT, even if it looks unneeded: work the student solved again elsewhere (on this page or another) without
+striking it out; a wrong, messy or unfinished solution; a frame, a box, an arrow or a circle around writing; a line or
+a curve between columns or beside the writing that does not run through it; the printed form and the page header.
+When in doubt, it is NOT crossed out (it is graded).
+One box for each separate crossed-out block, tight around the struck-out writing only: never take in clean lines above,
+below or beside it. A page crossed out as a whole (one big X, or lines across all of it): one box over all its writing.
+"page" is the PAGE number listed above, never the image number. Pixel coordinates in that image, [x1,y1,x2,y2] =
+top-left and bottom-right corners. Leave out pages with nothing crossed out.
+REPLY WITH ONLY ONE JSON OBJECT:
+{"pages":[{"page":${pages[0]},"areas":[{"box":[x1,y1,x2,y2],"how":"short Hebrew: קשקוש / X על הכתב / קווים על הכתב / כתוב לא לבדיקה"}]}]}`;
+};
+/* one reading → areas in page units (the width is 1000); a page number counted inside the call is mapped back */
+G.crossAreas = function (m, nums, sizes) {
+  const out = [];
+  const ps = (m?.pages || []).filter(p => p && Array.isArray(p.areas));
+  const inside = ps.every(p => nums.includes(+p.page)), counted = !inside && ps.every(p => +p.page >= 1 && +p.page <= nums.length);
+  for (const p of ps) {
+    const page = inside ? +p.page : counted ? nums[+p.page - 1] : null, i = nums.indexOf(page);
+    if (i < 0) continue;
+    const k = 1000 / sizes[i][0];
+    for (const a of p.areas) {
+      if (!Array.isArray(a?.box) || a.box.length !== 4 || a.box.some(v => !isFinite(+v))) continue;
+      const [x1, y1, x2, y2] = a.box.map(Number);
+      const b = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)].map(v => Math.round(v * k));
+      if (b[2] - b[0] < 8 || b[3] - b[1] < 8) continue;
+      out.push({ page, box: b, why: String(a.how || 'מחוק').slice(0, 40) });
+    }
+  }
+  return out;
+};
+/* the areas both readings found: a pair that overlaps by at least half of the smaller one; the two boxes together */
+G.agreeAreas = function (a, b) {
+  const area = r => Math.max(0, r[2] - r[0]) * Math.max(0, r[3] - r[1]);
+  const out = [], used = new Set();
+  for (const x of a) {
+    let best = -1, bestOv = 0;
+    b.forEach((y, j) => {
+      if (used.has(j) || y.page !== x.page) return;
+      const inter = area([Math.max(x.box[0], y.box[0]), Math.max(x.box[1], y.box[1]), Math.min(x.box[2], y.box[2]), Math.min(x.box[3], y.box[3])]);
+      const ov = inter / Math.max(1, Math.min(area(x.box), area(y.box)));
+      if (ov > bestOv) { bestOv = ov; best = j; }
+    });
+    if (best < 0 || bestOv < 0.5) continue;
+    used.add(best); const y = b[best];
+    out.push({ page: x.page, box: [Math.min(x.box[0], y.box[0]), Math.min(x.box[1], y.box[1]), Math.max(x.box[2], y.box[2]), Math.max(x.box[3], y.box[3])], why: x.why });
+  }
+  return out;
+};
+/* A question whose work is on more pages than one call can take is graded over several calls (her report,
+ * 26.12: pages 5, 6, 11 and 16 were never sent, so "k was not found" while k was on page 5).
+ * Each call sees some of the pages; later calls get the result so far and update it. */
+G.gradeGroups = function (pages, n) {
+  if (pages.length * 2 <= n) return [{ pages: [...pages], bands: 2 }];
+  return G.mapSplit(pages.length, n).map(ix => ({ pages: ix.map(i => pages[i - 1]), bands: 1 }));
+};
+G.gradeMore = function (more) {
+  if (more?.hidden?.length) return `
+THIS QUESTION'S WORK ALSO GOES ON PAGE${more.hidden.length > 1 ? 'S' : ''} ${more.hidden.join(', ')}, which you do not see in this call. The marks there stay
+as they are; keep the scores of the steps whose work is there, unless her comment is about them.`;
+  if (!more || !more.of || more.of < 2) return '';
+  const all = more.all.join(', '), seen = more.seen.join(', ');
+  if (!more.before) return `
+THIS QUESTION'S WORK IS ON PAGES ${all}. You see pages ${seen} now; the other pages come in the next call, together with
+your result so far. Grade what you see. A step whose work is not on these pages: score 0 with "why": "בהמשך" (the next
+call fills it in), and no mark, no "not found", no part note about missing work for it.`;
+  const b = more.before, brief = {
+    parts: (b.parts || []).map(p => ({ part: p.part, note: p.note, steps: (p.steps || []).map(s => ({ step: s.step, weight: s.weight, score: s.score, why: s.why })) })),
+    marks: (b.marks || []).map((m, i) => ({ n: i, page: m.page, kind: m.kind, part: m.part, step: m.step, amount: m.amount, why: m.why, fix: m.fix })),
+    pending: b.pending || [], found: b.found || '' };
+  return `
+THIS QUESTION'S WORK IS ON PAGES ${all}. An earlier call graded pages ${more.done.join(', ')} (you do not see them now).
+Its result so far:
+<so_far>
+${JSON.stringify(brief)}
+</so_far>
+You see pages ${seen} now. Reply with the result for the WHOLE question, in the same shape as below:
+- "parts": every part and step scored from ALL the work, the earlier pages and these (a step scored 0 as "בהמשך" or as
+  missing whose work is here gets its real score now);
+- "marks": ONLY marks on the images of this call (the earlier marks stay where they are);
+- "keep": the numbers "n" of the earlier marks that still hold. Leave out an earlier mark that these pages show to be
+  wrong (work "not found" that is here, a crossed-out attempt the student solved again here);
+- "pending", "unclear", "tips", "skipped": only new ones from these pages;
+- "total": on the last page of the work if you see it, else null.`;
+};
+/* For one call on a question already graded (her comment, a second look, the solution path): which pages to send.
+ * All of them when they fit; else the pages around the spot she means (a mark), or the pages with the most marks. */
+G.pickPages = function (pgs, n, res, focus) {
+  if (pgs.length * 2 <= n) return { pages: [...pgs], bands: 2, hidden: [] };
+  if (pgs.length <= n) return { pages: [...pgs], bands: 1, hidden: [] };
+  const count = p => (res?.marks || []).filter(m => m.page === p).length;
+  let best = 0, bestScore = -1;
+  for (let i = 0; i + n <= pgs.length; i++) {
+    const win = pgs.slice(i, i + n), sc = (focus != null && win.includes(focus) ? 1000 : 0) + win.reduce((a, p) => a + count(p), 0);
+    if (sc > bestScore) { bestScore = sc; best = i; }
+  }
+  const pages = pgs.slice(best, best + n);
+  return { pages, bands: 1, hidden: pgs.filter(p => !pages.includes(p)) };
+};
+/* The result as Claude may see it in such a call: nothing on the pages it does not get (a mark there would be put
+ * on a page it does get). G.keepHidden puts those back into its answer. */
+G.onlySent = function (res, sent) {
+  const out = JSON.parse(JSON.stringify(res)), on = o => o && sent.includes(o.page);
+  out.marks = (out.marks || []).filter(on); out.pageNotes = (out.pageNotes || []).filter(on); out.unclear = (out.unclear || []).filter(on);
+  for (const p of out.parts || []) if (p.page != null && !sent.includes(p.page)) { delete p.page; delete p.y; }
+  if (out.total && !on(out.total)) delete out.total;
+  return out;
+};
+G.keepHidden = function (nr, old, sent) {
+  const off = o => o && o.page != null && !sent.includes(o.page);
+  nr.marks = [...(nr.marks || []), ...(old.marks || []).filter(off)];
+  nr.pageNotes = [...(nr.pageNotes || []), ...(old.pageNotes || []).filter(off)];
+  nr.unclear = [...(nr.unclear || []), ...(old.unclear || []).filter(off)];
+  for (const p of nr.parts || []) { const o = (old.parts || []).find(x => x.part === p.part); if (o && off(o)) { p.page = o.page; p.y = o.y; } }
+  if (off(old.total)) nr.total = old.total;
+  return nr;
+};
+G.mergeGrade = function (before, res) {
+  if (!before) return res;
+  const keep = Array.isArray(res.keep) ? new Set(res.keep.map(Number)) : null;
+  const out = { ...res };
+  out.parts = Array.isArray(res.parts) && res.parts.length ? res.parts : before.parts;
+  out.marks = [...(before.marks || []).filter((m, i) => !keep || keep.has(i)), ...(res.marks || [])];
+  const byText = a => [...new Map(a.filter(Boolean).map(x => [JSON.stringify(x.text ?? x), x])).values()];
+  out.pending = byText([...(before.pending || []), ...(res.pending || [])]);
+  out.unclear = [...(before.unclear || []), ...(res.unclear || [])];
+  out.pageNotes = [...(before.pageNotes || []), ...(res.pageNotes || [])];
+  out.skipped = [...(before.skipped || []), ...(res.skipped || [])];
+  out.tips = [...new Set([...(before.tips || []), ...(res.tips || [])])];
+  out.total = res.total || before.total;
+  out.found = [before.found, res.found].filter(Boolean).join(' ');
+  delete out.keep;
+  return out;
+};
+
 /* 3. Grade one question. */
-G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay, areas, fixed }) {
-  const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, page ${v.page}, ${v.y0 < 1 ? 'top' : 'bottom'} part of the page`).join('\n');
+G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay, areas, fixed, more, decided }) {
+  const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, page ${v.page}, ${v.whole ? 'the whole page' : (v.y0 < 1 ? 'top' : 'bottom') + ' part of the page'}`).join('\n') + G.gradeMore(more);
   return `You grade one question of a scanned Hebrew high school math exam for a teacher in Israel.
 Grade exactly as the teacher's rules and the rubric say. Write every text for the student in Hebrew,
 gender-neutral, short, at eye level.
 Never write the student's name, even if it appears on the paper: texts for the student speak to the student
 ("you"), and texts for the teacher (decisions, unclear readings) say "התלמיד/ה" or nothing.
 
-THE IMAGES are parts of the student's scanned pages, in order (each page is split into a top and a bottom
-part that overlap a little, so the same line may appear twice: use one of them):
+THE IMAGES are the student's scanned pages, in order (a page may be split into a top and a bottom part that
+overlap a little, so the same line may appear twice: use one of them):
 ${imgs}
 POSITIONS: every position you give names an image by its number ("img") and gives PIXEL coordinates in
 that image: x from its left edge, y from its top edge, in pixels of the image as listed above. A box is
@@ -362,7 +544,11 @@ WHAT COUNTS AS CROSSED OUT (her rule, 23.12): only work that is clearly struck o
    ${areas.map(a => a.kind === 'none' ? `image ${a.img}: grade NOTHING in it` : a.kind === 'only' ? `image ${a.img}: grade ONLY the work inside [${a.box.join(', ')}], nothing outside it` : `image ${a.img}: do not grade the work inside [${a.box.join(', ')}]${a.why ? ` (${a.why})` : ''}`).join(';\n   ')}.
    Work you do not grade gets no grade and no mark.` : ''}${fixed ? `
    The teacher checked ${fixed.length > 1 ? 'pages' : 'page'} ${fixed.join(', ')} herself: there, the areas above are the ONLY parts not graded.
-   Grade all other work of question ${q} on ${fixed.length > 1 ? 'these pages' : 'this page'}, even what looks crossed out or like a draft to you.` : ''}
+   Grade all other work of question ${q} on ${fixed.length > 1 ? 'these pages' : 'this page'}, even what looks crossed out or like a draft to you.` : ''}${decided?.length ? `
+   WHAT THE STUDENT CROSSED OUT ON ${decided.length > 1 ? 'PAGES' : 'PAGE'} ${decided.join(', ')} WAS FOUND BEFORE GRADING, in two separate readings that agree${areas?.length ? ': the areas above are the ONLY parts there that are not graded' : ': nothing there is crossed out'}.
+   Grade all other work of question ${q} on ${decided.length > 1 ? 'these pages' : 'this page'}, also work that you think was redone elsewhere, and list
+   nothing of ${decided.length > 1 ? 'them' : 'it'} in "skipped". A question solved twice with neither attempt crossed out: grade the first attempt and add
+   a pending decision (she may choose the other).` : ''}
    If ALL of question ${q}'s work is crossed out or is on such pages, the question is not graded and does not count
    at all (her rule): reply with only {"q": ${q}, "dropped": true, "why": "short Hebrew: why, e.g. כל העבודה מחוקה"}.
    A question solved more than
@@ -399,6 +585,8 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
 }
 "skipped": every area of question ${q}'s work that you did NOT grade because it is crossed out or a draft, so the
 teacher sees it and can change it. [] if there is none. Never list an area the teacher already set.
+An area is either graded or skipped, never both: no mark of any kind inside an area you list in "skipped". When the
+student crossed out an attempt and solved it again, grade the new attempt (it may be on another page), not the crossed-out one.
 Rules for the JSON:
 - "parts": one entry per part, in rubric order, with ALL rubric steps of that part (weights exactly as in
   the rubric). "img" and "y" = where that part's work starts (pixels).
@@ -758,6 +946,9 @@ G.snap = function (page, box) {
   const U = i => (ry0 + i) / k;
   const scored = bands.map(([a, b]) => { const t0 = U(a), t1 = U(b + 1); const ov = Math.max(0, Math.min(t1, y1) - Math.max(t0, y0));
     return { t0, t1, ov, d: Math.abs((t0 + t1) / 2 - (y0 + y1) / 2) }; });
+  // two lines of writing inside the box (a formula under a line of text): no way to tell which one is meant,
+  // so keep Claude's own box rather than move it onto the wrong line (her report: ① and ⑥ a line off)
+  if (scored.filter(b => b.ov >= Math.max(6, (b.t1 - b.t0) * 0.5)).length > 1) return box;
   scored.sort((a, b) => b.ov - a.ov || a.d - b.d);
   const best = scored[0];
   if (!best.ov && best.d > bh) return box;               // nothing close: leave it
@@ -992,14 +1183,17 @@ G.markLine0 = function (res, m) {
   if (!stepWhy) return G.short(G.reasonOf(res, m) || 'חסר הסבר.', 160);
   return G.short(stepWhy, 160);                                                           // papers graded before: the step said it
 };
-G.marginLines = function (res, p) {
+G.marginLines = function (res, p, onPage) {
+  /* onPage: the lines for that page only (her report, 26.12: the line of ⑤ stood on page 5 while ⑤ is on page 6).
+   * On the part's own page: its note, its marks there and the steps with no mark; on a later page: its marks there. */
   /* her wish (23.12): beside each part its score (the title), one line on the part, then one short line per number
    * on the page: "① −5%: …" for a deduction, "② …" for a note. Nothing on what was simply right. */
   const rp = (res.parts || []).find(x => x.part === p.part) || p;
   const same = (a, b) => { const n = t => t.replace(/[\s.,:;!?"'״׳()−-]/g, ''); return n(a).includes(n(b)) || n(b).includes(n(a)); };
   if (G.isMissing(res, p) && !(res.marks || []).some(m => m.part === p.part && m.edited)) return ['הסעיף לא נפתר.'];
   const nums = G.deductNums(res);
-  const ms = (res.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.part === p.part && nums.has(x.i)).sort((a, b) => nums.get(a.i) - nums.get(b.i));
+  const home = onPage == null || onPage === p.page, there = m => onPage == null || (m.page != null && m.page !== p.page ? m.page === onPage : home);
+  const ms = (res.marks || []).map((m, i) => ({ m, i })).filter(x => x.m.part === p.part && nums.has(x.i) && there(x.m)).sort((a, b) => nums.get(a.i) - nums.get(b.i));
   const rows = [];                                                                        // marks with the same line share it
   for (const { m, i } of ms) {
     const t = G.markLine(res, m), tag = `${G.circled(nums.get(i))}${m.kind === 'deduct' ? ` −${fmt(m.amount)}%` : ''}`;
@@ -1007,8 +1201,9 @@ G.marginLines = function (res, p) {
   }
   const out = [];
   const note = String(rp.note || '').trim();
-  if (note && !rows.some(r => same(r.t, note))) out.push(G.short(note, 160));
+  if (home && note && !rows.some(r => same(r.t, note))) out.push(G.short(note, 160));
   for (const r of rows) out.push(`${r.tags.join(' ')}: ${r.t}`);
+  if (!home) return out;
   // her own words on a mark with no number (a deduction she set to nothing), and a step that lost points with no mark
   const marked = new Set(ms.map(x => +(x.m.step ?? 0)));
   for (const m of res.marks || []) if (m.part === p.part && m.edited && m.kind !== 'ok' && !ms.some(x => x.m === m)) {
@@ -1556,8 +1751,16 @@ G.render = function (page, pageNo, ress, opts = {}) {
     const placed = sc.parts.map(p => G.isMissing(res, p) ? { ...p, page: lastPg, y: endY + sc.parts.indexOf(p) } : p);   // not answered: at the end, in rubric order (her report)
     for (const p of placed.filter(p => p.page === pageNo)) {
       const pend = (res.pending || []).some(d => d.part === p.part && d.chosen == null);
-      const lines = G.marginLines(res, p);
+      const lines = G.marginLines(res, p, pageNo);
       notes.push({ y: p.y, hl: pend && opts.review, title: `סעיף ${p.part}: ${fmt(p.got)}% מתוך ${fmt(p.max)}%`, lines });
+    }
+    // a part's numbered marks on a later page: their lines in the margin of that page, beside them
+    const nums = G.deductNums(res);
+    for (const p of sc.parts.filter(p => !G.isMissing(res, p) && p.page !== pageNo)) {
+      const ms = (res.marks || []).filter((m, i) => m.part === p.part && m.page === pageNo && nums.has(i));
+      if (!ms.length) continue;
+      const lines = G.marginLines(res, p, pageNo);
+      if (lines.length) notes.push({ y: Math.min(...ms.map(m => Array.isArray(m.box) ? m.box[1] : 0)), title: `סעיף ${p.part} (המשך)`, lines });
     }
     for (const n of (res.pageNotes || []).filter(n => n.page === pageNo)) notes.push({ y: n.y, title: '', lines: [G.short(n.text, 180)] });
   }

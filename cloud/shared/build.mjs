@@ -16,7 +16,7 @@ const app = path.join(here, '../../app');
 const check = process.argv.includes('--check');
 
 // The pure part of the engine: prompts, positions, marks, decisions, scoring, math text.
-const KEEP = [
+const KEEP = ['gradeMore',
   'MP', 'MARGIN', 'fitClaude',
   'topicKinds', 'rulesFor', 'rubricSection', 'iso',
   'understandPrompt', 'mapPrompt', 'scoreBoxPrompt', 'whyPrompt', 'prompt', 'feedbackPrompt', 'pathPrompt', 'compact', 'fixPrompt', 'comparePrompt', 'rereadPrompt',
