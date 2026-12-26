@@ -27,6 +27,14 @@ Cases:
 Never assume how students mark questions, sections or pages. Each student marks differently; the prompt must make
 Claude work it out from the pages.
 
+## Every page of a question is graded
+
+A call takes at most `maxImages()` images (4 on her plan). A question on more pages is graded over several calls
+(`G.gradeGroups`, `G.gradeMore`, `G.mergeGrade`); a call on a graded question (her comment, a second look, the
+solution path) sends the pages `G.pickPages` chooses and keeps the marks of the other pages (`G.onlySent`,
+`G.keepHidden`). Never cut the pages to the first images. `app/test/all_pages_test.js` (in the hook) and
+`app/test/long_question_test.js` (browser, like `app_test.js`) check it.
+
 ## Other rules
 - Push to `main`. Never merge `cloud` into `main`.
 - No scans, graded PDFs, rubrics or student names in the repo.

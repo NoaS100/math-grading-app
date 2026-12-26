@@ -344,17 +344,103 @@ A page here with no question heading that goes on with that work belongs to the 
 question of page ${last.at(-1).page}).`;
 };
 
+/* A question whose work is on more pages than one call can take is graded over several calls (her report,
+ * 26.12: pages 5, 6, 11 and 16 were never sent, so "k was not found" while k was on page 5).
+ * Each call sees some of the pages; later calls get the result so far and update it. */
+G.gradeGroups = function (pages, n) {
+  if (pages.length * 2 <= n) return [{ pages: [...pages], bands: 2 }];
+  return G.mapSplit(pages.length, n).map(ix => ({ pages: ix.map(i => pages[i - 1]), bands: 1 }));
+};
+G.gradeMore = function (more) {
+  if (more?.hidden?.length) return `
+THIS QUESTION'S WORK ALSO GOES ON PAGE${more.hidden.length > 1 ? 'S' : ''} ${more.hidden.join(', ')}, which you do not see in this call. The marks there stay
+as they are; keep the scores of the steps whose work is there, unless her comment is about them.`;
+  if (!more || !more.of || more.of < 2) return '';
+  const all = more.all.join(', '), seen = more.seen.join(', ');
+  if (!more.before) return `
+THIS QUESTION'S WORK IS ON PAGES ${all}. You see pages ${seen} now; the other pages come in the next call, together with
+your result so far. Grade what you see. A step whose work is not on these pages: score 0 with "why": "בהמשך" (the next
+call fills it in), and no mark, no "not found", no part note about missing work for it.`;
+  const b = more.before, brief = {
+    parts: (b.parts || []).map(p => ({ part: p.part, note: p.note, steps: (p.steps || []).map(s => ({ step: s.step, weight: s.weight, score: s.score, why: s.why })) })),
+    marks: (b.marks || []).map((m, i) => ({ n: i, page: m.page, kind: m.kind, part: m.part, step: m.step, amount: m.amount, why: m.why, fix: m.fix })),
+    pending: b.pending || [], found: b.found || '' };
+  return `
+THIS QUESTION'S WORK IS ON PAGES ${all}. An earlier call graded pages ${more.done.join(', ')} (you do not see them now).
+Its result so far:
+<so_far>
+${JSON.stringify(brief)}
+</so_far>
+You see pages ${seen} now. Reply with the result for the WHOLE question, in the same shape as below:
+- "parts": every part and step scored from ALL the work, the earlier pages and these (a step scored 0 as "בהמשך" or as
+  missing whose work is here gets its real score now);
+- "marks": ONLY marks on the images of this call (the earlier marks stay where they are);
+- "keep": the numbers "n" of the earlier marks that still hold. Leave out an earlier mark that these pages show to be
+  wrong (work "not found" that is here, a crossed-out attempt the student solved again here);
+- "pending", "unclear", "tips", "skipped": only new ones from these pages;
+- "total": on the last page of the work if you see it, else null.`;
+};
+/* For one call on a question already graded (her comment, a second look, the solution path): which pages to send.
+ * All of them when they fit; else the pages around the spot she means (a mark), or the pages with the most marks. */
+G.pickPages = function (pgs, n, res, focus) {
+  if (pgs.length * 2 <= n) return { pages: [...pgs], bands: 2, hidden: [] };
+  if (pgs.length <= n) return { pages: [...pgs], bands: 1, hidden: [] };
+  const count = p => (res?.marks || []).filter(m => m.page === p).length;
+  let best = 0, bestScore = -1;
+  for (let i = 0; i + n <= pgs.length; i++) {
+    const win = pgs.slice(i, i + n), sc = (focus != null && win.includes(focus) ? 1000 : 0) + win.reduce((a, p) => a + count(p), 0);
+    if (sc > bestScore) { bestScore = sc; best = i; }
+  }
+  const pages = pgs.slice(best, best + n);
+  return { pages, bands: 1, hidden: pgs.filter(p => !pages.includes(p)) };
+};
+/* The result as Claude may see it in such a call: nothing on the pages it does not get (a mark there would be put
+ * on a page it does get). G.keepHidden puts those back into its answer. */
+G.onlySent = function (res, sent) {
+  const out = JSON.parse(JSON.stringify(res)), on = o => o && sent.includes(o.page);
+  out.marks = (out.marks || []).filter(on); out.pageNotes = (out.pageNotes || []).filter(on); out.unclear = (out.unclear || []).filter(on);
+  for (const p of out.parts || []) if (p.page != null && !sent.includes(p.page)) { delete p.page; delete p.y; }
+  if (out.total && !on(out.total)) delete out.total;
+  return out;
+};
+G.keepHidden = function (nr, old, sent) {
+  const off = o => o && o.page != null && !sent.includes(o.page);
+  nr.marks = [...(nr.marks || []), ...(old.marks || []).filter(off)];
+  nr.pageNotes = [...(nr.pageNotes || []), ...(old.pageNotes || []).filter(off)];
+  nr.unclear = [...(nr.unclear || []), ...(old.unclear || []).filter(off)];
+  for (const p of nr.parts || []) { const o = (old.parts || []).find(x => x.part === p.part); if (o && off(o)) { p.page = o.page; p.y = o.y; } }
+  if (off(old.total)) nr.total = old.total;
+  return nr;
+};
+G.mergeGrade = function (before, res) {
+  if (!before) return res;
+  const keep = Array.isArray(res.keep) ? new Set(res.keep.map(Number)) : null;
+  const out = { ...res };
+  out.parts = Array.isArray(res.parts) && res.parts.length ? res.parts : before.parts;
+  out.marks = [...(before.marks || []).filter((m, i) => !keep || keep.has(i)), ...(res.marks || [])];
+  const byText = a => [...new Map(a.filter(Boolean).map(x => [JSON.stringify(x.text ?? x), x])).values()];
+  out.pending = byText([...(before.pending || []), ...(res.pending || [])]);
+  out.unclear = [...(before.unclear || []), ...(res.unclear || [])];
+  out.pageNotes = [...(before.pageNotes || []), ...(res.pageNotes || [])];
+  out.skipped = [...(before.skipped || []), ...(res.skipped || [])];
+  out.tips = [...new Set([...(before.tips || []), ...(res.tips || [])])];
+  out.total = res.total || before.total;
+  out.found = [before.found, res.found].filter(Boolean).join(' ');
+  delete out.keep;
+  return out;
+};
+
 /* 3. Grade one question. */
-G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay, areas, fixed }) {
-  const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, page ${v.page}, ${v.y0 < 1 ? 'top' : 'bottom'} part of the page`).join('\n');
+G.prompt = function ({ q, points, rules, rubric, views, studentLabel, sessionRules, examNotes, statement, herWay, areas, fixed, more }) {
+  const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, page ${v.page}, ${v.whole ? 'the whole page' : (v.y0 < 1 ? 'top' : 'bottom') + ' part of the page'}`).join('\n') + G.gradeMore(more);
   return `You grade one question of a scanned Hebrew high school math exam for a teacher in Israel.
 Grade exactly as the teacher's rules and the rubric say. Write every text for the student in Hebrew,
 gender-neutral, short, at eye level.
 Never write the student's name, even if it appears on the paper: texts for the student speak to the student
 ("you"), and texts for the teacher (decisions, unclear readings) say "התלמיד/ה" or nothing.
 
-THE IMAGES are parts of the student's scanned pages, in order (each page is split into a top and a bottom
-part that overlap a little, so the same line may appear twice: use one of them):
+THE IMAGES are the student's scanned pages, in order (a page may be split into a top and a bottom part that
+overlap a little, so the same line may appear twice: use one of them):
 ${imgs}
 POSITIONS: every position you give names an image by its number ("img") and gives PIXEL coordinates in
 that image: x from its left edge, y from its top edge, in pixels of the image as listed above. A box is

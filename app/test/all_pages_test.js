@@ -1,0 +1,47 @@
+// Every page of a question reaches Claude (her report, 26.12: pages 5, 6, 11 and 16 were never sent to grading).
+// node app/test/all_pages_test.js
+const fs = require('fs'), path = require('path'); global.window = {};
+eval(fs.readFileSync(path.join(__dirname, '../engine.js'), 'utf8'));
+const G = window.Grader;
+let bad = 0;
+const is = (what, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log((ok ? '✓ ' : '✗ ') + what + (ok ? '' : `: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`)); };
+
+// the grading calls of a question: all its pages, none twice, and no call over the image limit
+for (const n of [2, 4, 5, 8, 20]) for (let len = 1; len <= 12; len++) {
+  const pgs = Array.from({ length: len }, (_, i) => 3 + i * 2);       // pages that are not 1..len
+  const gs = G.gradeGroups(pgs, n), sent = gs.flatMap(g => g.pages);
+  const fits = gs.every(g => g.pages.length * g.bands <= Math.max(n, 1) || (n < 2 && g.pages.length === 1));
+  if (JSON.stringify(sent) !== JSON.stringify(pgs) || !fits) is(`${len} pages, ${n} images a call: every page once, in fitting calls`, { sent, gs }, { sent: pgs });
+}
+is('6 pages, 4 images: two calls of 3 whole pages', G.gradeGroups([1, 2, 3, 4, 5, 6], 4), [{ pages: [1, 2, 3], bands: 1 }, { pages: [4, 5, 6], bands: 1 }]);
+is('2 pages, 4 images: one call, top and bottom', G.gradeGroups([5, 6], 4), [{ pages: [5, 6], bands: 2 }]);
+is('a later call is told the result so far', /so_far/.test(G.gradeMore({ all: [1, 2, 3, 4, 5, 6], seen: [4, 5, 6], of: 2, done: [1, 2, 3], before: { parts: [], marks: [] } })), true);
+is('the first of two calls is told the rest comes next', /next call/.test(G.gradeMore({ all: [1, 2, 3, 4, 5, 6], seen: [1, 2, 3], of: 2, done: [], before: null })), true);
+is('one call: nothing added', G.gradeMore(null), '');
+
+// merging: the later call's parts, earlier marks it keeps, its own marks
+const before = { parts: [{ part: 'ג', steps: [{ weight: 30, score: 0, why: 'בהמשך' }] }], marks: [{ page: 3, kind: 'deduct', why: 'k לא נמצא' }, { page: 2, kind: 'ok' }], pending: [{ text: 'a' }], tips: ['t'] };
+const later = { parts: [{ part: 'ג', steps: [{ weight: 30, score: 26 }] }], marks: [{ page: 5, kind: 'ok' }], keep: [1], pending: [{ text: 'a' }, { text: 'b' }], tips: ['t', 'u'] };
+const m = G.mergeGrade(before, later);
+is('merge: steps from the call that saw all the work', m.parts[0].steps[0].score, 26);
+is('merge: an earlier mark the later pages show wrong is gone, the rest stay', m.marks.map(x => x.page), [2, 5]);
+is('merge: decisions not doubled', m.pending.map(x => x.text), ['a', 'b']);
+is('merge: no "keep" left in the result', 'keep' in m, false);
+
+// a call on a graded question with more pages than fit: the pages she means, and nothing lost on the others
+const res = { parts: [{ part: 'א', page: 1, y: 100 }, { part: 'ה', page: 6, y: 50 }], marks: [{ page: 1 }, { page: 5 }, { page: 6 }, { page: 6 }], total: { page: 6, box: [1, 2, 3, 4] } };
+is('pick: fits → all pages', G.pickPages([1, 2], 4, res).pages, [1, 2]);
+is('pick: the window holds the page of her mark', G.pickPages([1, 2, 3, 4, 5, 6], 4, res, 1).pages, [1, 2, 3, 4]);
+is('pick: no mark → the pages with the most marks', G.pickPages([1, 2, 3, 4, 5, 6], 4, res).pages, [3, 4, 5, 6]);
+const sent = [1, 2, 3, 4], only = G.onlySent(res, sent);
+is('sent: no mark from a page not sent', only.marks.map(x => x.page), [1]);
+is('sent: a part on a page not sent has no place', [only.parts[1].page, 'total' in only], [undefined, false]);
+const back = G.keepHidden({ parts: [{ part: 'א', page: 1, y: 90 }, { part: 'ה', page: 2, y: 10 }], marks: [{ page: 2 }] }, res, sent);
+is('back: marks of the pages not sent are back, on their own pages', back.marks.map(x => x.page), [2, 5, 6, 6]);
+is('back: a part on a page not sent keeps its place', [back.parts[1].page, back.parts[1].y, back.total.page], [6, 50, 6]);
+
+// the app's grading code sends what gradeGroups gives: no slice to the first images left anywhere
+for (const f of ['run.js', 'screen-paper.js']) is(`${f}: no page cut to the image limit`, /vs\.slice\(0, maxImages\(\)\)/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), false);
+
+console.log(bad ? `\n${bad} problem(s)` : '\nno problems found');
+process.exit(bad ? 1 : 0);

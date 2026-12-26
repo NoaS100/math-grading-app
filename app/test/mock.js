@@ -29,7 +29,7 @@
     asks: [{ text: 'סקיצה בלי חישוב בסעיף ג: לתת ניקוד חלקי?', options: ['ההצעה שלי: לא', 'כן, חצי מהניקוד'] }],
     tracks: [{ name: 'מבחן', questions: 3 }] };
   const sample = {
-    limits: async () => ({ images: { maxCount: 20 } }),
+    limits: async () => ({ images: { maxCount: window.__max || 20 } }),      // __max: a plan that takes fewer images a call
     json: async (prompt, opts = {}) => {
       window.__calls.push({ kind: /HER CORRECTION TO THE RUBRIC/.test(prompt) ? 'fix' : /final consistency check/.test(prompt) ? 'compare' : /THIS IS A SECOND LOOK/.test(prompt) ? 'reread' : /Before any paper/.test(prompt) ? 'understand' : /ONE student/.test(prompt) ? 'map' : /ALREADY GRADED/.test(prompt) ? 'feedback' : /keeps going wrong/.test(prompt) ? 'summary' : /EXAM SUMMARY DATA/.test(prompt) ? 'exam-summary' : /SUGGEST RULES/.test(prompt) ? 'suggest' : 'grade', len: prompt.length, images: opts.images?.length || 0, tier: opts.modelTier, prompt });
       await new Promise(r => setTimeout(r, 150));
@@ -58,9 +58,9 @@
       if (/Before any paper/.test(prompt)) return structuredClone(UNDERSTAND);
       if (/ONE student/.test(prompt)) {
         const n = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
-        const qs = [2, 2, 4, 6, 6, 5];
+        const qs = window.__longQ ? [2, 2, 2, 2, 2, 5] : [2, 2, 4, 6, 6, 5];     // __longQ: question 2 on five pages
         return { pages: n.map(p => ({ page: p, questions: [qs[(p - 1) % 6]], draft: p === 6, rotate: 0, note: '' })),
-          questions: [{ q: 2, pages: [1, 2] }, { q: 4, pages: [3] }, { q: 6, pages: [5, 4] }].map(q => ({ ...q, pages: q.pages.filter(p => n.includes(p)) })).filter(q => q.pages.length),
+          questions: (window.__longQ ? [{ q: 2, pages: [1, 2, 3, 4, 5] }] : [{ q: 2, pages: [1, 2] }, { q: 4, pages: [3] }, { q: 6, pages: [5, 4] }]).map(q => ({ ...q, pages: q.pages.filter(p => n.includes(p)) })).filter(q => q.pages.length),
           notes: 'דף 5 בא לפני דף 4. דף 6 מסומן „לא להגשה”.' };
       }
       if (/final consistency check/.test(prompt)) {     // the comparison: one inconsistent deduction on the second paper, one note on the first
@@ -93,7 +93,7 @@
       }
       const q = +prompt.match(/TASK: grade question (\d+)/)[1];
       // the images as the prompt lists them: size and page; each page = a top and a bottom part (53% of the page each)
-      const imgs = [...prompt.matchAll(/image (\d+): (\d+)×(\d+) px, page (\d+), (top|bottom)/g)].map(m => ({ i: +m[1], w: +m[2], h: +m[3], page: +m[4], top: m[5] === 'top' }));
+      const imgs = [...prompt.matchAll(/image (\d+): (\d+)×(\d+) px, page (\d+), (top|bottom|the whole page)/g)].map(m => ({ i: +m[1], w: +m[2], h: +m[3], page: +m[4], top: m[5] !== 'bottom', whole: m[5] === 'the whole page' }));
       const pages = [...new Set(imgs.map(v => v.page))];
       const mapP = p => pages[Math.min(p, pages.length) - 1];
       base.q = q;
@@ -123,7 +123,7 @@
         }
       }
       // q2.json is in page units; answer in pixels of the images, the way Claude is asked to
-      const toPx = (page, y) => { const c = imgs.filter(v => v.page === page); const Hu = c[0].h / c[0].w * 1000 / 0.53;
+      const toPx = (page, y) => { const c = imgs.filter(v => v.page === page); if (c[0].whole) { const k = c[0].w / 1000; return { v: c[0], y: y * k, k }; } const Hu = c[0].h / c[0].w * 1000 / 0.53;
         const v = c.length > 1 && y > Hu * 0.5 ? c[1] : c[0], y0 = v.top ? 0 : Hu * 0.47, k = v.w / 1000;
         return { v, y: (y - y0) * k, k }; };
       for (const x of [...base.parts, ...base.marks, ...(base.pageNotes || []), ...(base.unclear || []), base.total]) {
