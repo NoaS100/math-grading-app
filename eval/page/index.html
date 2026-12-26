@@ -56,11 +56,11 @@ dialog{border:0;padding:0;background:var(--bg)}dialog img{max-width:94vw;max-hei
 <div id="thumbs" class="thumbs"></div>
 
 <h2>2. מה יש בכל דף</h2>
-<p class="mute">שורה לכל דף: אחרי הנקודתיים, מספרי השאלות שבדף. דף שלא לבדיקה: <b>טיוטה</b>. אם שאלה לא הולכת לפי סדר הדפים, מוסיפים שורת <b>סדר</b>. דף שלא כתבת לידו כלום לא נספר.</p>
+<p class="mute">שורה לכל דף: אחרי הנקודתיים, מספר השאלה (אפשר להוסיף אחריו סעיפים, למשל <b>5 א 1 2</b>: נספר רק המספר שלפני האות). דף שלא לבדיקה: <b>טיוטה</b>. אם שאלה לא הולכת לפי סדר הדפים, מוסיפים שורת <b>סדר</b>. דף שלא כתבת לידו כלום לא נספר.</p>
 <div class="box mute">דף 1: 2<br>דף 2: 2, 5<br>דף 3: טיוטה<br>סדר 2: 2,3,1</div>
 <textarea id="labels" spellcheck="false" aria-label="מה יש בכל דף"></textarea>
-<label for="topics">נושאי השאלות (לא חובה. בודקת שולחת אותם ל־Claude)</label>
-<input type="text" id="topics" placeholder="2 סדרות, 6 חדו״א, 8 חדו״א שורש">
+<label for="topics">כל השאלות בשאלון, עם הנושא (לא חובה. בלי זה נשלחות שאלות 1 עד 8 בלי נושא)</label>
+<input type="text" id="topics" placeholder="1 סדרות, 2 הסתברות, 3 גאומטריה, 4 טריגונומטריה, 5 גאומטריה, 6 חדו״א, 7 חדו״א, 8 חדו״א שורש">
 <p id="check" class="mute" aria-live="polite"></p>
 
 <h2>3. הרצה</h2>
@@ -151,15 +151,18 @@ function parse() {
     if (!m) { bad.push(i + 1); return; }
     const page = +m[1], rest = m[2].trim();
     if (/טיוט|draft/i.test(rest)) pages.push({ page, questions: [], draft: true });
-    else if (nums(rest).length) pages.push({ page, questions: [...new Set(nums(rest))], draft: false });
-    else empty.push(page);
+    else {
+      const head = rest.replace(/^(שאלות|שאלה)\s*/, '').split(/[\u05d0-\u05ea(]/)[0];   // "5 א 1 2" = question 5, section א, items 1 and 2
+      if (nums(head).length) pages.push({ page, questions: [...new Set(nums(head))], draft: false }); else empty.push(page);
+    }
   });
   const seen = new Set(), dup = [];
   let clean = pages.filter(p => { if (seen.has(p.page)) { dup.push(p.page); return false; } seen.add(p.page); return true; }).sort((a, b) => a.page - b.page);
   const outside = S.pages.length ? clean.filter(p => p.page < 1 || p.page > S.pages.length).map(p => p.page) : [];
   clean = clean.filter(p => !outside.includes(p.page));
-  const qs = [...new Set(clean.flatMap(p => p.questions))].sort((a, b) => a - b);
   const topic = {}; $('topics').value.split(/[,;\n،]+/).forEach(t => { const m = t.trim().match(/^(\d+)\s*[.:\-–]?\s*(.*)$/); if (m) topic[m[1]] = m[2].trim(); });
+  const own = Object.keys(topic).map(Number), top = Math.max(8, ...clean.flatMap(p => p.questions), ...own);
+  const qs = own.length ? [...new Set([...own, ...clean.flatMap(p => p.questions)])].sort((a, b) => a - b) : Array.from({ length: top }, (_, i) => i + 1);
   return { pages: clean, order, questions: qs.map(q => ({ q, topic: topic[q] || '' })), bad, empty, dup, outside };
 }
 function update() {
@@ -169,6 +172,7 @@ function update() {
     const dr = L.pages.filter(p => p.draft).map(p => p.page);
     msgs.push(`<span class="ok">${L.pages.length} דפים מתויגים.</span> ` + [...Object.entries(byQ).map(([q, p]) => `שאלה ${q}: דפים ${p.join(',')}`), dr.length ? `טיוטה: ${dr.join(',')}` : '', ...Object.entries(L.order).map(([q, o]) => `סדר שאלה ${q}: ${o.join(',')}`)].filter(Boolean).join(' · '));
   }
+  msgs.push(`השאלות שנשלחות ל־Claude כשאלות המבחן: ${L.questions.map(q => q.q + (q.topic ? ' ' + q.topic : '')).join(', ')}`);
   if (L.empty.length) msgs.push(`לא נספרים כי לא כתבת לידם כלום: דפים ${L.empty.join(', ')}`);
   if (L.bad.length) msgs.push(`<span class="err">לא הבנתי את שורה ${L.bad.join(', ')}</span>`);
   if (L.dup.length) msgs.push(`<span class="err">דף ${L.dup.join(', ')} כתוב פעמיים. נלקחה השורה הראשונה.</span>`);
@@ -244,7 +248,7 @@ $('run').addEventListener('click', async () => {
   const one = async ({ v, r }) => {
     try {
       const m = await sortPages(v, L); if (!m) return;
-      const rec = { at: Date.now(), testId: S.id, test: name, v: v.id, vlabel: v.label, r, labels: { pages: L.pages, order: L.order }, pages: S.pages.length, perCall: S.max, s: MS.score(L, m), notes: m.notes || '' };
+      const rec = { at: Date.now(), testId: S.id, test: name, v: v.id, vlabel: v.label, r, labels: { pages: L.pages, order: L.order }, sent: L.questions.map(q => q.q), pages: S.pages.length, perCall: S.max, s: MS.score(L, m), notes: m.notes || '' };
       const id = newId(); S.runs.unshift({ id, ...rec });
       try { await S.db?.collection('runs').doc(id).set(JSON.parse(JSON.stringify(rec))); } catch (e) { console.error(e); S.err = 'תוצאה אחת לא נשמרה'; }
     } catch (e) {
