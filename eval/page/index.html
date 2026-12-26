@@ -188,7 +188,7 @@ function setLabels(c) {
 }
 function problems() {
   const L = labels(), out = [];
-  if (!S.pages.length) out.push('צריך להעלות סריקה');
+  if (!S.pages.length) out.push(S.labels.length ? 'התיוג נטען. עכשיו צריך לבחור שוב את קובץ הסריקה למעלה, ב„הסריקה”: היא לא נשמרת בין כניסות' : 'צריך לבחור את קובץ הסריקה למעלה, ב„הסריקה”');
   if (!L.questions.length) out.push('לא מצאתי מספרי שאלות: כתבי ליד כל דף אילו שאלות יש בו, או את השאלות בתיבה „השאלות במבחן” למעלה');
   const unl = L.pages.filter(p => !p.draft && !p.questions.length).map(p => p.page);
   if (unl.length) out.push(`בדפים ${unl.join(', ')} לא סומנה שאלה (אם אין בהם כלום, סמני טיוטה)`);
