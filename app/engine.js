@@ -286,10 +286,12 @@ ${pages.map((p, i) => `image ${i + 1} = page ${p}${sizes?.[i] ? ` (${sizes[i][0]
 The exam's questions: ${questions.map(q => `${q.q} (${q.topic})`).join(', ')}.
 Students write the question number at the top ("2. סדרות", "שאלה 4"); a page may hold two questions in
 columns; a question may continue on another page (an arrow or "המשך"); pages may be scanned out of order.
-THE QUESTION NUMBER is the heading that opens an answer ("שאלה 6", "6.", "פרק 4 שאלה 6"). Small numbers in a circle
-or a corner, or beside lines, are usually section or item numbers (סעיף 1, 2), not question numbers. A page with no
-question heading that goes on with the previous page's work (the same function, figure or letters of sections)
-belongs to the previous page's question. Match the work to the topic of the question when the number is unclear.
+EVERY STUDENT MARKS THEIR WORK DIFFERENTLY. Before you sort, work out how THIS student marks questions, sections
+and pages, from all the pages you see (and the pages sorted before these): which marks open a new question and
+which mark only a section, an item or a page number of their own. Do not assume a fixed meaning for any mark.
+Then sort by what the work is: its content against the topics of the exam's questions, and its flow from page to
+page (the same function, figure or letters of sections going on). When a number you read does not fit the content
+and the flow, follow the content and the flow, and say so in that page's note.
 A page marked "לא להגשה", a page headed "טיוטה", or a page crossed out as a whole is a draft.
 WHAT COUNTS AS CROSSED OUT (her rule, 23.12): only work that is clearly struck out: scribbled over, an X across it,
 lines drawn through the writing itself, or a note on it such as "לא לבדיקה", "טיוטה", "לא להגשה". A single line or
