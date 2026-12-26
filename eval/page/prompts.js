@@ -88,10 +88,12 @@ REPLY WITH ONLY ONE JSON OBJECT:
 {"pages":[{"page":1,"questions":[2],"draft":false,"rotate":0,"note":""}],
  "questions":[{"q":2,"pages":[1,2]}],
  "notes":"Hebrew, one line: anything the teacher should know (pages out of order, a missing question, two students in one file)",
+ "marking":"Hebrew, one line: how THIS student marks a new question, a section and a page (for the next pages)",
  "scorebox":{"img":1,"box":[x1,y1,x2,y2]}}
 "scorebox" = on page 1 only: the printed empty frame where the teacher writes the grade, labeled "ציון" (often at the
 top). Pixel coordinates in that image, tight around the frame itself, not its label. null if page 1 has none or you do
 not see page 1.
+"page" (in "pages" and in "questions") is the PAGE number listed above (page ${pages[0]}, ...), never the image number.
 "rotate" = degrees clockwise needed to make the page upright (0, 90, 180, 270).
 In "questions", list each answered question's pages in READING order (follow "המשך" arrows). Drafts are not listed there.`;
 };

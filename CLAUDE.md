@@ -1,0 +1,30 @@
+# Rules for this repo
+
+## Page sorting must pass the fixed check
+
+Sorting = `G.mapPrompt`, `G.mapSplit`, `G.mapCarry`, `G.mapPages` in `app/engine.js` and `mapPaper` in `app/run.js`.
+Any change to these needs the check to pass **before** it is committed or put into the teacher's app.
+The pre-commit hook (`.githooks/pre-commit`, turned on with `git config core.hooksPath .githooks`) refuses the commit
+otherwise. Do not skip it with `--no-verify`.
+
+How to run the check (no API key needed; Claude Code is the sorter):
+
+1. `node eval/messy_check.js reset app`
+2. For each case (`messy`, and every folder in `private/eval/real/`): `node eval/messy_check.js next app <case>` prints
+   the prompt file and the images of the next call. Give them to a **fresh** subagent that reads only those files and
+   writes the JSON answer to `reply.json` next to the prompt. Then `node eval/messy_check.js answer app <case> <that reply.json>`.
+   Repeat until `next` says done. A new subagent for every call: it must not see other pages or the labels.
+3. `node eval/messy_check.js report`: needs 100% on the invented paper and 90% of the pages on each real paper.
+   It writes `eval/messy/last_check.json` (page numbers only, no student data), which the hook reads.
+
+Cases:
+- `eval/messy/`: an invented messy paper (`make_messy.py`): no names, safe to commit.
+- `private/eval/real/<case>/`: real scans (`p-NN.jpg`, `labels.json`). Personal data of minors: git-ignored, never
+  commit, never write names from them anywhere.
+
+Never assume how students mark questions, sections or pages. Each student marks differently; the prompt must make
+Claude work it out from the pages.
+
+## Other rules
+- Push to `main`. Never merge `cloud` into `main`.
+- No scans, graded PDFs, rubrics or student names in the repo.

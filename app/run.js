@@ -38,19 +38,20 @@ const tick = () => R.onChange?.();
 async function activeRules() { return (await list(path('rules')).catch(soft([]))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text); }
 
 async function mapPaper(stu, pages, ex) {
-  const n = maxImages(), out = { pages: [], questions: [], notes: '' };
-  for (let s = 0; s < pages.length; s += n) {
-    const nums = pages.slice(s, s + n).map((_, i) => s + i + 1);
+  const n = maxImages(), out = { pages: [], questions: [], notes: '', marking: '' };
+  // even batches (no page alone), and each call is told how the pages before it were sorted and how this student marks
+  for (const nums of G.mapSplit(pages.length, n)) {
     const imgs = await Promise.all(nums.map(p => G.claudeJpeg(pages[p - 1])));
     const part = pages.length > n ? `\nNOTE: this paper has ${pages.length} pages and you see only pages ${nums[0]} to ${nums.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
     const sizes = nums.map(p => G.fitClaude(pages[p - 1].width, pages[p - 1].height));
-    const m = await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [], sizes }) + part, imgs, R.ctl.signal, undefined, { job: 'map', eid: ex.id });
+    const m = G.mapPages(await ask(G.mapPrompt({ pages: nums, questions: ex.understanding?.questions || [], sizes }) + part + G.mapCarry(out), imgs, R.ctl.signal, undefined, { job: 'map', eid: ex.id }), nums);
     out.pages.push(...(m.pages || []));
     for (const q of m.questions || []) {
       const have = out.questions.find(x => x.q === q.q);
       if (have) have.pages.push(...q.pages.filter(p => !have.pages.includes(p))); else out.questions.push({ q: q.q, pages: [...q.pages] });
     }
     if (m.notes) out.notes += (out.notes ? ' ' : '') + m.notes;
+    if (m.marking) out.marking = m.marking;
     if (nums[0] === 1 && 'scorebox' in m) out.scoreBox = G.scoreBoxUnits(m.scorebox, sizes[0], (m.pages || []).find(p => +p.page === 1)?.rotate);
   }
   if (pages.length > n) out.notes = out.notes.split(/(?<=[.!?])\s+/).filter(x => !/לא נמצא|לא נמצאו|אין תשוב|לא ענ|חסר/.test(x)).join(' ');

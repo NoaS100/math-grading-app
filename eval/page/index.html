@@ -230,11 +230,13 @@ async function sortPages(v, L) {
     if (S.stop) return null;
     const part = total > n ? `\nNOTE: this paper has ${total} pages and you see only pages ${pg[0]} to ${pg.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
     const prompt = v.fn({ pages: pg, questions: L.questions, sizes: pg.map(p => S.pages[p - 1].size) }) + part + (v.ctx ? G.mapCarry(out) : '');
-    const m = MS.parse(await S.sample.json(prompt, { modelTier: 'complex', cache: false, images: pg.map(p => S.pages[p - 1].send) }));
+    let m = MS.parse(await S.sample.json(prompt, { modelTier: 'complex', cache: false, images: pg.map(p => S.pages[p - 1].send) }));
+    if (v.ctx && m) m = G.mapPages(m, pg);
     if (!m) throw { message: 'התשובה של Claude לא נקראה' };
     out.pages.push(...(m.pages || []));
     for (const q of m.questions || []) { const h = out.questions.find(x => x.q === q.q); if (h) h.pages.push(...(q.pages || []).filter(p => !h.pages.includes(p))); else out.questions.push({ q: q.q, pages: [...(q.pages || [])] }); }
     if (m.notes) out.notes += (out.notes ? ' ' : '') + m.notes;
+    if (m.marking) out.marking = m.marking;
   }
   return out;
 }

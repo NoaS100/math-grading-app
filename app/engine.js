@@ -303,10 +303,12 @@ REPLY WITH ONLY ONE JSON OBJECT:
 {"pages":[{"page":1,"questions":[2],"draft":false,"rotate":0,"note":""}],
  "questions":[{"q":2,"pages":[1,2]}],
  "notes":"Hebrew, one line: anything the teacher should know (pages out of order, a missing question, two students in one file)",
+ "marking":"Hebrew, one line: how THIS student marks a new question, a section and a page (for the next pages)",
  "scorebox":{"img":1,"box":[x1,y1,x2,y2]}}
 "scorebox" = on page 1 only: the printed empty frame where the teacher writes the grade, labeled "ציון" (often at the
 top). Pixel coordinates in that image, tight around the frame itself, not its label. null if page 1 has none or you do
 not see page 1.
+"page" (in "pages" and in "questions") is the PAGE number listed above (page ${pages[0]}, ...), never the image number.
 "rotate" = degrees clockwise needed to make the page upright (0, 90, 180, 270).
 In "questions", list each answered question's pages in READING order (follow "המשך" arrows). Drafts are not listed there.`;
 };
@@ -318,13 +320,25 @@ G.mapSplit = function (total, n) {
   for (let i = 0; i < k; i++) { const size = Math.floor(total / k) + (i < total % k ? 1 : 0); out.push(Array.from({ length: size }, (_, j) => s + j + 1)); s += size; }
   return out;
 };
+/* Claude sometimes numbers the pages of a call 1, 2, 3 instead of by the paper (13, 14, 15). Then every page it names
+   is outside this call: map them to the call's pages in their order. */
+G.mapPages = function (m, nums) {
+  const ps = m?.pages || []; if (!ps.length || ps.every(p => nums.includes(+p.page))) return m;
+  const out = ps.every(p => +p.page >= 1 && +p.page <= nums.length) ? p => nums[+p - 1] : null;
+  if (!out) return m;
+  return { ...m, pages: ps.map(p => ({ ...p, page: out(p.page) })), questions: (m.questions || []).map(q => ({ ...q, pages: (q.pages || []).map(p => +p >= 1 && +p <= nums.length && !nums.includes(+p) ? out(p) : +p) })),
+    scorebox: m.scorebox };
+};
 /* What the earlier calls found, for the next call: a question that goes on into these pages keeps its number. */
 G.mapCarry = function (done) {
   if (!done?.pages?.length) return '';
   const last = done.pages.slice().sort((a, b) => a.page - b.page).slice(-4);
   const said = p => p.draft ? 'a draft' : (p.questions || []).length ? 'question ' + p.questions.join(' and ') : 'no question found';
+  const seen = (done.questions || []).filter(q => q.pages?.length).map(q => `question ${q.q} on pages ${q.pages.join(',')}`).join('; ');
   return `\nTHE PAGES BEFORE THESE were sorted in an earlier call (you do not see them now):
-${last.map(p => `page ${p.page}: ${said(p)}${p.note ? ` (${String(p.note).slice(0, 140)})` : ''}`).join('\n')}
+${last.map(p => `page ${p.page}: ${said(p)}${p.note ? ` (${String(p.note).slice(0, 140)})` : ''}`).join('\n')}${seen ? `
+So far: ${seen}. A question may go on here, or come back later ("המשך שאלה ...").` : ''}${done.marking ? `
+How this student marks questions, sections and pages, as read on the earlier pages: ${String(done.marking).slice(0, 300)}` : ''}
 A page here with no question heading that goes on with that work belongs to the same question (most often the
 question of page ${last.at(-1).page}).`;
 };
