@@ -438,6 +438,8 @@ REPLY WITH ONLY ONE JSON OBJECT, exactly this shape:
 }
 "skipped": every area of question ${q}'s work that you did NOT grade because it is crossed out or a draft, so the
 teacher sees it and can change it. [] if there is none. Never list an area the teacher already set.
+An area is either graded or skipped, never both: no mark of any kind inside an area you list in "skipped". When the
+student crossed out an attempt and solved it again, grade the new attempt (it may be on another page), not the crossed-out one.
 Rules for the JSON:
 - "parts": one entry per part, in rubric order, with ALL rubric steps of that part (weights exactly as in
   the rubric). "img" and "y" = where that part's work starts (pixels).
@@ -797,6 +799,9 @@ G.snap = function (page, box) {
   const U = i => (ry0 + i) / k;
   const scored = bands.map(([a, b]) => { const t0 = U(a), t1 = U(b + 1); const ov = Math.max(0, Math.min(t1, y1) - Math.max(t0, y0));
     return { t0, t1, ov, d: Math.abs((t0 + t1) / 2 - (y0 + y1) / 2) }; });
+  // two lines of writing inside the box (a formula under a line of text): no way to tell which one is meant,
+  // so keep Claude's own box rather than move it onto the wrong line (her report: ① and ⑥ a line off)
+  if (scored.filter(b => b.ov >= Math.max(6, (b.t1 - b.t0) * 0.5)).length > 1) return box;
   scored.sort((a, b) => b.ov - a.ov || a.d - b.d);
   const best = scored[0];
   if (!best.ov && best.d > bh) return box;               // nothing close: leave it

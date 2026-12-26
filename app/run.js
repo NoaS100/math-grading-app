@@ -116,7 +116,10 @@ async function gradeStudent(ex, rubric, stu, rules, herWayOf) {
     if (!Array.isArray(res.parts)) throw { code: 'invalid_json' };
     G.toPage(res, used, pgs); G.snapAll(res, n => pages[n - 1]);
     // what Claude did not grade as crossed out: she sees it as an area and can change it (not on pages she set herself)
-    const found = (res.skipped || []).filter(a => Array.isArray(a.box) && a.page && !fixed.includes(a.page));
+    // an area with marks in it was graded after all: it is not shown as "not graded" over those marks (her report, 26.12)
+    const inside = (a, m) => m.page === a.page && Array.isArray(m.box) && (() => { const cx = (m.box[0] + m.box[2]) / 2, cy = (m.box[1] + m.box[3]) / 2;
+      return cx >= Math.min(a.box[0], a.box[2]) && cx <= Math.max(a.box[0], a.box[2]) && cy >= Math.min(a.box[1], a.box[3]) && cy <= Math.max(a.box[1], a.box[3]); })();
+    const found = (res.skipped || []).filter(a => Array.isArray(a.box) && a.page && !fixed.includes(a.page) && !(res.marks || []).some(m => inside(a, m)));
     delete res.skipped;
     skip = [...skip.filter(a => !(a.by === 'claude' && +a.q === +q.q && Array.isArray(a.box) && !fixed.includes(a.page))),
       ...found.map(a => ({ id: newId(), page: a.page, box: a.box, why: G.clean(a.why || 'מחוק'), by: 'claude', q: q.q }))];
