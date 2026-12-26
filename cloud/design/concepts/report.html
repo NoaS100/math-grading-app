@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מוק 5: הדוח של Claude</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@400;500;700;800&family=Caveat:wght@500;700&family=Assistant:wght@700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+/* Claude reports like a colleague who checked the pile before her: what he found, what needs her, in that order.
+   His words are set in Frank Ruhl Libre (a letter), her controls in Heebo. Every item that needs her carries the line
+   from the page and two answers; she can also answer in her own words, and a rule comes out of it. A cool grey desk, white letters, ink. */
+body{background:#eceef0;color:#1c1a16;font:18px/1.6 Heebo,sans-serif}
+.top{display:flex;align-items:center;gap:20px;padding:16px 36px}
+.top b{font:800 22px Heebo}.top b i{font-style:normal;color:#cf2328}
+.top span{color:#6b6458;font-size:15px}
+.page{display:grid;grid-template-columns:minmax(0,860px) 340px;gap:40px;justify-content:center;padding:6px 36px 140px}
+.letter{display:grid;gap:22px}
+.from{display:flex;align-items:center;gap:12px;font-size:15px;color:#6b6458}
+.av{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#d97757;color:#fff;font:700 18px Heebo}
+.say{font:400 26px/1.55 "Frank Ruhl Libre",serif;margin:0}
+.say b{font-weight:700}
+.items{display:grid;gap:16px;counter-reset:i}
+.item{background:#fffdf8;border-radius:14px;padding:18px 20px;display:grid;gap:12px;box-shadow:0 1px 0 #0000000d,0 0 0 1px #e6dfd1;counter-increment:i}
+.item .h{display:flex;align-items:baseline;gap:12px}
+.item .h::before{content:counter(i);font:900 28px "Frank Ruhl Libre",serif;color:#cf2328}
+.item h3{margin:0;font:700 19px Heebo}.item .h span{color:#6b6458;font-size:15px}
+.item p{margin:0;font:400 20px/1.55 "Frank Ruhl Libre",serif}
+.item .strip{box-shadow:0 0 0 1px #ece6d8}
+.ans{display:flex;gap:10px;flex-wrap:wrap}
+.a1{min-height:50px;padding:0 22px;border-radius:999px;border:0;background:#1c1a16;color:#fff;font:700 17px Heebo}
+.a2{min-height:50px;padding:0 20px;border-radius:999px;border:2px solid #1c1a16;background:transparent;font:700 17px Heebo}
+.a3{background:none;border:0;text-decoration:underline;font-size:16px;min-height:44px;color:#1c1a16}
+.item.done{opacity:.6}.item.done .ans{display:none}.item.done .h span::after{content:" · השארת"}
+.me{justify-self:start;max-width:80%;background:#1c1a16;color:#f5f0e6;border-radius:18px 18px 4px 18px;padding:12px 18px;font-size:18px}
+.reply{font:400 20px/1.55 "Frank Ruhl Libre",serif;margin:0}
+.rule{display:flex;align-items:center;gap:12px;background:#fff6d8;border-radius:12px;padding:12px 16px;font-size:16px}
+.rule b{font-weight:700}
+.side{position:sticky;top:20px;align-self:start;display:grid;gap:16px}
+.card{background:#fffdf8;border-radius:14px;padding:18px;box-shadow:0 0 0 1px #e6dfd1}
+.card h4{margin:0 0 10px;font:700 15px Heebo;color:#6b6458}
+.big{font:900 56px/1 "Frank Ruhl Libre",serif}
+.bars{display:grid;gap:8px;margin-top:10px}
+.bars div{display:grid;grid-template-columns:4.5em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:15px}
+.bars i{display:block;height:10px;border-radius:5px;background:#1c1a16}.bars .lo i{background:#cf2328}
+.list{display:grid;gap:6px;font-size:15px}.list div{display:flex;justify-content:space-between;border-bottom:1px solid #eee6d6;padding-bottom:5px}
+.compose{position:fixed;bottom:0;inset-inline:0;background:linear-gradient(transparent,#eceef0 30%);padding:28px 36px 22px}
+.compose .in{max-width:1240px;margin:0 auto;display:flex;gap:12px;align-items:center}
+.compose input{flex:1;min-height:58px;border:2px solid #1c1a16;border-radius:999px;padding:0 24px;background:#fffdf8;font:18px Heebo}
+.compose .go{min-height:58px;padding:0 26px;border-radius:999px;border:0;background:#cf2328;color:#fff;font:800 18px Heebo}
+@media(max-width:700px){
+  .top{padding:12px 16px}.top span{display:none}
+  .page{grid-template-columns:1fr;padding:0 16px 140px;gap:20px}
+  .say{font-size:21px}.item p{font-size:18px}.item{padding:14px}.item .strip .hw{font-size:26px}
+  .side{position:static;order:-1;grid-template-columns:1fr 1fr}.side .card:last-child{display:none}.big{font-size:40px}.bars{display:none}
+  .compose{padding:20px 12px calc(12px + env(safe-area-inset-bottom))}.compose .go{padding:0 18px}
+}
+</style>
+</head>
+<body>
+<div class="top"><b>בודקת <i>✓</i></b><span>מבחן לדוגמה · יא 5 · אתמול ב־21:40</span></div>
+<div class="page">
+  <div class="letter">
+    <div class="from"><span class="av">C</span>Claude · בדק את כל 8 המבחנים</div>
+    <p class="say">בדקתי את יא 5. הממוצע <b>83</b>. רוב הכיתה הצליחה, חוץ משאלה 2: ארבעה תלמידים עשו את אותה טעות בסעיף ג. <b>שלושה דברים צריכים אותך</b>, ואת כל השאר אפשר לאשר אחרי שתעברי על המבחנים.</p>
+    <div class="items">
+      <section class="item">
+        <div class="h"><h3>אותה טעות אצל 4 תלמידים</h3><span>שאלה 2 · סעיף ג</span></div>
+        <p>כולם כתבו <span class="math">a₇² = 12</span> ולא הוציאו שורש. לפי הכלל שלך על טעויות חישוב, הורדתי 5% לכל אחד.</p>
+        <div class="strip"><span class="who">אדם רוזן ועוד 3</span><span class="tag">① −5%</span><span class="hw"><span class="box">a₇² = a₁ q⁶ = 12</span></span></div>
+        <div class="ans"><button class="a1">נכון, 5% לכולם</button><button class="a2">לראות את ה־4</button><button class="a3">זו לא טעות חישוב</button></div>
+      </section>
+      <section class="item">
+        <div class="h"><h3>לא בטוח מה כתוב</h3><span>אדם רוזן · שאלה 1 · סעיף ב</span></div>
+        <p>אם הספרה האחרונה היא 4, יש טעות חישוב ואני מוריד 5%. אם היא 5, הכל נכון.</p>
+        <div class="strip"><span class="tag">① −5% ?</span><span class="hw"><span class="box">t = 150 / 60 = 2.4</span></span></div>
+        <div class="ans"><button class="a1">זה 4: להוריד</button><button class="a2">זה 5: בלי הורדה</button><button class="a3">כל הדף</button></div>
+      </section>
+      <section class="item">
+        <div class="h"><h3>חלק מחוק</h3><span>עומר פרץ · שאלה 4</span></div>
+        <p>עומר מחק את כל העמוד השני של השאלה. בדקתי רק את מה שלא מחוק, וכך הוא קיבל 70.</p>
+        <div class="strip"><span class="hw small"><span class="x">ΔABM ≅ ΔACM (צ.ז.צ)</span> &nbsp; AM = 8</span></div>
+        <div class="ans"><button class="a1">נכון, לא לבדוק מחוק</button><button class="a2">לבדוק גם את המחוק</button></div>
+      </section>
+    </div>
+    <div class="me">ובשאלה 4, על סקיצה בלי חישוב, תן חצי מהניקוד.</div>
+    <p class="reply">בסדר. זה משנה שני מבחנים שעוד לא פתחת: ליה מזרחי ונועה ברק. אצל מבחנים שכבר אישרת אני רק מציע, ואת מחליטה.</p>
+    <div class="rule"><b>כלל חדש:</b> סקיצה בלי חישוב בשאלה 4: חצי מהניקוד.<button class="a2" style="min-height:44px;margin-inline-start:auto">לשמור ב„הכללים שלי”</button></div>
+  </div>
+  <aside class="side">
+    <div class="card"><h4>ממוצע הכיתה</h4><span class="big">83</span><div class="bars">
+      <div><span>שאלה 1</span><i style="width:92%"></i><span>92</span></div><div class="lo"><span>שאלה 2</span><i style="width:68%"></i><span>68</span></div>
+      <div><span>שאלה 3</span><i style="width:87%"></i><span>87</span></div><div><span>שאלה 4</span><i style="width:89%"></i><span>89</span></div></div></div>
+    <div class="card"><h4>מה נשאר</h4><span class="big">3</span><div style="font-size:15px;color:#6b6458">דברים שמחכים לך, ואחר כך מעבר על 8 המבחנים</div></div>
+    <div class="card"><h4>התלמידים</h4><div class="list"><div><span>אדם רוזן</span><b>94</b></div><div><span>יונתן אבוטבול</span><b>90</b></div><div><span>מאיה כהן שלום</span><b>89</b></div><div><span>ליה מזרחי</span><b>88</b></div><div><span>שירה דהן</span><b>83</b></div><div><span>נועה ברק</span><b>77</b></div><div><span>עומר פרץ</span><b>73</b></div><div><span>איתי לוי</span><b>72</b></div></div></div>
+  </aside>
+</div>
+<div class="compose"><div class="in"><input aria-label="לכתוב ל־Claude" placeholder="לכתוב ל־Claude, למשל: בשאלה 3 אל תוריד על יחידות"><button class="go">לשלוח</button></div></div>
+<script src="nav.js"></script>
+</body>
+</html>
