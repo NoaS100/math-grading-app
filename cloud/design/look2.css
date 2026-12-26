@@ -1,0 +1,92 @@
+/* B5, second look round (after "none of them"): the looks now change the ground under the page, not only its edges.
+   Same layout, controls and button names as look.html. Pinned: red ink and the blue circle on the page, the page
+   stays white paper, the red check logo, a dark header with math symbols. */
+
+/* ===================================================== A. חדר המורים: the staff-room cork board
+   Ground: cork. The page and every note are paper pinned to it.
+   Signature move: what waits for her is a yellow note pinned to the board, the same everywhere
+   (in the question list, beside the page), and nothing else is yellow. */
+.look-cork{--bg:#c9a678;--card:#fffdf8;--line:#e7dccb;--ink:#231a12;--mute:#5d4d3c;--band:#2b1f16;
+  --red:#c8202a;--blue:#1d55c4;--green:#1d7a42;--yelt:#ffe680;--pink:#fffdf8;--bluet:#fffdf8;--greent:#fffdf8}
+.look-cork{background-color:var(--bg);
+  background-image:radial-gradient(#00000014 1px,transparent 1.4px),radial-gradient(#ffffff1f 1px,transparent 1.6px);
+  background-size:7px 7px,11px 11px;background-position:0 0,3px 5px}
+.look-cork .abar{background:#fbf6ec;border-bottom:3px solid #8a6a46}
+.look-cork .who h1,.look-cork .abar h1{font:800 27px Rubik,sans-serif}
+.look-cork .btn{border-radius:8px}
+.look-cork .btn.sec,.look-cork .ico{background:#fff;border-color:#d8c8b0}
+.look-cork .pbar{background:#fbf6ec;border-radius:0 0 10px 10px}
+/* paper pinned to the board: a pin at the top, a short shadow, no rounding */
+.look-cork .pg,.look-cork .mk,.look-cork .orig,.look-cork details.box{position:relative}
+.look-cork .pg,.look-cork .mk,.look-cork .orig,.look-cork .rail,.look-cork details.box{border-radius:2px;border:0;
+  box-shadow:0 1px 1px #0002,0 6px 14px -6px #0006}
+.look-cork .pg::before,.look-cork .mk::before,.look-cork .orig::before,.look-cork .rail::before{content:"";position:absolute;z-index:3;top:-6px;
+  inset-inline-start:50%;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff8,transparent 45%),var(--pin,#3a6fd8);
+  box-shadow:0 2px 2px #0005;display:block!important}
+.look-cork .bnotes .mk::before{inset-inline-end:auto;width:14px;height:14px;top:-6px;background:radial-gradient(circle at 35% 35%,#fff8,transparent 45%),var(--pin,#3a6fd8)}
+.look-cork .mk.minus{--pin:#d0262c}.look-cork .mk.plus{--pin:#1f8a49}
+.look-cork .rail{background:#fffdf8;padding:12px}
+.look-cork .rail a{border:0;border-bottom:1px dashed #e2d5c0;border-radius:0}
+.look-cork .rail a.on{background:#eef3ff;border:0}
+.look-cork .rail a.wait{background:var(--yelt);margin:4px -6px;padding-inline:18px;box-shadow:0 4px 8px -4px #0005;transform:rotate(-1.2deg)}
+.look-cork .rail a.wait small{color:#5d4100;font-weight:700}
+.look-cork .mk{background:#fffdf8;padding:14px}
+.look-cork .mk.on{outline:3px solid var(--blue);outline-offset:2px}
+.look-cork .orig{background:#fffdf8;padding:16px 18px}
+.look-cork .orig b{font:800 19px Rubik,sans-serif}
+.look-cork .origbtn{background:#fbf6ec}
+.look-cork details.box{background:#fffdf8}
+.look-cork .grade strong{font-weight:800}
+.look-cork .rail .grade{background:transparent}
+
+/* ===================================================== B. בערב, ליד המנורה: grading at night, at the kitchen table
+   Ground: a dark, warm table. The page is lit by a lamp. Signature move: the lamp: the question she is on is in
+   the light (its place in the list, its reasons); the rest of the screen waits in the dim until she reaches for it. */
+.look-lamp{--bg:#1c1a18;--card:#2a2724;--line:#3b3631;--ink:#f3ede4;--mute:#b8ad9f;--band:#110f0e;
+  --red:#ff6a5c;--blue:#8db6ff;--green:#74d39f;--yelt:#3a3017;--orange:#f2b84b;--pink:#3a2523;--bluet:#2f3340;--greent:#233227}
+.look-lamp{background:var(--bg);color:var(--ink);
+  background-image:radial-gradient(ellipse 42% 75% at 52% 42%,#ffd49a2e,#ffd49a0d 55%,transparent 75%)}
+.look-lamp header.app::after{opacity:.1}
+.look-lamp .abar,.look-lamp .pbar{background:#22201d;border-bottom:1px solid #3b3631}
+.look-lamp .who h1,.look-lamp .abar h1{font:700 26px Rubik,sans-serif;color:#fff6ea}
+.look-lamp .btn.sec,.look-lamp .ico{background:transparent;color:var(--ink);border-color:#4a443d}
+.look-lamp .btn:not(.sec){background:#e8453c;color:#fff}
+.look-lamp .ico{color:var(--blue)}
+.look-lamp .small{color:var(--mute)}
+.look-lamp .rail a{border:0;opacity:.55}
+.look-lamp .rail a b{color:var(--ink)}
+.look-lamp .rail a span{color:var(--blue)}
+.look-lamp .rail a.on{opacity:1;background:linear-gradient(90deg,transparent,#ffd49a1f);border:0}
+.look-lamp .rail a.wait{opacity:.8}.look-lamp .rail a.wait small{color:var(--orange)}
+.look-lamp .rail .grade strong{color:#a9c7ff}
+.look-lamp .mk{background:var(--card);border:1px solid var(--line)}
+.look-lamp .mk.plus{opacity:.7}
+.look-lamp .mk.minus{background:#3a2826;border-color:#5a3a36}
+.look-lamp .mk.on{outline:0}
+.look-lamp .mk .where{color:var(--mute)}
+.look-lamp .bnotes .mk::before{background:#ffd49a80}
+.look-lamp .orig{background:#2a2724;border:1px solid #4a443d;color:var(--ink)}
+.look-lamp .orig b{color:#fff6ea}
+.look-lamp .lnk,.look-lamp a{color:var(--blue)}
+.look-lamp details.box{background:var(--card);border-color:var(--line)}
+.look-lamp .note{background:var(--yelt);border-color:#5a4a1f;color:var(--ink)}
+.look-lamp .dock{background:#22201d;border-top-color:#3b3631}
+@media(max-width:700px){.look-lamp{background-image:radial-gradient(ellipse 90% 40% at 50% 40%,#ffd49a26,transparent 75%)}}
+/* the page is the PDF the student gets: its inks never follow the screen's look */
+.look-lamp .pg,.look-cork .pg{--red:#cf2328;--blue:#1f5fbf;--green:#11703d;--ink:#18202e;--mute:#5b6576;color:#18202e}
+.look-lamp header.app a{color:inherit}
+@media(max-width:700px){.look-cork .rail{margin-bottom:14px;padding:6px}.look-cork .rail::before{display:none!important}
+  .look-cork .rail a.wait{transform:none;margin:0}}
+@media(max-width:700px){.look-cork .rail{background:transparent;box-shadow:none;padding:0;gap:8px}
+  .look-cork .rail a{background:#fffdf8;border:0;box-shadow:0 1px 1px #0002,0 6px 12px -6px #0006}
+  .look-cork .rail a.on{background:#eef3ff}.look-cork .rail a.wait{background:var(--yelt)}}
+/* detector: contrast, no glow, no side stripe. The lamp is the light on the table and a lit card, not a glow */
+.look-lamp .btn:not(.sec){background:#c42f27}
+.look-lamp .rail a{opacity:1}
+.look-lamp .rail a:not(.on) b{color:#cfc5b8}.look-lamp .rail a:not(.on) span{color:#9db7e6}.look-lamp .rail a:not(.on) small{color:#a99e90}
+.look-lamp .rail a.wait small{color:var(--orange)}
+.look-lamp .rail a.on{box-shadow:none;background:#3a3127}
+.look-lamp .mk.plus{opacity:1}.look-lamp .mk.plus .where{color:#a99e90}
+.look-lamp .mk.on{box-shadow:none;background:#43362a;border:1px solid #c9a36b}
+.look-lamp .pg{box-shadow:0 0 0 1px #0006,0 30px 80px -20px #000c}
+.look-lamp .mk.on .amt{color:#ff8f84}
