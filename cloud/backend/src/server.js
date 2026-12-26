@@ -12,6 +12,7 @@ import { Jobs, newId } from './jobs.js';
 import { makeClaude } from './claude.js';
 import { PassThroughImages, imageSize } from './images.js';
 import { G, teacherSpace, understand, gradeRun, feedback } from './grading.js';
+import { batchRun, batchCancel } from './batch.js';
 import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary, aheadOf, qLine, qReady, qVersion, answered } from './corrections.js';
 import { surveyJob, card, answer as answerItem, cropFor } from './survey.js';
 import { compatRoutes } from './compat.js';
@@ -70,8 +71,10 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   claude ||= makeClaude(env);
   const auth = makeAuth(env);
   const ahead = aheadOf(env);                          // papers (or answers) kept ready ahead of her: the owner's setting
-  const space = tid => ({ ...teacherSpace({ store, claude, images }, tid), ahead });
-  const jobs = new Jobs({ store, log, concurrency: +env.BODEKET_WORKERS || 3, handlers: {
+  const batchPoll = Math.max(1, +env.BODEKET_BATCH_POLL_S || 60);     // how often a waiting batch is looked at, in seconds
+  const space = tid => ({ ...teacherSpace({ store, claude, images }, tid), ahead, batchPoll });
+  const jobs = new Jobs({ store, log, concurrency: +env.BODEKET_WORKERS || 3, onCancel: j => j.kind === 'batch' ? batchCancel(space(j.tid), j) : null, handlers: {
+    batch: (j, c) => batchRun(space(j.tid), j, c),
     understand: (j, c) => understand(space(j.tid), j, c),
     grade: (j, c) => gradeRun(space(j.tid), j, c),
     feedback: (j, c) => feedback(space(j.tid), j, c),
@@ -336,9 +339,12 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   r.post('/api/v1/exams/{eid}/runs', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); if (ex.status !== 'ready') throw new HttpError(409, 'not_ready', 'confirm the rubric first');
     const b = await json(req);
-    const open = await jobs.list(j => j.tid === who.tid && j.eid === p.eid && j.kind === 'grade' && ['queued', 'running', 'waiting'].includes(j.status));
-    if (open.length) return jobOut(open[0]);                 // one run per exam: pressing again shows the same run
-    return status(202, jobOut(await jobs.add(who.tid, 'grade', { eid: p.eid, args: { limit: +b.limit || 0, papers: Array.isArray(b.papers) ? b.papers.map(String) : null } })));
+    const kind = b.kind === 'batch' ? 'batch' : 'grade';     // batch: the papers she is not about to open, at half the price, within a day
+    const open = await jobs.list(j => j.tid === who.tid && j.eid === p.eid && j.kind === kind && ['queued', 'running', 'waiting'].includes(j.status));
+    if (open.length) return jobOut(open[0]);                 // one run of each kind per exam: pressing again shows the same run
+    const papers = Array.isArray(b.papers) ? b.papers.map(String) : null;
+    if (kind === 'batch') return status(202, jobOut(await jobs.add(who.tid, 'batch', { eid: p.eid, lane: 'batch', args: { papers } })));
+    return status(202, jobOut(await jobs.add(who.tid, 'grade', { eid: p.eid, args: { limit: +b.limit || 0, papers } })));
   });
   r.get('/api/v1/jobs', async ({ who, query }) => (await jobs.list(j => j.tid === who.tid && (!query.get('eid') || j.eid === query.get('eid'))))
     .sort((a, b) => b.created - a.created).slice(0, 50).map(jobOut));

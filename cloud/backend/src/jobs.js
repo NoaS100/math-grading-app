@@ -1,7 +1,8 @@
 // The job queue: grading runs live here, not in the browser, so a run keeps going when she closes the page.
 //
 // A job is a document (sys/jobs/<id>): { tid, kind, eid, args, status, progress, error, resumeAt, ... }.
-// status: queued → running → done | failed | cancelled, or → waiting (Claude's rate limit; it goes on by itself at resumeAt).
+// status: queued → running → done | failed | cancelled, or → waiting (Claude's rate limit, or a batch sent to Claude that
+// has not come back yet; it goes on by itself at resumeAt). job.state: what a job keeps between its runs (ctx.save).
 // What a job did is saved as it goes (each graded question is written to the paper at once), so a job that stops
 // for any reason starts again from where it was: graded questions are never graded twice.
 //
@@ -16,8 +17,8 @@ export const newId = () => Date.now().toString(36) + crypto.randomBytes(3).toStr
 
 export class Jobs {
   /** handlers: { kind: async (job, ctx) => result }, ctx = { progress(p), signal, ... } */
-  constructor({ store, handlers, concurrency = 2, tickMs = 100, log = () => {} }) {
-    Object.assign(this, { store, handlers, concurrency, tickMs, log });
+  constructor({ store, handlers, concurrency = 2, tickMs = 100, log = () => {}, onCancel = async () => {} }) {
+    Object.assign(this, { store, handlers, concurrency, tickMs, log, onCancel });
     this.running = new Map();       // job id → AbortController
     this.promises = new Map();      // job id → the run, so stop() can wait for it
     this.timer = null;
@@ -39,7 +40,9 @@ export class Jobs {
   async list(filter = () => true) { return (await this.store.list(['sys', 'jobs'])).filter(filter); }
   async cancel(id) {
     this.running.get(id)?.abort();
-    return this.store.patch(J(id), j => ['done', 'failed', 'cancelled'].includes(j.status) ? {} : { status: 'cancelled', finished: Date.now() });
+    const j = await this.store.patch(J(id), j => ['done', 'failed', 'cancelled'].includes(j.status) ? {} : { status: 'cancelled', finished: Date.now() });
+    await this.onCancel(j).catch(e => this.log('cancel', e));      // e.g. the batches it sent to Claude
+    return j;
   }
   /** after a crash or a new deploy: what was running starts again */
   async recover() {
@@ -78,6 +81,8 @@ export class Jobs {
       const ctx = {
         signal: ctl.signal,
         progress: p => patch(x => ({ progress: { ...x.progress, ...p } })),
+        state: j.state || null,
+        save: state => patch({ state }),
         cancelled: async () => ctl.signal.aborted || (await this.get(j.id))?.status === 'cancelled',
       };
       const result = await this.handlers[j.kind](j, ctx);
@@ -87,6 +92,8 @@ export class Jobs {
       const code = e instanceof ClaudeError ? e.code : e?.code;
       if (this.stopping) {
         await patch(x => x.status === 'running' ? { status: 'queued' } : {});
+      } else if (code === 'batch_pending') {                // sent to Claude as a batch: look again later, the worker is free meanwhile
+        await patch({ status: 'waiting', resumeAt: Date.now() + Math.max(1, +e.retryAfter || 60) * 1000, error: null });
       } else if (code === 'rate_limited') {
         const wait = Math.max(1, +e.retryAfter || 60) * 1000;
         await patch({ status: 'waiting', resumeAt: Date.now() + wait, error: { code, message: 'Claude rate limit: going on by itself' } });

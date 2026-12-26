@@ -48,6 +48,7 @@ In PowerShell: `$env:BODEKET_DEV="1"; node src/server.js`.
 | `PORT`, `HOST`, `BODEKET_WORKERS` | server port and address, jobs at a time |
 | `BODEKET_CLOUD_BYQ` | `1` adds the cloud's own by-question screens to the app (off: the app now has its own; see docs/TASKS.md) |
 | `BODEKET_AHEAD` | how many papers (or answers to one question) are kept ready ahead of her; default 2 |
+| `BODEKET_BATCH_POLL_S` | how often a batch sent to Claude is looked at, in seconds; default 60 (docs/MODELS.md) |
 
 ## A test kit (invented papers and a rubric that matches them)
 

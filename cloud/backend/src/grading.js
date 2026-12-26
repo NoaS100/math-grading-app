@@ -21,7 +21,8 @@ export const examNotes = ex => [...(ex.setupNotes || []), ...(ex.notes || [])];
 export function teacherSpace({ store, claude, images }, tid) {
   const T = (...s) => ['t', tid, ...s];
   return {
-    T, store, images,
+    T, store, images, claude,
+    count: u => countUse(store, T, u),                           // what a batch answer used (batch.js)
     async rules() {                                              // her skill text if she loaded one, else the built-in rules
       const skill = await store.get(T('settings', 'skill'));
       return skill?.text || BUILT_IN_RULES;
@@ -50,7 +51,7 @@ async function countUse(store, T, { job, eid, usage, images, ms, err }) {
   const day = new Date().toISOString().slice(0, 10);
   const u = usage || { model: 'unknown', tier: '', inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, measured: false };
   const price = PRICES[u.priceKey] || { in: 0, out: 0, cacheRead: 0 };
-  const usd = (u.inTok * price.in + u.outTok * price.out + u.cacheRead * price.cacheRead + u.cacheWrite * price.in * 1.25) / 1e6;
+  const usd = (u.inTok * price.in + u.outTok * price.out + u.cacheRead * price.cacheRead + u.cacheWrite * price.in * 1.25) / 1e6 * (u.batch ? 0.5 : 1);   // a batch: half
   const add = (o, k) => { const x = o[k] = o[k] || { n: 0, fail: 0, inTok: 0, outTok: 0, cacheRead: 0, images: 0, ms: 0, usd: 0 };
     x.n++; if (err) x.fail++; x.inTok += u.inTok; x.outTok += u.outTok; x.cacheRead += u.cacheRead; x.images += images; x.ms += ms; x.usd += usd; };
   const now = (await store.get(T('usage', day))) || { day, jobs: {}, exams: {}, models: {}, measured: true };
@@ -74,14 +75,27 @@ export async function understand(sp, job, ctx) {
 /* ------------------------------------------------------------ 2. one paper: which question is on which page
  * The same call returns the class-survey fingerprints of every part (PLAN.md §10): no second call with images. */
 async function mapPaper(sp, ex, stu, signal) {
-  const out = { pages: [], questions: [], notes: '', prints: [] };
-  const n = MAX_IMAGES, questions = ex.understanding?.questions || [];
+  const asks = await mapAsks(sp, ex, stu), answers = [];
+  for (const a of asks) answers.push(await sp.ask('map', a.prompt, a.imgs, signal, ex.id));
+  return mergeMap(asks, answers);
+}
+/** the calls that map one paper: its pages, MAX_IMAGES at a time (the views are kept to place the fingerprints) */
+export async function mapAsks(sp, ex, stu) {
+  const n = MAX_IMAGES, questions = ex.understanding?.questions || [], asks = [];
   for (let s = 0; s < stu.pages.length; s += n) {
     const nums = stu.pages.slice(s, s + n).map((_, i) => s + i + 1);
     const imgs = [], views = [];
     for (const p of nums) { const pg = await sp.page(stu, p), v = { ...wholePage(pg, G.fitClaude), page: p }; views.push(v); imgs.push(await sp.images.render(pg, v)); }
     const part = stu.pages.length > n ? `\nNOTE: this paper has ${stu.pages.length} pages and you see only pages ${nums[0]} to ${nums.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
-    const m = await sp.ask('map', surveyMapPrompt(G.mapPrompt({ pages: nums, questions }) + part, { questions }), imgs, signal, ex.id);
+    asks.push({ prompt: surveyMapPrompt(G.mapPrompt({ pages: nums, questions }) + part, { questions }), imgs, views });
+  }
+  return asks;
+}
+/** the answers of those calls, in order → one map of the paper */
+export function mergeMap(asks, answers) {
+  const out = { pages: [], questions: [], notes: '', prints: [] };
+  answers.forEach((m, k) => {
+    const { views } = asks[k];
     out.pages.push(...(m.pages || []));
     for (const q of m.questions || []) {
       const have = out.questions.find(x => x.q === q.q);
@@ -94,16 +108,19 @@ async function mapPaper(sp, ex, stu, signal) {
       out.prints.push({ q: +pr.q, part: String(pr.part || ''), answer: String(pr.answer || '').slice(0, 120), sure: ['high', 'medium', 'low'].includes(pr.sure) ? pr.sure : 'low',
         method: String(pr.method || '').slice(0, 60), flags: (Array.isArray(pr.flags) ? pr.flags : []).map(String).slice(0, 5), page: v.page, box });
     }
-  }
+  });
   return out;
 }
+/** save a paper's map, and turn the pages Claude found sideways */
+export const saveMap = (sp, ex, stu, map) => {
+  const pages = stu.pages.map((p, i) => { const r = map.pages.find(x => x.page === i + 1)?.rotate || 0; return r ? { ...p, rotate: ((p.rotate || 0) + r) % 360 } : p; });
+  return sp.store.patch(sp.T('exams', ex.id, 'papers', stu.id), { map, pages });
+};
 /** the map (and fingerprints) of a paper, made once */
 export async function ensureMap(sp, ex, stu, ctx) {
   if (stu.map) return stu;
   await ctx.progress({ now: `${stu.name}: מזהה איזו שאלה בכל דף` });
-  const map = await mapPaper(sp, ex, stu, ctx.signal);
-  const pages = stu.pages.map((p, i) => { const r = map.pages.find(x => x.page === i + 1)?.rotate || 0; return r ? { ...p, rotate: ((p.rotate || 0) + r) % 360 } : p; });
-  return sp.store.patch(sp.T('exams', ex.id, 'papers', stu.id), { map, pages });
+  return saveMap(sp, ex, stu, await mapPaper(sp, ex, stu, ctx.signal));
 }
 
 /* the images for a question: each page in a top and a bottom band, exactly as Claude will see them */
@@ -118,23 +135,33 @@ export const pageH = pg => pg ? 1000 * pg.height / pg.width : null;
 
 /* ------------------------------------------------------------ 3. grade one question of one paper */
 export async function gradeQuestion(sp, ex, stu, q, ctx, ctxData) {
-  const P = sp.T('exams', ex.id, 'papers', stu.id);
-  const { rubric, rules, sessionRules } = ctxData || await gradingData(sp, ex);
+  const a = await gradeAsk(sp, ex, stu, q, ctxData || await gradingData(sp, ex));
+  if (!a) return { stu, skipped: true };
+  const res = await sp.ask('grade', a.prompt, a.imgs, ctx.signal, ex.id);
+  return { stu: await saveGrade(sp, ex, stu.id, q.q, res, a) };
+}
+/** the call that grades question q of a paper (null: the rubric has no section for it) */
+export async function gradeAsk(sp, ex, stu, q, { rubric, rules, sessionRules }) {
   const rub = G.rubricSection(rubric, q.q);
-  if (!rub.section) return { stu, skipped: true };
-  const version = ex.rubricVersion || 0;                         // this question is graded against this version
+  if (!rub.section) return null;
   const pgs = q.pages.filter(p => stu.pages[p - 1]);
   const { used, imgs } = await viewsFor(sp, stu, pgs);
-  const res = await sp.ask('grade', G.prompt({ q: q.q, points: G.grade(stu.results || {}, stu, ex).points(q.q), rules: G.rulesFor(rules, topicOf(ex, q.q)), rubric: rub, views: used,
-    studentLabel: 'תלמיד/ה', sessionRules, herWay: '', examNotes: examNotes(ex), statement: statementOf(ex, q.q) }), imgs, ctx.signal, ex.id);
-  if (!Array.isArray(res.parts)) throw new ClaudeError('invalid_json', 'no parts in the answer');
+  return { pgs, used, imgs, version: ex.rubricVersion || 0,        // this question is graded against this version
+    prompt: G.prompt({ q: q.q, points: G.grade(stu.results || {}, stu, ex).points(q.q), rules: G.rulesFor(rules, topicOf(ex, q.q)), rubric: rub, views: used,
+      studentLabel: 'תלמיד/ה', sessionRules, herWay: '', examNotes: examNotes(ex), statement: statementOf(ex, q.q) }) };
+}
+/** Claude's answer for question q → the paper, saved at once. { pgs, used, version }: from gradeAsk.
+ * never: a question that has a result already keeps it (a batch answer that comes after she graded it some other way) */
+export async function saveGrade(sp, ex, sid, q, res, { pgs, used, version }, { keep = false } = {}) {
+  if (!Array.isArray(res?.parts)) throw new ClaudeError('invalid_json', 'no parts in the answer');
+  const stu = await sp.store.get(sp.T('exams', ex.id, 'papers', sid));
+  if (keep && stu.results?.[q]) return stu;
   G.toPage(res, used, pgs);
   // (the artifact also snaps each box to the line of ink here, G.snapAll: on the server that needs the image library)
-  res.q = q.q; res.firstPage = pgs[0];
+  res.q = q; res.firstPage = pgs[0];
   res.pending = (res.pending || []).map(d => { const c = { ...d }; delete c.chosen; delete c.by; return c; });
   G.tidy(res, n => pageH(stu.pages[n - 1]));
-  stu = await sp.store.patch(P, x => ({ results: { ...(x.results || {}), [q.q]: res }, qv: { ...(x.qv || {}), [q.q]: version } }));   // saved at once
-  return { stu };
+  return sp.store.patch(sp.T('exams', ex.id, 'papers', sid), x => keep && x.results?.[q] ? {} : ({ results: { ...(x.results || {}), [q]: res }, qv: { ...(x.qv || {}), [q]: version } }));
 }
 export const gradingData = async (sp, ex) => ({ rubric: (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '', rules: await sp.rules(), sessionRules: await sp.sessionRules() });
 /** a paper is graded when every question found on it is */
@@ -163,7 +190,7 @@ export async function gradeRun(sp, job, ctx) {
   const ex = await sp.store.get(sp.T('exams', job.eid));
   if (!ex || ex.status !== 'ready') throw new ClaudeError('not_ready', 'the exam is not confirmed yet');
   const all = (await sp.store.list(sp.T('exams', ex.id, 'papers'))).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const want = job.args.papers?.length ? all.filter(s => job.args.papers.includes(s.id)) : all.filter(s => s.status === 'new' || s.status === 'running');
+  const want = job.args.papers?.length ? all.filter(s => job.args.papers.includes(s.id)) : all.filter(s => (s.status === 'new' || s.status === 'running') && !s.batch);   // a paper in a batch waits for it
   const todo = want.slice(0, job.args.limit || want.length);
   let done = 0, failed = 0;
   await ctx.progress({ total: todo.length, done: 0 });

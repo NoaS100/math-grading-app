@@ -1,6 +1,6 @@
 # בודקת: rules for working in this repository (branch `cloud`)
 
-Read this first. Product requirements: `cloud/docs/REQUIREMENTS.md`. Tasks: `cloud/docs/TASKS.md`. Plan and decisions:
+Read this first. Product requirements: `cloud/docs/REQUIREMENTS.md`. Which job goes to which model, now or in a batch: `cloud/docs/MODELS.md`. Tasks: `cloud/docs/TASKS.md`. Plan and decisions:
 `cloud/PLAN.md`. The order of work and which model does what: `cloud/FLOW.md`. Tools and skills: `cloud/docs/TOOLS.md`.
 
 ## What this is
@@ -29,7 +29,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | Path | What |
 |---|---|
 | `cloud/shared/` | the pure grading logic, **generated** from `app/engine.js` by `build.mjs` (never edit `grader.cjs` or `test/`) |
-| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
+| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `batch.js` (grading through the Message Batches API), `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
 | `cloud/frontend/legacy/` | phase 0: `platform.js` gives the app's screens their platform over the backend; `byquestion.js` the cloud's by-question screens (off unless `BODEKET_CLOUD_BYQ=1`) |
 | `cloud/frontend/` (rest) | the skeleton's own screens at `/skeleton/` (tests the new API; not the teacher's UI) |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |

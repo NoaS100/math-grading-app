@@ -58,35 +58,75 @@ export class AnthropicClaude {
     this.client = new Anthropic(this.apiKey ? { apiKey: this.apiKey } : {});  // else ANTHROPIC_API_KEY from the host's secrets
     return this.client;
   }
-  async json({ job, prompt, images = [], signal, tier: askedTier }) {
+  /** the request for one job: the fixed part first and marked for the cache, then the images and this paper's own part */
+  request({ job, prompt, images = [], tier: askedTier }) {
     const { model, effort, tier } = askedTier ? { ...this.models[askedTier], tier: askedTier } : pick(job, this.models, this.perJob);
-    const client = await this.sdk();
-    // the fixed part first and marked for the cache, then the images and this paper's own part
     const img = images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.type || 'image/jpeg', data: i.data.toString('base64') } }));
     const content = typeof prompt === 'string' ? [...img, { type: 'text', text: prompt }]
       : [{ type: 'text', text: prompt.fixed, cache_control: { type: 'ephemeral' } }, ...img, { type: 'text', text: prompt.rest }];
+    return { model, tier, params: { model, max_tokens: 32000, thinking: { type: 'adaptive' }, output_config: { effort }, messages: [{ role: 'user', content }] } };
+  }
+  async json({ job, prompt, images = [], signal, tier: askedTier }) {
+    const { model, tier, params } = this.request({ job, prompt, images, tier: askedTier });
+    const client = await this.sdk();
     let msg;
     try {
       // streaming: a grading call reads many images and can run for minutes
-      const stream = client.messages.stream({ model, max_tokens: 32000, thinking: { type: 'adaptive' }, output_config: { effort },
-        messages: [{ role: 'user', content }] }, { signal });
-      msg = await stream.finalMessage();
-    } catch (e) {
-      const Anthropic = client.constructor;
-      if (e instanceof Anthropic.RateLimitError) throw new ClaudeError('rate_limited', e.message, { retryAfter: +e.headers?.['retry-after'] || 60 });
-      if (e instanceof Anthropic.APIUserAbortError) throw new ClaudeError('cancelled', e.message);
-      if (e instanceof Anthropic.BadRequestError) throw new ClaudeError('bad_request', e.message);
-      if (e instanceof Anthropic.APIError) throw new ClaudeError('api_error', e.message, { status: e.status });
-      throw new ClaudeError('network', e.message);
-    }
-    if (msg.stop_reason === 'refusal') throw new ClaudeError('refused', msg.stop_details?.explanation || 'refused');
-    if (msg.stop_reason === 'max_tokens') throw new ClaudeError('too_long', 'the answer was cut off');
-    const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
-    const u = msg.usage || {};
-    return { value: parseJson(text), usage: { model, tier, priceKey: tier, inTok: u.input_tokens || 0, outTok: u.output_tokens || 0,
-      cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, measured: true } };
+      msg = await client.messages.stream(params, { signal }).finalMessage();
+    } catch (e) { throw this.error(client, e); }
+    return fromMessage(msg, model, tier);
   }
+  error(client, e) {
+    const Anthropic = client.constructor;
+    if (e instanceof Anthropic.RateLimitError) return new ClaudeError('rate_limited', e.message, { retryAfter: +e.headers?.['retry-after'] || 60 });
+    if (e instanceof Anthropic.APIUserAbortError) return new ClaudeError('cancelled', e.message);
+    if (e instanceof Anthropic.BadRequestError) return new ClaudeError('bad_request', e.message);
+    if (e instanceof Anthropic.APIError) return new ClaudeError('api_error', e.message, { status: e.status });
+    return new ClaudeError('network', e.message);
+  }
+
+  /* ---------------------------------------- the Message Batches API: half the price, answers within 24 hours (most in
+   * under one). For work she is not waiting for (cloud/docs/MODELS.md). One batch: at most BATCH_MAX requests and bytes. */
+  /** reqs: [{ id, job, prompt, images, tier }] → the batch id. id: letters, digits, _ and -, at most 64 */
+  async submitBatch(reqs) {
+    const client = await this.sdk();
+    try {
+      const b = await client.messages.batches.create({ requests: reqs.map(r => ({ custom_id: r.id, params: this.request(r).params })) });
+      return b.id;
+    } catch (e) { throw this.error(client, e); }
+  }
+  /** null while the batch runs; when it ended: { [id]: { value, usage } | { error } } (every id that was sent) */
+  async pollBatch(batchId, reqs) {
+    const client = await this.sdk();
+    try {
+      const b = await client.messages.batches.retrieve(batchId);
+      if (b.processing_status !== 'ended') return null;
+      const out = {}, byId = Object.fromEntries(reqs.map(r => [r.id, r]));
+      for await (const r of await client.messages.batches.results(batchId)) {   // in any order: by custom_id, never by place
+        const want = byId[r.custom_id]; if (!want) continue;
+        const { model, tier } = want.tier ? { ...this.models[want.tier], tier: want.tier } : pick(want.job, this.models, this.perJob);
+        try {
+          if (r.result.type === 'succeeded') { const v = fromMessage(r.result.message, model, tier); v.usage.batch = true; out[r.custom_id] = v; }
+          else out[r.custom_id] = { error: new ClaudeError(r.result.type === 'errored' && r.result.error?.error?.type === 'invalid_request_error' ? 'bad_request' : 'batch_' + r.result.type, r.result.type) };
+        } catch (e) { out[r.custom_id] = { error: e }; }
+      }
+      for (const r of reqs) out[r.id] ||= { error: new ClaudeError('batch_missing', 'no answer in the batch') };
+      return out;
+    } catch (e) { throw this.error(client, e); }
+  }
+  async cancelBatch(batchId) { const client = await this.sdk(); await client.messages.batches.cancel(batchId).catch(() => {}); }
 }
+/** one answer: the JSON and what it used */
+function fromMessage(msg, model, tier) {
+  if (msg.stop_reason === 'refusal') throw new ClaudeError('refused', msg.stop_details?.explanation || 'refused');
+  if (msg.stop_reason === 'max_tokens') throw new ClaudeError('too_long', 'the answer was cut off');
+  const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  const u = msg.usage || {};
+  return { value: parseJson(text), usage: { model, tier, priceKey: tier, inTok: u.input_tokens || 0, outTok: u.output_tokens || 0,
+    cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, measured: true } };
+}
+/** the most one batch takes: the API allows 100,000 requests and 256 MB; we stay well under */
+export const BATCH_MAX = { requests: 5000, bytes: 150e6 };
 
 /* ------------------------------------------------------------ the stand-in: answers like Claude, by the prompt's markers
  * (the same markers app/test/mock.js uses), with no network. Deterministic, so tests can check grades. */
@@ -114,6 +154,31 @@ export class FakeClaude {
     const est = { inTok: Math.ceil(text.length / 3) + images.length * 1600, outTok: Math.ceil(JSON.stringify(value).length / 2.5) };
     return { value, usage: { model: 'fake', priceKey: 'fake', tier: TIER[job] || 'complex', ...est, cacheRead: 0, cacheWrite: 0, measured: false } };
   }
+  /* the same batch calls as the real client: answers come after `batchPolls` looks (default: at the second) */
+  async submitBatch(reqs) {
+    this.batches ||= new Map();
+    const id = 'fakebatch_' + (this.batches.size + 1);
+    this.batches.set(id, { reqs, polls: 0 });
+    for (const r of reqs) { const text = promptText(r.prompt); this.calls.push({ job: r.job, tier: TIER[r.job] || 'complex', len: text.length, images: (r.images || []).length, fixed: typeof r.prompt === 'string' ? null : r.prompt.fixed, text, batch: id }); }
+    return id;
+  }
+  async pollBatch(id) {
+    const b = this.batches?.get(id); if (!b) throw new ClaudeError('not_found', 'no such batch');
+    if (b.cancelled) return Object.fromEntries(b.reqs.map(r => [r.id, { error: new ClaudeError('batch_canceled', 'canceled') }]));
+    if (++b.polls < (this.batchPolls ?? 2)) return null;
+    const out = {};
+    for (const r of b.reqs) {
+      try {
+        const text = promptText(r.prompt);
+        if (this.batchFail?.(r)) throw new ClaudeError('batch_errored', 'fake error');
+        const value = this.answer(text);
+        out[r.id] = { value, usage: { model: 'fake', priceKey: 'fake', tier: TIER[r.job] || 'complex', inTok: Math.ceil(text.length / 3) + (r.images || []).length * 1600,
+          outTok: Math.ceil(JSON.stringify(value).length / 2.5), cacheRead: 0, cacheWrite: 0, measured: false, batch: true } };
+      } catch (e) { out[r.id] = { error: e }; }
+    }
+    return out;
+  }
+  async cancelBatch(id) { const b = this.batches?.get(id); if (b) b.cancelled = true; }
   answer(prompt) {
     if (/Before any paper/.test(prompt)) {
       // the questions and part weights as the rubric writes them ("שאלה 2 – סדרות", "סעיף א (30%)"); else 2, 4, 6 with א 40 / ב 60
@@ -130,7 +195,10 @@ export class FakeClaude {
     }
     if (/ONE student/.test(prompt)) {
       const pages = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
-      const listed = [...((prompt.match(/The exam's questions: ([^\n]*)/) || [])[1] || '').matchAll(/(\d+) \(/g)].map(m => +m[1]);
+      // the exam's questions: on one line ("1 (topic), 2 (…)"), or one per line under the heading ("1. topic: …"), as main writes it now
+      const oneLine = [...((prompt.match(/The exam's questions: ([^\n]*)/) || [])[1] || '').matchAll(/(\d+) \(/g)].map(m => +m[1]);
+      const block = ((prompt.split(/The exam's questions[^\n]*:\n/)[1] || '').match(/^(?:\d+\. [^\n]*\n?)+/) || [''])[0];
+      const listed = oneLine.length ? oneLine : [...block.matchAll(/^(\d+)\. /gm)].map(m => +m[1]);
       const qs = listed.length ? listed : [2, 4, 6];
       const per = Math.max(1, Math.ceil(pages.length / qs.length));
       const questions = qs.map((q, i) => ({ q, pages: pages.slice(i * per, (i + 1) * per) })).filter(x => x.pages.length);

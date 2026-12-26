@@ -535,10 +535,12 @@ paths:
       summary: |
         Start grading (בדיקת 2 מבחנים ראשונים = limit 2, בדיקת כל השאר = no limit, לבדוק עכשיו / לנסות שוב = papers [sid]).
         One grading run per exam at a time: if one is open, it is returned (200) instead of a second one.
+        kind batch = the papers she is not about to open, sent to Claude together (Message Batches API: half the price, back
+        within 24 hours, most within one); the job waits meanwhile. See cloud/docs/MODELS.md.
         kind check = the second look over the whole class (runCheck). Staying two papers ahead of her is not a run she starts:
         the server does it (job ahead) when she opens or approves a paper and after a correction.
       requestBody:
-        content: { application/json: { schema: { type: object, properties: { kind: { enum: [grade, check], default: grade }, limit: { type: integer, minimum: 0 }, papers: { type: array, items: { type: string } } } } } }
+        content: { application/json: { schema: { type: object, properties: { kind: { enum: [grade, batch, check], default: grade }, limit: { type: integer, minimum: 0 }, papers: { type: array, items: { type: string } } } } } }
       responses:
         '200': { $ref: '#/components/responses/Job' }
         '202': { $ref: '#/components/responses/Job' }
@@ -837,9 +839,9 @@ components:
       type: object
       properties:
         id: { type: string }
-        kind: { enum: [understand, survey, grade, check, ahead, aheadQ, propose, feedback, path, rules, summary, student] }
+        kind: { enum: [understand, survey, grade, batch, check, ahead, aheadQ, propose, feedback, path, rules, summary, student] }
         eid: { type: [string, 'null'] }
-        status: { enum: [queued, running, waiting, done, failed, cancelled], description: 'waiting = Claude''s rate limit; it goes on by itself at resumeAt' }
+        status: { enum: [queued, running, waiting, done, failed, cancelled], description: 'waiting = Claude''s rate limit, or a batch Claude has not answered yet; it goes on by itself at resumeAt' }
         progress: { type: object, properties: { now: { type: string, description: 'Hebrew, e.g. "שאלה 4 (2 מתוך 3)"' }, done: { type: integer }, total: { type: integer } } }
         error: { type: [object, 'null'] }
         resumeAt: { type: [integer, 'null'] }
