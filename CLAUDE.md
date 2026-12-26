@@ -34,6 +34,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | `cloud/frontend/` (rest) | the skeleton's own screens at `/skeleton/` (tests the new API; not the teacher's UI) |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
 | `cloud/docs/` | requirements, tasks, tools |
+| `.claude/` | third-party design skills (Impeccable, Sumi, jakubkrehel/skills), pinned and read before they came in: `.claude/THIRD_PARTY.md`. Use them on the test kit only |
 
 ## Before every commit
 ```bash
