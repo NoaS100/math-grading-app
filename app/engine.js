@@ -286,6 +286,10 @@ ${pages.map((p, i) => `image ${i + 1} = page ${p}${sizes?.[i] ? ` (${sizes[i][0]
 The exam's questions: ${questions.map(q => `${q.q} (${q.topic})`).join(', ')}.
 Students write the question number at the top ("2. סדרות", "שאלה 4"); a page may hold two questions in
 columns; a question may continue on another page (an arrow or "המשך"); pages may be scanned out of order.
+THE QUESTION NUMBER is the heading that opens an answer ("שאלה 6", "6.", "פרק 4 שאלה 6"). Small numbers in a circle
+or a corner, or beside lines, are usually section or item numbers (סעיף 1, 2), not question numbers. A page with no
+question heading that goes on with the previous page's work (the same function, figure or letters of sections)
+belongs to the previous page's question. Match the work to the topic of the question when the number is unclear.
 A page marked "לא להגשה", a page headed "טיוטה", or a page crossed out as a whole is a draft.
 WHAT COUNTS AS CROSSED OUT (her rule, 23.12): only work that is clearly struck out: scribbled over, an X across it,
 lines drawn through the writing itself, or a note on it such as "לא לבדיקה", "טיוטה", "לא להגשה". A single line or
@@ -303,6 +307,24 @@ top). Pixel coordinates in that image, tight around the frame itself, not its la
 not see page 1.
 "rotate" = degrees clockwise needed to make the page upright (0, 90, 180, 270).
 In "questions", list each answered question's pages in READING order (follow "המשך" arrows). Drafts are not listed there.`;
+};
+
+/* The pages go to Claude in batches of at most n (the platform's image limit). Even sizes, so no page goes alone:
+   17 pages, 4 a call -> 4,4,3,3,3. */
+G.mapSplit = function (total, n) {
+  const k = Math.ceil(total / n), out = []; let s = 0;
+  for (let i = 0; i < k; i++) { const size = Math.floor(total / k) + (i < total % k ? 1 : 0); out.push(Array.from({ length: size }, (_, j) => s + j + 1)); s += size; }
+  return out;
+};
+/* What the earlier calls found, for the next call: a question that goes on into these pages keeps its number. */
+G.mapCarry = function (done) {
+  if (!done?.pages?.length) return '';
+  const last = done.pages.slice().sort((a, b) => a.page - b.page).slice(-4);
+  const said = p => p.draft ? 'a draft' : (p.questions || []).length ? 'question ' + p.questions.join(' and ') : 'no question found';
+  return `\nTHE PAGES BEFORE THESE were sorted in an earlier call (you do not see them now):
+${last.map(p => `page ${p.page}: ${said(p)}${p.note ? ` (${String(p.note).slice(0, 140)})` : ''}`).join('\n')}
+A page here with no question heading that goes on with that work belongs to the same question (most often the
+question of page ${last.at(-1).page}).`;
 };
 
 /* 3. Grade one question. */

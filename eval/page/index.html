@@ -224,11 +224,12 @@ function jobs() {
 /* ---------- one sorting run, exactly as בודקת sorts: same batches, same note, same merge ---------- */
 async function sortPages(v, L) {
   const n = S.max, total = S.pages.length, out = { pages: [], questions: [], notes: '' };
-  for (let s = 0; s < total; s += n) {
+  const old = []; for (let s = 0; s < total; s += n) old.push(S.pages.slice(s, s + n).map((_, i) => s + i + 1));
+  const batches = v.ctx ? G.mapSplit(total, n) : old;   // older versions: batches of n as בודקת sent them then
+  for (const pg of batches) {
     if (S.stop) return null;
-    const pg = S.pages.slice(s, s + n).map((_, i) => s + i + 1);
     const part = total > n ? `\nNOTE: this paper has ${total} pages and you see only pages ${pg[0]} to ${pg.at(-1)} now. In "notes" never say that a question is missing or unanswered: it may be on the other pages.` : '';
-    const prompt = v.fn({ pages: pg, questions: L.questions, sizes: pg.map(p => S.pages[p - 1].size) }) + part;
+    const prompt = v.fn({ pages: pg, questions: L.questions, sizes: pg.map(p => S.pages[p - 1].size) }) + part + (v.ctx ? G.mapCarry(out) : '');
     const m = MS.parse(await S.sample.json(prompt, { modelTier: 'complex', cache: false, images: pg.map(p => S.pages[p - 1].send) }));
     if (!m) throw { message: 'התשובה של Claude לא נקראה' };
     out.pages.push(...(m.pages || []));
