@@ -1,5 +1,13 @@
 # Page sorting accuracy test
 
+**The easy way: the test page** (artifact "בדיקת דיוק למיון דפים", slug `74205b33-48b5-4312-841e-49d8f5345d8d`).
+It runs in claude.ai on your own plan, with the same model setting as the app, and needs no key. Its code is
+`eval/page/index.html`, with `app/engine.js`, `eval/score.js` and `eval/page/prompts.js` beside it. After a
+change to the prompt, run `node eval/build_page.js` and update the artifact with those four files. Results are
+saved in its database (`runs`), labels in `cases`; the scans are never saved.
+
+The script below does the same from a terminal with an API key, and can compare named models.
+
 `map_eval.js` checks the app's first step, sorting the pages of a paper into questions (and finding drafts),
 against papers you label by hand. It runs several versions of the prompt, a few times each, and writes a report
 of how often each version is right and every page it got wrong, with what Claude said about it.

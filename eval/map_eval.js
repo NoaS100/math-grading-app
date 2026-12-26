@@ -111,36 +111,10 @@ async function ask(model, prompt, imgs) {
     throw new Error(`${model}: HTTP ${r.status} ${e.slice(0, 300)}`);
   }
 }
-const parse = t => { const i = t.indexOf('{'), j = t.lastIndexOf('}'); try { return JSON.parse(t.slice(i, j + 1)); } catch { return null; } };
+const parse = t => require('./score.js').parse(t);
 
-/* ------------------------------------------------------------ scoring against her labels */
-const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-const setOf = a => [...new Set((a || []).map(Number))].sort((x, y) => x - y);
-function score(c, m) {
-  const L = c.labels, got = new Map((m?.pages || []).map(p => [+p.page, p]));
-  const pages = L.pages.map(lp => {
-    const g = got.get(+lp.page) || {}, wantD = !!lp.draft, gotD = !!g.draft;
-    const wantQ = wantD ? [] : setOf(lp.questions), gotQ = gotD ? [] : setOf(g.questions);
-    const ok = wantD === gotD && same(wantQ, gotQ);
-    return { page: lp.page, ok, wantD, gotD, wantQ, gotQ, note: g.note || '', rotate: g.rotate || 0 };
-  });
-  const gq = new Map((m?.questions || []).map(q => [+q.q, (q.pages || []).map(Number)]));
-  const wantQs = {};
-  for (const lp of L.pages) if (!lp.draft) for (const q of lp.questions || []) (wantQs[q] = wantQs[q] || []).push(+lp.page);
-  const questions = Object.entries(wantQs).map(([q, pgs]) => {
-    const want = L.order?.[q] ? L.order[q].map(Number) : pgs, g = gq.get(+q) || [];
-    const ok = L.order?.[q] ? same(want, g) : same(setOf(want), setOf(g));
-    return { q: +q, ok, want, got: g };
-  });
-  return {
-    parsed: !!m, pages, questions,
-    pageAcc: pages.filter(p => p.ok).length / pages.length,
-    wrongSkip: pages.filter(p => !p.wantD && p.gotD).length,     // a page with work on it, sorted as a draft
-    missedDraft: pages.filter(p => p.wantD && !p.gotD).length,   // a draft, sorted as work
-    qAcc: questions.length ? questions.filter(q => q.ok).length / questions.length : 1,
-    notes: m?.notes || '',
-  };
-}
+/* ------------------------------------------------------------ scoring against her labels (eval/score.js) */
+const MS = require('./score.js'), score = (c, m) => MS.score(c.labels, m);
 
 /* ------------------------------------------------------------ the run */
 function loadCases() {
