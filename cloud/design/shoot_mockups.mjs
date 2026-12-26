@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(here, '../../private/out/design/mockups');
-const PAGES = { exam: ['a', 'b', 'c'], paper: ['a', 'b', 'c'], setup: ['a', 'b'], states: [''], map: [''], break: [''] };
+const PAGES = { exam: ['d', 'a', 'b', 'c'], paper: ['d', 'e', 'e2', 'a', 'b', 'c'], setup: ['c1', 'c2', 'c3', 'c8', 'a', 'b'], states: [''], map: [''], break: [''] };
 const only = process.argv.slice(2);
 await fs.mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();

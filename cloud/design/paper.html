@@ -49,6 +49,12 @@
 .class .srow{grid-template-columns:minmax(0,1fr) auto}
 .class .srow.on{background:var(--bluet);box-shadow:inset -4px 0 0 var(--blue)}
 .qline{font-size:15px;color:var(--mute);white-space:nowrap}
+.orig{border:2px solid var(--ink);border-radius:12px;padding:14px 16px;background:var(--bg);display:grid;gap:8px}
+.orig .t{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.orig p{font-size:17px;line-height:1.6}
+.orig ol{margin:0;padding-inline-start:1.6em;display:grid;gap:4px;list-style-type:hebrew}
+.origbtn{justify-self:start}
+.rail .origbtn{margin:4px 12px 0}
 @media(max-width:1500px){.spread{grid-template-columns:auto minmax(360px,1fr)}.spread .pg:nth-of-type(2){display:none}}
 @media(max-width:700px){
   .abar{display:none}
@@ -84,12 +90,12 @@
       <div>20t − 0.5v = 10</div>
       <div><span class="ok">✓ 50%&nbsp;&nbsp;</span>v = 60 , t = 2.5</div>
       <div class="he">ב.</div>
-      <div>S = 60 · 2.5 = 150</div>
-      <div><span class="tag">① −5%</span><span class="box-red">t₂ = 150 / 80 = 1.8</span></div>
-      <div class="x">t₂ = 2</div>
-      <div>Δt = 2.5 − 1.8 = 0.7</div>
+      <div>t = 150 / v</div>
+      <div><span class="tag">① −5%</span><span class="box-red">t = 150 / 60 = 2.4</span></div>
+      <div class="x">t = 2</div>
+      <div>t = 2.4 h</div>
     </div>
-    <div class="margin"><p>שאלה 1: 95%</p><p>סעיף א: 50% מתוך 50%</p><p>סעיף ב: 45% מתוך 50%<small>① −5%: הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.</small></p></div>
+    <div class="margin"><p>שאלה 1: 95%</p><p>סעיף א: 50% מתוך 50%</p><p>סעיף ב: 45% מתוך 50%<small>① −5%: טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</small></p></div>
     <span class="circle">95%</span>
   </div>
 </template>
@@ -111,8 +117,96 @@
   </div>
 </template>
 
+<!-- =============================================================== D: B as chosen, with the original question -->
+<section class="variant" id="d" data-name="ב׳ · לפי תלמיד">
+  <div class="abar"><div class="wrap">
+    <div class="who"><a class="ico" href="#" aria-label="התלמיד הקודם">→</a><h1>אדם רוזן</h1><a class="ico" href="#" aria-label="התלמיד הבא">←</a></div>
+    <span class="state">מבחן לדוגמה · תלמיד 1 מתוך 8 · נשארו 7 שמחכים לך</span>
+    <div class="acts" style="margin-inline-start:auto"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button>
+      <details class="more"><summary class="btn sec mini">עוד ▾</summary></details><button class="btn">✓ אישור המבחן</button></div>
+  </div></div>
+  <div class="wrap pbar"><div class="top"><div class="who"><a class="ico" href="#">→</a><h1>אדם רוזן</h1><a class="ico" href="#">←</a></div>
+    <div class="grade"><strong class="num">94</strong><span class="small">מתוך 100</span></div></div></div>
+  <div class="wrap bgrid">
+    <nav class="rail" aria-label="שאלות">
+      <div class="grade hide-phone" style="padding:0 12px 8px"><strong class="num" style="font-size:44px">94</strong><span class="small">מתוך 100</span></div>
+      <a class="on" href="#"><b>שאלה 1</b><span>95%</span><small>דף 1</small></a>
+      <a class="wait" href="#"><b>שאלה 2</b><span>95%</span><small>דבר אחד מחכה לך</small></a>
+      <a href="#"><b>שאלה 3</b><span>95%</span><small>דפים 4–5</small></a>
+      <a href="#"><b>שאלה 4</b><span>90%</span><small>דף 6</small></a>
+    </nav>
+    <div class="pagesB"><div data-tpl="page1"></div><div data-tpl="page3"></div></div>
+    <div class="bnotes">
+      <button class="btn sec mini origbtn on" aria-expanded="true">השאלה המקורית: שאלה 1 ▴</button>
+      <div class="orig" id="orig1"><div class="t"><b>שאלה 1, מתוך השאלון</b><button class="lnk">לסגור</button></div>
+        <p>רכב נסע מעיר א לעיר ב, מרחק של 150 ק״מ. אילו נסע במהירות גבוהה ב־20 קמ״ש, היה מגיע חצי שעה מוקדם יותר.</p>
+        <ol type="א"><li>מצאי את מהירות הרכב.</li><li>כמה זמן נמשכה הנסיעה?</li></ol></div>
+      <div class="mk plus" style="margin-top:20px"><span class="amt">✓ 50%</span><span class="where">שאלה 1 · א</span></div>
+      <div class="mk minus on" style="margin-top:60px"><span class="amt">① −5%</span><span class="where">שאלה 1 · ב</span>
+        <span class="why">טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</span>
+        <span class="why" style="display:flex;gap:16px"><button class="lnk">לשנות</button><button class="lnk">למחוק</button></span></div>
+      <details class="box" style="padding:12px 16px;margin-top:40px"><summary><b>משהו לא נכון בשאלה 1? לכתוב ל־Claude</b></summary></details>
+    </div>
+  </div>
+  <div class="dock"><a class="ico" href="#" aria-label="הקודם">→</a><button class="btn">✓ אישור המבחן</button><a class="ico" href="#" aria-label="הבא">←</a><button class="ico" aria-label="עוד">⋯</button></div>
+</section>
+
+<!-- =============================================================== E: B by question: one big page of the question, no class list -->
+<section class="variant" id="e" data-name="ב׳ · לפי שאלה">
+  <div class="abar"><div class="wrap">
+    <div class="where"><h1>שאלה 2 · סדרות</h1><span class="state">אדם רוזן · תלמיד 1 מתוך 7 · נשארו 6</span></div>
+    <div class="acts"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button><a class="lnk" href="#" style="font-size:16px">יציאה מהמעבר לפי שאלה</a>
+      <button class="btn">✓ סיימתי את שאלה 2, לבא ←</button></div>
+  </div></div>
+  <div class="wrap pbar"><div class="top"><h1 style="font-size:24px">שאלה 2 · סדרות</h1><span class="qline">1 מתוך 7</span></div><span class="small">אדם רוזן · נשארו 6</span></div>
+  <div class="wrap bgrid">
+    <div class="rail">
+      <div class="grade" style="padding:0 12px 4px"><strong class="num" style="font-size:44px">95%</strong></div>
+      <span class="small" style="padding:0 12px">בשאלה 2 · הציון במבחן: 94</span>
+      <span class="small" style="padding:8px 12px 0">דף 3, רק החלק של שאלה 2</span>
+    </div>
+    <div class="pagesB"><div data-tpl="page3"></div></div>
+    <div class="bnotes">
+      <button class="btn sec mini origbtn" aria-expanded="false">השאלה המקורית: שאלה 2 ▾</button>
+      <div class="mk plus" style="margin-top:140px"><span class="amt">✓ 30%</span><span class="where">סעיף א</span></div>
+      <div class="mk plus" style="margin-top:60px"><span class="amt">✓ 30%</span><span class="where">סעיף ב</span></div>
+      <div class="mk minus on" style="margin-top:20px"><span class="amt">① −5%</span><span class="where">סעיף ג · <span class="math">a₇² = 12</span></span>
+        <span class="why">הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.</span></div>
+      <div class="note small" style="color:var(--ink)">כך הורדת על הטעות הזו גם אצל איתי לוי.</div>
+      <details class="box" style="padding:12px 16px"><summary><b>משהו לא נכון בשאלה 2? לכתוב ל־Claude</b></summary></details>
+    </div>
+  </div>
+  <div class="dock"><button class="btn">✓ סיימתי את שאלה 2, לבא ←</button><button class="ico" aria-label="עוד">⋯</button></div>
+</section>
+
+<section class="variant" id="e2" data-name="ב׳ · השאלה פתוחה">
+  <div class="abar"><div class="wrap">
+    <div class="where"><h1>שאלה 2 · סדרות</h1><span class="state">אדם רוזן · תלמיד 1 מתוך 7 · נשארו 6</span></div>
+    <div class="acts"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button><a class="lnk" href="#" style="font-size:16px">יציאה מהמעבר לפי שאלה</a>
+      <button class="btn">✓ סיימתי את שאלה 2, לבא ←</button></div>
+  </div></div>
+  <div class="wrap pbar"><div class="top"><h1 style="font-size:24px">שאלה 2 · סדרות</h1><span class="qline">1 מתוך 7</span></div><span class="small">אדם רוזן · נשארו 6</span></div>
+  <div class="wrap bgrid">
+    <div class="rail">
+      <div class="grade" style="padding:0 12px 4px"><strong class="num" style="font-size:44px">95%</strong></div>
+      <span class="small" style="padding:0 12px">בשאלה 2 · הציון במבחן: 94</span>
+    </div>
+    <div class="pagesB"><div data-tpl="page3"></div></div>
+    <div class="bnotes">
+      <button class="btn sec mini origbtn" aria-expanded="true">השאלה המקורית: שאלה 2 ▴</button>
+      <div class="orig"><div class="t"><b>שאלה 2, מתוך השאלון</b><button class="lnk">לסגור</button></div>
+        <p>בסדרה הנדסית <span class="math">aₙ</span> נתון <span class="math">a₄ = 1</span>, והאיבר השביעי <span class="math">m = a₇</span> מקיים <span class="math">m² = 12</span>. הסדרה <span class="math">bₙ</span> מוגדרת כך: <span class="math">bₙ = 3·aₙ</span>.</p>
+        <ol type="א"><li>מצאי את <span class="math">m</span>.</li><li>מצאי את <span class="math">q</span> ואת <span class="math">a₁</span>.</li><li>הוכיחי שהסדרה <span class="math">bₙ</span> הנדסית.</li></ol></div>
+      <div class="mk minus on"><span class="amt">① −5%</span><span class="where">סעיף ג · <span class="math">a₇² = 12</span></span>
+        <span class="why">הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.</span></div>
+      <p class="small">✓ סעיף א 30% · ✓ סעיף ב 30%</p>
+    </div>
+  </div>
+  <div class="dock"><button class="btn">✓ סיימתי את שאלה 2, לבא ←</button><button class="ico" aria-label="עוד">⋯</button></div>
+</section>
+
 <!-- =============================================================== A: two pages open, the marks beside them -->
-<section class="variant" id="a" data-name="א · שני דפים ופס צד">
+<section class="variant" id="a" data-name="סבב 1: א">
   <div class="abar"><div class="wrap">
     <div class="who"><a class="ico" href="#" aria-label="התלמיד הקודם">→</a><h1>אדם רוזן</h1><a class="ico" href="#" aria-label="התלמיד הבא">←</a></div>
     <div class="grade"><strong class="num">94</strong><span class="small">מתוך 100</span></div>
@@ -130,8 +224,8 @@
       <div class="thumbs"><span>דפים:</span><a class="on" href="#">1</a><a href="#">2</a><a class="on" href="#">3</a><a href="#">4</a><a href="#">5</a><a href="#">6</a></div>
       <h3>דף 1 · שאלה 1</h3>
       <div class="mk plus"><span class="amt">✓ 50%</span><span class="where">שאלה 1 · א</span></div>
-      <div class="mk minus on"><span class="amt">① −5%</span><span class="where">שאלה 1 · ב · <span class="math">t₂ = 1.8</span></span>
-        <span class="why">הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.</span></div>
+      <div class="mk minus on"><span class="amt">① −5%</span><span class="where">שאלה 1 · ב · <span class="math">t = 2.4</span></span>
+        <span class="why">טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</span></div>
       <h3>דף 3 · שאלה 2</h3>
       <div class="mk plus"><span class="amt">✓ 30%</span><span class="where">שאלה 2 · א</span></div>
       <div class="mk plus"><span class="amt">✓ 30%</span><span class="where">שאלה 2 · ב</span></div>
@@ -143,7 +237,7 @@
 </section>
 
 <!-- =============================================================== B: one big page, the reasons in the margin beside it -->
-<section class="variant" id="b" data-name="ב · דף גדול והערות בשוליים">
+<section class="variant" id="b" data-name="סבב 1: ב">
   <div class="abar"><div class="wrap">
     <div class="who"><a class="ico" href="#" aria-label="התלמיד הקודם">→</a><h1>אדם רוזן</h1><a class="ico" href="#" aria-label="התלמיד הבא">←</a></div>
     <span class="state">מבחן לדוגמה · תלמיד 1 מתוך 8 · נשארו 7 שמחכים לך</span>
@@ -164,7 +258,7 @@
     <div class="bnotes">
       <div class="mk plus" style="margin-top:150px"><span class="amt">✓ 50%</span><span class="where">שאלה 1 · א</span></div>
       <div class="mk minus on" style="margin-top:80px"><span class="amt">① −5%</span><span class="where">שאלה 1 · ב</span>
-        <span class="why">הדרך נכונה, אבל נפלה טעות חישוב בסוף. כדאי לבדוק בהצבה.</span>
+        <span class="why">טעות חישוב בסוף: 150 חלקי 60 הם 2.5. כדאי לבדוק בהצבה.</span>
         <span class="why" style="display:flex;gap:16px"><button class="lnk">לשנות</button><button class="lnk">למחוק</button></span></div>
       <details class="box" style="padding:12px 16px;margin-top:120px"><summary><b>משהו לא נכון בשאלה 1? לכתוב ל־Claude</b></summary></details>
     </div>
@@ -173,7 +267,7 @@
 </section>
 
 <!-- =============================================================== C: by question: one question, the whole class -->
-<section class="variant" id="c" data-name="ג · לפי שאלה">
+<section class="variant" id="c" data-name="סבב 1: ג">
   <div class="abar"><div class="wrap">
     <div class="where"><h1>שאלה 2 · סדרות</h1><span class="state">אדם רוזן · תלמיד 1 מתוך 7 · נשארו 6</span></div>
     <div class="acts"><button class="btn sec mini sec2">↶ ביטול</button><button class="btn sec mini sec2">+ הוספת הורדה</button><button class="btn sec mini more-only">עוד ▾</button><a class="lnk" href="#" style="font-size:16px">יציאה מהמעבר לפי שאלה</a>

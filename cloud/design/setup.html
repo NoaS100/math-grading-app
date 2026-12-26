@@ -31,6 +31,21 @@ tr.q td{background:var(--yelt);border-bottom:2px solid #f0dd8a}
 tr.q td:first-child{border-start-start-radius:10px}
 .line{display:flex;gap:16px 28px;align-items:center;flex-wrap:wrap;padding:14px 0}
 .wrap.narrow{max-width:1400px}
+.wiz{max-width:860px;margin:0 auto;padding:22px 32px 140px;display:grid;gap:18px}
+.dots{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:15px;color:var(--mute)}
+.dots i{font-style:normal;display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:14px;color:var(--ink)}
+.dots i.done{background:var(--greent);border-color:#bfe0cc;color:var(--green)}.dots i.now{background:var(--ink);color:#fff;border-color:var(--ink)}
+.wiz h2{font-size:30px}
+.wiz .who{font-size:17px;color:var(--mute)}
+.steps-t{table-layout:fixed}.steps-t th,.steps-t td{padding:10px 8px}.steps-t th:first-child{width:48%}.steps-t th:nth-child(2){width:14%}
+.part{display:grid;gap:6px;padding:14px 0;border-top:1px solid var(--line)}
+.part h3{display:flex;gap:10px;align-items:baseline}
+.part .fin{font-size:17px}
+.bottom{position:fixed;inset-inline:0;inset-block-end:0;z-index:40;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -2px 12px #0001}
+.bottom .in{max-width:860px;margin:0 auto;padding:12px 32px calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center}
+.bottom .in .grow{flex:1;color:var(--mute);font-size:15px}
+@media(max-width:700px){.wiz{padding:14px 16px 150px}.wiz h2{font-size:24px}.bottom .in{padding:10px 16px calc(10px + env(safe-area-inset-bottom));flex-wrap:wrap}
+  .bottom .in .grow{flex-basis:100%;order:0}.bottom .in .btn{flex:1}.steps-t .hp{display:none}}
 @media(max-width:700px){
   .sg{grid-template-columns:1fr;gap:16px;padding-block:8px 24px}
   th.hp,td.hp{display:none}
@@ -56,8 +71,37 @@ tr.q td:first-child{border-start-start-radius:10px}
   <tr><td class="n">6</td><td><span class="tp">חדו״א</span></td><td><span class="w">א: 40%</span><span class="w">ב: 30%</span><span class="w">ג: 30%</span></td><td class="ans hp">מינימום <span class="math">(1, −2)</span> · מקסימום <span class="math">(−1, 2)</span> · <span class="math">S = 4/3</span></td></tr>
 </template>
 
+<section class="variant" id="c1" data-name="ג · אחד בכל פעם (1)"><div class="wrap" style="padding-top:14px"><span class="small"><a href="#">המבחנים שלי</a> › מבחן לדוגמה › כך Claude הבין את המחוון</span></div><div class="wiz"><div class="dots" aria-label="מה נשאר לאשר"><i class="now" title="שאלה של Claude">1</i><i class="" title="הציון">2</i><i class="" title="שאלה 1">3</i><i class="" title="שאלה 2">4</i><i class="" title="שאלה 3">5</i><i class="" title="שאלה 4">6</i><i class="" title="שאלה 5">7</i><i class="" title="שאלה 6">8</i><span style="margin-inline-start:8px">1 מתוך 8</span></div>
+  <span class="who">Claude שואל אותך</span><h2>סקיצה בלי חישוב: לתת ניקוד חלקי?</h2>
+  <p>למשל: בשאלה 4 התלמיד/ה ציירו את המשולש וסימנו את הנתונים, אבל לא חישבו. Claude מציע לא לתת על זה נקודות.</p>
+  <div class="opts"><button class="opt on">ההצעה שלי: לא<small>ההצעה של Claude</small></button><button class="opt">כן, חצי מהניקוד</button><button class="opt">תשובה אחרת</button></div>
+</div><div class="bottom"><div class="in"><span class="grow">כך Claude הבין את המחוון · 1 מתוך 8</span><button class="btn sec mini">משהו לא נכון</button><a class="btn" href="#c2">נכון, להמשיך</a></div></div></section>
+<section class="variant" id="c2" data-name="ג (2) · הציון"><div class="wrap" style="padding-top:14px"><span class="small"><a href="#">המבחנים שלי</a> › מבחן לדוגמה › כך Claude הבין את המחוון</span></div><div class="wiz"><div class="dots" aria-label="מה נשאר לאשר"><i class="done" title="שאלה של Claude">✓</i><i class="now" title="הציון">2</i><i class="" title="שאלה 1">3</i><i class="" title="שאלה 2">4</i><i class="" title="שאלה 3">5</i><i class="" title="שאלה 4">6</i><i class="" title="שאלה 5">7</i><i class="" title="שאלה 6">8</i><span style="margin-inline-start:8px">2 מתוך 8</span></div>
+  <span class="who">איך מחושב הציון</span><h2>4 שאלות נספרות מתוך 6, ו־25 נקודות לכל שאלה</h2>
+  <p>כך כתוב במחוון: „במבחן 6 שאלות. עונים על 4 שאלות, 25 נקודות לכל שאלה. הציון הסופי מעוגל כלפי מעלה.”</p>
+  <p>תלמיד/ה שענו על יותר מ־4: נספרות 4 הראשונות לפי סדר הכתיבה.</p>
+  <details class="box"><summary><b>לשנות</b> <span class="small">כמה שאלות נספרות, ניקוד לפי שאלה, עוד מסלול</span></summary></details>
+</div><div class="bottom"><div class="in"><span class="grow">כך Claude הבין את המחוון · 2 מתוך 8</span><a class="btn sec mini" href="#c1">הקודם</a><button class="btn sec mini">משהו לא נכון</button><a class="btn" href="#c3">נכון, להמשיך</a></div></div></section>
+<section class="variant" id="c3" data-name="ג (3) · שאלה 1"><div class="wrap" style="padding-top:14px"><span class="small"><a href="#">המבחנים שלי</a> › מבחן לדוגמה › כך Claude הבין את המחוון</span></div><div class="wiz"><div class="dots" aria-label="מה נשאר לאשר"><i class="done" title="שאלה של Claude">✓</i><i class="done" title="הציון">✓</i><i class="now" title="שאלה 1">3</i><i class="" title="שאלה 2">4</i><i class="" title="שאלה 3">5</i><i class="" title="שאלה 4">6</i><i class="" title="שאלה 5">7</i><i class="" title="שאלה 6">8</i><span style="margin-inline-start:8px">3 מתוך 8</span></div>
+  <span class="who">שאלה 1 מתוך 6 · 25 נקודות</span><h2>אלגברה, בעיית תנועה</h2>
+  <div class="part"><h3>סעיף א <span class="w">50%</span></h3><span class="fin">תשובה סופית: מהירות הרכב <span class="math">60</span> קמ״ש</span>
+    <table class="steps-t"><thead><tr><th>שלב בפתרון</th><th>ניקוד</th><th class="hp">שגיאות צפויות והורדות</th></tr></thead><tbody>
+    <tr><td>בניית משוואה לפי הזמנים</td><td>15%</td><td class="hp">משוואה שגויה: 0 לסעיף</td></tr>
+    <tr><td>פתרון המשוואה ופסילת הפתרון השלילי</td><td>10%</td><td class="hp">בלי פסילה: הורדה 5%</td></tr></tbody></table></div>
+  <div class="part"><h3>סעיף ב <span class="w">50%</span></h3><span class="fin">תשובה סופית: <span class="math">2.5</span> שעות</span>
+    <table class="steps-t"><thead><tr><th>שלב בפתרון</th><th>ניקוד</th><th class="hp">שגיאות צפויות והורדות</th></tr></thead><tbody>
+    <tr><td>הצבה בנוסחת הדרך</td><td>15%</td><td class="hp">טעות חישוב: הורדה 5%</td></tr>
+    <tr><td>תשובה סופית עם יחידות</td><td>10%</td><td class="hp">בלי יחידות: הערה בלבד</td></tr></tbody></table></div>
+</div><div class="bottom"><div class="in"><span class="grow">כך Claude הבין את המחוון · 3 מתוך 8</span><a class="btn sec mini" href="#c2">הקודם</a><button class="btn sec mini">משהו לא נכון</button><a class="btn" href="#c8">נכון, להמשיך</a></div></div></section>
+<section class="variant" id="c8" data-name="ג (8) · שאלה 6, האחרונה"><div class="wrap" style="padding-top:14px"><span class="small"><a href="#">המבחנים שלי</a> › מבחן לדוגמה › כך Claude הבין את המחוון</span></div><div class="wiz"><div class="dots" aria-label="מה נשאר לאשר"><i class="done" title="שאלה של Claude">✓</i><i class="done" title="הציון">✓</i><i class="done" title="שאלה 1">✓</i><i class="done" title="שאלה 2">✓</i><i class="done" title="שאלה 3">✓</i><i class="done" title="שאלה 4">✓</i><i class="done" title="שאלה 5">✓</i><i class="now" title="שאלה 6">8</i><span style="margin-inline-start:8px">8 מתוך 8</span></div>
+  <span class="who">שאלה 6 מתוך 6 · 25 נקודות · האחרונה</span><h2>חדו״א</h2>
+  <div class="part"><h3>סעיף א <span class="w">40%</span></h3><span class="fin">תשובה סופית: <span class="math">f′(x) = 3x² − 3 , x = ±1</span></span></div>
+  <div class="part"><h3>סעיף ב <span class="w">30%</span></h3><span class="fin">תשובה סופית: מינימום <span class="math">(1, −2)</span>, מקסימום <span class="math">(−1, 2)</span></span></div>
+  <div class="part"><h3>סעיף ג <span class="w">30%</span></h3><span class="fin">תשובה סופית: <span class="math">S = 4/3</span></span></div>
+  <p class="small">השלבים וההורדות של כל סעיף: לחיצה על הסעיף.</p>
+</div><div class="bottom"><div class="in"><span class="grow">כך Claude הבין את המחוון · 8 מתוך 8</span><a class="btn sec mini" href="#c3">הקודם</a><button class="btn sec mini">משהו לא נכון</button><button class="btn">הכל נכון, אפשר להתחיל</button></div></div></section>
 <!-- =============================================================== A: the bar on top, her questions first -->
-<section class="variant" id="a" data-name="א · פס קבוע ושאלות קודם">
+<section class="variant" id="a" data-name="סבב 1: א">
   <div class="abar"><div class="wrap">
     <div class="where"><span class="crumb"><a href="#">המבחנים שלי</a> › מבחן לדוגמה ›</span><h1>כך Claude הבין את המחוון</h1></div>
     <div class="acts"><span class="state">Claude שואל דבר אחד, וההצעה שלו כבר מסומנת</span><button class="btn">הכל נכון, אפשר להתחיל</button></div>
@@ -87,7 +131,7 @@ tr.q td:first-child{border-start-start-radius:10px}
 </section>
 
 <!-- =============================================================== B: the rubric is the page, her questions inside it -->
-<section class="variant" id="b" data-name="ב · המחוון במרכז, השאלות בתוכו">
+<section class="variant" id="b" data-name="סבב 1: ב">
   <div class="abar"><div class="wrap narrow">
     <div class="where"><span class="crumb"><a href="#">המבחנים שלי</a> › מבחן לדוגמה ›</span><h1>כך Claude הבין את המחוון</h1></div>
     <div class="acts"><button class="btn">הכל נכון, אפשר להתחיל</button></div>
