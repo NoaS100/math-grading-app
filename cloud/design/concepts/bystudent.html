@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>לפי תלמיד: אחרי שעברת לפי שאלה</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&family=Frank+Ruhl+Libre:wght@500;700&display=swap">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="grade.css">
+<style>
+/* By student comes after by question. Most decisions were made for the whole class, so for each student what is left is
+   short: what still waits for her (often a proposal on a paper she approved), a look over the pages, the score, approval.
+   Same reading order and shell as byq2: where, what, the evidence, the decision last; the student's exam in the side
+   column; the tools on the right. */
+.queue{background:#fffefb;border-radius:14px;overflow:hidden}
+.qr{display:grid;grid-template-columns:200px 90px minmax(0,1fr) auto;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid #eee9de;min-height:60px}
+.qr:last-child{border:0}.qr b{font-weight:800;font-size:18px}
+.qr .sc{font:900 22px Heebo}.qr .sc small{font:600 13px Assistant;color:#6b675f;display:block;margin-top:-4px}
+.qr .st2{font-size:15px;color:#3d3b36}
+.chip{display:inline-block;font:800 14px Assistant;border-radius:999px;padding:3px 12px;white-space:nowrap}
+.chip.w{background:#cf2328;color:#fff}.chip.p{background:#fff2c7;color:#5f4300}.chip.r{background:#ece8e0;color:#3d3b36}.chip.ok{background:#e3f3e8;color:#11703d}
+.qgroup{font:900 15px Heebo;color:#6b675f;padding:14px 20px 4px;background:#fffefb}
+.ba2{display:flex;align-items:center;gap:18px;font-size:17px}.ba2 b{font:900 34px Heebo}.ba2 s{color:#5f5b54}
+.prop{display:grid;gap:4px;background:#fff2c7;border-radius:10px;padding:10px 14px;font-size:16px;color:#3d2c00}
+.exam{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.exam li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-radius:10px;align-items:center}
+.exam li b{font-weight:800}.exam li small{grid-column:1;font-size:14px;color:#6b675f}
+.exam li .pts{grid-row:1/3;grid-column:2;font:900 20px Heebo;direction:ltr}
+.exam li.out{opacity:.55}.exam li.now{background:#1d1d1b;color:#fff}.exam li.now small{color:#d8d3c8}
+.exam li.wait .pts::after{content:" ●";color:#cf2328;font-size:14px}
+.total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid #1d1d1b;padding:10px 12px 0;font:800 17px Assistant}.total b{font:900 30px Heebo}
+.sumt{background:#fffefb;border-radius:14px;padding:8px 20px}
+.sumt table{border-collapse:collapse;width:100%}
+.sumt td,.sumt th{padding:11px 8px;border-bottom:1px solid #eee8dc;text-align:start;font-size:16px}
+.sumt th{font:800 14px Assistant;color:#6b675f}
+.sumt td.n{width:90px;padding-inline-end:32px;font:900 20px Heebo;direction:ltr;text-align:end}.sumt tr.out td{color:#5f5b54}
+.sumt tr:last-child td{border:0}
+.calc{font-size:16px;color:#3d3b36;margin:0}.calc .m{direction:ltr;unicode-bidi:isolate;font-weight:700}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.thumbs span{display:grid;place-items:center;width:46px;height:60px;border-radius:4px;background:#fffefb;box-shadow:0 2px 6px -3px #0005;font:800 14px Assistant;color:#6b675f}
+.thumbs span.on{outline:3px solid #1d1d1b;color:#1d1d1b}.thumbs span.mk{color:#cf2328}
+.thumbs em{font-style:normal;font-size:14px;color:#47453f}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+.flip{display:flex;gap:10px;align-items:center}
+@media(max-width:700px){
+  .qr{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.qr .st2{grid-column:1}.qr .chip{grid-row:1/3;grid-column:2}
+  .qr .sc{grid-row:1/3;grid-column:2}.qr .chip{grid-row:auto;grid-column:1;justify-self:start}
+  .sumt{padding:4px 10px}.sumt td,.sumt th{padding:9px 4px;font-size:14px}
+  .ba2 b{font-size:28px}
+  .go .ghost.keep{display:block;flex:1}
+  .ind .card{order:-1}
+  .pg{max-height:none}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#t1">1 · מי מחכה</a><a href="#t2">2 · הצעה שמחכה</a><a href="#t3">3 · מבט על הדפים</a><a href="#t4">4 · הציון והאישור</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">מבחן לדוגמה · יא 5 › <b>לפי תלמיד</b></span>
+  <nav class="qs" aria-label="איך עוברים"><a class="dn" href="byq2.html">לפי שאלה ✓</a><a class="on" href="#">לפי תלמיד</a></nav></header></template>
+<template id="exam"><h2>המבחן של שירה דהן</h2>
+  <ol class="exam">
+    <li class="Q1"><b>שאלה 1 · אלגברה</b><small>דפים 1 עד 2 · נספרת</small><span class="pts">90</span></li>
+    <li class="Q2 out"><b>שאלה 2</b><small>לא נפתרה · לא נספרת</small><span class="pts">—</span></li>
+    <li class="Q3"><b>שאלה 3</b><small>דף 3 · נספרת</small><span class="pts">80</span></li>
+    <li class="Q4"><b>שאלה 4</b><small>דף 4 · נספרת</small><span class="pts">100</span></li>
+    <li class="Q5 out"><b>שאלה 5</b><small>דף 5 · לא נספרת</small><span class="pts">60</span></li>
+    <li class="Q6"><b>שאלה 6 · חדו״א</b><small>דפים 6 עד 7 · נספרת</small><span class="pts" data-q6>75</span></li>
+  </ol>
+  <div class="total"><span>הציון · 4 מתוך 6 נספרות</span><b data-tot>86</b></div></template>
+<template id="tclosed"><aside class="tools closed" aria-label="כלים"><button>כלים</button></aside></template>
+
+<!-- ======================================================== 1: who waits: the students, what is left for each -->
+<section class="st" id="t1"><div class="app">
+  <div data-tpl="bar"></div>
+  <div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ לפי שאלה · 6 שאלות</span><span class="on">לפי תלמיד · 0 מתוך 8</span><span>להוריד את כולם</span></span></div>
+    <div class="what"><h1>נשאר מעט לכל תלמיד</h1>
+      <p>את רוב ההחלטות כבר קיבלת לכל הכיתה, בשאלות. כאן עוברים על כל מבחן פעם אחת: מה שעוד מחכה, מבט על הדפים, ואישור.</p></div>
+    <div class="queue">
+      <div class="qgroup">מחכה לך משהו</div>
+      <div class="qr"><b>שירה דהן</b><span class="sc">89<small>86 עם ההצעה</small></span><span class="st2">כבר אישרת. החלטה בשאלה 6 משנה את הציון, והיא מחכה כהצעה</span><span class="chip p">הצעה אחת</span></div>
+      <div class="qr"><b>איתי לוי</b><span class="sc">72</span><span class="st2">שאלה 3: Claude לא היה בטוח, ולא עברת עליה עדיין</span><span class="chip w">מחכה 1</span></div>
+      <div class="qgroup">מוכן לאישור: כל ההחלטות התקבלו</div>
+      <div class="qr"><b>אדם רוזן</b><span class="sc">81</span><span class="st2">7 החלטות, כולן בשאלות</span><span class="chip ok">לאשר</span></div>
+      <div class="qr"><b>יונתן אבוטבול</b><span class="sc">64</span><span class="st2">6 החלטות</span><span class="chip ok">לאשר</span></div>
+      <div class="qr"><b>ליה מזרחי</b><span class="sc">90</span><span class="st2">4 החלטות</span><span class="chip ok">לאשר</span></div>
+      <div class="qr"><b>מאיה כהן שלום</b><span class="sc">77</span><span class="st2">5 החלטות</span><span class="chip ok">לאשר</span></div>
+      <div class="qr"><b>נועה ברק</b><span class="sc">95</span><span class="st2">2 החלטות</span><span class="chip ok">לאשר</span></div>
+      <div class="qr"><b>עומר פרץ</b><span class="sc">70</span><span class="st2">6 החלטות</span><span class="chip ok">לאשר</span></div>
+    </div>
+    <div class="decide"><div class="go"><button class="ink">להתחיל: שירה דהן ←</button><span class="note">קודם מי שמחכה לו משהו, אחר כך לפי הסדר בכיתה.</span></div></div>
+  </main>
+  <aside class="side"><h2>איך עוברים לפי תלמיד</h2>
+    <p style="margin:0;font-size:16px;line-height:1.6">לכל מבחן שלושה שלבים:<br>1. מה שעוד מחכה לך (לרוב כלום).<br>2. מבט על הדפים, עם הסימונים בדיו.<br>3. הציון, ו„✓ אישור המבחן”.</p>
+    <p style="margin:0;font-size:15px;color:#6b675f">אישור לא משנה ציון. מבחן שכבר אישרת לא משתנה לבד: כל שינוי מחכה לך כהצעה.</p></aside>
+</div></section>
+
+<!-- ======================================================== 2: one student: the proposal that waits, before and after -->
+<section class="st" id="t2"><div class="app">
+  <div data-tpl="bar"></div>
+  <div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">מחכה לך · 1</span><span>הדפים</span><span>הציון והאישור</span></span><span>שירה דהן · 1 מתוך 8</span></div>
+    <div class="ind">
+      <div class="pg">
+        <span class="circle">85</span>
+        <div class="hw">
+          <div class="he">שאלה 6</div><div class="he">א.</div>
+          <div>f′(x) = 3x² − 3</div>
+          <div><span class="tag-p">−10% ?</span><span class="pen-p">f′ = 0 ⇔ x = 1</span></div>
+          <div>f(1) = 1 − 3 = −2</div>
+          <div class="he">ב.</div>
+          <div><span class="tag-i">② −10%</span><span class="pen-i">(1, −2)</span></div>
+          <div class="he">ג.</div>
+          <div>∫₀¹ (x³ − 3x) dx</div>
+          <div><span class="tag-i">③ −5%</span><span class="pen-i">S = 5/4</span></div>
+        </div>
+        <div class="margin"><p class="rd">שאלה 6: 85%</p><p class="rd">② בלי סוג הקיצון</p><p class="rd">③ טעות בהצבה</p><p class="gr">הצעה: ① פתרון אחד, −10%</p></div>
+        <span class="no">דף 6 מתוך 7</span>
+      </div>
+      <div class="card">
+        <span class="kind">הצעה · על מבחן שכבר אישרת</span>
+        <div class="what"><h1>שאלה 6: פתרון אחד, בלי <span class="math">x = −1</span></h1>
+          <p>החלטת בשאלה 6 להוריד 10% על זה לכל הכיתה. את המבחן של שירה אישרת לפני כן, ולכן אצלה זה לא נכנס לבד.</p></div>
+        <div class="ba2"><span>הציון</span><s>89</s><span>←</span><b>86</b></div>
+        <div class="prop"><b>מה ישתנה במבחן</b><span>סימון בדיו בסעיף א, <bdi dir="ltr">−10%</bdi>, והשורה בשוליים: „פתרון אחד: חסר x = −1.”</span></div>
+        <div class="decide" style="position:static"><div class="go"><button class="ink">לקבל את ההצעה</button><button class="ghost keep">להשאיר כמו שאישרת</button></div>
+          <span class="note" style="font-size:15px">אחר כך: מבט על הדפים של שירה.</span></div>
+      </div>
+    </div>
+  </main>
+  <aside class="side"><div data-tpl="exam" data-now="Q6" data-wait="Q6" data-q6="85" data-tot="89"></div></aside>
+</div></section>
+
+<!-- ======================================================== 3: a look over the pages, page by page, the ink already on -->
+<section class="st" id="t3"><div class="app tools-open">
+  <div data-tpl="bar"></div>
+  <aside class="tools open" aria-label="כלים">
+    <div class="th"><b>כלים</b><button aria-label="לסגור">‹</button></div>
+    <span class="sec">טופס הבחינה</span>
+    <details open><summary>📄 עריכת טופס הבחינה <small>הדפים עצמם</small></summary>
+      <button class="it">📑 הוספת דפים שחסרו</button>
+      <button class="it">🔄 לסובב את הדף <span class="new">חדש</span></button>
+      <button class="it">↕️ לשנות את סדר הדפים <span class="new">חדש</span></button>
+      <button class="it">👤 זה מבחן אחר? להעביר<small>הדף של תלמיד אחר</small></button>
+      <button class="it">🔍 להגדיל את הדף</button></details>
+    <details open><summary>🎯 עריכת הבדיקה של הטופס <small>מה Claude בודק</small></summary>
+      <button class="it">➕ להוסיף מקום לבדיקה<small>„לסמן רק מה לבדוק”</small></button>
+      <button class="it">➖ להוריד מקום מהבדיקה<small>„לסמן מה לא לבדוק”</small></button>
+      <button class="it">⛔ כל הדף לא לבדיקה</button>
+      <button class="it">✂️ שאלה 2 מחוקה או לא הגיעה?</button>
+      <button class="it">🔁 לבדוק מחדש את הדף לפי האזורים</button></details>
+    <span class="sec">הציון וההערות</span>
+    <details open><summary>✍️ להוסיף על הדף</summary>
+      <button class="it">+ הוספת הורדה</button><button class="it">הערה בשוליים<small>בלי הורדה</small></button></details>
+    <details><summary>🧮 הציון</summary>
+      <button class="it">איך מחושב הציון</button><button class="it">מה השתנה בציון</button>
+      <button class="it">דרך הפתרון של התלמיד</button><button class="it">כל המבחנים של התלמיד</button></details>
+    <details><summary>💬 Claude והמחוון</summary>
+      <button class="it">משהו לא נכון בשאלה 4? לכתוב ל־Claude</button>
+      <button class="it">הערה על הדרך ש־Claude בודק</button><button class="it">תיקון או הבהרה במחוון</button></details>
+    <details><summary>📤 להוריד ולדווח</summary>
+      <button class="it">⬇️ המבחן המתוקן (לתלמיד)</button><button class="it">⬇️ עותק לעצמי</button><button class="it">🐞 דיווח על תקלה</button></details>
+  </aside>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ מחכה לך</span><span class="on">הדפים · 4 מתוך 7</span><span>הציון והאישור</span></span><span>שירה דהן · שאלה 4</span></div>
+    <div class="ind">
+      <div class="pg">
+        <span class="circle">100</span>
+        <div class="hw">
+          <div class="he">שאלה 4</div><div class="he">א.</div>
+          <div>a₁ = 3 , q = 2</div>
+          <div><span class="ok-i">✓ 50%</span>S₁₀ = 3(2<sup>10</sup> − 1) = 3069</div>
+          <div class="he">ב.</div>
+          <div>a<sub>n</sub> = 3 · 2<sup>n−1</sup> > 1000</div>
+          <div><span class="ok-i">✓ 50%</span>n = 10</div>
+        </div>
+        <div class="margin"><p class="rd">שאלה 4: 100%</p><p class="gr">בלי הורדות. Claude בטוח.</p></div>
+        <span class="no">דף 4 מתוך 7</span>
+      </div>
+      <div class="card">
+        <span class="kind">מבט על הדף · אין כאן החלטה</span>
+        <div class="what"><h1>שאלה 4: מלא, 100</h1><p>Claude לא הוריד כלום, ולא היה צריך אותך כאן. אם משהו לא נראה לך, הכלים מימין.</p></div>
+        <div class="thumbs"><span>1</span><span>2</span><span>3</span><span class="on">4</span><span>5</span><span class="mk">6</span><span>7</span><em>אדום: דף עם הורדה</em></div>
+        <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost">לציון ולאישור</button></div></div>
+      </div>
+    </div>
+  </main>
+  <aside class="side"><div data-tpl="exam" data-now="Q4"></div></aside>
+</div></section>
+
+<!-- ======================================================== 4: the score, how it was decided, approval -->
+<section class="st" id="t4"><div class="app">
+  <div data-tpl="bar"></div>
+  <div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ מחכה לך</span><span class="dn">✓ הדפים</span><span class="on">הציון והאישור</span></span><span>שירה דהן · 1 מתוך 8</span></div>
+    <div class="what"><h1>שירה דהן: 86</h1><p class="calc">4 השאלות הטובות מתוך 6 נספרות: <span class="m">(90 + 80 + 100 + 75) ÷ 4 = 86</span></p></div>
+    <div class="sumt"><table>
+      <tr><th>שאלה</th><th style="text-align:end">ציון</th><th>איך הוחלט</th></tr>
+      <tr><td>שאלה 1</td><td class="n">90</td><td>טעות שחוזרת, החלטה לכל הכיתה (−10%)</td></tr>
+      <tr class="out"><td>שאלה 2</td><td class="n">—</td><td>לא נפתרה · לא נספרת</td></tr>
+      <tr><td>שאלה 3</td><td class="n">80</td><td>לפי המחוון, ברשימה (−20%)</td></tr>
+      <tr><td>שאלה 4</td><td class="n">100</td><td>בלי הורדות</td></tr>
+      <tr class="out"><td>שאלה 5</td><td class="n">60</td><td>החלטה שלך: חצי מהניקוד · לא נספרת</td></tr>
+      <tr><td>שאלה 6</td><td class="n">75</td><td>שתי טעויות שחוזרות, הורדה לפי המחוון, וההצעה שקיבלת עכשיו</td></tr>
+    </table></div>
+    <div class="decide"><div class="go"><button class="ink">✓ אישור המבחן, ולתלמיד הבא</button><button class="ghost">⬇️ המבחן המתוקן</button><span class="note">האישור לא משנה את הציון. הבא: איתי לוי.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="exam" data-now="none"></div></aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => {
+  let html = document.getElementById(d.dataset.tpl).innerHTML;
+  if (d.dataset.tpl === 'exam') {
+    const now = d.dataset.now, wait = d.dataset.wait;
+    html = html.replace(new RegExp(`class="${now}( out)?"`), (x, o) => `class="${now}${o || ''} now"`);
+    if (d.dataset.q6) html = html.replace(/data-q6(="")?>75/, 'data-q6>' + d.dataset.q6).replace(/data-tot(="")?>86/, 'data-tot>' + d.dataset.tot);
+    if (wait) html = html.replace(new RegExp(`class="${wait}([^"]*)"`), (x, r) => `class="${wait}${r} wait"`);
+  }
+  d.outerHTML = html;
+});
+const show = () => { const id = location.hash.slice(1) || 't1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="nav.js"></script>
+</body>
+</html>
