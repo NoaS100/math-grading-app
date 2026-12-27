@@ -2,7 +2,7 @@
 // that waits and the shortest way into it. Below it the other exams by what they need from her, one next step and one
 // button each; closed exams folded. Beside the work: what Claude is grading now, the suggestions of "איך אני בודקת",
 // what changed, usage and deleted exams. The data: GET /home (cloud/backend/src/home.js).
-// Setting up an exam and uploading papers are not built here yet: those buttons open the app (/app/) on the same data.
+// Uploading papers, the grades table and usage are not built here yet: those buttons open the app (/app/) on the same data.
 import { api } from './api.js';
 import { h, toast, errText, count, dialog } from './dom.js';
 import { topNav } from './policy.js';
@@ -34,7 +34,7 @@ function row(e) {
     grading: [running(e.running) + (e.waiting ? '. אפשר כבר להתחיל' : ''), e.waiting ? 'להתחיל במה שמוכן' : 'לפתוח', at],
     batch: [running(e.running), 'לפתוח', at],
     notGraded: [count(e.notGraded, 'מבחן אחד עוד לא נבדק', 'מבחנים עוד לא נבדקו'), 'לפתוח', at],
-    setup: [e.understood === 'read' ? 'לאשר איך Claude הבין את המחוון' : 'Claude עוד לא קרא את המחוון', e.understood === 'read' ? 'לאשר את המחוון' : 'להעלות מחוון', app('setup-' + e.eid), 'need'],
+    setup: [e.understood === 'read' ? 'לאשר איך Claude הבין את המחוון' : 'Claude עוד לא קרא את המחוון', e.understood === 'read' ? 'לאשר את המחוון' : 'להעלות מחוון', `#/e/${enc(e.eid)}/setup`, 'need'],
     empty: ['עוד לא הועלו מבחנים', 'להעלות מבחנים', app('exam-' + e.eid), 'need'],
     closed: [`✓ כולם אושרו${e.avg != null ? ` · ממוצע ${e.avg}` : ''}`, 'טבלת ציונים', app('table-' + e.eid), 'done'],
   }[e.state];
@@ -77,7 +77,7 @@ function firstCard() {
     h('div', { class: 'steps3' }, h('div', {}, h('b', {}, 'המחוון'), h('span', {}, 'מעלים את המחוון ואת השאלון, PDF או תמונות.')),
       h('div', {}, h('b', {}, 'כך Claude הבין'), h('span', {}, 'Claude מראה מה הבין, דבר אחד בכל פעם, ואת מאשרת.')),
       h('div', {}, h('b', {}, 'המבחנים'), h('span', {}, 'מעלים את הסריקות של הכיתה. Claude מחלק לתלמידים ובודק.'))),
-    h('div', { class: 'go' }, h('a', { class: 'ink', href: app('new') }, '+ מבחן חדש'), h('span', { class: 'note' }, 'אפשר לעצור בכל שלב ולחזור.')));
+    h('div', { class: 'go' }, h('a', { class: 'ink', href: '#/new' }, '+ מבחן חדש'), h('span', { class: 'note' }, 'אפשר לעצור בכל שלב ולחזור.')));
 }
 
 async function restoreDialog(again) {
@@ -100,7 +100,7 @@ export async function homePage(root) {
       !d.exams.length ? h('span', {}, 'עוד אין מבחנים') : waitAll ? h('span', {}, count(waitAll, 'מבחן אחד מחכה לך', 'מבחנים מחכים לך')) : h('span', { class: 'dn' }, '✓ שום דבר לא מחכה'))),
     !d.exams.length ? firstCard() : d.next ? nextCard(lead) : d.ready ? readyCard(lead) : null);
   if (d.exams.length) {
-    main.append(h('div', { class: 'newex' }, h('h1', {}, lead ? 'שאר המבחנים' : 'המבחנים שלך'), h('a', { class: 'ghost', href: app('new') }, '+ מבחן חדש')));
+    main.append(h('div', { class: 'newex' }, h('h1', {}, lead ? 'שאר המבחנים' : 'המבחנים שלך'), h('a', { class: 'ghost', href: '#/new' }, '+ מבחן חדש')));
     if (open.length) main.append(h('div', { class: 'list' }, groups.map(([t, st]) => { const es = open.filter(e => st.includes(e.state)); return es.length ? [h('h2', {}, t), es.map(row)] : null; })));
     if (closed.length) main.append(h('details', { class: 'list closed-list', open: !open.length || null }, h('summary', {}, `מבחנים שסגרת (${closed.length})`), closed.map(row)));
   }

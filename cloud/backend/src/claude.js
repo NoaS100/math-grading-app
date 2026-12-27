@@ -198,6 +198,10 @@ export class FakeClaude {
       const pages = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
       return { pages: pages.length > 1 ? [{ page: pages.at(-1), areas: [{ box: [80, 60, 420, 120], how: 'קווים על הכתב' }] }] : [] };
     }
+    if (/Copy ALL of it into plain text/.test(prompt)) {          // a PDF rubric's pages: a short invented rubric, the page count as questions
+      const n = Math.max(1, Math.min(4, +(prompt.match(/These (\d+) images/) || [])[1] || 1));
+      return { text: ['מחוון לדוגמה', ...Array.from({ length: n }, (_, i) => `שאלה ${i + 1} – סדרות\nא. 40% ב. 60%`)].join('\n') };
+    }
     if (/Before any paper/.test(prompt)) {
       // the questions and part weights as the rubric writes them ("שאלה 2 – סדרות", "סעיף א (30%)"); else 2, 4, 6 with א 40 / ב 60
       const rub = (prompt.split('<rubric>')[1] || '').split('</rubric>')[0];

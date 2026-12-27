@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ClaudeError, PRICES } from './claude.js';
 import { bands, wholePage } from './images.js';
-import { surveyMapPrompt } from './prompts.js';
+import { surveyMapPrompt, transcribePrompt } from './prompts.js';
+import { locateJob } from './questionnaire.js';
 
 const require = createRequire(import.meta.url);
 const G = require('../../shared/grader.cjs');
@@ -63,12 +64,24 @@ async function countUse(store, T, { job, eid, usage, images, ms, err }) {
 /* ------------------------------------------------------------ 1. read the rubric */
 export async function understand(sp, job, ctx) {
   const ex = await sp.store.get(sp.T('exams', job.eid));
-  const rubric = (await sp.store.get(sp.T('exams', job.eid, 'files', 'rubric')))?.text || '';
+  let rubric = (await sp.store.get(sp.T('exams', job.eid, 'files', 'rubric')))?.text || '';
+  const pageImgs = async pages => { const out = []; for (const p of pages.slice(0, MAX_IMAGES)) { const pg = { ...p, buf: await sp.store.getBlob(sp.T('pages', p.blob)) }; out.push(await sp.images.render(pg, { ...wholePage(pg, G.fitClaude), page: out.length + 1 })); } return out; };
+  if (!rubric && ex.rubricPages?.length) {          // a PDF rubric, sent as page images: Claude copies it into text first (as the app does)
+    await ctx.progress({ now: `קורא את ${ex.rubricPages.length} העמודים של המחוון`, step: 'transcribe' });
+    const out = await sp.ask('transcribe', transcribePrompt(Math.min(ex.rubricPages.length, MAX_IMAGES)), await pageImgs(ex.rubricPages), ctx.signal, ex.id);
+    rubric = String(out?.text || '').slice(0, 240000);
+    if (rubric) await sp.store.put(sp.T('exams', job.eid, 'files', 'rubric'), { text: rubric });
+  }
   if (!rubric) throw new ClaudeError('no_rubric', 'the exam has no rubric yet');
-  await ctx.progress({ now: 'קורא את המחוון' });
-  const u = await sp.ask('understand', G.understandPrompt({ rubricText: rubric, rules: await sp.rules(), examText: ex.examText || '' }), [], ctx.signal, ex.id);
+  await ctx.progress({ now: 'קורא את המחוון', step: 'understand' });
+  const qn = ex.questionnaire?.pages || [], qImgs = qn.length ? await pageImgs(qn) : [];
+  const u = await sp.ask('understand', G.understandPrompt({ rubricText: rubric, rules: await sp.rules(), examText: ex.examText || '', examImages: qImgs.length }), qImgs, ctx.signal, ex.id);
   if (!Array.isArray(u.questions)) throw new ClaudeError('invalid_json', 'no questions in the answer');
-  await sp.store.patch(sp.T('exams', ex.id), { understanding: u, status: 'setup' });
+  await sp.store.patch(sp.T('exams', ex.id), x => ({ understanding: u, status: 'setup', ...(x.titleAuto && u.title ? { title: String(u.title).slice(0, 200) } : {}) }));
+  if (qn.length) {                                  // where each question is in the questionnaire, so setup can show it beside the rubric
+    await ctx.progress({ now: 'מוצא כל שאלה בשאלון', step: 'locate' });
+    await locateJob(sp, job, ctx).catch(() => null);
+  }
   return { questions: u.questions.length };
 }
 

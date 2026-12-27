@@ -180,3 +180,13 @@ Answer with JSON only: {"text":"…","topic":"…","question":"…","options":["
 ${text}
 </her_words>` };
 }
+
+/** a PDF rubric, as page images: copied into plain text before Claude reads it (the same words as the app's, app/screens-exam.js) */
+export function transcribePrompt(n) {
+  return `These ${n} images are the pages, in order, of a teacher's rubric (מחוון) for a Hebrew high school math
+exam: the questions, the model solution, how points are split between parts and steps, and the deductions.
+Copy ALL of it into plain text, exactly, in reading order: every question number, part letter, step, weight and percentage,
+every deduction line, and the solution. Hebrew stays Hebrew. Write formulas in a plain linear form (x^2, (x+1)/(x−1), √x,
+∫_(0)^(2) f(x)dx). Tables: one row per line, cells separated by " | ". Leave out nothing and add nothing of your own.
+Reply with only JSON: {"text": "<the whole rubric>"}`;
+}

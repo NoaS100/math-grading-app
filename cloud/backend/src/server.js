@@ -117,24 +117,39 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   /* exams */
   r.get('/api/v1/exams', async ({ who, query }) => (await store.list(T(who.tid, 'exams'))).filter(e => query.get('deleted') === '1' ? e.deleted : !e.deleted).map(clean));
   r.post('/api/v1/exams', async ({ who, req }) => {
-    const b = await json(req); if (!String(b.title || '').trim()) throw bad('title is required');
+    const b = await json(req), auto = !String(b.title || '').trim();    // no title: Claude names it from the rubric (titleAuto)
     const id = newId();
-    return clean(await store.put(T(who.tid, 'exams', id), { title: String(b.title).trim().slice(0, 200), cls: String(b.cls || '').slice(0, 100), units: String(b.units || ''),
+    return clean(await store.put(T(who.tid, 'exams', id), { title: auto ? 'מבחן חדש' : String(b.title).trim().slice(0, 200), ...(auto ? { titleAuto: true } : {}), cls: String(b.cls || '').slice(0, 100), units: String(b.units || ''),
       date: String(b.date || new Date().toISOString().slice(0, 10)), created: Date.now(), status: 'new', understanding: null, notes: [] }));
   });
   r.get('/api/v1/exams/{eid}', async ({ who, p }) => clean(await exam(who.tid, p.eid)));
   r.patch('/api/v1/exams/{eid}', async ({ who, p, req }) => {
     await exam(who.tid, p.eid);
-    return clean(await store.patch(T(who.tid, 'exams', p.eid), pick(await json(req), ['title', 'cls', 'units', 'date', 'notes', 'rolling', 'scheme', 'track']), ifMatch(req)));
+    const b = pick(await json(req), ['title', 'cls', 'units', 'date', 'notes', 'rolling', 'scheme', 'track', 'examText', 'setupDraft']);
+    if (b.examText != null) b.examText = String(b.examText).slice(0, 120000);
+    if (b.title != null) b.titleAuto = false;                          // she named it: Claude leaves the name alone
+    return clean(await store.patch(T(who.tid, 'exams', p.eid), b, ifMatch(req)));
   });
   r.del('/api/v1/exams/{eid}', async ({ who, p }) => { await exam(who.tid, p.eid); return clean(await store.patch(T(who.tid, 'exams', p.eid), { deleted: Date.now() })); });
   r.post('/api/v1/exams/{eid}/restore', async ({ who, p }) => { await exam(who.tid, p.eid); return clean(await store.patch(T(who.tid, 'exams', p.eid), { deleted: null })); });
 
   /* the rubric, and how Claude understood it */
+  r.get('/api/v1/exams/{eid}/rubric', async ({ who, p }) => { await exam(who.tid, p.eid); return { text: (await store.get(T(who.tid, 'exams', p.eid, 'files', 'rubric')))?.text || '' }; });
   r.put('/api/v1/exams/{eid}/rubric', async ({ who, p, req }) => {
     await exam(who.tid, p.eid); const b = await json(req); if (!String(b.text || '').trim()) throw bad('text is required');
     await store.put(T(who.tid, 'exams', p.eid, 'files', 'rubric'), { text: String(b.text).slice(0, 240000) });
-    return clean(await store.patch(T(who.tid, 'exams', p.eid), { rubricName: String(b.name || '').slice(0, 200), rubricAt: Date.now() }));
+    return clean(await store.patch(T(who.tid, 'exams', p.eid), { rubricName: String(b.name || '').slice(0, 200), rubricAt: Date.now(), rubricPages: [] }));
+  });
+  /* a PDF rubric: its pages as images, one at a time (cut in the browser, as the papers); Claude copies them into text first */
+  r.post('/api/v1/exams/{eid}/rubric/pages', async ({ who, p, req, query }) => {
+    await exam(who.tid, p.eid);
+    const buf = await body(req, MAX_PAGE), size = imageSize(buf);
+    if (!size) throw new HttpError(415, 'not_an_image', 'send one page as image/jpeg or image/png');
+    const blob = newId(); await store.putBlob(T(who.tid, 'pages', blob), buf);
+    if (query.get('first') === '1') await store.del(T(who.tid, 'exams', p.eid, 'files', 'rubric')).catch(() => null);
+    const ex = await store.patch(T(who.tid, 'exams', p.eid), x => ({ rubricPages: [...(query.get('first') === '1' ? [] : x.rubricPages || []), { blob, ...size }],
+      rubricName: String(query.get('name') || x.rubricName || '').slice(0, 200), rubricAt: Date.now() }));
+    return { pages: ex.rubricPages.length };
   });
   r.post('/api/v1/exams/{eid}/understanding', async ({ who, p }) => { await exam(who.tid, p.eid); return status(202, jobOut(await jobs.add(who.tid, 'understand', { eid: p.eid }))); });
   r.post('/api/v1/exams/{eid}/confirm', async ({ who, p, req }) => {

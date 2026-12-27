@@ -55,7 +55,7 @@ try {
     is('the one that waits comes first, with where to start', /מבחן לדוגמה/.test(await p.textContent('.next h2')) && (await p.textContent('.next .ink')).includes(`שאלה ${q}`));
     is('the class at a glance', /3 מחכים לך/.test(await p.textContent('.next .legend')));
     is('the other exam, with its one step', /מתכונת אביב/.test(await p.textContent('.list')) && /להעלות מחוון/.test(await p.textContent('.list .ex .b')));
-    is('a link to the app for what is not here yet', (await p.getAttribute('.list .ex .b a', 'href')).startsWith('/app/#setup-'));
+    is('the rubric to confirm opens the setup', (await p.getAttribute('.list .ex .b a', 'href')).endsWith('/setup'));
     await p.screenshot({ path: path.join(OUT, `home-${w}.png`), fullPage: w < 700 });
     await p.click('.next .ink');
     await p.waitForSelector('.where .phase');

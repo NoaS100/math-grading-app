@@ -6,9 +6,12 @@ import { pageBitmap } from './dom.js';
 
 const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/';
 const scripts = new Map();
+export const lib = name => script(CDN + name);
 const script = src => { if (!scripts.has(src)) scripts.set(src, new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok;
   s.onerror = () => { scripts.delete(src); no(new Error('did not load: ' + src)); }; document.head.append(s); })); return scripts.get(src); };
-async function engine() { await script(CDN + 'pdf-lib/1.17.1/pdf-lib.min.js'); await script('engine.js'); return globalThis.Grader; }
+/** the engine alone (no pdf-lib): the pure helpers, G.docxText (with JSZip), G.rubricSection */
+export async function engineOnly() { await script('engine.js'); return globalThis.Grader; }
+export async function engine() { await script(CDN + 'pdf-lib/1.17.1/pdf-lib.min.js'); await script('engine.js'); return globalThis.Grader; }
 const fmt = n => String(Math.round(n * 10) / 10);
 const canvasOf = bm => { if (bm instanceof HTMLCanvasElement) return bm; const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); return c; };
 

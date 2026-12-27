@@ -226,7 +226,8 @@ paths:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
     get:
       tags: [exams]
-      summary: The rubric's text
+      x-skeleton: true
+      summary: The rubric's text (the setup screen shows each question's section beside what Claude understood)
       responses: { '200': { description: Text, content: { application/json: { schema: { type: object, properties: { text: { type: string } } } } } } }
     put:
       tags: [exams]
@@ -238,6 +239,19 @@ paths:
         required: true
         content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 240000 }, name: { type: string } } } } }
       responses: { '200': { description: The exam } }
+  /exams/{eid}/rubric/pages:
+    parameters:
+      - { $ref: '#/components/parameters/eid' }
+      - { name: first, in: query, schema: { type: string, enum: ['1'] }, description: the first page of a new PDF: the earlier rubric goes }
+      - { name: name, in: query, schema: { type: string }, description: the file's name, to show it }
+    post:
+      tags: [exams]
+      x-skeleton: true
+      summary: |
+        A PDF rubric, one page image at a time (cut in the browser, as the papers). "understanding" then asks Claude to copy
+        it into text first (job transcribe), as the app does, and reads that text.
+      requestBody: { required: true, content: { image/jpeg: { schema: { type: string, format: binary } }, image/png: { schema: { type: string, format: binary } } } }
+      responses: { '200': { description: '{ pages }' }, '415': { description: not an image } }
   /exams/{eid}/understanding:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
     post:

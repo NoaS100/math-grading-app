@@ -9,6 +9,7 @@ import { originalQuestion } from './original.js';
 import { byStudent } from './bys.js';
 import { policyPage, topNav } from './policy.js';
 import { homePage } from './home.js';
+import { newExam, setupPage } from './setup.js';
 
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -38,7 +39,9 @@ async function route() {
   if (!auth.get()) return signIn();
   try {
     if (first === 'rules') return await policyPage(root, eid || null, kind || null);
+    if (first === 'new') return newExam(root);
     if (!eid) return await homePage(root);
+    if (kind === 'setup') return await setupPage(root, eid, q || null);
     if (kind === 's') return await byStudent(root, eid, q || null, item || null, n || null);
     if (q == null || q === '') return await questions(eid);
     return await byQuestion(eid, +q, item || null);
