@@ -467,8 +467,13 @@ export function createApp({ env = process.env, store, claude, images, log = cons
         for (const d of r2.pending || []) if (d.part === m.part && (d.step ?? 0) === step && d.chosen != null) {   // a decision on this step: her amount is her own score for it
           d.options = [...(d.options || []).filter(o => !o.mine), { label: `ניקוד שלך: ${st2.score} מתוך ${w}`, score: st2.score, mine: true }]; d.chosen = d.options.length - 1; d.by = 'her';
         }
-        again = x.status === 'approved' ? { status: 'review' } : null;   // the grade she approved changed: she approves it again
-        return { results: { ...x.results, [p.q]: r2 }, seen: x.seen || Date.now(), ...again };
+        const results = { ...x.results, [p.q]: r2 };
+        // the grade she approved changed: she approves it again (back to the same grade, it stays approved)
+        // her change undone (the same grade again, right after she reopened it by an edit): approved again, as she had it
+        const round = G.grade(results, x, ex).round;
+        again = x.status === 'approved' && round !== x.approvedGrade ? { status: 'review', reopened: true }
+          : x.status === 'review' && x.reopened && round === x.approvedGrade ? { status: 'approved', reopened: false } : null;
+        return { results, seen: x.seen || Date.now(), ...again };
       }
       if (box) { m.box = box; m.moved = true; }                     // "להזיז או לשנות את המלבן": where the mark sits, not what it takes off
       if (b.why != null) m.why = String(b.why).trim().slice(0, 300);
@@ -517,7 +522,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
       const next = { ...(b.track !== undefined ? { track: b.track == null ? null : String(b.track) } : {}), ...(b.extra !== undefined ? { extra: b.extra } : {}) };
       const g1 = G.grade(x.results || {}, { ...x, ...next }, ex);
-      return { ...next, ...(x.status === 'approved' && g1.round !== x.approvedGrade ? { status: 'review' } : {}) };
+      return { ...next, ...(x.status === 'approved' && g1.round !== x.approvedGrade ? { status: 'review', reopened: true } : x.status === 'review' && x.reopened && g1.round === x.approvedGrade ? { status: 'approved', reopened: false } : {}) };
     }, ifMatch(req));
     return withGrade(s, ex);
   });
@@ -529,7 +534,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     if (g.ask) throw new HttpError(409, 'choose_track', 'how the grade is counted waits for her choice');
     if (Object.values(s0.results || {}).some(r => G.noReason(r).length)) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
     const qApproved = { ...(s0.qApproved || {}) }; for (const q of mapped(s0)) if (s0.results?.[q] && !qApproved[q]) qApproved[q] = { at: Date.now(), pct: G.score(s0.results[q]).pct };
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', approvedGrade: g.round, approvedAt: Date.now(), seen: s0.seen || Date.now(), qApproved }, ifMatch(req));
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', reopened: false, approvedGrade: g.round, approvedAt: Date.now(), seen: s0.seen || Date.now(), qApproved }, ifMatch(req));
     await keepAhead(who.tid, p.eid);
     return withGrade(s, ex);
   });

@@ -268,12 +268,13 @@ function editMark(eid, s, m, refresh, { need = false } = {}) {
     const was = s.status === 'approved';
     const body = { ...(a !== onStep ? { amount: a } : {}), ...(why.value.trim() && why.value.trim() !== (m.why || '') ? { why: why.value } : {}) };
     if (!Object.keys(body).length) return;                                  // nothing changed
-    await api.patchMark(eid, sid, m.q, m.k, body, s.version);
-    toast(was && a !== onStep ? 'נשמר. הציון השתנה, אז המבחן מחכה לאישור שלך שוב.' : 'נשמר.'); refresh();
+    const r = await api.patchMark(eid, sid, m.q, m.k, body, s.version);
+    toast(was && r.status !== 'approved' ? `נשמר. הציון השתנה (${s.approvedGrade} ← ${r.grade?.round}), אז המבחן מחכה לאישור שלך שוב.` : was && a !== onStep ? 'נשמר. הציון חזר למה שאישרת, והמבחן נשאר מאושר.' : 'נשמר.'); refresh();
   };
   if (need) setTimeout(() => why.focus(), 50);
   dialog(`${need ? 'חסר נימוק · ' : ''}${where}${st.name ? ` · ${st.name}` : ''}`, [
     need ? h('p', { class: 'em-need' }, 'להורדה הזו אין נימוק, ובלי נימוק אי אפשר לאשר את המבחן. משפט קצר: מה היה חסר, ואיך עושים נכון.') : null,
+    s.status === 'approved' ? h('p', { class: 'em-need' }, `המבחן הזה כבר אושר, עם ${s.approvedGrade}. אם הציון ישתנה, המבחן יחזור לאישור שלך. הנימוק לבד לא משנה את האישור.`) : null,
     h('label', { class: 'em-row' }, h('span', {}, 'כמה להוריד'), h('span', { class: 'em-num' }, h('bdi', { dir: 'ltr' }, '−'), amt, h('bdi', { dir: 'ltr' }, `% מתוך ${w}%`))),
     h('label', { class: 'em-row col' }, h('span', {}, 'הנימוק שהתלמיד/ה יקרא/תקרא בשוליים'), why),
     h('p', { class: 'note' }, 'השינוי שלך נשמר מיד. אפשר לחזור ולשנות שוב.')], [

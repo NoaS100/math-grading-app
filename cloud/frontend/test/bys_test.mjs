@@ -78,10 +78,18 @@ try {
         await p.mouse.click(cb.x + ox + (470 + (mk.box[0] + mk.box[2]) / 2) * kk * sc, cb.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
         await p.waitForSelector('dialog.dlg'); is('a tap on a mark opens it to edit: the amount, the reason', (await p.textContent('dialog.dlg h2')).includes(`שאלה ${mk.q}`) && +(await p.inputValue('dialog.dlg .em-amt')) === +mk.amount && !!(await p.$('dialog.dlg .em-why')));
         if (w > 700) await p.screenshot({ path: path.join(OUT, `bys-editmark-${w}.png`) });
-        await p.fill('dialog.dlg .em-amt', String(+mk.amount + 1)); await p.fill('dialog.dlg .em-why', 'חסר שלב בדרך.'); await p.click('dialog.dlg .go button:has-text("שמירה")');
+        await p.fill('dialog.dlg .em-amt', String(+mk.amount + 5)); await p.fill('dialog.dlg .em-why', 'חסר שלב בדרך.'); await p.click('dialog.dlg .go button:has-text("שמירה")');
         await p.waitForSelector('dialog.dlg', { state: 'detached' });
         const s2 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`), m2 = s2.results[mk.q].marks.find(m => m.kind === 'deduct' && m.part === mk.part && (m.step ?? 0) === (mk.step ?? 0));
-        is('her amount and reason are saved, and the grade follows', +m2?.amount === +mk.amount + 1 && m2.why === 'חסר שלב בדרך.' && s2.grade.round <= s1.grade.round, JSON.stringify([m2?.amount, s1.grade.round, s2.grade.round]));
+        is('her amount and reason are saved, and the grade follows', +m2?.amount === +mk.amount + 5 && m2.why === 'חסר שלב בדרך.' && s2.grade.round <= s1.grade.round, JSON.stringify([m2?.amount, s1.grade.round, s2.grade.round]));
+        // and back to what it was: the grade she approved again, so it is approved again (the Chrome pass: it stayed unapproved, silently)
+        if (s1.status === 'approved') {
+          const k2 = s2.results[mk.q].marks.indexOf(m2), back = await call('PATCH', `/api/v1/exams/${eid}/papers/${sids[0]}/questions/${mk.q}/marks/${k2}`, { amount: +mk.amount }, { 'If-Match': `"${s2.version}"` });
+          is('her change undone: the same grade, approved again', back.status === 'approved' && back.grade.round === s1.approvedGrade, JSON.stringify([back.status, back.grade?.round, s1.approvedGrade]));
+          const s3 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`), k3 = s3.results[mk.q].marks.findIndex(m => m.kind === 'deduct' && m.part === mk.part);
+          await call('PATCH', `/api/v1/exams/${eid}/papers/${sids[0]}/questions/${mk.q}/marks/${k3}`, { amount: +mk.amount + 5 }, { 'If-Match': `"${s3.version}"` });
+        }
+        await p.goto(p.url()); await p.reload();
         await p.waitForSelector('canvas.sheet'); await p.waitForTimeout(400);
         const cb2 = await p.locator('canvas.sheet').boundingBox(); await p.mouse.click(cb2.x + ox + (470 + (mk.box[0] + mk.box[2]) / 2) * kk * sc, cb2.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
         await p.waitForSelector('dialog.dlg'); await p.click('dialog.dlg .go button:has-text("ביטול")'); await p.waitForSelector('dialog.dlg', { state: 'detached' }); } }
