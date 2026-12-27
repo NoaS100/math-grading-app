@@ -74,7 +74,7 @@ export async function understand(sp, job, ctx) {
 
 /* ------------------------------------------------------------ 2. one paper: which question is on which page
  * The same call returns the class-survey fingerprints of every part (PLAN.md §10): no second call with images. */
-async function mapPaper(sp, ex, stu, signal) {
+export async function mapPaper(sp, ex, stu, signal) {
   const asks = await mapAsks(sp, ex, stu), answers = [];
   for (const a of asks) answers.push(await sp.ask('map', a.prompt, a.imgs, signal, ex.id));
   return mergeMap(asks, answers);

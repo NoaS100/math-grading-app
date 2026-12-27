@@ -17,6 +17,7 @@ import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectP
 import { surveyJob, card, answer as answerItem, cropFor } from './survey.js';
 import { compatRoutes } from './compat.js';
 import { flow, decide as flowDecide } from './flow.js';
+import { rotate as rotatePage, reorder as reorderPages, movePage, recheckJob } from './pages.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -83,6 +84,7 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     propose: (j, c) => proposeJob(space(j.tid), j, c),
     aheadQ: (j, c) => aheadQJob(space(j.tid), j, c),
     survey: (j, c) => surveyJob(space(j.tid), j, c),
+    recheck: (j, c) => recheckJob(space(j.tid), j, c),
   } });
   const keepAheadQ = (tid, eid, q) => jobs.ensure(tid, 'aheadQ', { eid, args: { q: +q } });
   /* two papers ready ahead of her; papers she opened or approved checked in the background, for proposals */
@@ -153,7 +155,38 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     const buf = await body(req, MAX_PAGE), size = imageSize(buf);
     if (!size) throw new HttpError(415, 'not_an_image', 'send one page as image/jpeg or image/png');
     const blob = newId(); await store.putBlob(T(who.tid, 'pages', blob), buf);
-    return clean(await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), s => ({ pages: [...s.pages, { blob, ...size, rotate: 0 }] })));
+    return clean(await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), s => ({ pages: [...s.pages, { blob, ...size, rotate: 0 }],
+      ...(s.map ? { pagesChanged: { at: Date.now(), what: { kind: 'add' }, pages: [...new Set([...(s.pagesChanged?.pages || []), s.pages.length + 1])] } } : {}) })));   // a missing page, after grading
+  });
+  /* the page tools (pages.js): each changes the pages only; "לבדוק מחדש" (recheck) is her press */
+  const pageErr = e => { if (e?.code === 'not_found') throw notFound(e.message); if (e?.code === 'bad') throw bad(e.message); throw e; };
+  r.post('/api/v1/exams/{eid}/papers/{sid}/pages/{n}/rotate', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid); const b = await json(req);
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => { try { return rotatePage(x, +p.n, +b.by); } catch (e) { pageErr(e); } });
+    return withGrade(s, ex);
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/pages/order', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid); const b = await json(req);
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => { try { return reorderPages(x, (b.order || []).map(Number)); } catch (e) { pageErr(e); } });
+    return withGrade(s, ex);
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/pages/{n}/move', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req);
+    if (!b.to || b.to === p.sid) throw bad('to is another paper of this exam');
+    const s0 = await paper(who.tid, p.eid, p.sid), t0 = await paper(who.tid, p.eid, String(b.to));
+    let m; try { m = movePage(s0, t0, +p.n); } catch (e) { pageErr(e); }
+    const page = s0.pages[+p.n - 1];
+    const t = await store.patch(T(who.tid, 'exams', p.eid, 'papers', t0.id), x => ({ pages: [...x.pages, page], pagesChanged: { ...m.into.pagesChanged, pages: [...new Set([...(x.pagesChanged?.pages || []), x.pages.length + 1])] } }));
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', s0.id), x => {
+      if (x.pages[+p.n - 1]?.blob !== page.blob) throw new HttpError(409, 'conflict', 'the pages changed meanwhile');
+      return movePage(x, t, +p.n).from;
+    });
+    return { from: withGrade(s, ex), to: withGrade(t, ex) };
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/recheck', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); if (ex.status !== 'ready') throw new HttpError(409, 'not_ready', 'confirm the rubric first');
+    await paper(who.tid, p.eid, p.sid); const b = await json(req);
+    return status(202, jobOut(await jobs.ensure(who.tid, 'recheck', { eid: p.eid, args: { sid: p.sid, all: !!b.all } })));
   });
   r.get('/api/v1/exams/{eid}/papers/{sid}/pages/{n}', async ({ who, p }) => {
     const s = await paper(who.tid, p.eid, p.sid), pg = s.pages[+p.n - 1]; if (!pg) throw notFound('no such page');

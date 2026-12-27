@@ -527,6 +527,43 @@ paths:
         '200': { description: The paper with the new page }
         '413': { $ref: '#/components/responses/Error' }
         '415': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/papers/{sid}/pages/{n}/rotate:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: Turn one page (לסובב את הדף). The paper is marked pagesChanged; grading again is her press (recheck)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [by], properties: { by: { enum: [90, 180, 270, -90] } } } } } }
+      responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/pages/order:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: Put the pages in another order (לשנות את סדר הדפים). order lists today's page numbers in the new order; marks and the map follow
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [order], properties: { order: { type: array, items: { type: integer } } } } } } }
+      responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/pages/{n}/move:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: |
+        The page belongs to another student (זה מבחן אחר? להעביר): it leaves this paper (what Claude marked on it goes, the pages after it
+        move up) and is added at the end of paper `to`. Both are marked pagesChanged.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [to], properties: { to: { type: string } } } } } }
+      responses: { '200': { description: Both papers, content: { application/json: { schema: { type: object, properties: { from: { $ref: '#/components/schemas/Paper' }, to: { $ref: '#/components/schemas/Paper' } } } } } }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/recheck:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post:
+      tags: [papers, runs]
+      x-skeleton: true
+      summary: |
+        Check the paper again after its pages changed (לבדוק מחדש), job kind recheck: the paper is mapped anew, and the questions whose
+        pages changed (all, with all) are graded again. A question she has not opened is replaced; one she opened or approved gets a
+        proposal. Uses Claude: her press only.
+      requestBody: { content: { application/json: { schema: { type: object, properties: { all: { type: boolean } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Job' }, '409': { $ref: '#/components/responses/Error' } }
   /exams/{eid}/papers/{sid}/pages/{n}:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
     get:
@@ -865,6 +902,7 @@ components:
         questionsApproved: { type: integer }
         questionsTotal: { type: integer }
         readyToReturn: { type: boolean, description: every question approved (or the whole paper) }
+        pagesChanged: { type: [object, 'null'], description: 'the pages changed after grading (page tools): { at, what, pages }; recheck clears it' }
         updates:
           type: array
           description: changes a correction made before she opened the paper, each with "put back"

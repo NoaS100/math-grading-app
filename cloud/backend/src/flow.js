@@ -97,12 +97,7 @@ export async function decide(store, T, ex, q, item, { amount, sids }) {
     const after = withDeduction(s0.results[q], item.part, item.step, amount);
     if (!after || JSON.stringify(after) === JSON.stringify(s0.results[q])) continue;
     if (approvedQ(s0, q)) {
-      const id = `f${q}-${s0.id}-${hash(item.key).slice(0, 8)}`;
-      const results = { ...s0.results, [q]: after };
-      await store.put(T('exams', ex.id, 'proposals', id), { sid: s0.id, name: s0.name, version: ex.rubricVersion || 0, fromVersion: ex.rubricVersion || 0,
-        cids: [], from: 'flow', changes: [{ q, after, why: `החלטה לכל הכיתה בשאלה ${q}`, cids: [], baseHash: hash(s0.results[q]), from: G.score(s0.results[q]).pct, to: G.score(after).pct }],
-        gradeFrom: G.grade(s0.results, s0, ex).round, gradeTo: G.grade(results, s0, ex).round, approvedGrade: s0.approvedGrade ?? null, status: 'open', at: Date.now() });
-      proposals.push(id);
+      proposals.push(await propose(store, T, ex, s0, q, after, `החלטה לכל הכיתה בשאלה ${q}`, `f${q}-${s0.id}-${hash(item.key).slice(0, 8)}`));
     } else {
       await store.patch(P, x => ({ results: { ...x.results, [q]: withDeduction(x.results[q], item.part, item.step, amount) || x.results[q] },
         log: [...(x.log || []), { at: Date.now(), src: `החלטה לכל הכיתה בשאלה ${q}`, from: G.grade(x.results, x, ex).round, to: G.grade({ ...x.results, [q]: after }, x, ex).round }].slice(-100) }));
@@ -110,4 +105,13 @@ export async function decide(store, T, ex, q, item, { amount, sids }) {
     }
   }
   return { changed, proposals };
+}
+
+/** a proposal in "מחכים לך": question q of paper s0 would become `after`. Accepting it is her approval (acceptProposal). */
+export async function propose(store, T, ex, s0, q, after, why, id) {
+  const results = { ...s0.results, [q]: after };
+  await store.put(T('exams', ex.id, 'proposals', id), { sid: s0.id, name: s0.name, version: ex.rubricVersion || 0, fromVersion: ex.rubricVersion || 0,
+    cids: [], from: 'tools', changes: [{ q, after, why, cids: [], baseHash: hash(s0.results?.[q]), from: s0.results?.[q] ? G.score(s0.results[q]).pct : null, to: G.score(after).pct }],
+    gradeFrom: G.grade(s0.results || {}, s0, ex).round, gradeTo: G.grade(results, s0, ex).round, approvedGrade: s0.approvedGrade ?? null, status: 'open', at: Date.now() });
+  return id;
 }
