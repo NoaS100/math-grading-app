@@ -4,6 +4,7 @@
 // Beside it: what Claude is doing in this exam, and the exam's own things (more papers, the grades, what it cost, delete).
 // The data: GET /home (this exam's summary), …/questions, …/questions/{q}/flow, /usage/summary.
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { h, toast, errText, count, dialog } from './dom.js';
 import { topNav } from './policy.js';
 
@@ -86,7 +87,7 @@ export async function examPage(root, eid) {
       surveyLink(eid, sv, () => examPage(root, eid)),
       spent?.ils > 0 ? h('li', {}, h('a', { href: `#/usage/${enc(eid)}` }, 'כמה עלה', h('small', {}, `בערך ${sh(spent.ils)}`))) : null,
       h('li', {}, del)));
-  root.replaceChildren(h('div', { class: 'app ex2' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  root.replaceChildren(h('div', { class: 'app ex2' }, h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('b', {}, ex.title, ex.cls ? ` · ${ex.cls}` : '')), topNav('exams')), main, side));
 }
 

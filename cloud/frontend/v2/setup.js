@@ -6,6 +6,7 @@
 // sends it (setupNotes, scheme). The rubric: Word becomes text here (G.docxText, the app's own); a PDF goes as page images
 // and Claude copies it into text on the server; the PDF and the Word file never leave her computer.
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 import { eachPage } from './pdf.js';
@@ -20,7 +21,7 @@ const icon = id => { const s = document.createElementNS(SVG, 'svg'), u = documen
 async function docxText(f) { await lib('jszip/3.10.1/jszip.min.js'); const G = await engine(); return G.docxText(f); }
 
 function shell(root, main, side, crumb = 'מבחן חדש') {
-  root.replaceChildren(h('div', { class: 'app setup' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  root.replaceChildren(h('div', { class: 'app setup' }, h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('b', {}, crumb)), topNav('exams')), main, side));
 }
 const phase = (on, ...names) => h('div', { class: 'where' }, h('span', { class: 'phase' }, names.map((n, i) => h('span', { class: i < on ? 'dn' : i === on ? 'on' : null }, i < on ? '✓ ' : '', n))));

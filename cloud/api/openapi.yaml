@@ -614,6 +614,27 @@ paths:
       x-skeleton: true
       summary: Take a code back; it stops working at once
       responses: { '200': { description: '{ revoked: true }' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /issues:
+    post:
+      tags: [admin]
+      x-skeleton: true
+      summary: '"דיווח על תקלה": what she wrote (up to 2000 characters) and where (the screen, its size, the browser). Kept encrypted; the owner gets an alert by kind only'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, where: { type: string }, size: { type: string }, ua: { type: string } } } } } }
+      responses: { '201': { description: '{ id }' }, '400': { $ref: '#/components/responses/Error' } }
+  /admin/issues:
+    get:
+      tags: [admin]
+      x-skeleton: true
+      summary: The owner reads the reports, newest first, with who sent each one
+      responses: { '200': { description: '[{ id, text, where, size, ua, at, who, done }]' }, '403': { $ref: '#/components/responses/Error' } }
+  /admin/issues/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    patch:
+      tags: [admin]
+      x-skeleton: true
+      summary: Mark a report as handled (done true) or not
+      requestBody: { content: { application/json: { schema: { type: object, properties: { done: { type: boolean } } } } } }
+      responses: { '200': { description: The report }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
   /groups:
     get:
       tags: [people]

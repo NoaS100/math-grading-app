@@ -3,6 +3,7 @@
 // button each; closed exams folded. Beside the work: what Claude is grading now, the suggestions of "איך אני בודקת",
 // what changed, usage and deleted exams. The data: GET /home (cloud/backend/src/home.js).
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { h, toast, errText, count, dialog } from './dom.js';
 import { topNav } from './policy.js';
 import { downloadClass } from './download.js';
@@ -115,5 +116,5 @@ export async function homePage(root) {
   if (d.otherYears) side.append(h('p', { class: 'quiet' }, `${count(d.otherYears, 'מבחן אחד משנה אחרת לא מופיע', 'מבחנים משנים אחרות לא מופיעים')} כאן. `, h('a', { href: '#/settings' }, 'לבחור שנה')));
   if (d.exams.length) side.append(h('p', { class: 'quiet' }, h('a', { href: '#/usage' }, 'כמה עלתה הבדיקה'),
     d.deleted ? [' · ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); restoreDialog(again).catch(e => toast(errText(e))); } }, `מבחנים שנמחקו (${d.deleted})`)] : null));
-  root.replaceChildren(h('div', { class: 'app home' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('b', {}, 'המבחנים שלי')), topNav('exams')), main, side));
+  root.replaceChildren(h('div', { class: 'app home' }, h('header', { class: 'bar' }, logo(), h('span', { class: 'crumb' }, h('b', {}, 'המבחנים שלי')), topNav('exams')), main, side));
 }

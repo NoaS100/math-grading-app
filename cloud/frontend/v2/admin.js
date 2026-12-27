@@ -2,8 +2,9 @@
 // keeps only its hash), another code for the same teacher (her phone), and taking a code back. API keys are not here:
 // they are host secrets, never in a browser (CLAUDE.md, rule 3).
 import { api, auth } from './api.js';
+import { logo } from './chrome.js';
 import { legalLinks } from './legal.js';
-import { h, toast, errText } from './dom.js';
+import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 
 /** the sign-in: the code she got, in its four groups as it is written (pasting the whole code fills them); any other
@@ -45,10 +46,22 @@ export function signInPage(root, done) {
 
 const when = t => t ? new Date(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit' }) : 'עוד לא';
 
+/** "דיווח על תקלה" from every screen: newest first; open ones first */
+function issuesList(issues, again) {
+  const open = issues.filter(x => !x.done), done = issues.filter(x => x.done);
+  const row = x => h('div', { class: 'issue' + (x.done ? ' done' : '') },
+    h('p', { class: 'txt' }, x.text),
+    h('p', { class: 'meta' }, [x.who || 'מורה', when(x.at) + ' ' + new Date(x.at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })].join(' · '), ' · ', h('bdi', { dir: 'ltr' }, x.where), x.size ? [' · ', h('bdi', { dir: 'ltr' }, x.size)] : null),
+    h('button', { class: 'ghost', onclick: async () => { try { await api.issueDone(x.id, !x.done); again(); } catch (e) { toast(errText(e)); } } }, x.done ? 'לפתוח שוב' : 'טופל'));
+  return h('div', { class: 'sgrp issues', id: 'issues' }, h('h2', {}, `דיווחים על תקלות · ${open.length ? `${open.length} פתוחים` : 'אין פתוחים'}`),
+    issues.length ? [...open.map(row), done.length ? h('details', {}, h('summary', {}, count(done.length, 'אחד טופל', 'טופלו')), done.map(row)) : null]
+      : h('p', { class: 'empty2' }, 'עוד אין דיווחים. כל מסך אפשר לדווח ממנו, בכפתור „דיווח על תקלה” למעלה.'));
+}
+
 export async function adminPage(root, shown = null) {
   const me = await api.session();
   if (me?.role !== 'admin') { location.hash = '#/settings'; return; }
-  const list = await api.codes(), again = x => adminPage(root, x);
+  const [list, issues] = await Promise.all([api.codes(), api.issues().catch(() => [])]), again = x => adminPage(root, x);
   const name = h('input', { type: 'text', maxlength: 80, 'aria-label': 'למי הקוד', placeholder: 'למשל: אמא' });
   const make = async (b, who) => { try { const c = await api.newCode(b); await again({ c, who }); } catch (e) { toast(errText(e)); } };
   const msg = c => `הקוד שלך לבודקת: ${c.code}\nנכנסים כאן: ${location.origin}/v2/`;
@@ -64,10 +77,11 @@ export async function adminPage(root, shown = null) {
       h('button', { class: 'ghost', onclick: async () => { if (!confirm(`לבטל את הקוד של ${c.name}? הוא יפסיק לעבוד מיד. המבחנים שלה נשארים.`)) return; try { await api.delCode(c.id); toast('הקוד בוטל.'); again(); } catch (e) { toast(errText(e)); } } }, 'לבטל')))
       : h('p', { class: 'empty2' }, 'עוד אין קודים. הקוד שאיתו נכנסת מוגדר בשרת.')),
     h('div', { class: 'panel set' }, h('h2', {}, 'קוד חדש'), h('label', { class: 'fl' }, h('b', {}, 'למי'), name),
-      h('div', { class: 'go' }, h('button', { class: fresh ? 'ghost' : 'ink', onclick: make1 }, 'ליצור קוד'))));
+      h('div', { class: 'go' }, h('button', { class: fresh ? 'ghost' : 'ink', onclick: make1 }, 'ליצור קוד'))),
+    issuesList(issues, () => again(null)));
   name.addEventListener('keydown', ev => { if (ev.key === 'Enter') make1(); });
-  root.replaceChildren(h('div', { class: 'app codes2' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('a', { href: '#/settings' }, 'הגדרות'), ' › ', h('b', {}, 'קודי כניסה')), topNav('settings')),
-    h('aside', { class: 'tools closed', 'aria-label': 'כלים' }, h('button', { disabled: true, title: 'אין כאן כלים' }, 'כלים')), main,
+  root.replaceChildren(h('div', { class: 'app codes2 notools' }, h('header', { class: 'bar' }, logo(), h('span', { class: 'crumb' }, h('a', { href: '#/settings' }, 'הגדרות'), ' › ', h('b', {}, 'קודי כניסה ודיווחים')), topNav('settings')),
+    main,
     h('aside', { class: 'side' }, h('h2', {}, 'מה כאן'), h('p', { class: 'how' }, 'רק את רואה את הדף הזה. קוד נוסף לאותה מורה (למשל לטלפון) רואה את אותם מבחנים.'),
       h('p', { class: 'how small' }, 'מפתח הגישה לבדיקה לא נמצא כאן ולא בדפדפן: הוא נשמר רק בשרת.'))));
 }

@@ -787,3 +787,55 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 @keyframes cheer-draw{to{stroke-dashoffset:0}}
 .cheer-sky{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:98}
 @media (prefers-reduced-motion: reduce){.cheer-tick{display:none}}
+
+/* ------------------------------------------------------------ the top line of every screen (chrome.js) */
+.app.notools{grid-template-columns:minmax(0,1fr) var(--side-w)}         /* no tools here: no tools column */
+.bar a.logo{color:inherit;text-decoration:none;border-radius:8px;white-space:nowrap}
+.bar a.logo:hover{opacity:.85}
+.bar .report{flex:none;background:none;border:1.5px solid color-mix(in srgb,var(--chrome-ink) 45%,transparent);color:var(--chrome-ink);border-radius:999px;height:34px;padding:0 14px;font:700 14px var(--f-body);cursor:pointer}
+.bar .report:hover{background:color-mix(in srgb,var(--chrome-ink) 12%,transparent)}
+.bar .report .short{display:none}
+.bar .menu{position:relative;flex:none}
+.bar .menu summary{list-style:none;cursor:pointer;height:34px;display:flex;align-items:center;padding:0 14px;border-radius:999px;font:700 14px var(--f-body);color:var(--chrome-ink);border:1.5px solid color-mix(in srgb,var(--chrome-ink) 45%,transparent)}
+.bar .menu summary::-webkit-details-marker{display:none}
+.bar .menu summary{white-space:nowrap}.bar .menu summary::after{content:" ▾";white-space:pre}
+.bar .menu[open] summary{background:var(--chrome-ink);color:var(--chrome)}
+.bar .menu nav{position:absolute;inset-inline-end:0;top:42px;z-index:50;min-width:210px;display:grid;padding:8px;border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-pop,0 12px 32px rgba(0,0,0,.22))}
+.bar .menu nav a{display:block;padding:10px 14px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:700;font-size:16px}
+.bar .menu nav a:hover,.bar .menu nav a:focus-visible{background:var(--acc-tint)}
+.bar .menu nav a.on{color:var(--acc)}
+#issue{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border-radius:var(--r-control);border:2px solid var(--line-strong);background:var(--surface);color:var(--ink);resize:vertical}
+@media(max-width:700px){
+  .app.notools{display:block}
+  .bar .report{height:32px;padding:0 10px;font-size:13px}.bar .report .long{display:none}.bar .report .short{display:inline}
+  .bar .menu summary{height:32px;padding:0 10px;font-size:13px}
+  .bar:has(.qs.mode) .report{order:2;margin-inline-start:auto}
+  .app:has(> .tools) .bar{padding-inline-end:100px}            /* the tools button sits there, at the top */
+  .bar:not(:has(.qs.mode)) .menu{margin-inline-start:auto}
+  .bar:has(.menu) .crumb{display:none}                         /* the screen says where she is; the line keeps the menu */
+  .bar:has(.qs.mode):has(.menu) .menu{order:2;margin-inline-start:auto}
+}
+
+/* ------------------------------------------------------------ דף הבית (map.js) */
+.app.map{grid-template-columns:1fr}
+.map main{max-width:1180px;width:100%;margin:0 auto;box-sizing:border-box}
+.map .now-card{background:var(--surface);border-radius:var(--r-card);padding:20px 24px;display:grid;gap:6px;justify-items:start;border-inline-start:6px solid var(--acc)}
+.map .now-card.calm{border-inline-start-color:var(--green,#2e7d4f)}
+.map .now-card .kicker{font:700 14px var(--f-body);color:var(--acc)}
+.map .now-card h2{margin:0;font:800 24px var(--f-head)}.map .now-card p{margin:0;color:var(--ink-2)}
+.map .now-card .btnlink{margin-top:8px}
+.mapgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}
+.mapgrp h2{font:800 18px var(--f-head);margin:0 0 8px;color:var(--ink-2)}
+.places{display:grid;gap:8px}
+.place{display:grid;gap:2px;text-align:start;background:var(--surface);border:1.5px solid transparent;border-radius:var(--r-card);padding:12px 16px;color:var(--ink);text-decoration:none;font:inherit;cursor:pointer;min-height:44px}
+a.place:hover,button.place:hover,.place.exam > a:hover b{border-color:var(--acc-soft)}
+.place b{font:800 17px var(--f-body)}.place span{font-size:15px;color:var(--ink-2)}
+.place.exam{cursor:default}.place.exam > a{display:grid;gap:2px;color:inherit;text-decoration:none}
+.place .chips{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+.place .chips a{font-size:14px;font-weight:700;color:var(--acc);background:var(--acc-tint);border-radius:999px;padding:4px 12px;text-decoration:none}
+@media(max-width:1100px){.mapgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.mapgrid{grid-template-columns:1fr}.map .now-card{padding:16px 18px}}
+.issues .issue{background:var(--surface);border-radius:var(--r-card);padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:start;margin-bottom:8px}
+.issues .issue .txt{margin:0;white-space:pre-wrap;font-size:16px}.issues .issue .meta{margin:0;font-size:14px;color:var(--ink-3);grid-column:1}
+.issues .issue button{grid-row:1/3;grid-column:2;min-height:40px}.issues .issue.done{opacity:.7}
+.issues details summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(--ink-2)}

@@ -1,3 +1,4 @@
+import { logo, menuButton, reportButton } from './chrome.js';
 // בודקת, the new screens (B7): by question, as the owner approved it (cloud/design/concepts/byq2.html, DESIGN.md).
 // One reading order on every screen: where am I → what this is → the evidence (the student's own lines) → the decision.
 // Plain modules, no build step (B6). Text always goes in as text, never as markup. The data: GET …/questions/{q}/flow.
@@ -14,6 +15,7 @@ import { groupsPage } from './groups.js';
 import { signInPage, adminPage } from './admin.js';
 import { understoodPage } from './understood.js';
 import { legalPage, LEGAL } from './legal.js';
+import { mapPage } from './map.js';
 import { newExam, setupPage } from './setup.js';
 import { uploadPage } from './upload.js';
 import { gradesPage } from './grades.js';
@@ -62,6 +64,7 @@ async function route() {
     if (first === 'settings') return await settingsPage(v);
     if (first === 'groups') return await groupsPage(v, eid || null);
     if (first === 'admin') return await adminPage(v);
+    if (first === 'map') return await mapPage(v);
     if (!eid) return await homePage(v);
     if (kind === 'setup') return await setupPage(v, eid, q || null);
     if (kind === 'grades') return await gradesPage(v, eid);
@@ -82,7 +85,7 @@ route();
 if (auth.get()) syncLook();
 
 function signIn() { signInPage(root, () => { if (location.hash.startsWith('#/settings')) location.hash = '#/'; route(); syncLook(); }); }
-const bar = (crumb, qs) => h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, crumb), qs || null);
+const bar = (crumb, qs) => h('header', { class: 'bar' }, logo(), h('span', { class: 'crumb' }, crumb), qs || null, menuButton('exams'), reportButton());
 
 /** a list item that opens like a link: reachable and pressed from the keyboard too */
 const keyGo = fn => ({ tabindex: 0, onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fn(); } } });

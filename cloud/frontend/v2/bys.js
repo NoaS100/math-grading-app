@@ -3,6 +3,7 @@
 // approved) → a look over the pages, with the ink → the grade, how each question was decided, and approval.
 // Approving never changes a grade. The data: GET …/students, the paper, its proposals.
 import { api } from './api.js';
+import { logo, menuButton, reportButton } from './chrome.js';
 import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 import { toolsMenu } from './tools.js';
 import { cheer } from './cheer.js';
@@ -16,9 +17,9 @@ const go = (eid, ...rest) => { const t = `#/e/${enc(eid)}/s${rest.length ? '/' +
   if (location.hash === t) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = t; };
 
 function bar(ex, eid, root, phase) {
-  return h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  return h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: `#/e/${enc(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, 'לפי תלמיד')),
-    h('nav', { class: 'qs mode', 'aria-label': 'איך עוברים' }, h('a', { href: `#/e/${enc(eid)}` }, 'לפי שאלה'), h('a', { class: 'on', href: `#/e/${enc(eid)}/s` }, 'לפי תלמיד')));
+    h('nav', { class: 'qs mode', 'aria-label': 'איך עוברים' }, h('a', { href: `#/e/${enc(eid)}` }, 'לפי שאלה'), h('a', { class: 'on', href: `#/e/${enc(eid)}/s` }, 'לפי תלמיד')), menuButton('exams'), reportButton());
 }
 const examColumn = (st, now) => h('aside', { class: 'side' }, h('h2', {}, `המבחן של ${st.name}`),
   h('ol', { class: 'exam' }, st.questions.map(x => h('li', { class: [x.counted ? '' : 'out', now === x.q ? 'now' : '', st.open.some(o => o.q === x.q) || st.proposals.some(p => p.qs.includes(x.q)) ? 'wait' : ''].join(' ').trim() || null },
@@ -67,7 +68,7 @@ function queue(root, ex, eid, list) {
   const side = h('aside', { class: 'side' }, h('h2', {}, 'איך עוברים לפי תלמיד'),
     h('p', { class: 'how' }, 'לכל מבחן שלושה שלבים:', h('br'), '1. מה שעוד מחכה לך (לרוב כלום).', h('br'), '2. מבט על הדפים, עם הסימונים.', h('br'), '3. הציון, ו„✓ אישור המבחן”.'),
     h('p', { class: 'how small' }, 'אישור לא משנה ציון. מבחן שכבר אישרת לא משתנה לבד: כל שינוי מחכה לך כהצעה.'));
-  root.replaceChildren(h('div', { class: 'app' }, bar(ex, eid, root), h('aside', { class: 'tools closed', 'aria-label': 'כלים' }, h('button', { disabled: true, title: 'הכלים פועלים על מבחן אחד: לבחור תלמיד/ה' }, 'כלים')), main, side));
+  root.replaceChildren(h('div', { class: 'app notools' }, bar(ex, eid, root), main, side));
 }
 
 /* 2 · what waits for this student */

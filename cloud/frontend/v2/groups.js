@@ -3,6 +3,7 @@
 // none (one press); #/groups/new a group by hand; #/groups/{gid} every member's grade in every exam, the exam averages,
 // the topics from the weakest, who has no paper, and students of its exams who are not in it. The data: /groups.
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 import { yearName, yearOf, hebYear } from './settings.js';
@@ -13,7 +14,7 @@ const units = u => u ? `${u} יח״ל` : '';
 const go = t => { if (location.hash === t) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = t; };
 
 function shell(root, crumb, main, side) {
-  root.replaceChildren(h('div', { class: 'app pp grps' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  root.replaceChildren(h('div', { class: 'app pp grps' }, h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: '#/students' }, 'התלמידים'), ' › ', crumb), topNav('students')), main, side));
 }
 const where = (n, on = 'groups') => h('div', { class: 'where' }, h('span', { class: 'phase' },

@@ -4,6 +4,7 @@
 // the sure ones folded, 3 the class arriving and Claude grading. Grading costs, so it starts when she says how: now, or
 // the first papers now and the rest by tomorrow at half the price (the Message Batches API).
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { dataNote } from './legal.js';
 import { cheer } from './cheer.js';
 import { h, toast, errText, count } from './dom.js';
@@ -22,7 +23,7 @@ let poll = null;
 const watched = new Set();
 
 function shell(root, ex, main, side) {
-  root.replaceChildren(h('div', { class: 'app up' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  root.replaceChildren(h('div', { class: 'app up' }, h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('b', {}, ex.title, ex.cls ? ` · ${ex.cls}` : '')), topNav('exams')), main, side));
 }
 const phase = (on, papers) => h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'dn' }, '✓ המחוון'),

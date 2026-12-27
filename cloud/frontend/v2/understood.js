@@ -4,6 +4,7 @@
 // goes through "תיקון או הבהרה במחוון" in the tools, so that what she approved changes only as a proposal.
 // The data: the exam (understanding, scheme, setupNotes), …/corrections, …/rubric.
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { h, toast, errText, count, dialog } from './dom.js';
 import { topNav } from './policy.js';
 
@@ -44,7 +45,7 @@ export async function understoodPage(root, eid) {
     h('p', { class: 'how' }, 'בכלים של כל שאלה: „תיקון או הבהרה במחוון”. מבחנים שעוד לא פתחת מתעדכנים, ומה שכבר אישרת מקבל הצעה.'),
     h('p', { class: 'quiet' }, h('a', { href: '#', onclick: async ev => { ev.preventDefault();
       try { const r = await api.rubric(eid); dialog('המחוון, כמו שהועלה', h('pre', { class: 'rubtext' }, r.text || 'המחוון לא נשמר כטקסט.')); } catch (e) { toast(errText(e)); } } }, 'לקרוא את המחוון המקורי')));
-  root.replaceChildren(h('div', { class: 'app und' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  root.replaceChildren(h('div', { class: 'app und notools' }, h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('a', { href: at }, ex.title, ex.cls ? ` · ${ex.cls}` : ''), ' › ', h('b', {}, 'כך הובן המחוון')), topNav('exams')),
-    h('aside', { class: 'tools closed', 'aria-label': 'כלים' }, h('button', { disabled: true, title: 'הכלים נמצאים בשאלות' }, 'כלים')), main, side));
+    main, side));
 }

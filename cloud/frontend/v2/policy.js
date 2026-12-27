@@ -2,19 +2,18 @@
 // Pencil and ink, as on the papers: Claude's suggestions are pencil, her rules ink. A suggestion opens one at a time, with the
 // crops it comes from; a rule in her words goes through "how Claude understood it" and "what it will change" before it is saved.
 import { api } from './api.js';
+import { logo, mainNav, reportButton } from './chrome.js';
 import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 
 const enc = encodeURIComponent;
 const KIND = { mine: null, exam: 'רק במבחן', skill: 'מהסקיל', suggestion: 'הצעה' };
-const nav = on => { const n = h('nav', { class: 'qs mode', 'aria-label': 'בודקת' }, h('a', { href: '#/', class: on === 'exams' ? 'on' : null }, 'המבחנים שלי'), h('a', { href: '#/students', class: on === 'students' ? 'on' : null }, 'התלמידים'), h('a', { href: '#/rules', class: on === 'rules' ? 'on' : null }, 'איך אני בודקת'), h('a', { href: '#/settings', class: on === 'settings' ? 'on' : null }, 'הגדרות'));
-  requestAnimationFrame(() => n.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));   // on the phone the menu scrolls: the page she is on stays in view
-  return n; };
+const nav = on => [mainNav(on), reportButton()];                // the site's menu and "דיווח על תקלה" (chrome.js)
 export const topNav = nav;
-const bar = crumb => h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, crumb), nav('rules'));
+const bar = crumb => h('header', { class: 'bar' }, logo(), h('span', { class: 'crumb' }, crumb), nav('rules'));
 const go = (...p) => { const t = '#/rules' + (p.length ? '/' + p.map(enc).join('/') : ''); if (location.hash === t) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = t; };
 
 function shell(root, main, side, phase) {
-  root.replaceChildren(h('div', { class: 'app' }, bar(h('b', {}, 'איך אני בודקת')), h('aside', { class: 'tools closed', 'aria-label': 'כלים' }, h('button', { disabled: true, title: 'אין כאן כלים' }, 'כלים')), main, side));
+  root.replaceChildren(h('div', { class: 'app notools' }, bar(h('b', {}, 'איך אני בודקת')), main, side));
 }
 const toc = (p, now) => h('aside', { class: 'side' }, h('h2', {}, 'הנושאים'),
   h('ol', { class: 'toc' }, p.topics.map(t => { const n = t.rules.filter(r => r.kind !== 'suggestion').length, s = t.rules.filter(r => r.kind === 'suggestion').length;

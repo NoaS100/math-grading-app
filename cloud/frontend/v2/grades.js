@@ -5,6 +5,7 @@
 // Colour, one job each: blue is the grade (and a question's cell, tinted by its score, light to dark, the number written
 // in it); red only under 55 and for the hardest question; green approved, yellow waiting. The data: GET …/grades.
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 import { downloadClass } from './download.js';
@@ -93,6 +94,6 @@ export async function gradesPage(root, eid) {
     api.flow(eid, hard).then(f => { const it = f.items.filter(i => i.tier === 'shared').sort((a, b) => b.members.length - a.members.length)[0];
       if (it) why.append(` הטעות שחזרה הכי הרבה: ${it.why || it.stepName || `סעיף ${it.part}`}, אצל ${it.members.length} תלמידים.`); }).catch(() => {});
   }
-  root.replaceChildren(h('div', { class: 'app gr' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  root.replaceChildren(h('div', { class: 'app gr' }, h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('a', { href: `#/e/${enc(eid)}` }, ex.title, ex.cls ? ` · ${ex.cls}` : ''), ' › ', h('b', {}, 'טבלת ציונים')), topNav('exams')), main, side));
 }

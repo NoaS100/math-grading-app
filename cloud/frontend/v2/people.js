@@ -3,6 +3,7 @@
 // year, by topic across the exams, every exam; the details and a note beside, never sent to Claude); #/students/add names
 // pasted from משוב. Students are written in neutral forms (תלמיד/ה). The data: /people/summary, /people/{pid}.
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { dataNote } from './legal.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
@@ -16,7 +17,7 @@ const units = u => u ? `${u} יח״ל` : 'בלי רמה';
 const dm = d => { const m = String(d || '').match(/^\d{4}-(\d{2})-(\d{2})/); return m ? `${+m[2]}.${+m[1]}` : ''; };
 
 function shell(root, crumb, main, side) {
-  root.replaceChildren(h('div', { class: 'app pp' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  root.replaceChildren(h('div', { class: 'app pp' }, h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', crumb), topNav('students')), main, side));
 }
 /** how the grades went: a small line, the last one marked (aria-hidden: the grade is written beside it) */

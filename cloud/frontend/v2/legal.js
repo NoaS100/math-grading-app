@@ -1,7 +1,8 @@
 // "פרטיות", "תנאי שימוש", "הצהרת נגישות" (the owner's video, 28.12; cloud/docs/LEGAL.md). Open before sign-in too.
 // The text says only what the system does today; what still waits for a lawyer is in LEGAL.md, not here.
 import { h } from './dom.js';
-import { topNav } from './policy.js';
+import { auth } from './api.js';
+import { bar } from './chrome.js';
 
 const UPDATED = 'דצמבר 2026';
 export const LEGAL = { privacy: 'פרטיות', terms: 'תנאי שימוש', access: 'הצהרת נגישות' };
@@ -32,7 +33,8 @@ const PAGES = {
         'הסריקות של מבחני התלמידים, דף אחרי דף.',
         'רשימת התלמידים: שם, כיתה וקבוצה, כמו שהזנת או כמו שעלו עם המבחנים.',
         'הבדיקה: הציונים, ההורדות וההערות, וכל החלטה שלך.',
-        'כמה עבודה נעשתה וכמה היא עלתה, כדי להראות לך את זה ב„כמה עבד”.']),
+        'כמה עבודה נעשתה וכמה היא עלתה, כדי להראות לך את זה ב„כמה עלתה הבדיקה”.',
+        'דיווחים על תקלות ששלחת, ובאיזה מסך ובאיזה דפדפן הם קרו.']),
       p('אין כאן פרסומות, אין מעקב ואין כלים שסופרים ביקורים.')),
     sec('איך זה שמור',
       ul(['כל מסמך וכל דף שמורים מוצפנים בשרת.',
@@ -90,12 +92,11 @@ const PAGES = {
 
 export async function legalPage(root, kind) {
   const r = await fetch('/api/v1/session').then(x => x.json()).catch(() => ({}));
-  const contact = r.contact || null, signedIn = !!r.me;
+  const contact = r.contact || null, signedIn = !!r.me || !!auth.get();
   const body = PAGES[kind](contact);
   const others = Object.entries(LEGAL).filter(([k]) => k !== kind);
   root.replaceChildren(h('div', { class: 'app legal' },
-    h('header', { class: 'bar' }, h('a', { class: 'logo', href: '#/' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('b', {}, LEGAL[kind])),
-      signedIn ? topNav('') : h('nav', { class: 'qs mode', 'aria-label': 'בודקת' }, h('a', { href: '#/' }, 'כניסה'))),
+    bar(h('b', {}, LEGAL[kind]), { signedIn }),
     h('main', {}, h('article', { class: 'doc' },
       h('h1', {}, LEGAL[kind]),
       h('p', { class: 'draft' }, `נוסח ראשון, ${UPDATED}. הנוסח עוד ייבדק על ידי עורך/ת דין.`),

@@ -243,6 +243,20 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     admin(who); const c = await store.get(['sys', 'codes', p.id]); if (!c) throw notFound('no such code');
     auth.codes.delete(c.hash); await store.patch(['sys', 'codes', p.id], { revoked: Date.now() }); return { revoked: true };
   });
+  /* "דיווח על תקלה" (every screen, chrome.js): what she wrote, where it happened. Kept encrypted like everything else; the
+   * owner reads them in #/admin and gets an alert by kind only (never the text, which may name a student) */
+  const issueOut = x => ({ id: x.id, text: x.text, where: x.where, size: x.size || '', ua: x.ua || '', at: x.at, who: x.name || '', done: x.done || null });
+  r.post('/api/v1/issues', async ({ who, req }) => {
+    const b = await json(req), text = String(b.text || '').trim().slice(0, 2000); if (!text) throw bad('text is required');
+    const id = newId(), x = await store.put(['sys', 'issues', id], { tid: who.tid, text, where: String(b.where || '').slice(0, 200), size: String(b.size || '').slice(0, 20), ua: String(b.ua || '').slice(0, 200), at: Date.now() });
+    alert({ where: 'issue', code: 'reported' }).catch(() => {});
+    return status(201, { id: x.id });
+  });
+  r.get('/api/v1/admin/issues', async ({ who }) => { admin(who);
+    const names = new Map((await store.list(['sys', 'codes'])).map(c => [c.tid, c.name]));
+    return (await store.list(['sys', 'issues'])).map(x => issueOut({ ...x, name: names.get(x.tid) || (x.tid === who.tid ? 'את' : '') })).sort((a, b) => b.at - a.at); });
+  r.patch('/api/v1/admin/issues/{id}', async ({ who, p, req }) => { admin(who); const b = await json(req);
+    const x = await store.patch(['sys', 'issues', p.id], { done: b.done ? Date.now() : null }); if (!x) throw notFound('no such report'); return issueOut(x); });
   /* study groups (groups.js): the students she teaches together, and their exams (exam.gid) */
   const group = async (who, gid) => { const g = await store.get(T(who.tid, 'groups', gid)); if (!g) throw notFound('no such group'); return { ...g, id: gid }; };
   const gErr = e => { if (e?.code === 'bad') throw bad(e.message); throw e; };

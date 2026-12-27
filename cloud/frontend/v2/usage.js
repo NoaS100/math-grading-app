@@ -3,6 +3,7 @@
 // saved; by day (half price striped) and by kind of work beside it. The counts are folded under "הפרטים". The decision:
 // the default of the upload's choice (settings/grading). The data: GET /usage/summary (backend/src/usage.js).
 import { api } from './api.js';
+import { logo } from './chrome.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 
@@ -12,7 +13,7 @@ const num = n => new Intl.NumberFormat('he-IL').format(n);
 const dm = d => { const [, m, dd] = d.split('-'); return `${+dd}.${+m}`; };
 
 function shell(root, crumb, main, side) {
-  root.replaceChildren(h('div', { class: 'app us' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+  root.replaceChildren(h('div', { class: 'app us' }, h('header', { class: 'bar' }, logo(),
     h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', crumb), topNav('exams')), main, side));
 }
 const tile = (big, what, small, cls) => h('div', { class: 'tile' + (cls ? ' ' + cls : '') }, h('b', {}, big), h('span', {}, what), small ? h('small', {}, small) : null);
