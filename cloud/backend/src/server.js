@@ -103,7 +103,8 @@ const clean = d => { if (!d) return d; const { _v, ...rest } = d; return { ...re
 /* ------------------------------------------------------------ the app */
 export function createApp({ env = process.env, store, claude, images, log = console.error } = {}) {
   const imagesGiven = !!images; images ||= new PassThroughImages();
-  store ||= new FileStore({ dir: env.BODEKET_DATA_DIR || path.resolve(here, '../.data'), key: keyFromEnv(env) });
+  // development (fake Claude, a known key) and real data never share a folder: each has its own unless BODEKET_DATA_DIR says
+  store ||= new FileStore({ dir: env.BODEKET_DATA_DIR || path.resolve(here, String(env.BODEKET_DEV || '').trim() === '1' ? '../.data' : '../.data-real'), key: keyFromEnv(env) });
   claude ||= makeClaude(env);
   const auth = makeAuth(env);
   const ahead = aheadOf(env);                          // papers (or answers) kept ready ahead of her: the owner's setting
@@ -929,6 +930,10 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       if (!imagesGiven) { const sh = await loadSharp(env); if (sh) images = new SharpImages(sh); }   // the pages cut and turned as Claude must see them
       if (claude instanceof AnthropicClaude && images instanceof PassThroughImages)
         throw new Error('The real Claude needs the page images cut to size: run "npm install" in cloud/backend (it installs sharp), then start again.');
+      try { await store.list(['sys', 'codes']); } catch (e) {          // the folder and the key must belong together
+        if (e.code === 'wrong_key') throw new Error(`The data in ${store.dir} was encrypted with another key, not this BODEKET_DATA_KEY. Use the key it was made with, or another folder: $env:BODEKET_DATA_DIR = "<an empty folder>". See cloud/docs/RUN.md.`);
+        throw e;
+      }
       for (const c of await store.list(['sys', 'codes'])) if (c.hash && !c.revoked) auth.codes.set(c.hash, { tid: c.tid, role: c.role || 'teacher', cid: c.id, until: c.last ? null : c.created + CODE_DAYS * 864e5 });
       await jobs.recover(); jobs.start(); await purge().catch(log);
       purgeTimer = setInterval(() => purge().catch(log), 6 * 3600e3);

@@ -32,7 +32,8 @@ export class FileStore {
     if (buf.subarray(0, 4).toString() !== 'BDK1') throw new Error('not a sealed file');
     const d = crypto.createDecipheriv('aes-256-gcm', this.key, buf.subarray(4, 16));
     d.setAuthTag(buf.subarray(16, 32));
-    return Buffer.concat([d.update(buf.subarray(32)), d.final()]);
+    try { return Buffer.concat([d.update(buf.subarray(32)), d.final()]); }
+    catch { throw Object.assign(new Error(`${this.dir} was sealed with another key`), { code: 'wrong_key' }); }   // not this BODEKET_DATA_KEY
   }
   async write(f, buf) {                          // write whole, then rename: a crash never leaves half a file
     await fs.mkdir(path.dirname(f), { recursive: true });

@@ -87,3 +87,12 @@ test('a short code of her own is warned about when the server starts with real d
   const { app } = await start({ BODEKET_DATA_KEY: KEY, BODEKET_DEV_TOKENS: 'short:t1:admin' }, (...a) => said.push(a.join(' '))); apps.push(app);
   assert.ok(said.some(s => /fewer than 12 characters/.test(s)));
 });
+
+test('a folder sealed with another key: the server says so, and how to go on', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-key-')); dirs.push(dir);
+  const a = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir }, claude: new FakeClaude(), log: () => {} });   // the development key
+  await a.store.put(['sys', 'codes', 'c1'], { name: 'x', tid: 't', hash: 'h', created: Date.now() });
+  const b = createApp({ env: { BODEKET_DATA_DIR: dir, BODEKET_DATA_KEY: KEY, BODEKET_DEV_TOKENS: 'a-long-enough-code:t1:admin' }, claude: new FakeClaude(), log: () => {} });
+  await assert.rejects(() => b.listen(0), e => /encrypted with another key/.test(e.message) && /BODEKET_DATA_DIR/.test(e.message));
+  await b.close().catch(() => {});
+});
