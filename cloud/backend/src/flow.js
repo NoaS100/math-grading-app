@@ -61,14 +61,15 @@ export function flow(papers, q, done = {}) {
     const list = []; for (const x of all) { const have = list.find(y => y.s.id === x.s.id); if (have) have.m = { ...have.m, amount: (+have.m.amount || 0) + (+x.m.amount || 0) }; else list.push({ ...x }); }
     const [part, step] = [k.split('|')[0], +k.split('|')[1]];
     const stepName = list[0].s.results[q].parts?.find(p => p.part === part)?.steps?.[step]?.name || '';
+    const weight = +list[0].s.results[q].parts?.find(p => p.part === part)?.steps?.[step]?.weight || null;   // the most this step can lose (% of the question)
     if (new Set(list.map(x => x.s.id)).size >= 2) {
-      items.push({ key: `shared:${k}`, tier: 'shared', kind: 'deduct', part, step, stepName, pos: pos(part, step),
+      items.push({ key: `shared:${k}`, tier: 'shared', kind: 'deduct', part, step, stepName, weight, pos: pos(part, step),
         why: common(list.map(x => x.m.why || '')) || '', amount: common(list.map(x => +x.m.amount)),
         members: list.map(x => member(x.s, x.m, { k: x.mi })) });
     } else {
       const { s, m, mi } = list[0];
       const big = +m.amount > SMALL, reason = m.auto ? 'auto' : big ? 'big' : null;
-      items.push({ key: `one:${s.id}:${k}`, tier: reason ? 'her' : 'rubric', reason, kind: 'deduct', part, step, stepName, pos: pos(part, step),
+      items.push({ key: `one:${s.id}:${k}`, tier: reason ? 'her' : 'rubric', reason, kind: 'deduct', part, step, stepName, weight, pos: pos(part, step),
         why: m.why || '', amount: +m.amount, members: [member(s, m, { k: mi })] });
     }
   }

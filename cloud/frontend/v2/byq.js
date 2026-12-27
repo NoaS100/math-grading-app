@@ -279,16 +279,20 @@ function itemView(eid, q, it, f, next) {
   };
   if (it.kind === 'deduct') {
     let pick = it.done?.amount ?? it.amount;
-    const opts = [...new Set([0, 5, 10, 15, it.amount].map(Number))].sort((a, b) => a - b);
+    const top = +it.weight || 100, half = v => Math.round(v * 2) / 2;   // never more than the step is worth (the Chrome pass: 15% offered on a 12% step)
+    const opts = [...new Set([0, half(top / 4), half(top / 2), top, it.amount].map(Number).filter(v => Number.isFinite(v) && v >= 0 && v <= top))].sort((a, b) => a - b);
     const row = h('div', { class: 'amount', role: 'group', 'aria-label': 'כמה להוריד' });
     const primary = h('button', { class: 'ink' });
-    const label = () => { primary.textContent = pick ? `בעט: להוריד ${pick}%${many > 1 ? ` לכל ה־${many}` : ''}` : `בעט: בלי הורדה${many > 1 ? ` לכל ה־${many}` : ''}`; };
+    const label = () => { primary.textContent = pick ? `לשמור: להוריד ${pick}%${many > 1 ? ` לכל ה־${many}` : ''}` : `לשמור: בלי הורדה${many > 1 ? ` לכל ה־${many}` : ''}`; };
+    const other = h('input', { type: 'number', class: 'own-score', min: 0, max: top, step: 0.5, inputmode: 'decimal', hidden: true, 'aria-label': `כמה להוריד, מ־0 עד ${top}%` });
+    other.addEventListener('change', () => { const v = half(parseFloat(other.value)); if (!Number.isFinite(v) || v < 0 || v > top) { toast(`אפשר להוריד מ־0 עד ${top}%: זה כל מה שהשלב שווה.`); return; }
+      if (!opts.includes(v)) opts.push(v); opts.sort((a, b) => a - b); pick = v; draw(); label(); });
     const draw = () => row.replaceChildren(...opts.map(a => h('button', { class: `${a === pick ? 'on' : ''}${a === it.amount ? ' claude' : ''}`, 'aria-pressed': String(a === pick), onclick: () => { pick = a; draw(); label(); } },
       h('bdi', { dir: 'ltr' }, `${a}%`), a === it.amount ? h('small', {}, 'הוצע') : null)),
-      h('button', { onclick: () => { const v = parseFloat(prompt('כמה אחוזים להוריד?', String(pick)) || ''); if (Number.isFinite(v) && v >= 0 && v <= 100) { if (!opts.includes(v)) opts.push(v); opts.sort((a, b) => a - b); pick = v; draw(); label(); } } }, 'אחר'));
+      h('button', { onclick: () => { other.hidden = false; other.value = String(pick); other.focus(); other.select(); } }, 'אחר'), other);
     draw(); label();
     primary.onclick = () => send(pick === it.amount ? {} : { amount: pick }, r => pick === it.amount ? 'נשמר, כמו שנבדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
-    decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל ה־${many}?` : 'כמה להוריד?'), row,
+    decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל ה־${many}?` : 'כמה להוריד?', it.weight ? h('small', { class: 'stepw' }, ` · השלב שווה ${top}%`) : null), row,
       h('div', { class: 'go' }, primary, h('span', { class: 'note' }, approved.length ? `${approved.length} מהם כבר אושרו: אצלם זה יחכה כהצעה.` : nextNote(f, it))));
   } else if (it.kind === 'pending') {
     const m = it.members[0];
@@ -343,7 +347,7 @@ function rubricView(eid, q, items, next) {
     primary.disabled = true;
     try { for (const i of open) await api.flowDecide(eid, q, i.id, {}); toast(`נשמרו ${open.length}, כמו במחוון.`); next(); }
     catch (e) { primary.disabled = false; toast(errText(e)); }
-  } }, open.length ? `בעט: כל ה־${open.length}, כמו שנבדק` : '✓ כבר עברת עליהן');
+  } }, open.length ? `לאשר את כל ה־${open.length}, כמו שנבדק` : '✓ כבר עברת עליהן');
   return [what, list, h('div', { class: 'decide' }, h('div', { class: 'go' }, primary, h('span', { class: 'note' }, 'אחת לא נכונה? „לפתוח”, ומשם לשנות.')))];
 }
 

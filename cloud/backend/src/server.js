@@ -712,7 +712,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     let out = { changed: 0, proposals: [] };
     if (b.amount != null) {
       if (item.kind !== 'deduct') throw bad('only a deduction takes an amount');
-      const a = +b.amount; if (!Number.isFinite(a) || a < 0 || a > 100) throw bad('amount is a percent of the question, 0 to 100');
+      const a = +b.amount, top = +item.weight || 100; if (!Number.isFinite(a) || a < 0 || a > top) throw bad(`amount is a percent of the question, 0 to ${top} (what the step is worth)`);
       out = await flowDecide(store, (...s) => T(who.tid, ...s), ex, p.q, item, { amount: a, sids: Array.isArray(b.sids) ? b.sids.map(String) : null });
     }
     if (item.kind === 'unclear') for (const m of item.members) {   // "כן, נקרא נכון" (or her reading sent to a re-check): the place is gone over, as in the artifact: its entry and its mark go, the points stay

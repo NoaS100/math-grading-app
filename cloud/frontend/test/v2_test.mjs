@@ -184,8 +184,10 @@ try {
     is('and back, as it was', !!(await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).results[6]);
     await p.waitForSelector('.decide .ink');
     if (w >= 700) { await p.click('.tools .th button'); await p.waitForSelector('.tools.closed'); }
-    await p.click('.amount button:has-text("10%")');
-    is('the button says what happens', (await p.textContent('.decide .ink')) === 'בעט: להוריד 10% לכל ה־3', await p.textContent('.decide .ink'));
+    const top = await p.$$eval('.amount button', bs => Math.max(...bs.map(b => parseFloat(b.textContent)).filter(Number.isFinite)));
+    is('no button takes off more than the step is worth', top <= (await call('GET', `/api/v1/exams/${eid}/questions/6/flow`)).items.find(i => i.kind === 'deduct' && i.tier === 'shared').weight, String(top));
+    await p.click('.amount button:has-text("אחר")'); await p.fill('.amount input.own-score', '10'); await p.press('.amount input.own-score', 'Enter'); await p.locator('.amount input.own-score').dispatchEvent('change');
+    is('the button says what happens', (await p.textContent('.decide .ink')) === 'לשמור: להוריד 10% לכל ה־3', await p.textContent('.decide .ink'));
     await p.click('.decide .ink');
     await p.waitForSelector('text=סיימת את שאלה 6');
     is('the toast says what changed', /2 מבחנים עודכנו, ואחד מחכה לך כהצעה/.test(await p.textContent('#toast')), await p.textContent('#toast'));
