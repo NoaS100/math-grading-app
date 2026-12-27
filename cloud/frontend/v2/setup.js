@@ -142,7 +142,7 @@ export async function setupPage(root, eid, step) {
   const prev = at > 0 ? h('button', { class: 'ghost keep', onclick: () => to(order[at - 1]) }, 'הקודם') : null;
 
   // the map of the setup, beside the work
-  const li = (k, num, text, small, warn) => h('li', { class: [k === cur ? 'now' : isDone(k) ? 'dn' : warn ? 'warn' : null].filter(Boolean).join(' ') || null, onclick: () => to(k), role: 'link', tabindex: 0 },
+  const li = (k, num, text, small, warn) => h('li', { class: [k === cur ? 'now' : isDone(k) ? 'dn' : warn ? 'warn' : null].filter(Boolean).join(' ') || null, onclick: () => to(k), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); to(k); } }, tabindex: 0, 'aria-current': k === cur ? 'step' : null },
     h('i', {}, isDone(k) && k !== cur ? '✓' : warn ? '!' : num), text, h('small', {}, small));
   const side = h('aside', { class: 'side' }, h('h2', {}, 'מה צריך לאשר'), h('ol', { class: 'smap' },
     asks.length ? [h('li', { class: 'pt' }, 'שאלות על המחוון'), asks.map((a, i) => li('a' + i, i + 1, a.text.length > 34 ? a.text.slice(0, 32) + '…' : a.text, ''))] : null,

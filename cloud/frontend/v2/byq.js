@@ -76,6 +76,9 @@ if (auth.get()) syncLook();
 function signIn() { signInPage(root, () => { if (location.hash.startsWith('#/settings')) location.hash = '#/'; route(); syncLook(); }); }
 const bar = (crumb, qs) => h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, crumb), qs || null);
 
+/** a list item that opens like a link: reachable and pressed from the keyboard too */
+const keyGo = fn => ({ tabindex: 0, onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fn(); } } });
+
 /* ------------------------------------------------------------ by question */
 const selected = new Map();          // item → the student she clicked (the tools act on that student's paper)
 let onSelect = () => {};
@@ -113,9 +116,9 @@ async function byQuestion(eid, q, itemId) {
   for (const t of ['shared', 'her', 'rubric']) {
     const its = n(t); map.append(h('li', { class: 'pt' }, TIER[t]));
     if (!its.length) { map.append(h('li', { class: 'ind' }, h('span', { class: 'd' }), h('b', {}, 'אין'), h('small', {}, t === 'shared' ? 'אף טעות לא חזרה אצל שני תלמידים' : 'אין כאן כלום'))); continue; }
-    if (t === 'rubric') { map.append(h('li', { class: `ind${ph === 'rubric' ? ' now' : !left('rubric') ? ' dn' : ''}`, onclick: () => go('rubric') },
+    if (t === 'rubric') { map.append(h('li', { class: `ind${ph === 'rubric' ? ' now' : !left('rubric') ? ' dn' : ''}`, onclick: () => go('rubric'), ...keyGo(() => go('rubric')) },
       h('span', { class: 'd' }), h('b', {}, `${its.length} הורדות קטנות`), h('small', {}, 'עוברים עליהן ברשימה אחת'))); continue; }
-    for (const i of its) map.append(h('li', { class: `${t === 'her' ? 'ind' : ''}${i === cur ? ' now' : i.done ? ' dn' : ''}`, onclick: () => go(i.id) },
+    for (const i of its) map.append(h('li', { class: `${t === 'her' ? 'ind' : ''}${i === cur ? ' now' : i.done ? ' dn' : ''}`, onclick: () => go(i.id), ...keyGo(() => go(i.id)), 'aria-current': i === cur ? 'step' : null },
       h('span', { class: 'd' }), h('b', {}, t === 'shared' ? (i.why || i.stepName || `סעיף ${i.part}`) : `${i.members[0].name} · סעיף ${i.part}`),
       h('small', {}, t === 'shared' ? `סעיף ${i.part} · ${i.members.length} תלמידים` : REASON[i.reason] || i.why)));
   }

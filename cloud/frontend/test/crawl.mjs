@@ -1,6 +1,6 @@
 // Every screen of /v2/ and every link on it, on the real backend with the fake Claude and invented papers: page errors,
 // failed requests, links to nowhere, anything wider than the window. A map for fixing, not a test of behaviour.
-//   node cloud/frontend/test/crawl.mjs [outdir]
+//   node cloud/frontend/test/crawl.mjs [outdir]          AXE=<axe.min.js> also runs axe-core (WCAG 2 A and AA) on every screen
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -11,6 +11,7 @@ import { png, RUBRIC, NAMES } from '../../backend/test/fixtures.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const OUT = path.resolve(process.argv[2] || 'private/out/cloud/crawl'); await fs.mkdir(OUT, { recursive: true });
+const AXE = process.env.AXE ? await fs.readFile(process.env.AXE, 'utf8') : null;
 const until = async (fn, ms = 20000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 40)); } };
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-crawl-'));
 const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'tok-a:ta:teacher' }, claude: new FakeClaude({ delayMs: 2 }), log: () => {} });
@@ -45,7 +46,7 @@ for (const [size, opts] of [['1920', { viewport: { width: 1920, height: 913 } }]
   const p = await ctx.newPage(), seen = new Set(), queue = [...start];
   let cur = '';
   p.on('pageerror', e => report.push([size, cur, 'error', e.message]));
-  p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|net::/.test(m.text())) report.push([size, cur, 'console', m.text()]); });
+  p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|net::/.test(m.text()) && !(AXE && /connect-src/.test(m.text()))) report.push([size, cur, 'console', m.text()]); });
   p.on('response', r => { if (r.url().includes('/api/') && r.status() >= 400) report.push([size, cur, 'http ' + r.status(), r.request().method() + ' ' + r.url().replace(base, '')]); });
   while (queue.length && seen.size < 80) {
     const h = queue.shift(); if (seen.has(h)) continue; seen.add(h); cur = h;
@@ -57,6 +58,12 @@ for (const [size, opts] of [['1920', { viewport: { width: 1920, height: 913 } }]
     if (info.err) report.push([size, h, 'shown error', info.err.slice(0, 200)]);
     if (info.claude) report.push([size, h, 'names Claude', (await p.evaluate(() => document.body.innerText.split('\n').filter(l => /Claude/.test(l)).join(' / '))).slice(0, 200)]);
     for (const a of info.app) report.push([size, h, 'link out of v2', a]);
+    if (AXE) {                                                    // evaluate is not held by the page's CSP
+      await p.evaluate(AXE);
+      const vs = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'], resultTypes: ['violations'] })).violations
+        .filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => `${v.id} ×${v.nodes.length}: ${v.nodes[0]?.target?.join(' ')}`));
+      for (const v of vs) report.push([size, h.replace(/\/[a-z0-9]{12,}/g, '/…'), 'a11y', v]);
+    }
     for (const l of info.links) if (l !== '#' && !seen.has(l) && !queue.includes(l) && !/#\/e\/[^/]+\/q\/\d+\/./.test(l)) queue.push(l);
     await p.screenshot({ path: path.join(OUT, `${size}-${h.replace(/[#/]+/g, '_').replace(/^_|_$/g, '') || 'home'}.png`.replace(eid, 'E1').replace(e2, 'E2').replace(e3, 'E3')) });
   }
