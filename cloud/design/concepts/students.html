@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>התלמידים מחדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* "התלמידים", in the line of the new screens. In the app it is a list and a profile with every field at once. Here:
+   1 the class, by level, one row each (the last grade, how the grades went, a note); a doubled student is one quiet
+   question at the top, 2 one student: how they did over the year, and by topic, every exam a link; the details and
+   the note (an accommodation) beside it, 3 adding students: paste the names from משוב, see them, add.
+   Colour, one job each: blue the grade, red under 55, a note in yellow. */
+.app.pp{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.pp main{padding:28px 48px 24px;gap:16px}
+.ask{background:var(--yellow-tint);color:var(--yellow-ink);border-radius:var(--r-card);padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ask b{font-weight:800}.ask button{margin-inline-start:auto;min-height:40px;border-radius:999px;border:2px solid var(--yellow-ink);background:transparent;color:var(--yellow-ink);font:700 15px var(--f-body);padding:0 14px}
+.grp{background:var(--surface);border-radius:var(--r-card);display:grid}
+.grp h2{margin:0;padding:12px 20px 4px;font:800 16px var(--f-body);color:var(--ink-2)}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 90px 120px 70px 150px;gap:12px;align-items:center;padding:10px 20px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.grp h2+.prow{border-top:0}
+.prow b{font:700 17px var(--f-body)}.prow .hr{color:var(--ink-3);font-size:15px}.prow .n{color:var(--ink-3);font-size:15px}
+.prow .g{font:900 19px var(--f-head);color:var(--blue);text-align:center}.prow .g.low{color:var(--red)}
+.prow .note{font:700 13px var(--f-body);background:var(--yellow-tint);color:var(--yellow-ink);border-radius:999px;padding:2px 10px;justify-self:start}
+.spark{width:120px;height:28px;direction:ltr}
+.spark polyline{fill:none;stroke:var(--blue);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.spark circle{fill:var(--blue)}.spark line{stroke:var(--line-strong);stroke-width:1;stroke-dasharray:3 3}
+.panel{background:var(--surface);border-radius:var(--r-card);padding:16px 20px;display:grid;gap:10px}
+.panel h2{margin:0;font:800 17px var(--f-body)}
+.line{width:100%;height:170px;direction:ltr}
+.line polyline{fill:none;stroke:var(--blue);stroke-width:2.5;stroke-linejoin:round}
+.line circle{fill:var(--blue);stroke:var(--surface);stroke-width:2}
+.line text{font:700 13px var(--f-body);fill:var(--ink)}.line text.x{font-weight:600;fill:var(--ink-3)}
+.line line{stroke:var(--line);stroke-width:1}.line line.p{stroke:var(--red);stroke-dasharray:4 4;opacity:.6}
+.topics{display:grid;gap:8px}
+.tp{display:grid;grid-template-columns:120px minmax(0,1fr) 48px;gap:10px;align-items:center;font-size:16px}
+.tp .bar2{height:12px;border-radius:6px;background:var(--sunk);overflow:hidden}.tp .bar2 i{display:block;height:100%;background:var(--blue);border-radius:6px}
+.tp.low .bar2 i{background:var(--red)}.tp b{font-weight:800;text-align:end}.tp.low b{color:var(--red)}
+.exs{display:grid}
+.erow{display:grid;grid-template-columns:minmax(0,1fr) 80px 70px 110px;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.erow:first-child{border-top:0}.erow b{font-weight:700}.erow span{color:var(--ink-3);font-size:15px}
+.erow .g{font:900 19px var(--f-head);color:var(--blue);text-align:center}.erow .g.low{color:var(--red)}
+.erow .ok{color:var(--green);font-weight:700}
+.side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:8px}
+.side .card > b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2)}
+.fld{display:grid;gap:4px;font:var(--t-label);color:var(--ink-2)}
+.fld input,.fld select,.fld textarea{min-height:44px;border-radius:var(--r-control);border:2px solid var(--line-strong);padding:6px 10px;font:inherit;font-weight:400;background:var(--surface);color:var(--ink)}
+.card.notecard{background:var(--yellow-tint)}.card.notecard > b,.card.notecard p{color:var(--yellow-ink)}
+.paste{width:100%;min-height:190px;border-radius:var(--r-card);border:2px solid var(--line-strong);padding:12px 14px;font:16px/1.7 var(--f-body);background:var(--surface);color:var(--ink)}
+.prev{background:var(--surface);border-radius:var(--r-card);padding:12px 18px;display:flex;flex-wrap:wrap;gap:8px}
+.prev span{font:600 15px var(--f-body);background:var(--sunk);border-radius:999px;padding:4px 12px}
+.prev span.had{background:var(--green-tint);color:var(--green)}
+.amount button{direction:rtl}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){
+  .pp main{padding:16px 14px 20px}
+  .prow{grid-template-columns:minmax(0,1fr) auto 60px}.prow .hr,.prow .spark,.prow .n{display:none}
+  .erow{grid-template-columns:minmax(0,1fr) 60px}.erow span,.erow .ok{display:none}
+  .tp{grid-template-columns:90px minmax(0,1fr) 40px}
+  .pp .side{display:grid;padding:4px 14px 30px;background:none}
+  .go .ghost.keep{display:block;flex:1}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#p1">1 · הכיתה</a><a href="#p2">2 · תלמיד/ה אחד/ת</a><a href="#p3">3 · להוסיף תלמידים</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">המבחנים שלי › <b>התלמידים</b></span>
+  <nav class="qs" aria-label="בודקת"><a href="#">המבחנים שלי</a><a class="on" href="#">התלמידים</a><a href="#">איך אני בודקת</a></nav></header></template>
+<template id="sp-up"><svg class="spark" viewBox="0 0 120 28" aria-hidden="true"><line x1="0" y1="20" x2="120" y2="20"/><polyline points="4,18 44,14 84,10 116,6"/><circle cx="116" cy="6" r="3"/></svg></template>
+<template id="sp-down"><svg class="spark" viewBox="0 0 120 28" aria-hidden="true"><line x1="0" y1="20" x2="120" y2="20"/><polyline points="4,8 44,12 84,18 116,22"/><circle cx="116" cy="22" r="3"/></svg></template>
+<template id="sp-flat"><svg class="spark" viewBox="0 0 120 28" aria-hidden="true"><line x1="0" y1="20" x2="120" y2="20"/><polyline points="4,10 44,8 84,11 116,9"/><circle cx="116" cy="9" r="3"/></svg></template>
+
+<!-- 1 · the class, by level: one row each; a doubled student is one quiet question at the top -->
+<section class="st" id="p1"><div class="app pp">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">התלמידים · 58</span><span>3 רמות</span></span></div>
+    <div class="what"><h1>התלמידים שלי</h1><p>כל תלמיד/ה פעם אחת, עם כל המבחנים. תלמיד/ה חדש/ה נוסף/ה לבד כשמעלים מבחן.</p></div>
+    <div class="ask"><b>ליה מזרחי ברשימה פעמיים.</b><span>אם זה אותו תלמיד/ה, אפשר לאחד: כל המבחנים יעברו לפרופיל אחד.</span><button>לאחד</button><button>אלה שני תלמידים שונים</button></div>
+    <div class="grp"><h2>5 יח״ל · 26</h2>
+      <a class="prow" href="#p2"><b>נועה ברק</b><span class="hr">יא 5</span><template data-tpl="sp-up"></template><span class="g">90</span><span class="n">4 מבחנים</span></a>
+      <a class="prow" href="#"><b>איתי לוי</b><span class="hr">יא 5</span><template data-tpl="sp-flat"></template><span class="g">93</span><span class="n">4 מבחנים</span></a>
+      <a class="prow" href="#"><b>ליה מזרחי</b><span class="hr">יא 2</span><template data-tpl="sp-flat"></template><span class="g">66</span><span class="note">הקלה</span></a>
+      <a class="prow" href="#"><b>עומר פרץ</b><span class="hr">יא 5</span><template data-tpl="sp-down"></template><span class="g low">48</span><span class="n">4 מבחנים</span></a>
+      <a class="prow" href="#"><b>מאיה כהן-שלום</b><span class="hr">יא 4</span><template data-tpl="sp-up"></template><span class="g">71</span><span class="n">3 מבחנים</span></a></div>
+    <div class="grp"><h2>4 יח״ל · 27</h2>
+      <a class="prow" href="#"><b>שירה דהן</b><span class="hr">יא 2</span><template data-tpl="sp-flat"></template><span class="g">79</span><span class="n">2 מבחנים</span></a>
+      <a class="prow" href="#"><b>יונתן אבוטבול</b><span class="hr">יא 2</span><template data-tpl="sp-up"></template><span class="g">84</span><span class="n">2 מבחנים</span></a></div>
+    <details class="grp"><summary style="padding:12px 20px;font:800 16px var(--f-body);color:var(--ink-2);cursor:pointer">יצאו מהקבוצה · 2</summary></details>
+    <div class="decide"><div class="go"><button class="ink">להוסיף תלמידים</button><span class="note">אפשר להדביק רשימת שמות ממשוב.</span></div></div>
+  </main>
+  <aside class="side"><h2>הכיתה במבט אחד</h2>
+    <div class="card"><b>מי ירד במבחן האחרון</b><p>עומר פרץ: מ־61 ל־48. ליה מזרחי: מ־74 ל־66.</p></div>
+    <div class="card"><b>חסרים במבחן האחרון</b><p>אדם רוזן לא הגיש את „מתכונת חורף”.</p></div></aside>
+</div></section>
+
+<!-- 2 · one student: the year, by topic, every exam; the details and the note beside -->
+<section class="st" id="p2"><div class="app pp">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ התלמידים</span><span class="on">נועה ברק</span></span><span>5 יח״ל · יא 5</span></div>
+    <div class="what"><h1>נועה ברק</h1><p>4 מבחנים השנה, מ־78 ל־90. הכי חזק: חדו״א. בגאומטריה יש עוד מה לחזק.</p></div>
+    <div class="panel"><h2>השנה</h2>
+      <svg class="line" viewBox="0 0 1000 170" role="img" aria-label="הציונים: בוחן אוקטובר 78, בוחן נובמבר 82, בוחן נגזרות 85, מתכונת חורף 90">
+        <line x1="20" y1="150" x2="960" y2="150"/><line class="p" x1="20" y1="117" x2="960" y2="117"/><text class="x" x="966" y="121">55</text>
+        <polyline points="80,66 360,58 640,51 920,40"/>
+        <circle cx="80" cy="66" r="6"/><circle cx="360" cy="58" r="6"/><circle cx="640" cy="51" r="6"/><circle cx="920" cy="40" r="6"/>
+        <text x="70" y="52">78</text><text x="910" y="26">90</text>
+        <text class="x" x="50" y="168">בוחן אוק׳</text><text class="x" x="330" y="168">בוחן נוב׳</text><text class="x" x="605" y="168">בוחן נגזרות</text><text class="x" x="875" y="168">מתכונת חורף</text></svg></div>
+    <div class="panel"><h2>לפי נושא, בכל המבחנים</h2>
+      <div class="topics"><div class="tp"><span>חדו״א</span><span class="bar2"><i style="width:94%"></i></span><b>94%</b></div>
+        <div class="tp"><span>סדרות</span><span class="bar2"><i style="width:88%"></i></span><b>88%</b></div>
+        <div class="tp"><span>גאומטריה</span><span class="bar2"><i style="width:72%"></i></span><b>72%</b></div></div></div>
+    <div class="panel"><h2>המבחנים</h2>
+      <div class="exs"><a class="erow" href="#"><b>מתכונת חורף</b><span>26.12</span><span class="g">90</span><span class="ok">✓ אושר</span></a>
+        <a class="erow" href="#"><b>בוחן נגזרות</b><span>21.12</span><span class="g">85</span><span class="ok">✓ אושר</span></a>
+        <a class="erow" href="#"><b>בוחן נובמבר</b><span>18.11</span><span class="g">82</span><span class="ok">✓ אושר</span></a>
+        <a class="erow" href="#"><b>בוחן אוקטובר</b><span>20.10</span><span class="g">78</span><span class="ok">✓ אושר</span></a></div></div>
+    <div class="decide"><div class="go"><button class="ink">להוריד את כל המבחנים</button><span class="note">קובץ אחד, ובו כל המבחנים המתוקנים.</span></div></div>
+  </main>
+  <aside class="side"><h2>הפרטים</h2>
+    <div class="card"><label class="fld">שם<input value="נועה ברק"></label><label class="fld">כיתת אם<input value="יא 5"></label>
+      <label class="fld">רמה<select><option>5 יח״ל</option></select></label></div>
+    <div class="card notecard"><b>הערה</b><p>Claude לא רואה את ההערה. היא בשבילך, למשל הארכת זמן או הקראה.</p><label class="fld"><textarea rows="2" placeholder="למשל: הארכת זמן"></textarea></label></div>
+    <p style="margin:0;font-size:14px;color:var(--ink-3)"><a href="#" style="color:inherit">לאחד עם תלמיד/ה אחר/ת</a> · <a href="#" style="color:inherit">יצא/ה מהקבוצה</a></p></aside>
+</div></section>
+
+<!-- 3 · adding students: paste the names, see them, add -->
+<section class="st" id="p3"><div class="app pp">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ התלמידים</span><span class="on">להוסיף תלמידים</span></span></div>
+    <div class="what"><h1>להוסיף תלמידים</h1><p>שם בכל שורה. אפשר להדביק עמודת שמות ממשוב, וגם עם כיתת האם לידה.</p></div>
+    <textarea class="paste" aria-label="השמות">נועה ברק	יא 5
+דניאל אזולאי	יא 5
+רוני שגיא	יא 4
+תמר בן דוד	יא 5</textarea>
+    <div class="prev" aria-label="מה ייכנס"><span class="had">✓ נועה ברק, כבר ברשימה</span><span>דניאל אזולאי · יא 5</span><span>רוני שגיא · יא 4</span><span>תמר בן דוד · יא 5</span></div>
+    <div class="decide"><span class="q">באיזו רמה?</span>
+      <div class="amount" role="group" aria-label="רמה"><button class="on">5 יח״ל</button><button>4 יח״ל</button><button>3 יח״ל</button></div>
+      <div class="go"><button class="ink">להוסיף 3 תלמידים</button><button class="ghost keep">ביטול</button><span class="note">מי שכבר ברשימה לא נוסף פעמיים.</span></div></div>
+  </main>
+  <aside class="side"><h2>טוב לדעת</h2><div class="card"><b>לא חייבים</b><p>תלמיד/ה נוסף/ה לבד כשמעלים מבחן בשם שלו או שלה. הרשימה עוזרת לדעת מי לא הגיש/ה.</p></div></aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
+const show = () => { const id = location.hash.slice(1) || 'p1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
