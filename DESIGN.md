@@ -236,7 +236,7 @@ amounts and chips. No coloured side stripe on cards.
   group heading. The owner chose them over emoji (27.12).
 - **Claude's reading** (`.seg`, `.pairs`): a three-way switch, הסריקה · שניהם · מה Claude קרא. "שניהם" puts under each
   scan line what Claude read, typed, on a `--page-read` band; a word Claude is not sure of has a dotted `--page-unsure`
-  underline and opens a choice. "מה Claude קרא" lays the bands over the page; a tap shows the original line. It is for her
+  underline and opens a choice. "מה Claude קרא" lays the bands over the page; a tap shows the original line. The scan is the default (owner, 27.12); the switch remembers nothing between papers. It is for her
   only: never in the corrected PDF, and grading always goes by the scan. "Claude קרא לא נכון" sends a correction.
 - **States**: working (a bar in ink, "אפשר לעבור על מה שמוכן"), nothing to decide ("אין", then move on), error (red tint,
   what happened, that the grade did not change, one way out), after an action (a chrome toast with "↶ ביטול").
