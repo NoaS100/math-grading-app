@@ -737,3 +737,15 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .codes2 .empty2{margin:0;padding:6px 22px 14px;color:var(--ink-3)}
 @media(max-width:700px){.code4 .cbox{width:62px;height:48px;font-size:18px}.codes2 .newcode code{font-size:22px;padding:10px 12px}
   .codes2 .crow2{grid-template-columns:1fr 1fr}.codes2 .crow2 b,.codes2 .crow2 p{grid-column:1/-1}.codes2 .crow2 button{grid-row:3}.codes2 .crow2 button:nth-of-type(1){grid-column:1}.codes2 .crow2 button:nth-of-type(2){grid-column:2}}
+/* "כך הובן המחוון" (understood.js) */
+.und main{gap:14px}
+.und .uq{background:var(--surface);border-radius:var(--r-card);padding:16px 22px;display:grid;gap:8px}
+.und .uqh{display:flex;gap:12px;align-items:baseline}.und .uqh b{font:900 20px var(--f-head)}.und .uqh .tp{font:700 14px var(--f-body);color:var(--acc);background:var(--acc-tint);border-radius:999px;padding:2px 10px}
+.und .uqh .linkish{margin-inline-start:auto}
+.und .uq p{margin:0}.und .st{color:var(--ink-2)}.und .pw{font-size:15px;color:var(--ink-2)}.und .ans .math{font-weight:700}.und .nt{font-size:15px;color:var(--ink-3)}
+.und .weights i{background:var(--acc)}.und .weights i+i{background:color-mix(in srgb,var(--acc) 45%,var(--surface))}.und .weights i+i+i{background:color-mix(in srgb,var(--acc) 25%,var(--surface))}
+.und .panel h2{margin:0}.und .uscheme{border-inline-start:6px solid var(--acc)}.und .uscheme p{margin:0;font-size:17px}
+.und .unotes{margin:0;padding-inline-start:20px;display:grid;gap:6px}.und .unotes small{color:var(--ink-3)}
+.und .sub0{margin:0;color:var(--ink-3)}
+.rubtext{white-space:pre-wrap;font:15px/1.6 var(--f-body);max-height:60vh;overflow:auto;margin:0;direction:rtl}
+@media(max-width:700px){.und .side{display:grid;padding:4px 14px 30px;background:none}}

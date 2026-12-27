@@ -12,6 +12,7 @@ import { homePage } from './home.js';
 import { settingsPage, applyLook, syncLook } from './settings.js';
 import { groupsPage } from './groups.js';
 import { signInPage, adminPage } from './admin.js';
+import { understoodPage } from './understood.js';
 import { newExam, setupPage } from './setup.js';
 import { uploadPage } from './upload.js';
 import { gradesPage } from './grades.js';
@@ -56,6 +57,7 @@ async function route() {
     if (!eid) return await homePage(root);
     if (kind === 'setup') return await setupPage(root, eid, q || null);
     if (kind === 'grades') return await gradesPage(root, eid);
+    if (kind === 'understood') return await understoodPage(root, eid);
     if (kind === 'upload') return await uploadPage(root, eid, q === 'more');
     if (kind === 's') return await byStudent(root, eid, q || null, item || null, n || null);
     if (q == null || q === '') return await examPage(root, eid);

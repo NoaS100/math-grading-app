@@ -82,6 +82,7 @@ export async function examPage(root, eid) {
     h('ul', { class: 'links' }, h('li', {}, h('a', { href: `${at}/upload/more` }, 'עוד מבחנים', h('small', {}, 'להעלות'))),
       h('li', {}, h('a', { href: `${at}/grades` }, 'טבלת ציונים', h('small', {}, `${e.approved} אושרו`))),
       groupLink(ex, grs.groups, () => examPage(root, eid)),
+      h('li', {}, h('a', { href: `${at}/understood` }, 'כך הובן המחוון', h('small', {}, 'מה שאישרת, ותיקונים'))),
       spent?.ils > 0 ? h('li', {}, h('a', { href: `#/usage/${enc(eid)}` }, 'כמה עלה', h('small', {}, `בערך ${sh(spent.ils)}`))) : null,
       h('li', {}, del)));
   root.replaceChildren(h('div', { class: 'app ex2' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),

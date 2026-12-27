@@ -51,6 +51,14 @@ try {
     await p.waitForSelector('.where .phase');
     is('the button opens that question', p.url().endsWith(`/q/${H.next.q}`));
 
+    // "כך הובן המחוון": from the exam's side, what grading goes by
+    await p.goto(`${base}/v2/#/e/${eid}`); await p.waitForSelector('.ex2 .next');
+    await p.click('.side a[href$="/understood"]'); await p.waitForSelector('.und .uq');
+    is('"כך הובן המחוון": every question with its parts, and how the grade is computed', (await p.locator('.und .uq').count()) === 3 && (await p.textContent('.und .uscheme')).includes('נספרות') && (await p.textContent('.und .uq >> nth=0')).includes('סעיף א'));
+    await p.screenshot({ path: path.join(OUT, `understood-${w}.png`), fullPage: w < 700 });
+    await p.click('text=לקרוא את המחוון המקורי'); await p.waitForSelector('dialog pre.rubtext');
+    is('the rubric itself, to read', (await p.textContent('dialog pre.rubtext')).length > 20);
+    await p.click('dialog .go button');
     for (const sid of sids) await call('POST', `/api/v1/exams/${eid}/papers/${sid}/approve`, {});
     await p.goto(`${base}/v2/#/e/${eid}`); await p.waitForSelector('.ex2 .next .kicker.calm');
     is('every paper approved: ready to give back', /מוכן להחזרה/.test(await p.textContent('.next h2')) && (await p.getAttribute('.next .ink', 'href')).endsWith('/grades'));
