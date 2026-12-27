@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>לפי תלמיד: אחרי שעברת לפי שאלה</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&family=Frank+Ruhl+Libre:wght@500;700&display=swap">
+<link rel="stylesheet" href="../system/tokens.css">
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="grade.css">
 <style>
@@ -11,34 +12,35 @@
    short: what still waits for her (often a proposal on a paper she approved), a look over the pages, the score, approval.
    Same reading order and shell as byq2: where, what, the evidence, the decision last; the student's exam in the side
    column; the tools on the right. */
-.queue{background:#fffefb;border-radius:14px;overflow:hidden}
-.qr{display:grid;grid-template-columns:200px 90px minmax(0,1fr) auto;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid #eee9de;min-height:60px}
+.queue{background:var(--surface);border-radius:14px;overflow:hidden}
+.qr{display:grid;grid-template-columns:200px 90px minmax(0,1fr) auto;gap:16px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);min-height:60px}
 .qr:last-child{border:0}.qr b{font-weight:800;font-size:18px}
-.qr .sc{font:900 22px Heebo}.qr .sc small{font:600 13px Assistant;color:#6b675f;display:block;margin-top:-4px}
-.qr .st2{font-size:15px;color:#3d3b36}
+.qr .sc{font:900 22px Heebo}.qr .sc small{font:600 13px Assistant;color:var(--ink-3);display:block;margin-top:-4px}
+.qr .st2{font-size:15px;color:var(--ink-2)}
 .chip{display:inline-block;font:800 14px Assistant;border-radius:999px;padding:3px 12px;white-space:nowrap}
-.chip.w{background:#cf2328;color:#fff}.chip.p{background:#fff2c7;color:#5f4300}.chip.r{background:#ece8e0;color:#3d3b36}.chip.ok{background:#e3f3e8;color:#11703d}
-.qgroup{font:900 15px Heebo;color:#6b675f;padding:14px 20px 4px;background:#fffefb}
-.ba2{display:flex;align-items:center;gap:18px;font-size:17px}.ba2 b{font:900 34px Heebo}.ba2 s{color:#5f5b54}
-.prop{display:grid;gap:4px;background:#fff2c7;border-radius:10px;padding:10px 14px;font-size:16px;color:#3d2c00}
+.chip.w{background:var(--red-fill);color:var(--on-red)}.chip.p{background:var(--yellow-tint);color:var(--yellow-ink)}.chip.r{background:var(--sunk);color:var(--ink-2)}.chip.ok{background:var(--green-tint);color:var(--green)}
+.qgroup{font:900 15px Heebo;color:var(--ink-3);padding:14px 20px 4px;background:var(--surface)}
+.ba2{display:flex;align-items:center;gap:18px;font-size:17px}.ba2 b{font:900 34px Heebo}.ba2 s{color:var(--ink-3)}
+.prop{display:grid;gap:4px;background:var(--yellow-tint);border-radius:10px;padding:10px 14px;font-size:16px;color:var(--yellow-ink)}
 .exam{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .exam li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-radius:10px;align-items:center}
-.exam li b{font-weight:800}.exam li small{grid-column:1;font-size:14px;color:#6b675f}
+.exam li b{font-weight:800}.exam li small{grid-column:1;font-size:14px;color:var(--ink-3)}
 .exam li .pts{grid-row:1/3;grid-column:2;font:900 20px Heebo;direction:ltr}
-.exam li.out{opacity:.55}.exam li.now{background:#1d1d1b;color:#fff}.exam li.now small{color:#d8d3c8}
-.exam li.wait .pts::after{content:" ●";color:#cf2328;font-size:14px}
-.total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid #1d1d1b;padding:10px 12px 0;font:800 17px Assistant}.total b{font:900 30px Heebo}
-.sumt{background:#fffefb;border-radius:14px;padding:8px 20px}
+.exam li.out,.exam li.out small{color:var(--ink-3)}.exam li.out .pts{font-weight:600}.exam li.now{background:var(--ink);color:var(--on-ink)}.exam li.now small{color:color-mix(in srgb,var(--on-ink) 80%,var(--ink))}
+.exam li.wait .pts::after{content:" ●";color:var(--red);font-size:14px}
+.total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding:10px 12px 0;font:800 17px Assistant}.total b{font:900 30px Heebo}
+.sumt{background:var(--surface);border-radius:14px;padding:8px 20px}
 .sumt table{border-collapse:collapse;width:100%}
-.sumt td,.sumt th{padding:11px 8px;border-bottom:1px solid #eee8dc;text-align:start;font-size:16px}
-.sumt th{font:800 14px Assistant;color:#6b675f}
-.sumt td.n{width:90px;padding-inline-end:32px;font:900 20px Heebo;direction:ltr;text-align:end}.sumt tr.out td{color:#5f5b54}
+.sumt td,.sumt th{padding:11px 8px;border-bottom:1px solid var(--line);text-align:start;font-size:16px}
+.sumt th{font:800 14px Assistant;color:var(--ink-3)}
+.sumt td.n{width:90px;padding-inline-end:32px;font:900 20px Heebo;direction:ltr;text-align:end}.sumt tr.out td{color:var(--ink-3)}
 .sumt tr:last-child td{border:0}
-.calc{font-size:16px;color:#3d3b36;margin:0}.calc .m{direction:ltr;unicode-bidi:isolate;font-weight:700}
+.calc{font-size:16px;color:var(--ink-2);margin:0}.calc .m{direction:ltr;unicode-bidi:isolate;font-weight:700;white-space:nowrap}
+.sumt td:first-child{white-space:nowrap}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.thumbs span{display:grid;place-items:center;width:46px;height:60px;border-radius:4px;background:#fffefb;box-shadow:0 2px 6px -3px #0005;font:800 14px Assistant;color:#6b675f}
-.thumbs span.on{outline:3px solid #1d1d1b;color:#1d1d1b}.thumbs span.mk{color:#cf2328}
-.thumbs em{font-style:normal;font-size:14px;color:#47453f}
+.thumbs span{display:grid;place-items:center;width:46px;height:60px;border-radius:4px;background:var(--surface);box-shadow:var(--sh-thumb);font:800 14px Assistant;color:var(--ink-3)}
+.thumbs span.on{outline:3px solid var(--ink);color:var(--ink)}.thumbs span.mk{color:var(--red)}
+.thumbs em{font-style:normal;font-size:14px;color:var(--ink-2)}
 .bar .qs a{padding:0 14px;white-space:nowrap}
 .flip{display:flex;gap:10px;align-items:center}
 @media(max-width:700px){
@@ -93,7 +95,7 @@
   </main>
   <aside class="side"><h2>איך עוברים לפי תלמיד</h2>
     <p style="margin:0;font-size:16px;line-height:1.6">לכל מבחן שלושה שלבים:<br>1. מה שעוד מחכה לך (לרוב כלום).<br>2. מבט על הדפים, עם הסימונים בדיו.<br>3. הציון, ו„✓ אישור המבחן”.</p>
-    <p style="margin:0;font-size:15px;color:#6b675f">אישור לא משנה ציון. מבחן שכבר אישרת לא משתנה לבד: כל שינוי מחכה לך כהצעה.</p></aside>
+    <p style="margin:0;font-size:15px;color:var(--ink-3)">אישור לא משנה ציון. מבחן שכבר אישרת לא משתנה לבד: כל שינוי מחכה לך כהצעה.</p></aside>
 </div></section>
 
 <!-- ======================================================== 2: one student: the proposal that waits, before and after -->

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>בודקת · מערכת העיצוב</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&family=Frank+Ruhl+Libre:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="../concepts/base.css">
+<link rel="stylesheet" href="../concepts/grade.css">
+<style>
+/* The component sheet (B5): every token and every component of the approved screens, in light and dark.
+   It uses the same files as the screens (tokens.css, grade.css), so what is here is what they show. */
+body{background:var(--desk)}
+.top{position:sticky;top:0;z-index:50}
+.top .bar{height:var(--bar)}
+.theme{display:inline-flex;background:var(--chrome-line);border-radius:var(--r-pill);padding:3px;margin-inline-start:auto}
+.theme button{border:0;background:none;color:var(--chrome-ink);font:700 15px var(--f-body);min-height:36px;padding:0 14px;border-radius:var(--r-pill)}
+.theme button.on{background:var(--chrome-ink);color:var(--chrome)}
+.sheet{max-width:1500px;margin:0 auto;padding:var(--s7) var(--s8) 80px;display:grid;gap:var(--s8)}
+.sheet>header h1{margin:0;font:var(--t-h1)}.sheet>header p{margin:var(--s2) 0 0;font:var(--t-lead);color:var(--ink-2);max-width:70ch}
+section.g{display:grid;gap:var(--s4)}
+section.g>h2{margin:0;font:var(--t-h2)}
+section.g>p.n{margin:0;color:var(--ink-2);max-width:80ch}
+.row{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:flex-start}
+.box{background:var(--surface);border-radius:var(--r-card);padding:var(--s5);display:grid;gap:var(--s3);align-content:start}
+.box>h3{margin:0;font:var(--t-label);color:var(--ink-3)}
+.lab{font:var(--t-meta);color:var(--ink-3)}
+/* colours */
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--s3)}
+.sw div{border-radius:var(--r-small);overflow:hidden;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+.sw i{display:block;height:64px}
+.sw b{display:block;padding:var(--s2) var(--s3) 0;font:700 15px var(--f-body)}
+.sw span{display:block;padding:0 var(--s3) var(--s2);font:var(--t-meta);color:var(--ink-3)}
+.sw code{font:600 13px ui-monospace,monospace;direction:ltr;unicode-bidi:isolate}
+/* type, space, shape */
+.ty{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--s3) var(--s5);align-items:baseline}
+.ty .lab{text-align:start}
+.sp{display:grid;gap:6px}.sp div{display:flex;align-items:center;gap:var(--s3)}.sp i{display:block;height:14px;background:var(--red);border-radius:2px}
+.rd{display:flex;gap:var(--s3);flex-wrap:wrap}.rd div{width:92px;height:64px;background:var(--sunk);display:grid;place-items:center;font:var(--t-meta);color:var(--ink-2)}
+/* states shown statically */
+.is-focus{box-shadow:var(--focus)!important}
+.ink.is-hover{filter:brightness(1.07)}.ghost.is-hover{background:var(--sunk)}
+.ink[disabled],.ghost[disabled]{opacity:.45;cursor:not-allowed}
+.chip{display:inline-block;font:800 14px var(--f-body);border-radius:var(--r-pill);padding:3px 12px;white-space:nowrap}
+.chip.w{background:var(--red-fill);color:var(--on-red)}.chip.p{background:var(--yellow-tint);color:var(--yellow-ink)}.chip.r{background:var(--sunk);color:var(--ink-2)}.chip.ok{background:var(--green-tint);color:var(--green)}
+.tag-new{font:700 11px var(--f-body);background:var(--new);color:var(--chrome);border-radius:4px;padding:0 5px}
+.mk{display:flex;align-items:center;gap:14px;direction:ltr;justify-content:flex-end;font:500 30px/1 var(--f-hand);color:var(--hand);background:var(--paper);border-radius:var(--r-small);padding:14px 22px;
+  background-image:linear-gradient(transparent calc(100% - 1px),var(--paper-rule) 1px);background-size:100% 100%}
+.mk .from{font:600 13px var(--f-body);color:var(--page-red);direction:rtl}
+.prop{display:grid;gap:4px;background:var(--yellow-tint);border-radius:var(--r-small);padding:10px 14px;font-size:16px;color:var(--yellow-ink)}
+.ba2{display:flex;align-items:center;gap:18px;font-size:17px}.ba2 b{font:var(--t-grade)}.ba2 s{color:var(--ink-3)}
+.sheet .pg{height:520px}
+.sheet .side{border-radius:var(--r-card)}
+.exam{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.exam li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-radius:var(--r-small);align-items:center}
+.exam li b{font-weight:800}.exam li small{grid-column:1;font-size:14px;color:var(--ink-3)}
+.exam li .pts{grid-row:1/3;grid-column:2;font:900 20px var(--f-head);direction:ltr}
+.exam li.out,.exam li.out small{color:var(--ink-3)}.exam li.out .pts{font-weight:600}.exam li.now{background:var(--ink);color:var(--on-ink)}.exam li.now small{color:color-mix(in srgb,var(--on-ink) 80%,var(--ink))}
+.exam li.wait .pts::after{content:" ●";color:var(--red);font-size:14px}
+.total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding:10px 12px 0;font:800 17px var(--f-body)}.total b{font:900 30px var(--f-head)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.thumbs span{display:grid;place-items:center;width:46px;height:60px;border-radius:4px;background:var(--paper);box-shadow:var(--sh-thumb);font:800 14px var(--f-body);color:var(--paper-ink-3)}
+.thumbs span.on{outline:3px solid var(--ink);color:var(--paper-ink)}.thumbs span.mk2{color:var(--page-red)}
+/* tools: emoji and line icons side by side */
+.tw{display:grid;grid-template-columns:repeat(2,minmax(0,360px));gap:var(--s4)}
+.tw .tools{border-radius:var(--r-card);padding:14px 12px}
+.tools .it{display:flex;gap:10px;align-items:center}
+.tools .it svg{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tools .it .e{width:22px;text-align:center;flex:none}
+/* states: working, empty, error, undo */
+.work{display:grid;gap:8px}.work .tr{height:8px;border-radius:var(--r-pill);background:var(--sunk);overflow:hidden}.work .tr i{display:block;height:100%;width:62%;background:var(--ink)}
+.err{display:grid;gap:10px;border-inline-start:0;background:var(--red-tint);border-radius:var(--r-small);padding:14px 16px;color:var(--ink)}
+.err b{color:var(--red)}
+.toast{display:inline-flex;gap:16px;align-items:center;background:var(--chrome);color:var(--chrome-ink);border-radius:var(--r-control);padding:12px 18px;font:600 16px var(--f-body)}
+.toast button{background:none;border:0;color:var(--chrome-ink);font:800 16px var(--f-body);text-decoration:underline;min-height:36px}
+.empty{display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px 8px;padding:8px 10px}.empty small{grid-column:2}
+.ct code{direction:ltr;unicode-bidi:isolate}
+/* contrast table */
+.ct{border-collapse:collapse;width:100%;max-width:900px;background:var(--surface);border-radius:var(--r-card);overflow:hidden}
+.ct td,.ct th{padding:8px 14px;border-bottom:1px solid var(--line);text-align:start;font-size:15px}
+.ct td.r{direction:ltr;text-align:end;font-weight:800}.ct td.bad{color:var(--red)}.ct td.good{color:var(--green)}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
+.rules ul{margin:0;padding-inline-start:1.2em;display:grid;gap:6px}
+@media(max-width:700px){
+  .sheet{padding:var(--s5) var(--s4) 60px;gap:var(--s7)}.ty{grid-template-columns:1fr}.tw,.rules{grid-template-columns:1fr}
+  .top .bar .crumb{display:none}.sheet .pg{height:auto;width:100%}
+  .sheet .go .ghost{display:inline-block}.sheet .go .note{display:block}
+  .sheet .ind{grid-template-columns:1fr}
+  .sheet .go .ink,.sheet .go .ghost{flex:0 1 auto;white-space:nowrap}.ct code{white-space:nowrap}
+  .tw .tools.open{position:static;height:auto;border-radius:var(--r-card)}
+  .sw{grid-template-columns:repeat(2,minmax(0,1fr))}.sw i{height:44px}
+  .sheet .side{width:100%!important;display:grid}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-addpage" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-reorder" viewBox="0 0 24 24"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.5 3-5.5 6-5.5s5.4 2 6 5.5M15 9h6M18 6l3 3-3 3"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 8v5M8 10.5h5"/></symbol>
+  <symbol id="i-area-add" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M12 9v6M9 12h6"/></symbol>
+  <symbol id="i-area-remove" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M9 12h6"/></symbol>
+  <symbol id="i-pageoff" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 17l8-8"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9M4 20 20 4"/></symbol>
+  <symbol id="i-recheck" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.6M20 4v4.6h-4.6M20 12a8 8 0 0 1-13.7 5.7L4 15.4M4 20v-4.6h4.6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
+  <symbol id="i-score" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+</svg>
+
+<div class="top"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">מערכת העיצוב · <b>הרכיבים של לפי שאלה ולפי תלמיד</b></span>
+  <div class="theme" role="group" aria-label="מצב תצוגה"><button data-t="light">בהיר</button><button data-t="dark">כהה</button><button data-t="auto">כמו במחשב</button></div></header></div>
+
+<div class="sheet">
+  <header><h1>מערכת העיצוב של בודקת</h1>
+    <p>הכול כאן לקוח משני המסכים שאישרת, לפי שאלה ולפי תלמיד. כל מסך חדש נבנה מהחלקים האלה בלבד. הצבעים במצב כהה מתחלפים, והדף של התלמיד/ה נשאר לבן, כי ה־PDF שהיא שולחת לבן.</p></header>
+
+  <section class="g"><h2>צבעים</h2>
+    <p class="n">שני צבעי דיו נושאים משמעות: אדום להורדה ולצעד הבא, כחול לציון. ירוק למה שנשאר ולמה שנגמר. צהוב למה שמחכה לה. כל השאר נייר, שולחן וטקסט.</p>
+    <div class="sw" id="sw"></div></section>
+
+  <section class="g"><h2>גופנים</h2>
+    <div class="box ty">
+      <span class="lab">כותרת · Heebo 900 · 32</span><span style="font:var(--t-h1)">פתרון אחד: <span class="math">x = 1</span></span>
+      <span class="lab">כותרת משנה · Heebo 900 · 24</span><span style="font:var(--t-h2)">שאלה 6 במבחן 3: חמישה דפים</span>
+      <span class="lab">שאלת ההחלטה · Assistant 800 · 19</span><span style="font:var(--t-q)">כמה להוריד לכל ה־4?</span>
+      <span class="lab">טקסט פתיחה · Assistant 400 · 18</span><span style="font:var(--t-lead)">4 תלמידים מצאו רק את הפתרון החיובי. Claude הוריד 10% לכל אחד.</span>
+      <span class="lab">טקסט · Assistant 400 · 17</span><span style="font:var(--t-body)">את רוב ההחלטות כבר קיבלת לכל הכיתה, בשאלות.</span>
+      <span class="lab">תווית · Assistant 700 · 15</span><span style="font:var(--t-label)">סעיף א · השוואה לאפס</span>
+      <span class="lab">הערה קטנה · Assistant 400 · 14</span><span style="font:var(--t-meta);color:var(--ink-3)">טעות שחוזרת · 4 תלמידים (רק מידע משני, לא משהו שצריך לקרוא)</span>
+      <span class="lab">ציון · Heebo 900 · 34</span><span style="font:var(--t-grade)">86</span>
+      <span class="lab">השאלון המודפס · Frank Ruhl Libre</span><span style="font:500 18px/1.7 var(--f-print)">נתונה הפונקציה <span class="math">f(x) = x³ − 3x</span>.</span>
+      <span class="lab">כתב יד (רק במוקים)</span><span style="font:500 30px/1 var(--f-hand);color:var(--hand);direction:ltr;text-align:end">3x² − 3 = 0 → x = 1</span>
+    </div></section>
+
+  <section class="g"><h2>מרווחים וצורות</h2>
+    <div class="row">
+      <div class="box sp"><h3>מרווחים, בקפיצות של 4</h3>
+        <div><i style="width:4px"></i><span class="lab">4 · בתוך תגית</span></div><div><i style="width:8px"></i><span class="lab">8 · בין כפתורים קטנים</span></div>
+        <div><i style="width:12px"></i><span class="lab">12 · בין כפתורים</span></div><div><i style="width:16px"></i><span class="lab">16 · בין חלקים בעמודה</span></div>
+        <div><i style="width:20px"></i><span class="lab">20 · בתוך כרטיס</span></div><div><i style="width:28px"></i><span class="lab">28 · שוליים עליונים</span></div><div><i style="width:40px"></i><span class="lab">40 · שוליים בצדדים</span></div></div>
+      <div class="box"><h3>פינות</h3><div class="rd">
+        <div style="border-radius:var(--r-page)">3 · דף</div><div style="border-radius:var(--r-tag)">6 · תגית</div><div style="border-radius:var(--r-small)">10 · חיתוך</div>
+        <div style="border-radius:var(--r-control)">12 · כפתור צד</div><div style="border-radius:var(--r-card)">14 · כרטיס</div><div style="border-radius:var(--r-pill)">כדור · כפתור</div></div></div>
+      <div class="box"><h3>צל: רק הדף וההחלטה מתרוממים</h3><div class="row">
+        <div style="width:120px;height:90px;background:var(--paper);box-shadow:var(--sh-page);border-radius:var(--r-page)"></div>
+        <div style="width:160px;height:90px;background:var(--surface);box-shadow:var(--sh-decide);border-radius:var(--r-card)"></div></div></div>
+    </div></section>
+
+  <section class="g"><h2>סדר הקריאה: איפה אני, מה זה, העדות, ההחלטה</h2>
+    <p class="n">כל מסך נקרא מימין למעלה ולמטה, באותו סדר. ההחלטה תמיד בסוף, במקום שבו הקריאה נגמרת.</p>
+    <div class="box">
+      <p class="lab" style="margin:0;font:var(--t-label);color:var(--ink-3)">1 · איפה אני</p>
+      <div class="where"><span class="phase"><span class="dn">✓ טעויות שחוזרות</span><span class="on">צריך אותך · 1 מתוך 3</span><span>לפי המחוון · 6</span><span>סוף השאלה</span></span><span>עומר פרץ · סעיף ג</span></div>
+      <p class="lab" style="margin:0;font:var(--t-label);color:var(--ink-3)">2 · מה זה</p>
+      <div class="what"><h1>טעות בהצבה: השטח <span class="math">4/3</span>, לא <span class="math">5/4</span></h1><p>Claude מציע להוריד 5% בסעיף ג.</p><span class="rule">במחוון: "טעות בהצבה: הורדה 5%"</span></div>
+      <p class="lab" style="margin:0;font:var(--t-label);color:var(--ink-3)">3 · העדות: השורות של התלמיד/ה, עם השורה שלפני ואחרי</p>
+      <div class="evid"><div class="crop"><div class="ch"><b>אדם רוזן</b><span>דף 6</span><button class="out">לא שייך</button></div>
+        <div class="lines"><div class="ln dim">f′(x) = 3x² − 3</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">3x² − 3 = 0 → x = 1</span></div><div class="ln dim">f(1) = −2</div></div></div>
+        <div class="crop"><div class="ch"><b>שירה דהן</b><span>דף 7</span><button class="out">לא שייך</button></div>
+        <div class="lines"><div class="ln dim">f′(x) = 3x² − 3</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">f′ = 0 ⇔ x = 1</span></div><div class="ln dim">f(1) = −2</div></div>
+        <span class="was">את המבחן של שירה כבר אישרת: אצלה זה יחכה כהצעה</span></div></div>
+      <p class="lab" style="margin:0;font:var(--t-label);color:var(--ink-3)">4 · ההחלטה</p>
+      <div class="decide" style="position:static"><span class="q">כמה להוריד לכל ה־4?</span>
+        <div class="amount"><button>0%</button><button>5%</button><button class="on">10%<small>במחוון</small></button><button>15%</button><button>אחר</button></div>
+        <div class="go"><button class="ink">בעט: להוריד 10% לכל ה־4</button><button class="ghost">לפתוח אחד־אחד</button><span class="note">אחר כך: טעות שחוזרת 2, בסעיף ב.</span></div></div>
+    </div></section>
+
+  <section class="g"><h2>כפתורים</h2>
+    <p class="n">כפתור אדום אחד מלא בכל מסך, לצעד הבא. כל השאר במתאר. כל כפתור גבוה לפחות 44 פיקסלים, וכפתור ראשי 54.</p>
+    <div class="row">
+      <div class="box"><h3>ראשי</h3><div class="go"><button class="ink">בעט: להוריד 5%</button><button class="ink is-hover">עם העכבר עליו</button><button class="ink is-focus">נבחר במקלדת</button><button class="ink" disabled>לא זמין</button></div></div>
+      <div class="box"><h3>משני</h3><div class="go"><button class="ghost">לשנות</button><button class="ghost is-hover">עם העכבר עליו</button><button class="ghost is-focus">נבחר במקלדת</button><button class="ghost" disabled>לא זמין</button></div></div>
+      <div class="box"><h3>בחירת סכום (מתוך המחוון מסומן)</h3><div class="amount"><button>0%</button><button class="on">5%<small>במחוון</small></button><button>10%</button><button class="is-focus">אחר</button></div></div>
+      <div class="box"><h3>בעמודה הצרה</h3><button class="origb" style="width:280px">השאלה המקורית</button><button class="origb on" style="width:280px">השאלה המקורית ▴</button></div>
+    </div></section>
+
+  <section class="g"><h2>תגיות ומצבים</h2>
+    <div class="row">
+      <div class="box"><h3>מצב של מבחן</h3><div class="row"><span class="chip w">מחכה 1</span><span class="chip p">הצעה אחת</span><span class="chip ok">לאשר</span><span class="chip r">עוד לא נבדק</span></div></div>
+      <div class="box"><h3>סוג הפריט</h3><span class="card"><span class="kind">צריך את ההחלטה שלך · Claude לא בטוח</span></span><span class="card"><span class="kind">הצעה · על מבחן שכבר אישרת</span></span></div>
+      <div class="box"><h3>כלי שעוד אין באפליקציה</h3><span>לסובב את הדף <span class="tag-new">חדש</span></span></div>
+    </div></section>
+
+  <section class="g"><h2>על הדף: עיפרון ודיו</h2>
+    <p class="n">מה ש־Claude מציע מסומן בעיפרון: קו מקווקו אפור וסימן שאלה. מה שהחלטת נכתב בדיו: אדום מלא. רק הדיו נכנס למבחן המתוקן.</p>
+    <div class="row">
+      <div class="box" style="min-width:320px"><h3>הצעה (עיפרון)</h3><div class="mk"><span class="tag-p">−5% ?</span><span class="pen-p">= 1/4 − 3/2 = −5/4</span></div></div>
+      <div class="box" style="min-width:320px"><h3>החלטה (דיו)</h3><div class="mk"><span class="tag-i">① −10%</span><span class="pen-i">3x² − 3 = 0 → x = 1</span><span class="from">(בטעות שחוזרת)</span></div></div>
+      <div class="box" style="min-width:320px"><h3>נשאר</h3><div class="mk"><span class="ok-i">✓ 30%</span>f″(1) = 6 > 0</div></div>
+    </div></section>
+
+  <section class="g"><h2>הדף, החיתוך המוגדל וההצעה</h2>
+    <div class="ind">
+      <div class="pg"><span class="circle">85</span>
+        <div class="hw"><div class="he">שאלה 6</div><div class="he">א.</div><div>f′(x) = 3x² − 3</div><div><span class="tag-p">−10% ?</span><span class="pen-p">f′ = 0 ⇔ x = 1</span></div>
+          <div class="he">ב.</div><div><span class="tag-i">② −10%</span><span class="pen-i">(1, −2)</span></div><div class="he">ג.</div><div><span class="tag-i">③ −5%</span><span class="pen-i">S = 5/4</span></div></div>
+        <div class="margin"><p class="rd">שאלה 6: 85%</p><p class="rd">② בלי סוג הקיצון</p><p class="rd">③ טעות בהצבה</p><p class="gr">הצעה: ① פתרון אחד, −10%</p></div>
+        <span class="no">דף 6 מתוך 7</span></div>
+      <div class="card">
+        <span class="kind">הצעה · על מבחן שכבר אישרת</span>
+        <div class="zoom"><div class="ln dim">f′(x) = 3x² − 3</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">f′ = 0 ⇔ x = 1</span></div><div class="ln dim">f(1) = 1 − 3 = −2</div></div>
+        <div class="ba2"><span>הציון</span><s>89</s><span>←</span><b>86</b></div>
+        <div class="prop"><b>מה ישתנה במבחן</b><span>סימון בדיו בסעיף א, <bdi dir="ltr">−10%</bdi>, והשורה בשוליים.</span></div>
+        <div class="thumbs"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span class="on mk2">6</span><span>7</span><em class="lab">אדום: דף עם הורדה</em></div>
+      </div>
+    </div></section>
+
+  <section class="g"><h2>העמודה הצרה</h2>
+    <div class="row">
+      <div class="side" style="width:var(--side-w)"><h2>בשאלה 6, לפי סדר הפתרון</h2><ol class="map">
+        <li class="pt">סעיף א</li><li class="dn"><span class="d"></span><b>השוואה לאפס: פתרון אחד</b><small>טעות שחוזרת · 4 תלמידים</small></li>
+        <li class="pt">סעיף ב</li><li class="now"><span class="d"></span><b>בלי סוג הקיצון</b><small>טעות שחוזרת · 3 תלמידים</small></li>
+        <li class="pt">צריך את ההחלטה שלך</li><li class="ind"><span class="d"></span><b>עומר פרץ · סעיף ג</b><small>טעות בהצבה</small></li>
+        <li class="pt">טעויות שחוזרות בשאלה 2</li><li class="ind empty"><span class="d"></span><b>אין</b><small>אף טעות לא חזרה פעמיים</small></li></ol></div>
+      <div class="side" style="width:var(--side-w)"><h2>המבחן של שירה דהן</h2><ol class="exam">
+        <li><b>שאלה 1 · אלגברה</b><small>דפים 1 עד 2 · נספרת</small><span class="pts">90</span></li>
+        <li class="out"><b>שאלה 2</b><small>לא נפתרה · לא נספרת</small><span class="pts">—</span></li>
+        <li class="now wait"><b>שאלה 6 · חדו״א</b><small>דפים 6 עד 7 · נספרת</small><span class="pts">85</span></li></ol>
+        <div class="total"><span>הציון · 4 מתוך 6 נספרות</span><b>89</b></div></div>
+      <div class="side" style="width:var(--side-w)"><h2>השאלה המקורית</h2>
+        <div class="orig"><h2 class="oh">שאלה 6 (25 נקודות)</h2>נתונה הפונקציה <span class="m">f(x) = x³ − 3x</span>.
+          <ol><li>מצאי את <span class="m">f′(x)</span>.</li><li>מצאי את נקודות הקיצון, וקבעי את סוגן.</li></ol><span class="src">מתוך השאלון שהעלית, עמוד 4</span></div></div>
+    </div></section>
+
+  <section class="g"><h2>תפריט הכלים</h2>
+    <p class="n">שתי רמות לכל היותר, נסגר לפס דק מימין. משמאל: אותם כלים עם אייקונים בקו אחד, בסגנון אחד. כך מבקש מסמך הדרישות ("בלי אימוג'י במקום אייקונים"). מימין: האימוג'י שביקשת. צריך לבחור אחד.</p>
+    <div class="tw">
+      <aside class="tools open"><span class="sec">טופס הבחינה · אימוג'י</span>
+        <details open><summary>📄 עריכת טופס הבחינה <small>הדפים עצמם</small></summary>
+          <button class="it"><span class="e">📑</span>הוספת דפים שחסרו</button><button class="it"><span class="e">🔄</span>לסובב את הדף</button><button class="it"><span class="e">↕️</span>לשנות את סדר הדפים</button>
+          <button class="it"><span class="e">👤</span>זה מבחן אחר? להעביר</button><button class="it"><span class="e">🔍</span>להגדיל את הדף</button></details>
+        <details open><summary>🎯 עריכת הבדיקה של הטופס</summary>
+          <button class="it"><span class="e">➕</span>להוסיף מקום לבדיקה</button><button class="it"><span class="e">➖</span>להוריד מקום מהבדיקה</button><button class="it"><span class="e">⛔</span>כל הדף לא לבדיקה</button>
+          <button class="it"><span class="e">✂️</span>שאלה מחוקה או לא הגיעה?</button><button class="it"><span class="e">🔁</span>לבדוק מחדש את הדף</button></details>
+        <details open><summary>✍️ להוסיף · 🧮 הציון · 💬 Claude · 📤 להוריד</summary>
+          <button class="it"><span class="e">✍️</span>+ הוספת הורדה</button><button class="it"><span class="e">🧮</span>איך מחושב הציון</button><button class="it"><span class="e">💬</span>לכתוב ל־Claude</button>
+          <button class="it"><span class="e">⬇️</span>המבחן המתוקן</button><button class="it"><span class="e">🐞</span>דיווח על תקלה</button></details></aside>
+      <aside class="tools open"><span class="sec">טופס הבחינה · אייקונים</span>
+        <details open><summary>עריכת טופס הבחינה <small>הדפים עצמם</small></summary>
+          <button class="it"><svg><use href="#i-addpage"/></svg>הוספת דפים שחסרו</button><button class="it"><svg><use href="#i-rotate"/></svg>לסובב את הדף</button><button class="it"><svg><use href="#i-reorder"/></svg>לשנות את סדר הדפים</button>
+          <button class="it"><svg><use href="#i-move"/></svg>זה מבחן אחר? להעביר</button><button class="it"><svg><use href="#i-zoom"/></svg>להגדיל את הדף</button></details>
+        <details open><summary>עריכת הבדיקה של הטופס</summary>
+          <button class="it"><svg><use href="#i-area-add"/></svg>להוסיף מקום לבדיקה</button><button class="it"><svg><use href="#i-area-remove"/></svg>להוריד מקום מהבדיקה</button><button class="it"><svg><use href="#i-pageoff"/></svg>כל הדף לא לבדיקה</button>
+          <button class="it"><svg><use href="#i-cross"/></svg>שאלה מחוקה או לא הגיעה?</button><button class="it"><svg><use href="#i-recheck"/></svg>לבדוק מחדש את הדף</button></details>
+        <details open><summary>להוסיף · הציון · Claude · להוריד</summary>
+          <button class="it"><svg><use href="#i-pen"/></svg>+ הוספת הורדה</button><button class="it"><svg><use href="#i-score"/></svg>איך מחושב הציון</button><button class="it"><svg><use href="#i-chat"/></svg>לכתוב ל־Claude</button>
+          <button class="it"><svg><use href="#i-download"/></svg>המבחן המתוקן</button><button class="it"><svg><use href="#i-flag"/></svg>דיווח על תקלה</button></details></aside>
+    </div></section>
+
+  <section class="g"><h2>מצבים: עובד, ריק, תקלה, ביטול</h2>
+    <div class="row">
+      <div class="box work" style="min-width:340px"><h3>Claude עובד</h3><b>Claude בודק את שאלה 6</b><div class="tr"><i></i></div><span class="lab">5 מתוך 8 מבחנים · אפשר לעבור על מה שמוכן</span></div>
+      <div class="box" style="min-width:300px"><h3>אין מה להחליט</h3><div class="empty"><span></span><b>אין</b><small class="lab">בשלושה מבחנים אף טעות לא חזרה פעמיים. עוברים הלאה.</small></div></div>
+      <div class="box" style="min-width:340px"><h3>תקלה</h3><div class="err"><b>לא הצלחנו לקרוא את דף 4</b><span>הדף אולי הפוך או מטושטש. הציון של השאלה לא השתנה.</span><div class="go"><button class="ghost">🔁 לנסות שוב</button></div></div></div>
+      <div class="box"><h3>אחרי פעולה</h3><span class="toast">הורדת 10% לכל ה־4.<button>↶ ביטול</button></span></div>
+    </div></section>
+
+  <section class="g"><h2>ניגודיות</h2><p class="n">נמדד על הצבעים שבתצוגה הזאת (בהיר או כהה). צריך לפחות 4.5 לטקסט רגיל, ו־3 לטקסט גדול ולמסגרות.</p>
+    <table class="ct" id="ct"><tr><th>טקסט</th><th>על</th><th>יחס</th><th>צריך</th></tr></table></section>
+
+  <section class="g"><h2>כללים</h2>
+    <div class="rules">
+      <div class="box"><h3>כן</h3><ul><li>כפתור אדום מלא אחד במסך, לצעד הבא.</li><li>אותו סדר קריאה בכל מסך, וההחלטה בסוף.</li><li>הדף לבן גם במצב כהה, וכולו נכנס לגובה המסך, עם חיתוך מוגדל לידו.</li>
+        <li>עיפרון למה ש־Claude מציע, דיו למה שהחלטת.</li><li>כל נוסחה מבודדת משמאל לימין בתוך העברית.</li><li>שמות הכפתורים בדיוק כמו באפליקציה ובמדריך.</li></ul></div>
+      <div class="box"><h3>לא</h3><ul><li>אדום לקישוט, או שני כפתורים אדומים מלאים.</li><li>צל, מעבר צבע או זכוכית על כרטיסים. רק הדף וההחלטה מתרוממים.</li><li>טקסט שצריך לקרוא בפחות מ־15 פיקסלים.</li>
+        <li>פס צבע בצד של כרטיס.</li><li>מסך ריק כשאין מה להחליט: כותבים "אין" ועוברים הלאה.</li><li>שם של תלמיד/ה בכל מה שנשלח ל־Claude.</li></ul></div>
+    </div></section>
+</div>
+
+<script>
+const SW = [['--desk','השולחן','הרקע של המסך'],['--side','העמודה הצרה',''],['--surface','כרטיס','מה שפועלים בו'],['--sunk','מסילה','שורת השלבים'],['--line','קו',''],['--line-strong','מתאר',''],
+ ['--ink','טקסט','וגם "את כאן"'],['--ink-2','טקסט משני',''],['--ink-3','תווית',''],['--red','אדום','הורדה, הצעד הבא'],['--red-fill','אדום מלא','הכפתור הראשי'],['--red-tint','אדום בהיר','סכום שנבחר'],
+ ['--blue','כחול','הציון, מקלדת'],['--green','ירוק','נשאר, נגמר'],['--green-tint','ירוק בהיר',''],['--yellow-tint','צהוב','הצעה, מחכה'],['--pencil','עיפרון','הצעה של Claude'],
+ ['--chrome','הסרגל והכלים','כהה בשני המצבים'],['--paper','נייר','הדף, תמיד לבן'],['--paper-rule','שורות הדף',''],['--hand','כתב יד','רק במוקים']];
+const cs = () => getComputedStyle(document.documentElement);
+function paint() {
+  const c = cs();
+  document.getElementById('sw').innerHTML = SW.map(([v, n, d]) => `<div><i style="background:var(${v})"></i><b>${n}</b><span><code>${v} ${c.getPropertyValue(v).trim()}</code>${d ? ' · ' + d : ''}</span></div>`).join('');
+  const P = [['--ink','--desk',4.5],['--ink-2','--desk',4.5],['--ink-3','--desk',4.5],['--ink-3','--side',4.5],['--ink-3','--surface',4.5],['--ink-2','--surface',4.5],['--on-red','--red-fill',3],
+    ['--red','--surface',4.5],['--red','--red-tint',4.5],['--green','--surface',4.5],['--green','--green-tint',4.5],['--yellow-ink','--yellow-tint',4.5],['--pencil-ink','--surface',4.5],['--pencil','--surface',3],
+    ['--on-ink','--ink',4.5],['--chrome-ink-2','--chrome',4.5],['--chrome-ink-3','--chrome',4.5],['--chrome-green','--chrome',4.5],['--hand','--paper',4.5],['--page-red','--paper',4.5],['--page-blue','--paper',4.5],['--paper-ink-3','--paper',4.5]];
+  const rgb = h => { h = h.replace('#',''); if (h.length === 3) h = [...h].map(x => x + x).join(''); return [0,2,4].map(i => parseInt(h.slice(i, i + 2), 16) / 255); };
+  const lum = h => { const [r,g,b] = rgb(h).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+  const t = document.getElementById('ct'); t.querySelectorAll('tr:not(:first-child)').forEach(r => r.remove());
+  P.forEach(([f, b, need]) => { const r = ratio(c.getPropertyValue(f).trim().slice(0,7), c.getPropertyValue(b).trim().slice(0,7));
+    t.insertAdjacentHTML('beforeend', `<tr><td><code>${f}</code></td><td><code>${b}</code></td><td class="r ${r >= need ? 'good' : 'bad'}">${r.toFixed(1)}:1</td><td class="r">${need}</td></tr>`); });
+}
+function theme(t) {
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+  document.querySelectorAll('.theme button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); paint();
+}
+document.querySelectorAll('.theme button').forEach(b => b.onclick = () => theme(b.dataset.t));
+theme(new URLSearchParams(location.search).get('theme') || 'light');
+</script>
+</body>
+</html>

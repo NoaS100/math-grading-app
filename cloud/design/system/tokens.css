@@ -1,0 +1,102 @@
+/* בודקת: the design tokens (B5). One source for the cloud's screens, built from the approved by-question and
+   by-student screens (concepts/byq2.html, concepts/bystudent.html). Light and dark; her own choice wins over the
+   system (data-theme on <html>). The student's page is paper in both: the PDF she sends back is white. */
+:root{
+  color-scheme:light;
+  /* the desk and what lies on it */
+  --desk:#d9d5cc;        /* the working area behind everything */
+  --side:#efebe3;        /* the question column / the student's exam column */
+  --surface:#fffefb;     /* cards she acts in: the decision, lists, tables */
+  --sunk:#ece8e0;        /* tracks: the phase line, inactive pills */
+  --line:#eee9de;        /* dividers inside a surface */
+  --line-strong:#cfc9bc; /* outlines of quiet controls */
+  /* text */
+  --ink:#1d1d1b;         /* text, and the filled "you are here" */
+  --ink-2:#3d3b36;       /* secondary text */
+  --ink-3:#5f5b54;       /* labels, meta; 4.5:1 on desk, side and surface */
+  --on-ink:#ffffff;      /* text on --ink */
+  /* the two inks and their helpers */
+  --red:#cf2328;         /* taken off, the one next step */
+  --red-fill:#cf2328;    /* the filled primary button */
+  --red-tint:#fff4f3;
+  --on-red:#ffffff;
+  --blue:#1f5fbf;        /* the grade, focus */
+  --green:#11703d;       /* kept, done */
+  --green-tint:#e3f3e8;
+  --yellow-tint:#fff2c7; /* a proposal, something that waits */
+  --yellow-ink:#5f4300;
+  --pencil:#8a8a86;      /* Claude's proposal: dashed, not yet ink (borders only) */
+  --pencil-ink:#55554f;  /* the text of a proposal tag */
+  /* the chrome: the top line and the tools, dark in both modes */
+  --chrome:#1d1d1b;
+  --chrome-ink:#ffffff;
+  --chrome-ink-2:#e8e4da;
+  --chrome-ink-3:#b9b4a9;
+  --chrome-hover:#ffffff14;
+  --chrome-line:#ffffff1f;
+  --chrome-raised:#2c2b28;
+  --chrome-red:#ff5a5f;
+  --chrome-green:#8fd6a8;
+  --new:#8fb4ff;
+  /* paper: the student's page and every crop of it, the same in both modes */
+  --paper:#fffefb;
+  --paper-ink:#1d1d1b;   /* printed text on paper: the questionnaire, margin notes */
+  --paper-ink-3:#5f5b54;
+  --paper-rule:#d9e6f5;
+  --hand:#2a3550;
+  --hand-dim:#2a355099;
+  --page-red:#cf2328;
+  --page-blue:#1f5fbf;
+  --page-grey:#6f6f68;
+  --page-pencil:#8a8a86;  /* a proposal on the page: dashed */
+  --page-pencil-ink:#55554f;
+  --page-green:#11703d;
+  /* type */
+  --f-head:Heebo,Assistant,sans-serif;     /* titles, the grade */
+  --f-body:Assistant,"Segoe UI",Arial,sans-serif;
+  --f-hand:Caveat,cursive;                  /* the student's handwriting in mockups only; real pages are scans */
+  --f-print:"Frank Ruhl Libre",serif;       /* the printed questionnaire */
+  --t-h1:900 32px/1.2 var(--f-head);
+  --t-h2:900 24px/1.25 var(--f-head);
+  --t-q:800 19px/1.4 var(--f-body);         /* the decision's question */
+  --t-body:400 17px/1.55 var(--f-body);
+  --t-lead:400 18px/1.55 var(--f-body);
+  --t-label:700 15px/1.4 var(--f-body);
+  --t-meta:400 14px/1.4 var(--f-body);      /* never for what she must read */
+  --t-btn:800 19px/1 var(--f-body);
+  --t-btn-2:700 17px/1 var(--f-body);
+  --t-grade:900 34px/1 var(--f-head);
+  /* space: 4-based */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s7:28px;--s8:40px;
+  /* shape */
+  --r-page:3px;--r-tag:6px;--r-small:10px;--r-control:12px;--r-card:14px;--r-sheet:18px;--r-pill:999px;
+  /* size */
+  --h-primary:54px;--h-control:48px;--h-row:44px;--bar:56px;--side-w:380px;--tools-w:360px;--tools-closed:56px;
+  /* depth: only the page and the decision lift */
+  --sh-page:0 16px 40px -18px #0006;
+  --sh-decide:0 -6px 24px -10px #0003;
+  --sh-thumb:0 2px 6px -3px #0005;
+  --focus:0 0 0 3px var(--blue);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --desk:#151513;--side:#1c1b19;--surface:#24231f;--sunk:#2c2a26;--line:#33312c;--line-strong:#4d4a43;
+  --ink:#f1eee7;--ink-2:#d8d4ca;--ink-3:#aea99e;--on-ink:#151513;
+  --red:#ff6b6f;--red-fill:#d7333a;--red-tint:#3a1a1b;--on-red:#ffffff;
+  --blue:#7fb0ff;--green:#5fd696;--green-tint:#15301f;--yellow-tint:#3b3212;--yellow-ink:#f3dc8f;
+  --pencil:#8f8b82;--pencil-ink:#c9c4b8;
+  --chrome:#0c0c0b;--chrome-raised:#22211e;
+  --sh-page:0 16px 40px -18px #000c;--sh-decide:0 -6px 24px -10px #000a;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --desk:#151513;--side:#1c1b19;--surface:#24231f;--sunk:#2c2a26;--line:#33312c;--line-strong:#4d4a43;
+  --ink:#f1eee7;--ink-2:#d8d4ca;--ink-3:#aea99e;--on-ink:#151513;
+  --red:#ff6b6f;--red-fill:#d7333a;--red-tint:#3a1a1b;--on-red:#ffffff;
+  --blue:#7fb0ff;--green:#5fd696;--green-tint:#15301f;--yellow-tint:#3b3212;--yellow-ink:#f3dc8f;
+  --pencil:#8f8b82;--pencil-ink:#c9c4b8;
+  --chrome:#0c0c0b;--chrome-raised:#22211e;
+  --sh-page:0 16px 40px -18px #000c;--sh-decide:0 -6px 24px -10px #000a;
+}}
+:focus-visible{outline:none;box-shadow:var(--focus);border-radius:inherit}
+.math,.m{direction:ltr;unicode-bidi:isolate}

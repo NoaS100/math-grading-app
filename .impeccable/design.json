@@ -1,48 +1,58 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-26T22:30:00Z",
+  "generatedAt": "2026-12-27T12:00:00Z",
   "title": "Design System: בודקת",
   "extensions": {
     "colorMeta": {
-      "correction-red": {
+      "red": {
         "role": "primary",
-        "displayName": "Correction Red",
-        "canonical": "light-dark(#cf2328, #ff5a5f)"
+        "displayName": "Red ink",
+        "canonical": "light-dark(#cf2328, #ff6b6f)"
       },
-      "grade-blue": {
+      "blue": {
         "role": "primary",
-        "displayName": "Grade Blue",
-        "canonical": "light-dark(#1f5fbf, #6ea6ff)"
+        "displayName": "Grade blue",
+        "canonical": "light-dark(#1f5fbf, #7fb0ff)"
       },
-      "band": {
+      "desk": {
         "role": "neutral",
-        "displayName": "Desk Navy",
-        "canonical": "light-dark(#16233b, #0c1220)"
+        "displayName": "Desk",
+        "canonical": "light-dark(#d9d5cc, #151513)"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fffefb"
+      },
+      "pencil": {
+        "role": "secondary",
+        "displayName": "Pencil (a proposal)",
+        "canonical": "light-dark(#8a8a86, #8f8b82)"
       }
     },
     "shadows": [
       {
         "name": "page",
-        "value": "0 2px 14px #0002",
+        "value": "0 16px 40px -18px #0006",
         "purpose": "The student's page lifts off the desk."
       },
       {
-        "name": "toast",
-        "value": "0 6px 24px #0004",
-        "purpose": "The toast."
+        "name": "decide",
+        "value": "0 -6px 24px -10px #0003",
+        "purpose": "The decision, stuck to the bottom of the reading column."
       }
     ],
     "breakpoints": [
       {
-        "name": "one-column",
-        "value": "900px"
+        "name": "phone",
+        "value": "700px"
       }
     ],
-    "narrative": "The red pen on her own desk: quiet navy chrome, red for what was taken off and the next step, blue for the grade, the page stays paper."
+    "narrative": "Her desk, the student's page, two pens: the page fitted whole with an enlarged crop beside it, Claude's proposals in pencil, her decisions in red ink, one reading order (where, what, evidence, decision) on every screen."
   },
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "ab6b1b8553638cd4cc05109b0d00f95fab8a811474e3de238b77140a5bea94d1"
+    "digest": "f133990bcd0dd9c6fd11346ba96e63a1f332f5fedb831c8a0bbf1e669816cf63"
   }
 }

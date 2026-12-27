@@ -35,6 +35,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
 | `cloud/docs/` | requirements, tasks, tools, the UX review and the design audit |
 | `cloud/design/` | B3/B4 mockups (static HTML, kit content only) and the screenshot scripts; pictures go to `private/out/design/` |
+| `cloud/design/system/` | the design system (B5): `tokens.css` (light and dark) and `index.html`, every component; `concepts/grade.css` is the shared screen style built on it. `DESIGN.md` describes it |
 | `PRODUCT.md`, `DESIGN.md`, `.impeccable/` | what Impeccable reads: product truth and the incumbent visual system |
 | `.claude/` | third-party design skills (Impeccable, Sumi, jakubkrehel/skills), pinned and read before they came in: `.claude/THIRD_PARTY.md`. Use them on the test kit only |
 
