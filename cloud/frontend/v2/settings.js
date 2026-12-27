@@ -46,27 +46,45 @@ function choice(label, opts, now, pick) {
 }
 const section = (title, sub, body) => h('section', { class: 'panel set' }, h('h2', {}, title), sub ? h('p', { class: 'sub' }, sub) : null, body);
 
+/** a switch of a few options (role radiogroup); the chosen one in the accent. kind 'look' shows a small preview of each */
+function seg(label, opts, now, pick, kind = 'seg') {
+  const btns = opts.map(([k, t]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === now), class: k === now ? 'on' : null, 'data-k': k },
+    kind === 'look' ? h('i', { class: 'pv ' + k, 'aria-hidden': 'true' }) : null, t));
+  btns.forEach(b => b.addEventListener('click', async () => { if (b.classList.contains('on')) return;
+    btns.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
+    try { await pick(b.dataset.k); } catch (e) { toast(errText(e)); } }));
+  return h('div', { class: `ctl ${kind === 'look' ? 'look' : 'seg big'}`, role: 'radiogroup', 'aria-label': label }, btns);
+}
+const row = (title, sub, ctl) => h('div', { class: 'srow' }, h('b', {}, title), sub ? h('p', {}, sub) : null, ctl);
+const open = href => h('a', { class: 'ctl go2', href }, 'לפתוח');
+const sh = n => `${n >= 10 ? Math.round(n) : (Math.round(n * 10) / 10)} ₪`;
+
 export async function settingsPage(root) {
-  const [ui, grading, home, me] = await Promise.all([api.setting('ui').catch(() => ({})), api.setting('grading').catch(() => ({})), api.home().catch(() => ({ exams: [] })), api.session()]);
+  const [ui, grading, home, me, use] = await Promise.all([api.setting('ui').catch(() => ({})), api.setting('grading').catch(() => ({})), api.home().catch(() => ({ exams: [] })), api.session(), api.usageSummary(30).catch(() => null)]);
   const l = local(), theme = l.theme || ui.theme || 'system', size = l.size || ui.size || 'normal';
-  const years = [...new Set([yearOf(), ...(home.years || [])])].sort((a, b) => b - a);
+  const years = [...new Set([yearOf(), ...(home.years || [])])].sort((a, b) => b - a).slice(0, 4);
   const year = ui.year == null ? 'all' : String(ui.year);
+  const grp = (title, ...rows) => h('div', { class: 'sgrp' }, h('h2', {}, title), rows.filter(Boolean));
   const main = h('main', {}, h('div', { class: 'what' }, h('h1', {}, 'הגדרות'), h('p', { class: 'sub' }, 'כל שינוי נשמר מיד.')),
-    section('מראה', 'כהה נוח בערב. „כמו המחשב” מתחלף לבד לפי ההגדרה של המחשב.', choice('מראה', [['system', 'כמו המחשב'], ['light', 'בהיר'], ['dark', 'כהה']], theme,
-      async k => { await saveLook({ theme: k === 'system' ? undefined : k }); toast('נשמר.'); })),
-    section('גודל הטקסט', null, choice('גודל הטקסט', [['normal', 'רגיל'], ['large', 'גדול', 'הכול קצת יותר גדול']], size, async k => { await saveLook({ size: k }); toast('נשמר.'); })),
-    section('שנת הלימודים', '„המבחנים שלי” מראה רק את המבחנים של השנה שבחרת. שום דבר לא נמחק.', choice('שנת הלימודים',
-      [...years.map(y => [String(y), yearName(y), y === yearOf() ? 'השנה' : null]), ['all', 'כל השנים']], year,
-      async k => { await api.putSetting('ui', { ...(await api.setting('ui').catch(() => ({}))), year: k === 'all' ? null : +k }); toast('נשמר.'); })),
-    section('כשמבחנים עולים', 'מה יהיה מסומן מראש בבחירה „מתי לבדוק”. בכל מבחן אפשר לבחור אחרת.', choice('ברירת המחדל', [['now', 'עכשיו', 'מוכן תוך כמה דקות לכל מבחן, המחיר הרגיל'], ['tomorrow', '3 עכשיו, השאר עד מחר', 'חצי מחיר לרוב הכיתה']],
-      grading.default === 'tomorrow' ? 'tomorrow' : 'now', async k => { await api.putSetting('grading', { ...grading, default: k }); toast('נשמר. במבחן הבא זה יהיה מסומן מראש.'); })),
-    section('עוד', null, h('div', { class: 'links' },
-      h('a', { class: 'lrow', href: '#/students' }, h('b', {}, 'התלמידים והקבוצות'), h('span', { class: 'meta' }, 'הכיתות, קבוצות הלימוד והרמות')),
-      h('a', { class: 'lrow', href: '#/rules' }, h('b', {}, 'איך אני בודקת'), h('span', { class: 'meta' }, 'הכללים שלך, לפי נושא')),
-      h('a', { class: 'lrow', href: '#/usage' }, h('b', {}, 'כמה עלתה הבדיקה'), h('span', { class: 'meta' }, 'החודש, לפי מבחן')),
-      me?.role === 'admin' ? h('a', { class: 'lrow', href: '#/admin' }, h('b', {}, 'קודי כניסה'), h('span', { class: 'meta' }, 'קוד לכל מורה, ולבטל קוד')) : null)),
-    section('יציאה', 'ביציאה צריך את קוד הכניסה כדי להיכנס שוב.', h('div', { class: 'go' }, h('button', { class: 'ghost keep', onclick: async () => { await api.signOut().catch(() => {}); auth.clear(); location.hash = '#/'; location.reload(); } }, 'יציאה מהחשבון'))));
-  root.replaceChildren(h('div', { class: 'app' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('b', {}, 'הגדרות')), topNav('settings')),
+    h('div', { class: 'setgrid' },
+      grp('איך זה נראה',
+        row('מראה', '„כמו המחשב” מתחלף לבד בערב.', seg('מראה', [['system', 'כמו המחשב'], ['light', 'בהיר'], ['dark', 'כהה']], theme,
+          async k => { await saveLook({ theme: k === 'system' ? undefined : k }); toast('נשמר.'); }, 'look')),
+        row('גודל הטקסט', 'הכול קצת יותר גדול, בכל המסכים.', seg('גודל הטקסט', [['normal', [h('span', { class: 'aa' }, 'א'), ' רגיל']], ['large', [h('span', { class: 'aa l' }, 'א'), ' גדול']]], size,
+          async k => { await saveLook({ size: k }); toast('נשמר.'); }))),
+      grp('העבודה',
+        row('שנת הלימודים', '„המבחנים שלי” מראה רק אותה. שום דבר לא נמחק.', seg('שנת הלימודים',
+          [...years.map(y => [String(y), y === yearOf() ? `${hebYear(y)}, השנה` : hebYear(y)]), ['all', 'כל השנים']], year,
+          async k => { await api.putSetting('ui', { ...(await api.setting('ui').catch(() => ({}))), year: k === 'all' ? null : +k }); toast('נשמר.'); })),
+        row('כשמבחנים עולים', 'מה מסומן מראש ב„מתי לבדוק”. בכל מבחן אפשר אחרת.', seg('ברירת המחדל', [['now', 'עכשיו'], ['tomorrow', '3 עכשיו, השאר עד מחר']],
+          grading.default === 'tomorrow' ? 'tomorrow' : 'now', async k => { await api.putSetting('grading', { ...grading, default: k }); toast('נשמר. במבחן הבא זה יהיה מסומן מראש.'); })),
+        row('הקבוצות והתלמידים', 'הכיתות, קבוצות הלימוד והרמות.', open('#/groups')),
+        row('איך אני בודקת', 'הכללים שלך, לפי נושא.', open('#/rules'))),
+      grp('החשבון',
+        me?.role === 'admin' ? row('קודי כניסה', 'קוד לכל מורה, ולבטל קוד. רק את רואה את זה.', h('a', { class: 'ctl go2', href: '#/admin' }, 'לפתוח')) : null,
+        row('כמה עלתה הבדיקה', use?.ils ? `החודש: בערך ${sh(use.ils)}.` : 'החודש עוד לא נבדק כלום.', open('#/usage')),
+        row('יציאה', 'אחר כך צריך את קוד הכניסה כדי להיכנס.', h('button', { class: 'ctl ghost', onclick: async () => { await api.signOut().catch(() => {}); auth.clear(); location.hash = '#/'; location.reload(); } }, 'יציאה מהחשבון')))));
+  root.replaceChildren(h('div', { class: 'app sets' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('b', {}, 'הגדרות')), topNav('settings')),
     h('aside', { class: 'tools closed', 'aria-label': 'כלים' }, h('button', { disabled: true, title: 'אין כאן כלים' }, 'כלים')), main,
-    h('aside', { class: 'side' }, h('h2', {}, 'מה נשמר איפה'), h('p', { class: 'how' }, 'המראה וגודל הטקסט נשמרים גם במחשב הזה, כדי שהדף ייפתח מיד כמו שבחרת.'), h('p', { class: 'how small' }, 'השנה וברירת המחדל נשמרות בחשבון שלך.'))));
+    h('aside', { class: 'side' }, h('h2', {}, 'מה נשמר איפה'), h('p', { class: 'how' }, 'המראה וגודל הטקסט נשמרים גם במחשב הזה, כדי שהדף ייפתח מיד כמו שבחרת.'), h('p', { class: 'how small' }, 'השנה וברירת המחדל נשמרות בחשבון, בכל מחשב.'))));
 }

@@ -58,6 +58,8 @@ test('a group from an exam, a second exam, the view across them, and what stays 
   s = (await call('GET', `/api/v1/groups/${g.id}`)).body;
   assert.equal(s.name, 'יא 5 מתמטיקה'); assert.ok(s.rows.some(r => r.name === NAMES[3]) && !s.rows.some(r => r.name === NAMES[2]));
   const l = (await call('GET', '/api/v1/groups')).body.groups[0]; assert.deepEqual([l.members, l.exams, l.last.title], [3, 2, 'מבחן שני']);
+  assert.equal(l.avgs.length, 2, 'each exam\'s average, for the small line'); assert.equal(l.last.avg, l.avgs[1]);
+  assert.ok(s.rows.every(r => r.delta.length === 2 && r.delta[0] == null), 'what changed since the last exam: nothing before the first');
   await call('DELETE', `/api/v1/groups/${g.id}/exams/${e2}`); assert.equal((await call('GET', `/api/v1/groups/${g.id}`)).body.exams.length, 1);
   assert.equal((await call('DELETE', `/api/v1/groups/${g.id}`)).status, 200);
   assert.equal((await call('GET', `/api/v1/groups/${g.id}`)).status, 404);

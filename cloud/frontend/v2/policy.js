@@ -6,7 +6,9 @@ import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 
 const enc = encodeURIComponent;
 const KIND = { mine: null, exam: 'רק במבחן', skill: 'מהסקיל', suggestion: 'הצעה' };
-const nav = on => h('nav', { class: 'qs mode', 'aria-label': 'בודקת' }, h('a', { href: '#/', class: on === 'exams' ? 'on' : null }, 'המבחנים שלי'), h('a', { href: '#/students', class: on === 'students' ? 'on' : null }, 'התלמידים'), h('a', { href: '#/rules', class: on === 'rules' ? 'on' : null }, 'איך אני בודקת'), h('a', { href: '#/settings', class: on === 'settings' ? 'on' : null }, 'הגדרות'));
+const nav = on => { const n = h('nav', { class: 'qs mode', 'aria-label': 'בודקת' }, h('a', { href: '#/', class: on === 'exams' ? 'on' : null }, 'המבחנים שלי'), h('a', { href: '#/students', class: on === 'students' ? 'on' : null }, 'התלמידים'), h('a', { href: '#/rules', class: on === 'rules' ? 'on' : null }, 'איך אני בודקת'), h('a', { href: '#/settings', class: on === 'settings' ? 'on' : null }, 'הגדרות'));
+  requestAnimationFrame(() => n.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));   // on the phone the menu scrolls: the page she is on stays in view
+  return n; };
 export const topNav = nav;
 const bar = crumb => h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, crumb), nav('rules'));
 const go = (...p) => { const t = '#/rules' + (p.length ? '/' + p.map(enc).join('/') : ''); if (location.hash === t) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = t; };

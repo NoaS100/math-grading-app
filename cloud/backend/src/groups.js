@@ -20,11 +20,12 @@ export function fields(b, { partial = false } = {}) {
 /** the list: each group with how many students and exams, and how the last exam went */
 export function list(groups, exams, papersOf) {
   return groups.map(g => {
-    const exs = exams.filter(e => e.gid === g.id && !e.deleted).sort(byDate);
-    const last = exs.filter(e => e.status === 'ready').at(-1), by = papersByPerson(last ? [last] : [], papersOf);
-    const grades = (g.members || []).map(pid => by[pid]?.[0]?.grade).filter(x => x != null);
-    return { id: g.id, name: g.name, units: g.units || '', year: g.year, members: (g.members || []).length, exams: exs.length,
-      last: last ? { eid: last.id, title: last.title || 'מבחן', avg: avg(grades), graded: grades.length } : null };
+    const exs = exams.filter(e => e.gid === g.id && !e.deleted).sort(byDate), ready = exs.filter(e => e.status === 'ready');
+    const by = papersByPerson(ready, papersOf), members = g.members || [];
+    const avgs = ready.map(e => avg(members.map(pid => (by[pid] || []).find(x => x.eid === e.id)?.grade).filter(x => x != null)));   // each exam's average, in order
+    const last = ready.at(-1), lastGraded = last ? members.filter(pid => (by[pid] || []).some(x => x.eid === last.id && x.grade != null)).length : 0;
+    return { id: g.id, name: g.name, units: g.units || '', year: g.year, members: members.length, exams: exs.length, avgs,
+      last: last ? { eid: last.id, title: last.title || 'מבחן', avg: avgs.at(-1), graded: lastGraded } : null };
   }).sort((a, b) => b.year - a.year || a.name.localeCompare(b.name, 'he'));
 }
 const byDate = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.created || 0) - (b.created || 0);
@@ -36,7 +37,8 @@ export function summary(g, people, exams, papersOf) {
   const members = (g.members || []).filter(id => people.some(p => p.id === id));
   const rows = members.map(pid => { const xs = by[pid] || [], at = Object.fromEntries(xs.map(x => [x.eid, x]));
     const gs = exs.map(e => at[e.id]?.grade ?? null), got = gs.filter(x => x != null);
-    return { pid, name: name(pid), grades: gs, avg: avg(got), trend: got.slice(-6), missing: exs.filter(e => e.status === 'ready' && !at[e.id]).map(e => e.id) }; })
+    const delta = gs.map((x, i) => { if (x == null) return null; const prev = gs.slice(0, i).filter(v => v != null).at(-1); return prev == null ? null : x - prev; });   // since their last exam
+    return { pid, name: name(pid), grades: gs, delta, avg: avg(got), trend: got.slice(-6), missing: exs.filter(e => e.status === 'ready' && !at[e.id]).map(e => e.id) }; })
     .sort((a, b) => a.name.localeCompare(b.name, 'he'));
   const cols = exs.map((e, i) => { const got = rows.map(r => r.grades[i]).filter(x => x != null);
     return { eid: e.id, title: e.title || 'מבחן', date: e.date || '', status: e.status, avg: avg(got), graded: got.length, missing: rows.filter(r => r.missing.includes(e.id)).length }; });
