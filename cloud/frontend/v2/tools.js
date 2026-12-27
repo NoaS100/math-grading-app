@@ -2,7 +2,7 @@
 // folded to a strip, two levels at most. Every tool of the app is listed. The ones the server does not offer yet say
 // "בקרוב" (coming soon) rather than pretend; "חדש" marks the tools the app does not have at all.
 import { api } from './api.js';
-import { pageEditor, wholePage, dropDialog } from './editor.js';
+import { pageEditor, wholePage, dropDialog, moveEditor } from './editor.js';
 import { eachPage, ACCEPT } from './pdf.js';
 import { downloadPaper } from './download.js';
 import { h, pc, toast, dialog, pageBitmap, forget, count } from './dom.js';
@@ -37,7 +37,7 @@ export function toolsMenu(ctx) {
   if (mark) kids.push(group('הסימון שבחרת', `${sel.name} · סעיף ${item.part} · −${sel.amount}%`, [
     it(null, 'לשנות את ההורדה', () => amountDialog(ctx), { sub: 'רק אצל ' + sel.name }),
     it(null, 'לשנות את הטקסט בשוליים', () => textDialog(ctx), { sub: 'מה שהתלמיד יקרא' }),
-    it(null, 'להזיז או לשנות את המלבן', null, { soon: true }),
+    it(null, 'להזיז או לשנות את המלבן', () => moveEditor(ctx), { sub: 'רק המקום, לא ההורדה' }),
     it(null, 'למה ירדו כאן?', async () => whyDialog(await paperOf(), q, sel), { sub: 'הנימוק שנשמר בבדיקה' }),
     it(null, 'מחיקת הסימון', () => dialog('למחוק את הסימון?', h('p', {}, `אצל ${sel.name} בסעיף ${item.part} לא ירדו נקודות כאן.`), [
       { label: 'כן, למחוק', primary: true, run: async () => { await api.flowDecide(eid, q, item.id, { amount: 0, sids: [sel.sid] }); toast('הסימון נמחק.'); ctx.refresh(); } }, { label: 'ביטול' }])),

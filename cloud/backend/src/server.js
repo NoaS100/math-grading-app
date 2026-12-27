@@ -405,9 +405,11 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   /* one mark's words, as the student will read them (the margin text and the fix): from the tools menu */
   r.patch('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/marks/{k}', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); const b = await json(req);
-    if (b.why == null && b.fix == null) throw bad('why or fix is required');
+    if (b.why == null && b.fix == null && b.box == null) throw bad('why, fix or box is required');
+    const box = b.box == null ? null : Array.isArray(b.box) && b.box.length === 4 && b.box.every(Number.isFinite) && b.box[2] > b.box[0] && b.box[3] > b.box[1] ? b.box.map(v => Math.round(Math.max(0, Math.min(5000, v)))) : (() => { throw bad('box is [x1, y1, x2, y2]'); })();
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
       const m = x.results?.[p.q]?.marks?.[+p.k]; if (!m) throw notFound('no such mark');
+      if (box) { m.box = box; m.moved = true; }                     // "להזיז או לשנות את המלבן": where the mark sits, not what it takes off
       if (b.why != null) m.why = String(b.why).trim().slice(0, 300);
       if (b.fix != null) m.fix = String(b.fix).trim().slice(0, 200);
       m.edited = true;

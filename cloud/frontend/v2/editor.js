@@ -106,3 +106,47 @@ export function dropDialog({ eid, q, sel, refresh }) {
         { label: '↶ להחזיר אותה', run: async () => { await api.undropQ(eid, sel.sid, q); toast(`שאלה ${q} חזרה.`); refresh(); } }]);
     } }, { label: 'ביטול' }]);
 }
+
+/** "להזיז או לשנות את המלבן": the selected mark's box on its page; drag inside it to move it, a corner to resize it.
+ * Only where it sits changes: the deduction and the text stay. Saved at once (PATCH …/marks/{k} with box). */
+export async function moveEditor({ eid, q, sel, refresh }) {
+  const s = await api.paper(eid, sel.sid), m = s.results?.[q]?.marks?.[sel.k];
+  if (!m?.box) { toast('לסימון הזה אין מלבן להזיז.'); return; }
+  const n = m.page, pg = s.pages[n - 1], bm = await pageBitmap(eid, s.id, n, pg?.rotate || 0);
+  const W = 1000, H = 1000 * bm.height / bm.width, k = bm.width / W, R = 26;   // R: how near a corner counts as the corner
+  let box = [...m.box], drag = null;
+  const cv = h('canvas', { class: 'ed-page', role: 'img', 'aria-label': `${s.name}, דף ${n}: המלבן של הסימון` });
+  cv.width = bm.width; cv.height = bm.height;
+  const paint = () => {
+    const g = cv.getContext('2d'); g.drawImage(bm, 0, 0);
+    g.save(); g.setLineDash([10, 6]); g.lineWidth = 3; g.strokeStyle = '#cf232877'; g.strokeRect(m.box[0] * k, m.box[1] * k, (m.box[2] - m.box[0]) * k, (m.box[3] - m.box[1]) * k); g.restore();
+    g.lineWidth = 4; g.strokeStyle = '#cf2328'; g.strokeRect(box[0] * k, box[1] * k, (box[2] - box[0]) * k, (box[3] - box[1]) * k);
+    g.fillStyle = '#cf2328'; for (const [x, y] of [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]]) { g.beginPath(); g.arc(x * k, y * k, 9 * k, 0, 7); g.fill(); }
+  };
+  const at = ev => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; };
+  cv.addEventListener('pointerdown', ev => {
+    const [x, y] = at(ev), near = (a, b) => Math.abs(x - a) < R && Math.abs(y - b) < R;
+    const corner = near(box[0], box[1]) ? [0, 1] : near(box[2], box[1]) ? [2, 1] : near(box[0], box[3]) ? [0, 3] : near(box[2], box[3]) ? [2, 3] : null;
+    const inside = x > box[0] && x < box[2] && y > box[1] && y < box[3];
+    if (!corner && !inside) return;
+    drag = { corner, x, y, from: [...box] }; cv.setPointerCapture(ev.pointerId); ev.preventDefault();
+  });
+  cv.addEventListener('pointermove', ev => {
+    if (!drag) return; const [x, y] = at(ev), dx = x - drag.x, dy = y - drag.y, f = drag.from;
+    if (drag.corner) { const [cx, cy] = drag.corner; box = [...f]; box[cx] = f[cx] + dx; box[cy] = f[cy] + dy;
+      box = [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])]; }
+    else { const w = f[2] - f[0], hh = f[3] - f[1], x0 = Math.max(0, Math.min(W - w, f[0] + dx)), y0 = Math.max(0, Math.min(H - hh, f[1] + dy)); box = [x0, y0, x0 + w, y0 + hh]; }
+    box = box.map(Math.round); paint();
+  });
+  cv.addEventListener('pointerup', () => { drag = null; });
+  const nudge = (dx, dy) => { box = [box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy]; paint(); };   // the keyboard: arrows move it
+  cv.tabIndex = 0; cv.addEventListener('keydown', ev => { const d = ev.shiftKey ? 20 : 5, map = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }; if (map[ev.key]) { ev.preventDefault(); nudge(...map[ev.key]); } });
+  paint();
+  const side = h('div', { class: 'ed-side' }, h('p', {}, 'גוררים את המלבן למקום הנכון, או פינה כדי לשנות את הגודל. אפשר גם עם החצים במקלדת.'),
+    h('p', { class: 'note' }, `ההורדה (−${m.amount ?? sel.amount}%) והטקסט לא משתנים. המקווקו: איפה הוא היה.`),
+    h('button', { class: 'linkish', onclick: () => { box = [...m.box]; paint(); } }, 'להחזיר למקום הקודם'));
+  dialog(`להזיז או לשנות את המלבן · ${s.name}, דף ${n}`, h('div', { class: 'ed' }, h('div', { class: 'ed-wrap' }, cv), side), [{ label: 'לשמור', primary: true, run: async () => {
+    if (box.join() === m.box.join()) { toast('המלבן לא זז.'); return; }
+    await api.patchMark(eid, s.id, q, sel.k, { box }, s.version); toast('המלבן הוזז.'); refresh();
+  } }, { label: 'ביטול' }]);
+}

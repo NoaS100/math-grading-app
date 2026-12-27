@@ -84,7 +84,7 @@ try {
     await p.click('.tools.closed button');
     await p.waitForSelector('.tools.open');
     is('the tools open on the right, the menu has the groups', (await p.locator('.tools.open details').count()) >= 7);
-    is('a tool the server does not offer yet says "בקרוב"', await p.locator('.tools .it:has-text("להזיז או לשנות את המלבן")').isDisabled() && (await p.textContent('.tools .it:has-text("להזיז או לשנות את המלבן")')).includes('בקרוב'));
+    is('no tool says "בקרוב" any more', !(await p.textContent('.tools.open')).includes('בקרוב'));
     is('selecting a student moves the tools to that paper', (await p.textContent('.tools details.ctx summary')).includes(NAMES[1]), await p.textContent('.tools details.ctx summary'));
     await p.click('.tools .it:has-text("לשנות את הטקסט בשוליים")');
     await p.waitForSelector('dialog.dlg textarea');
@@ -99,6 +99,19 @@ try {
     await p.click('.tools .it:has-text("למה ירדו כאן?")'); await p.waitForSelector('dialog.dlg');
     is('"למה ירדו כאן?": what was kept for the mark', (await p.textContent('dialog.dlg')).includes('טעות בחישוב: 2 · 3 = 6'), await p.textContent('dialog.dlg'));
     await p.click('dialog.dlg .go button'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
+    // "להזיז או לשנות את המלבן": drag the box; only where it sits changes
+    if (await p.isVisible('.tools.closed button')) await p.click('.tools.closed button');
+    if (!(await p.isVisible('.tools .it:has-text("להזיז או לשנות את המלבן")'))) await p.click('.tools details.ctx summary');
+    const m0 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).results[6].marks.find(m => m.kind === 'deduct' && m.box);
+    await p.click('.tools .it:has-text("להזיז או לשנות את המלבן")'); await p.waitForSelector('dialog.dlg canvas.ed-page');
+    const cb = await p.locator('dialog.dlg canvas.ed-page').boundingBox(), sx = cb.width / 1000;
+    const cx = cb.x + (m0.box[0] + m0.box[2]) / 2 * sx, cy = cb.y + (m0.box[1] + m0.box[3]) / 2 * sx;
+    await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + 60 * sx, cy + 40 * sx, { steps: 4 }); await p.mouse.up();
+    await p.screenshot({ path: path.join(OUT, `move-${w}.png`) });
+    await p.click('dialog.dlg .ink'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
+    const m1 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).results[6].marks.find(m => m.moved);
+    is('the box moved; the deduction and the text did not', m1 && Math.abs(m1.box[0] - m0.box[0] - 60) <= 3 && Math.abs(m1.box[1] - m0.box[1] - 40) <= 3 && m1.amount === m0.amount && m1.why === m0.why,
+      JSON.stringify([m0?.box, m1?.box]));
     if (w < 700) await p.click('.tools.closed button');
     await p.waitForSelector('.tools.open .it:has-text("להגדיל את הדף")');
     await p.click('.tools .it:has-text("להגדיל את הדף")');
