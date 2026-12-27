@@ -14,7 +14,8 @@ export function h(tag, attrs, ...kids) {
 }
 export const pc = n => h('bdi', { dir: 'ltr' }, `${Math.round(n * 10) / 10}%`);
 let tt;
-export const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4000); };
+export const toast = m => { const t = document.getElementById('toast'); t.textContent = m;   // text only: a ✓ from cheer.js is added after
+  t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4000); };
 export const errText = e => e instanceof ApiError
   ? e.code === 'cost_cap' ? 'הגעת לתקרת העלות של החודש, ולכן שום דבר חדש לא נשלח לבדיקה. את התקרה קובעים בהגדרות השרת.'
   : e.code === 'rate_limited' ? (e.status === 429 && /tries/.test(e.message) ? 'יותר מדי ניסיונות. אפשר לנסות שוב בעוד עשר דקות.' : 'רגע, יותר מדי בקשות בבת אחת. אפשר לנסות שוב בעוד דקה.')

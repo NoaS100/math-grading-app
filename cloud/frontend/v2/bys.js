@@ -5,6 +5,7 @@
 import { api } from './api.js';
 import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 import { toolsMenu } from './tools.js';
+import { cheer } from './cheer.js';
 import { downloadPaper } from './download.js';
 import { modeOf, switcher, readingFor, pairs, drawClear, lineAt, wordChoice, wrongReading } from './reading.js';
 
@@ -143,7 +144,14 @@ function gradeView(eid, st, s, nextSt) {
   const waitsIn = q => st.open.filter(o => o.q === q).length;
   const how = x => waitsIn(x.q) ? (waitsIn(x.q) === 1 ? 'פריט אחד עוד מחכה לך בשאלה' : `${waitsIn(x.q)} פריטים עוד מחכים לך בשאלה`) : x.dropped ? `לא נבדקת: ${x.why || ''}` : !x.how.length ? (x.pct >= 100 ? 'בלי הורדות' : 'כמו שנבדק') : x.how.map(d => `${TIER[d.tier]}${d.amount != null ? ` (−${d.amount}%)` : ''}`).join(' · ');
   const approve = async () => {
-    try { await api.approve(eid, st.sid); toast(`✓ ${st.name} אושר/ה עם ${st.grade}.`); if (nextSt && nextSt.sid !== st.sid) go(eid, nextSt.sid); else go(eid); }
+    try {
+      await api.approve(eid, st.sid);
+      const e = (await api.home().catch(() => null))?.exams?.find(x => x.eid === eid);
+      if (e && e.papers && e.approved >= e.papers) {               // the whole class: to the exam page, where "✓ הכל אושר" waits
+        cheer('class', e.papers === 1 ? 'המבחן אושר. עבודה יפה!' : `כל ${e.papers} המבחנים של הכיתה אושרו. עבודה יפה!`); location.hash = `#/e/${enc(eid)}`; return;
+      }
+      cheer('paper', `${st.name} אושר/ה עם ${st.grade}.`);
+      if (nextSt && nextSt.sid !== st.sid) go(eid, nextSt.sid); else go(eid); }
     catch (e) { toast(e?.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור.' : errText(e)); }
   };
   return [h('div', { class: 'what' }, h('h1', {}, `${st.name}: ${st.grade ?? '—'}`),

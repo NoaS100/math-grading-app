@@ -36,7 +36,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | `cloud/docs/` | requirements, tasks, tools, the UX review and the design audit; `SCALE.md` (growing to many teachers, `cloud/backend/load.mjs`), `LEGAL.md` (before going live: what is done, the questions for a lawyer) |
 | `cloud/design/` | B3/B4 mockups (static HTML, kit content only) and the screenshot scripts; pictures go to `private/out/design/` |
 | `cloud/frontend/ui/` | the design system (B5), shared by the screens and the mockups: `tokens.css` (light and dark), `grade.css` (the screen styles), `icons.js` (line icons). `cloud/design/system/index.html` shows every component; `DESIGN.md` describes it |
-| `cloud/frontend/v2/` | the new screens on the API (B7), at `/v2/`: by question first; `legal.js` the privacy, terms and accessibility pages (change them when what is stored or sent changes). The fonts are ours (`ui/fonts/`, OFL): no screen loads from Google |
+| `cloud/frontend/v2/` | the new screens on the API (B7), at `/v2/`: by question first; `cheer.js` the small moment when a paper or a class is done (never red; nothing with less motion); `legal.js` the privacy, terms and accessibility pages (change them when what is stored or sent changes). The fonts are ours (`ui/fonts/`, OFL): no screen loads from Google |
 | `PRODUCT.md`, `DESIGN.md`, `.impeccable/` | what Impeccable reads: product truth and the incumbent visual system |
 | `.claude/` | third-party design skills (Impeccable, Sumi, jakubkrehel/skills), pinned and read before they came in: `.claude/THIRD_PARTY.md`. Use them on the test kit only |
 
@@ -60,6 +60,7 @@ node cloud/frontend/test/groups_ui_test.mjs                                 # "�
 node cloud/frontend/test/signin_ui_test.mjs                                 # signing in, and the owner's codes at /v2/#/admin (Playwright)
 node cloud/frontend/test/survey_ui_test.mjs                                 # "לפני שמתחילים": the class survey before each question (Playwright)
 node cloud/frontend/test/legal_ui_test.mjs                                  # פרטיות, תנאי שימוש, הצהרת נגישות; no request leaves the site (Playwright)
+node cloud/frontend/test/cheer_ui_test.mjs                                  # the moment at the end: a ✓ for a paper, confetti for the class, none with less motion (Playwright)
 AXE=<axe.min.js> node cloud/frontend/test/crawl.mjs <outdir>                # every /v2/ screen and link: errors, failed requests, overflow, and with AXE accessibility (a map, not a test)
 LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
 LIBS=<same> node cloud/frontend/test/batch_bridge_test.mjs   # the batch button: the same grades as the regular run

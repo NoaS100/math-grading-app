@@ -5,6 +5,7 @@
 // the first papers now and the rest by tomorrow at half the price (the Message Batches API).
 import { api } from './api.js';
 import { dataNote } from './legal.js';
+import { cheer } from './cheer.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 import { eachPage } from './pdf.js';
@@ -18,6 +19,7 @@ const NOW_FIRST = 3;                       // with "השאר עד מחר": the p
 /* what is going up, by exam (it goes on if she looks at another screen meanwhile) */
 const sending = new Map();                 // eid → Map(file name → { name, page, pages, done, failed })
 let poll = null;
+const watched = new Set();
 
 function shell(root, ex, main, side) {
   root.replaceChildren(h('div', { class: 'app up' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
@@ -132,6 +134,8 @@ async function progress(root, ex, papers, miss) {
   const ready = papers.filter(s => s.status === 'review' || s.status === 'approved').length;
   const waiting = papers.filter(s => s.status === 'new' && !s.batch && s.pages?.length && !upping.some(u => u.sid === s.id));
   const graded = !active.length && !waiting.length;
+  if (active.length) watched.add(ex.id);                      // she saw it grading: when it ends, a small moment (cheer.js)
+  else if (graded && watched.delete(ex.id)) cheer('graded', 'הכיתה נבדקה. המבחנים מחכים לך.');
   const batch = active.find(j => j.kind === 'batch');
   const summary = hm?.exams?.find(e => e.eid === ex.id);
 
