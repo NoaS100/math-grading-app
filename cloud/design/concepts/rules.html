@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>איך אני בודקת: הכללים מחדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* "הכללים שלי" rethought (the owner did not like the page, nor what it is for).
+   What it is for now: how Claude grades in her name, as one page she can read like her own grading policy, by topic.
+   Rules come from what she does (a correction, "זה כלל כללי", a deduction she changes again and again), not from a blank form.
+   Pencil and ink, as on the papers: what Claude learned and suggests is pencil (dashed, "?"), what she confirmed is ink.
+   One thing at a time when she must decide: a suggestion, with the papers it comes from. The skill file is plumbing: it
+   is kept in step by itself, and shown only under "מחוץ לבודקת". */
+.pol{display:grid;gap:22px}
+.topic{background:var(--surface);border-radius:var(--r-card);padding:18px 22px;display:grid;gap:4px}
+.topic h2{margin:0 0 6px;font:var(--t-h2)}
+.rule{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+.rule:first-of-type{border-top:0}
+.rule p{margin:0;font-size:18px;line-height:1.6}
+.rule .src{grid-column:1;font-size:14px;color:var(--ink-3)}
+.rule .acts{grid-row:1/3;grid-column:2;display:flex;gap:6px}
+.rule .acts button{min-height:40px;padding:0 12px;border-radius:999px;border:2px solid var(--line-strong);background:transparent;font:700 15px var(--f-body);color:var(--ink)}
+.rule.pencil{border:2px dashed var(--pencil);border-radius:var(--r-small);padding:12px 14px;margin:6px 0;background:color-mix(in srgb,var(--surface) 92%,var(--pencil))}
+.rule.pencil p::after{content:" ?";color:var(--pencil-ink);font-weight:800}
+.rule.off p{color:var(--ink-3);text-decoration:line-through}
+.scope{display:inline-block;font:700 13px var(--f-body);border-radius:999px;padding:1px 10px;background:var(--sunk);color:var(--ink-2);margin-inline-start:8px;vertical-align:2px}
+.scope.one{background:var(--yellow-tint);color:var(--yellow-ink)}
+.ev{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ev .crop .lines{padding:6px 16px 8px}
+.ev .crop .ln{font-size:24px;height:36px}
+.before{display:flex;gap:10px;align-items:center;font:700 15px var(--f-body);padding:8px 14px;border-top:1px solid var(--line)}
+.before s{color:var(--ink-3)}.before b{color:var(--red)}
+.mine{background:var(--surface);border-radius:var(--r-card);padding:16px 20px;display:grid;gap:10px}
+.mine textarea{width:100%;border-radius:var(--r-control);border:2px solid var(--line-strong);padding:10px 12px;font:inherit;background:var(--surface);color:var(--ink);resize:vertical}
+.read{background:var(--paper);color:var(--paper-ink);border-radius:var(--r-small);padding:14px 18px;display:grid;gap:6px;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.read b{font:800 15px var(--f-body);color:var(--paper-ink-3)}
+.impact{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.impact div{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:2px}
+.impact b{font:var(--t-grade)}.impact span{font-size:15px;color:var(--ink-2)}
+.side .toc{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.side .toc li{display:flex;justify-content:space-between;padding:8px 10px;border-radius:10px;font-weight:700}
+.side .toc li.now{background:var(--ink);color:var(--on-ink)}
+.side .toc li small{font-weight:400;color:var(--ink-3)}.side .toc li.now small{color:color-mix(in srgb,var(--on-ink) 80%,var(--ink))}
+.side .toc li .dot{color:var(--red)}
+.outside{font-size:15px;color:var(--ink-2);margin:0}
+.outside a{color:inherit}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){.ev,.impact{grid-template-columns:1fr}.rule{grid-template-columns:1fr}.rule .acts{grid-row:auto;grid-column:1}}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#r1">1 · איך אני בודקת</a><a href="#r2">2 · Claude הציע כלל</a><a href="#r3">3 · כלל במילים שלי</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">המבחנים שלי › <b>איך אני בודקת</b></span>
+  <nav class="qs" aria-label="בודקת"><a href="#">המבחנים שלי</a><a class="on" href="#">איך אני בודקת</a><a href="#">התלמידים</a></nav></header></template>
+<template id="toc"><h2>הנושאים</h2>
+  <ol class="toc">
+    <li class="T1">חדו״א <small>5 כללים · <span class="dot">●</span> הצעה</small></li>
+    <li class="T2">גאומטריה <small>3 כללים</small></li>
+    <li class="T3">סדרות <small>2 כללים</small></li>
+    <li class="T4">בכל השאלות <small>4 כללים</small></li>
+    <li class="T5">ההערות לתלמיד <small>2 כללים</small></li>
+  </ol>
+  <p class="outside">Claude בודק לפי הדף הזה כאן, וגם בשיחות רגילות איתו: הדף נשמר לבד בסקיל שלך. <a href="#">מחוץ לבודקת</a></p></template>
+<template id="tclosed"><aside class="tools closed" aria-label="כלים"><button>כלים</button></aside></template>
+
+<!-- 1 · how I grade: her policy, by topic; pencil = what Claude suggests, ink = hers -->
+<section class="st" id="r1"><div class="app">
+  <div data-tpl="bar"></div><div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">איך אני בודקת · 16 כללים</span><span>הצעה אחת מחכה</span></span></div>
+    <div class="what"><h1>איך אני בודקת</h1><p>ככה Claude בודק בשמך, בכל מבחן. כל שורה נכתבה ממה שעשית: תיקון, החלטה, הערה ל־Claude. מה שבעיפרון הוא הצעה, ונכנס רק כשתאשרי.</p></div>
+    <div class="pol">
+      <section class="topic"><h2>חדו״א</h2>
+        <div class="rule"><p>שכחה של תחום הגדרה: מורידים 2%, לא יותר. <span class="scope">כל המבחנים</span></p><span class="src">מאז „מתכונת חורף” · נבדק כך ב־23 מבחנים</span><div class="acts"><button>לשנות</button><button>להשבית</button></div></div>
+        <div class="rule"><p>נקודת קיצון בלי סוג: מורידים 5% (לא 10%). <span class="scope">כל המבחנים</span></p><span class="src">שינית את זה בעצמך 4 פעמים בכיתה יא 5 · נבדק כך ב־11 מבחנים</span><div class="acts"><button>לשנות</button><button>להשבית</button></div></div>
+        <div class="rule pencil"><p>טבלת סימנים בלי בדיקה בנקודה אחת לפחות: הורדה 3% <span class="scope">הצעה של Claude</span></p><span class="src">ממה שתיקנת אצל 3 תלמידים במבחן לדוגמה</span><div class="acts"><button>לראות</button></div></div>
+        <div class="rule"><p>שטח: תשובה בלי יחידות שטח לא מורידים עליה. <span class="scope one">רק במבחן לדוגמה</span></p><span class="src">תיקון במחוון, 27.12</span><div class="acts"><button>לשנות</button><button>להשבית</button></div></div>
+      </section>
+      <section class="topic"><h2>בכל השאלות</h2>
+        <div class="rule"><p>דרך אחרת מזו שבמחוון, נכונה ומלאה: ניקוד מלא.</p><span class="src">מהסקיל שלך · נבדק כך ב־40 מבחנים</span><div class="acts"><button>לשנות</button><button>להשבית</button></div></div>
+        <div class="rule"><p>טעות נגררת: מורידים פעם אחת, במקום שבו התחילה, והמשך הדרך נבדק לפי הערך של התלמיד/ה.</p><span class="src">החלטת, 27.12 · נבדק כך ב־6 מבחנים</span><div class="acts"><button>לשנות</button><button>להשבית</button></div></div>
+        <div class="rule off"><p>על חוסר ביחידות מידה מורידים 1%.</p><span class="src">מושבת מ־20.12</span><div class="acts"><button>להפעיל</button></div></div>
+      </section>
+      <section class="mine"><b>להוסיף כלל במילים שלך</b><textarea rows="2" placeholder="למשל: בגאומטריה, הוכחה בלי נימוק לשלב אחד: מורידים 3%"></textarea>
+        <div class="go"><button class="ghost">Claude, לנסח ולמקם</button><span class="note">Claude יראה לך איך הבין, ועל אילו מבחנים זה ישפיע, לפני שזה נשמר.</span></div></section>
+    </div>
+  </main>
+  <aside class="side"><div data-tpl="toc" data-now="T1"></div></aside>
+</div></section>
+
+<!-- 2 · Claude suggests a rule: one at a time, with the papers it comes from -->
+<section class="st" id="r2"><div class="app">
+  <div data-tpl="bar"></div><div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ איך אני בודקת</span><span class="on">הצעה 1 מתוך 1</span></span><span>חדו״א</span></div>
+    <div class="what"><h1>טבלת סימנים בלי בדיקה בנקודה: הורדה 3%</h1><p>אצל 3 תלמידים Claude הוריד 10%, ואת שינית ל־3%. אם תאשרי, Claude יבדוק כך מעכשיו.</p></div>
+    <div class="ev">
+      <div class="crop"><div class="ch"><b>אדם רוזן</b><span>שאלה 6 · דף 6</span></div><div class="lines"><div class="ln dim">f′(x) = 3x² − 3</div><div class="ln"><span class="tag-i">−3%</span><span class="pen-i">x | −1 | 1</span></div></div><div class="before"><span>Claude:</span><s>−10%</s><span>את:</span><b>−3%</b></div></div>
+      <div class="crop"><div class="ch"><b>ליה מזרחי</b><span>שאלה 6 · דף 5</span></div><div class="lines"><div class="ln dim">f′ = 0 ⇔ x = ±1</div><div class="ln"><span class="tag-i">−3%</span><span class="pen-i">+ − +</span></div></div><div class="before"><span>Claude:</span><s>−10%</s><span>את:</span><b>−3%</b></div></div>
+      <div class="crop"><div class="ch"><b>נועה ברק</b><span>שאלה 6 · דף 6</span></div><div class="lines"><div class="ln dim">x² = 1</div><div class="ln"><span class="tag-i">−3%</span><span class="pen-i">↗ ↘ ↗</span></div></div><div class="before"><span>Claude:</span><s>−10%</s><span>את:</span><b>−3%</b></div></div>
+    </div>
+    <div class="decide"><span class="q">לשמור את זה ככלל?</span>
+      <div class="amount" role="group" aria-label="על מה זה חל"><button class="on">כל המבחנים</button><button>רק בחדו״א</button><button>רק במבחן הזה</button></div>
+      <div class="go"><button class="ink">כן, ככה אני בודקת</button><button class="ghost">לשנות את הנוסח</button><button class="ghost">לא, זה היה רק כאן</button><span class="note">מבחנים שעוד לא פתחת יתעדכנו. מה שכבר אישרת יחכה לך כהצעה.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="toc" data-now="T1"></div></aside>
+</div></section>
+
+<!-- 3 · a rule in her words: how Claude understood it, where it goes, what it changes, before it is saved -->
+<section class="st" id="r3"><div class="app">
+  <div data-tpl="bar"></div><div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ כתבת</span><span class="on">כך Claude הבין</span><span>נשמר</span></span><span>גאומטריה</span></div>
+    <div class="what"><h1>כך Claude הבין את הכלל שלך</h1><p>לפני שזה נשמר: הנוסח, הנושא, ועל מה זה ישפיע.</p></div>
+    <div class="read"><b>כתבת</b><span>בגאומטריה הוכחה בלי נימוק לשלב אחד מורידים 3</span>
+      <b>Claude יבדוק כך</b><span>בשאלות גאומטריה: שלב בהוכחה בלי נימוק (משפט או הגדרה): מורידים 3% על כל שלב כזה, ולא יותר מהניקוד של הסעיף.</span>
+      <b>שאלה אחת אלייך</b><span>„על כל שלב כזה”, או פעם אחת בסעיף?</span></div>
+    <div class="amount" role="group" aria-label="כמה פעמים"><button class="on">על כל שלב</button><button>פעם אחת בסעיף</button></div>
+    <div class="impact"><div><b>4</b><span>מבחנים שעוד לא פתחת יתעדכנו</span></div><div><b>2</b><span>מבחנים שאישרת: הצעה תחכה לך</span></div><div><b>14</b><span>מבחנים שלא נוגע בהם</span></div></div>
+    <div class="decide"><div class="go"><button class="ink">לשמור ב„איך אני בודקת”</button><button class="ghost">לתקן את הנוסח</button><span class="note">הכלל נכנס לנושא גאומטריה, לכל המבחנים.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="toc" data-now="T2"></div></aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => { let html = document.getElementById(d.dataset.tpl).innerHTML;
+  if (d.dataset.now) html = html.replace(`class="${d.dataset.now}"`, `class="${d.dataset.now} now"`); d.outerHTML = html; });
+const show = () => { const id = location.hash.slice(1) || 'r1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
