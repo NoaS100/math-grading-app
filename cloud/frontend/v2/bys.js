@@ -8,6 +8,8 @@ import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 import { toolsMenu } from './tools.js';
 import { cheer } from './cheer.js';
 import { moveEditor } from './editor.js';
+import { richText } from './mathtext.js';
+const mt = text => { const v = h('span', { class: 'mtx' }, text || ''); if (text) engineOnly().then(G => v.replaceChildren(...richText(G, text))).catch(() => {}); return v; };
 import { downloadPaper, engineOnly } from './download.js';
 import { modeOf, switcher, readingFor, pairs, drawClear, lineAt, wordChoice, wrongReading } from './reading.js';
 
@@ -113,7 +115,7 @@ function pagesView(eid, st, s, n, redraw) {
     mode !== 'scan' ? h('button', { class: 'ghost keep', onclick: () => wrongReading(here) }, 'הקריאה לא נכונה')
       : last ? null : h('a', { class: 'ghost btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/grade` }, 'לציון ולאישור'));
   const say = mode === 'scan'
-    ? [h('div', { class: 'what' }, h('h1', {}, `דף ${n} מתוך ${s.pages.length}`), h('p', { class: 'sub' }, ded.length ? ded.map(m => `שאלה ${m.q} · סעיף ${m.part}: −${m.amount}% ${m.why ? '· ' + m.why : ''}`).join('\n') : 'לא ירד כלום בדף הזה. אם משהו לא נראה לך, הכלים מימין.'),
+    ? [h('div', { class: 'what' }, h('h1', {}, `דף ${n} מתוך ${s.pages.length}`), h('p', { class: 'sub' }, ded.length ? ded.map((m, i) => [i ? h('br') : null, `שאלה ${m.q} · סעיף ${m.part}: −${m.amount}% `, m.why ? ['· ', mt(m.why)] : null]) : 'לא ירד כלום בדף הזה. אם משהו לא נראה לך, הכלים מימין.'),
         h('p', { class: 'sub hint' }, 'הכתב קשה לקריאה? „שניהם” מראה מתחת לכל שורה את אותה שורה בכתב ברור.'))]
     : [h('div', { class: 'what' }, h('h1', {}, mode === 'both' ? `דף ${n} בכתב ברור` : 'הדף בכתב ברור'),
         h('p', { class: 'sub' }, mode === 'both' ? 'כל שורה מהסריקה, ומתחת אותה שורה בכתב ברור. מילה בקו מנוקד: הקריאה שלה לא בטוחה. אפשר ללחוץ עליה.' : 'כל שורה כמו שנקראה, במקום שלה בדף. לחיצה על שורה מראה את השורה מהסריקה.')),

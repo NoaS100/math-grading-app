@@ -99,6 +99,11 @@ try {
     await call('PATCH', `/exams/${eid}`, { scheme: { tracks: [{ id: 'a', name: 'מבחן', n: 1 }, { id: 'b', name: 'מתכונת', n: 3 }], def: 'b' } });
     await call('PATCH', `/exams/${eid}/papers/${s1.id}/grading`, { track: null });
     is('no way fits the answers: approving waits for her choice', (await call('POST', `/exams/${eid}/papers/${s1.id}/approve`)).error?.code === 'choose_track');
+    // math inside Hebrew, from the Chrome pass: a cube root with its index, a fraction joined to a Hebrew word, a power
+    const mx = await p.evaluate(async () => { const { richText } = await import('/v2/mathtext.js'); const { engineOnly } = await import('/v2/download.js'); const G = await engineOnly();
+      const one = s => { const d = document.createElement('div'); d.append(...richText(G, s)); return d; };
+      return { cube: !!one('ה־∛m').querySelector('.msq .ix'), frac: !!one('ב־(AB+OC)/2 שווה').querySelector('bdi.mx .mf .de'), heb: one('ב־(AB+OC)/2 שווה').firstChild.textContent === 'ב־', pow: !!one('ש-x^2 גדול').querySelector('bdi.mx sup') }; });
+    is('math inside Hebrew: ∛ with its 3, a fraction after "ב־" set as math, x^2 raised', mx.cube && mx.frac && mx.heb && mx.pow, JSON.stringify(mx));
     is('no errors in the page', !errors.length, errors.join(' | '));
     await ctx.close();
   }

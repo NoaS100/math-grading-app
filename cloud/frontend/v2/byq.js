@@ -74,6 +74,8 @@ function wholePage(eid, m, page, rotate, box, kind, scroller) {
   }).catch(() => c.replaceWith(h('p', { class: 'wait' }, 'הדף לא נטען.')));
   return c;
 }
+/** a text with math in it (a decision, a reason): the math set as math, so it never reads backwards inside the Hebrew */
+const mt = text => { const v = h('span', { class: 'mtx' }, text || ''); if (text) engineOnly().then(G => v.replaceChildren(...richText(G, text))).catch(() => {}); return v; };
 /** "מה נכתב": the student's line as it was read, the math set as math (mathtext.js) */
 function readLine(text) {
   const v = h('span', { class: 'rv-v' }, text);
@@ -215,7 +217,7 @@ async function byQuestion(eid, q, itemId, root) {
     if (t === 'rubric') { map.append(h('li', { class: `ind${ph === 'rubric' ? ' now' : !left('rubric') ? ' dn' : ''}`, onclick: () => go('rubric'), ...keyGo(() => go('rubric')) },
       h('span', { class: 'd' }), h('b', {}, `${its.length} הורדות קטנות`), h('small', {}, 'עוברים עליהן ברשימה אחת'))); continue; }
     for (const i of its) map.append(h('li', { class: `${t === 'her' ? 'ind' : ''}${i === cur ? ' now' : i.done ? ' dn' : ''}`, onclick: () => go(i.id), ...keyGo(() => go(i.id)), 'aria-current': i === cur ? 'step' : null },
-      h('span', { class: 'd' }), h('b', {}, t === 'shared' ? (i.why || i.stepName || `סעיף ${i.part}`) : `${i.members[0].name} · סעיף ${i.part}`),
+      h('span', { class: 'd' }), h('b', {}, t === 'shared' ? mt(i.why || i.stepName || `סעיף ${i.part}`) : `${i.members[0].name} · סעיף ${i.part}`),
       h('small', {}, t === 'shared' ? `סעיף ${i.part} · ${i.members.length} תלמידים` : REASON[i.reason] || i.why)));
   }
   const side = h('aside', { class: 'side' }, originalQuestion(eid, q), h('h2', {}, `בשאלה ${q}, לפי סדר הפתרון`), map,
@@ -259,8 +261,8 @@ function beforeView(eid, q, items, card, next) {
 /* one item: a shared mistake, or one student's */
 function itemView(eid, q, it, f, next) {
   const many = it.members.length, approved = it.members.filter(m => m.state === 'approved');
-  const title = it.kind === 'pending' ? 'החלטה צהובה' : it.kind === 'unclear' ? 'הכתב לא ברור' : (it.why || it.stepName || 'הורדה');
-  const sub = it.kind !== 'deduct' ? (it.why || '')
+  const title = it.kind === 'pending' ? 'החלטה צהובה' : it.kind === 'unclear' ? 'הכתב לא ברור' : mt(it.why || it.stepName || 'הורדה');
+  const sub = it.kind !== 'deduct' ? mt(it.why || '')
     : many > 1 ? [`${many} תלמידים איבדו נקודות באותו מקום בסעיף ${it.part}${it.stepName ? ' (' + it.stepName + ')' : ''}. ירדו `, pc(it.amount), ' לרובם.']
     : [`ירדו `, pc(it.amount), ` בסעיף ${it.part}.`, it.reason ? ` ${REASON[it.reason]}: לכן זה מחכה לך.` : ''];
   const what = h('div', { class: 'what' }, h('h1', {}, title), h('p', { class: 'sub' }, sub), it.done ? h('span', { class: 'rule' }, 'כבר החלטת: ', it.done.amount != null ? pc(it.done.amount) : 'כמו שנבדק') : null, many > 1 ? contextOf(eid, q, it.part) : null);
@@ -297,7 +299,7 @@ function itemView(eid, q, it, f, next) {
     const ownGo = h('button', { class: 'ink', hidden: true, onclick: () => { const v = +own.value; if (own.value === '' || !(v >= 0) || (w && v > w)) { own.focus(); return toast(w ? `מספר מ־0 עד ${w}.` : 'צריך מספר.'); }
       save(ver => api.decideScore(eid, m.sid, q, m.i, v, ver), `נשמר: ${v}${w ? ` מתוך ${w}` : ''}.`); } }, 'לשמור');
     const other = h('button', { class: 'ghost keep', onclick: () => { own.hidden = false; ownGo.hidden = false; other.hidden = true; own.focus(); } }, 'ניקוד אחר');
-    decide.append(h('span', { class: 'q' }, it.why || 'מה מחליטים?', w ? h('small', { class: 'stepw' }, ` · ${it.stepName ? `${it.stepName}, ` : ''}עד ${w} נקודות בשלב`) : null),
+    decide.append(h('span', { class: 'q' }, mt(it.why || 'מה מחליטים?'), w ? h('small', { class: 'stepw' }, ` · ${it.stepName ? `${it.stepName}, ` : ''}עד ${w} נקודות בשלב`) : null),
       h('div', { class: 'go' }, opts.map((o, k) => h('button', { class: k ? 'ghost keep' : 'ink', onclick: () => save(ver => api.decide(eid, m.sid, q, m.i, (it.options || []).indexOf(o), ver), `נשמר: ${o.label}.`) }, o.label, pts(o))),
         other, own, ownGo));
   } else {                                                // hard to read: how it was read, and her reading if it is not that
@@ -356,7 +358,7 @@ function endView(eid, q, f, qs, go, nextQ) {
   const what = h('div', { class: 'what' }, h('h1', {}, `סיימת את שאלה ${q}`),
     h('p', { class: 'sub' }, f.items.length ? `${f.items.length === 1 ? 'פריט אחד, והוא קיבל החלטה' : `${f.items.length} פריטים, כולם קיבלו החלטה`}. אפשר לחזור לכל אחד מהמפה.` : `אין כאן מה להחליט: לא ירדו נקודות באף מבחן בשאלה ${q}.`));
   const tbl = f.items.length ? h('section', { class: 'endq' }, h('table', {}, f.items.map(i => h('tr', {},
-    h('td', {}, i.tier === 'shared' ? `טעות שחוזרת · סעיף ${i.part} · ${i.why}` : `${i.members[0].name} · סעיף ${i.part} · ${i.why || REASON[i.reason] || ''}`),
+    h('td', {}, i.tier === 'shared' ? [`טעות שחוזרת · סעיף ${i.part} · `, mt(i.why)] : [`${i.members[0].name} · סעיף ${i.part} · `, mt(i.why || REASON[i.reason] || '')]),
     h('td', {}, i.tier === 'shared' ? `${i.members.length} תלמידים` : '1'),
     h('td', { class: 'n' }, i.done?.amount != null ? `−${i.done.amount}%` : 'כמו שנבדק'))))) : null;
   return [what, tbl, h('div', { class: 'decide' }, h('div', { class: 'go' },

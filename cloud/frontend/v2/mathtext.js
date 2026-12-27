@@ -9,7 +9,17 @@ const MATHY = /[=+\-−*/^_√∫<>≤≥≠()\d]|[a-zA-Z]/;
 const NICE = s => s.replace(/\*/g, '·').replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/!=/g, '≠').replace(/->/g, '→').replace(/-/g, '−');
 
 /** one parsed row (G.mathParse) as HTML */
-function row(items) { return (items || []).map(node); }
+function row(items) {
+  const out = [], xs = items || [];
+  for (let i = 0; i < xs.length; i++) {
+    const n = xs[i];
+    if (n.t === 'tx' && /^[∛∜]$/.test(n.s) && xs[i + 1]) {          // ∛m, ∛(x+1): the root with its small index, not "3√"
+      const r = xs[++i];
+      out.push(h('span', { class: 'msq' }, h('sup', { class: 'ix' }, n.s === '∛' ? '3' : '4'), h('span', { class: 'sg', 'aria-hidden': 'true' }, '√'), h('span', { class: 'rd' }, ...(r.t === 'par' ? row(r.row) : [node(r)]))));
+    } else out.push(node(n));
+  }
+  return out;
+}
 function node(n) {
   switch (n.t) {
     case 'tx': return n.it ? h('i', {}, n.s) : NICE(n.s);
@@ -26,7 +36,7 @@ function node(n) {
 
 /** one run of math: parsed and set when it has fractions, powers or roots; else only its signs made nice */
 export function mathRun(G, s) {
-  const deep = /[/^_√∫]/.test(s) && G?.mathParse;
+  const deep = /[/^_√∛∜∫]/.test(s) && G?.mathParse;
   let kids;
   try { kids = deep ? row(G.mathParse(s)) : [NICE(s)]; } catch { kids = [NICE(s)]; }
   return h('bdi', { class: 'mx', dir: 'ltr' }, ...kids);
@@ -43,8 +53,11 @@ export function richText(G, text) {
     const m = s.match(/[,.;:]+$/); if (m && !/\d[.,]$/.test(s)) { tail = m[0]; s = s.slice(0, -m[0].length); }
     out.push(lead, mathRun(G, s), tail + trail); run = [];
   };
-  for (const w of words) {
+  for (let w of words) {
     if (/^\s+$/.test(w)) { if (run.length) run.push(w); else out.push(w); continue; }
+    // math joined to a Hebrew word, "ב־(AB+OC)/2", "ש-x^2": the Hebrew stays text and the rest is math (else it reads backwards)
+    const jm = w.match(/^([\u0590-\u05FF]+[־-]?)([^\u0590-\u05FF]+)$/);
+    if (jm && MATHY.test(jm[2]) && /[/^_√∛=+()\d]/.test(jm[2])) { flush(); out.push(jm[1]); w = jm[2]; }
     if (w && !HEB.test(w) && (MATHY.test(w) || (run.length && /^[,;:]+$/.test(w)))) run.push(w);   // a comma between two parts of the math stays in it
     else { flush(); out.push(w); }
   }

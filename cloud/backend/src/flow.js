@@ -73,8 +73,10 @@ export function flow(papers, q, done = {}) {
     }
   }
   for (const x of single) {
-    const part = x.d.part ?? '', step = x.d.step ?? 0;
-    items.push({ key: `${x.kind}:${x.s.id}:${x.i}`, tier: 'her', reason: x.kind, kind: x.kind, part, step, pos: pos(part, step),
+    // a hard-to-read place: its part from its frame on the page when it does not say; its key by where it is, so closing one does not pass its "done" to the next
+    const near = x.kind === 'unclear' ? (x.s.results[q].marks || []).find(k => k.kind === 'unclear' && k.page === x.d.page && Math.abs((k.box?.[1] || 0) - (x.d.box?.[1] || 0)) < 40) : null;
+    const part = x.d.part ?? near?.part ?? '', step = x.d.step ?? near?.step ?? 0;
+    items.push({ key: x.kind === 'unclear' ? `unclear:${x.s.id}:${x.d.page}:${(x.d.box || []).join(',')}:${x.d.read || ''}` : `${x.kind}:${x.s.id}:${x.i}`, tier: 'her', reason: x.kind, kind: x.kind, part, step, pos: pos(part, step),
       why: x.d.text || x.d.why || '', options: x.kind === 'pending' ? (x.d.options || []).map(o => ({ label: o.label, score: o.score })) : undefined,
       ...(x.kind === 'unclear' ? { read: x.d.read || '', ifOther: x.d.ifOther || '', sure: x.d.sure || '' } : {}),
       ...(x.kind === 'pending' ? { weight: +x.s.results[q]?.parts?.find(p => p.part === part)?.steps?.[step]?.weight || null, stepName: x.s.results[q]?.parts?.find(p => p.part === part)?.steps?.[step]?.name || '' } : {}),   // how it was read, and what changes if it says something else
