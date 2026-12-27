@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>העלאת המבחנים מחדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* Uploading the class's papers, in the line of the new screens: one central thing per screen, the decision last.
+   Today the app's exam page holds the upload area, the matching of files to students, the list of papers and the steps of
+   the exam together. Here: 1 the scans (one thing: drop them), 2 "של מי כל מבחן?" only when a name is in doubt, one
+   row at a time, the sure ones folded, 3 the class arriving and Claude grading, with one decision: grade now, or the rest
+   by tomorrow at half the price. What is missing from the class (a student with no paper) is a quiet line beside it. */
+.app.up{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.up main{padding:28px 48px 24px;gap:18px}
+.drop{display:grid;gap:8px;justify-items:center;text-align:center;border:3px dashed var(--line-strong);border-radius:var(--r-sheet);background:var(--surface);padding:56px 24px}
+.drop .ic{width:48px;height:48px;color:var(--red)}
+.drop b{font:var(--t-h2)}.drop span{font:var(--t-lead);color:var(--ink-2)}
+.files{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px}
+.files span{font:600 14px var(--f-body);background:var(--sunk);border-radius:999px;padding:4px 12px;color:var(--ink-2)}
+.hint{font-size:15px;color:var(--ink-3);margin:0}
+.match{background:var(--surface);border-radius:var(--r-card);display:grid}
+.match .mh{padding:14px 20px 6px;font:800 16px var(--f-body);color:var(--ink-2)}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1.2fr);gap:12px;align-items:center;padding:12px 20px;border-top:1px solid var(--line)}
+.mrow .f{font:600 16px var(--f-body);direction:rtl;unicode-bidi:plaintext;color:var(--ink-2)}
+.mrow .arr{color:var(--ink-3);text-align:center}
+.mrow select{min-height:var(--h-control);border-radius:var(--r-control);border:2px solid var(--line-strong);padding:0 12px;font:700 16px var(--f-body);background:var(--surface);color:var(--ink)}
+.mrow .why{grid-column:1/-1;font-size:15px;color:var(--yellow-ink);background:var(--yellow-tint);border-radius:var(--r-small);padding:6px 12px}
+.mrow.doubt{background:color-mix(in srgb,var(--surface) 94%,var(--yellow-tint))}
+.mrow.doubt select{border-color:var(--yellow-ink)}
+.sure summary{list-style:none;cursor:pointer;padding:14px 20px;font:800 16px var(--f-body);color:var(--green);border-top:1px solid var(--line)}
+.sure summary::-webkit-details-marker{display:none}.sure summary::after{content:" ▾";opacity:.6;color:var(--ink-3)}
+.class{background:var(--surface);border-radius:var(--r-card);display:grid}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) 90px 200px;gap:12px;align-items:center;padding:10px 20px;border-top:1px solid var(--line);font-size:16px}
+.crow:first-child{border-top:0}
+.crow b{font:700 17px var(--f-body)}.crow .np{color:var(--ink-3);font-size:15px}
+.st-ok{color:var(--green);font-weight:700}.st-run{color:var(--ink);font-weight:700}.st-q{color:var(--ink-3)}.st-up{color:var(--ink-2)}
+.st-run::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--ink);border-top-color:transparent;margin-inline-end:8px;vertical-align:-1px}
+.prog{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--sunk);gap:2px}
+.prog .ok{background:var(--green)}.prog .cl{background:repeating-linear-gradient(-45deg,var(--pencil) 0 4px,transparent 4px 8px)}
+.choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.opt{background:var(--surface);border:2px solid var(--line-strong);border-radius:var(--r-card);padding:14px 18px;display:grid;gap:4px}
+.opt.on{border-color:var(--red);background:var(--red-tint)}
+.opt b{font:800 19px var(--f-body)}.opt span{font-size:16px;color:var(--ink-2)}.opt small{font:700 14px var(--f-body);color:var(--ink-3)}
+.side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:6px}
+.side .card b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2);line-height:1.5}
+.side .card.warn{background:var(--yellow-tint)}.side .card.warn b,.side .card.warn p{color:var(--yellow-ink)}
+.smap{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.smap li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-weight:700}
+.smap li i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:800 12px var(--f-body);background:var(--sunk);color:var(--ink-3)}
+.smap li.dn i{background:var(--green);color:#fff}.smap li small{margin-inline-start:auto;font-weight:400;color:var(--ink-3)}
+.smap li.now{background:var(--ink);color:var(--on-ink)}.smap li.now i{background:var(--on-ink);color:var(--ink)}.smap li.now small{color:var(--on-ink)}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){
+  .up main{padding:16px 14px 20px}.drop{padding:30px 16px}
+  .mrow{grid-template-columns:1fr}.mrow .arr{display:none}
+  .crow{grid-template-columns:minmax(0,1fr) auto}.crow .np{display:none}
+  .choice{grid-template-columns:1fr}
+  .up .side{display:grid;padding:4px 14px 30px;background:none}
+  .go .ghost.keep{display:block;flex:1}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#u1">1 · הסריקות</a><a href="#u2">2 · של מי כל מבחן?</a><a href="#u3">3 · Claude בודק</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">המבחנים שלי › <b>מתכונת חורף · יא 5</b></span>
+  <nav class="qs" aria-label="בודקת"><a class="on" href="#">המבחנים שלי</a><a href="#">איך אני בודקת</a></nav></header></template>
+<template id="how"><h2>איך זה הולך</h2>
+  <ol class="smap"><li class="dn"><i>✓</i>המחוון<small>אושר</small></li><li class="S1"><i>2</i>הסריקות<small>PDF לכל תלמיד/ה</small></li><li class="S2"><i>3</i>Claude בודק<small>אפשר להתחיל באמצע</small></li><li class="S3"><i>4</i>עוברים לפי שאלה<small>ומאשרים</small></li></ol></template>
+
+<!-- 1 · the scans: one thing, drop them -->
+<section class="st" id="u1"><div class="app up">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ המחוון</span><span class="on">המבחנים</span><span>Claude בודק</span></span></div>
+    <div class="what"><h1>מעלים את המבחנים של הכיתה</h1><p>קובץ PDF אחד לכל תלמיד/ה, בשם שלו או שלה. אפשר לבחור את כולם ביחד.</p></div>
+    <label class="drop"><svg class="ic" aria-hidden="true"><use href="#i-addpage"/></svg><b>הסריקות</b><span>לגרור לכאן את הקבצים, או ללחוץ ולבחור.</span>
+      <div class="files" aria-hidden="true"><span>נועה ברק.pdf</span><span>איתי לוי.pdf</span><span>מאיה כהן-שלום.pdf</span><span>…</span></div></label>
+    <p class="hint">הקבצים נחתכים לדפים כאן, במחשב שלך, ורק הדפים עולים. קובץ אחד של כל הכיתה? עדיף לפצל אותו לפני, קובץ לכל תלמיד/ה.</p>
+    <div class="decide"><div class="go"><button class="ink">לבחור קבצים</button><span class="note">רק תלמידים של 5 יח״ל, לפי השאלון.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="how" data-now="S1"></div></aside>
+</div></section>
+
+<!-- 2 · whose is each paper: only the rows in doubt, one decision each; the sure ones folded -->
+<section class="st" id="u2"><div class="app up">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ המחוון</span><span class="on">המבחנים · 24 קבצים</span><span>Claude בודק</span></span></div>
+    <div class="what"><h1>של מי כל מבחן?</h1><p>21 קבצים התאימו בדיוק לשמות ברשימת הכיתה. בשלושה כדאי לבדוק.</p></div>
+    <div class="match">
+      <div class="mh">לבדוק</div>
+      <div class="mrow doubt"><span class="f">ליה_מזרחי (2).pdf</span><span class="arr">←</span><select aria-label="של מי הקובץ"><option>ליה מזרחי</option></select><span class="why">כבר יש לליה מזרחי מבחן כאן. אם זו סריקה חדשה של אותו מבחן: „להחליף את הסריקה”.</span></div>
+      <div class="mrow doubt"><span class="f">עומר פ.pdf</span><span class="arr">←</span><select aria-label="של מי הקובץ"><option>עומר פרץ</option></select><span class="why">השם לא זהה בדיוק. כדאי לוודא שזה התלמיד הנכון.</span></div>
+      <div class="mrow doubt"><span class="f">סריקה 0042.pdf</span><span class="arr">←</span><select aria-label="של מי הקובץ"><option>לבחור תלמיד/ה…</option></select><span class="why">לא מצאתי שם בקובץ. אפשר לבחור מהרשימה, או „תלמיד/ה חדש/ה”.</span></div>
+      <details class="sure"><summary>✓ 21 קבצים התאימו בדיוק</summary></details>
+    </div>
+    <div class="decide"><span class="q">להעלות?</span>
+      <div class="go"><button class="ink">להעלות 24 מבחנים ←</button><button class="ghost keep">ביטול</button><span class="note">אפשר לשנות אחר כך: „להעביר דף לתלמיד/ה אחר/ת” בכלי הדפים.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="how" data-now="S1"></div></aside>
+</div></section>
+
+<!-- 3 · the class arriving and Claude grading; one decision: now, or the rest by tomorrow at half the price -->
+<section class="st" id="u3"><div class="app up">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ המחוון</span><span class="dn">✓ 24 מבחנים</span><span class="on">Claude בודק · 9 מתוך 24</span></span></div>
+    <div class="what"><h1>Claude בודק את הכיתה</h1><p>אפשר כבר להתחיל: 9 מבחנים מוכנים. Claude ממשיך בזמן שאת עוברת עליהם.</p></div>
+    <div class="prog" role="img" aria-label="9 מוכנים מתוך 24"><i class="ok" style="flex:9"></i><i class="cl" style="flex:15"></i></div>
+    <div class="choice" role="radiogroup" aria-label="איך לבדוק את השאר">
+      <div class="opt on" role="radio" aria-checked="true"><b>עכשיו</b><span>כל הכיתה מוכנה בעוד כחצי שעה.</span><small>המחיר הרגיל</small></div>
+      <div class="opt" role="radio" aria-checked="false"><b>השאר עד מחר בבוקר</b><span>Claude בודק עכשיו רק את מה שתפתחי ראשון, ואת השאר בלילה.</span><small>חצי מחיר</small></div>
+    </div>
+    <div class="class">
+      <div class="crow"><b>נועה ברק</b><span class="np">6 דפים</span><span class="st-ok">✓ מוכן לך</span></div>
+      <div class="crow"><b>איתי לוי</b><span class="np">3 דפים</span><span class="st-ok">✓ מוכן לך</span></div>
+      <div class="crow"><b>מאיה כהן-שלום</b><span class="np">10 דפים</span><span class="st-run">Claude בודק: שאלה 4</span></div>
+      <div class="crow"><b>יונתן אבוטבול</b><span class="np">1 דף</span><span class="st-q">בתור</span></div>
+      <div class="crow"><b>שירה דהן</b><span class="np">6 דפים</span><span class="st-q">בתור</span></div>
+      <div class="crow"><b>עומר פרץ</b><span class="np">4 דפים</span><span class="st-up">עולה: דף 2 מתוך 4</span></div>
+    </div>
+    <div class="decide"><div class="go"><button class="ink">להתחיל משאלה 2 ←</button><button class="ghost keep">עוד מבחנים</button><span class="note">שאלה 2: טעות אחת חוזרת אצל 5 מתוך 9 המוכנים.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="how" data-now="S2"></div>
+    <div class="card warn"><b>חסר מבחן אחד מהקבוצה</b><p>אדם רוזן. אם לא נבחן, אפשר להתעלם.</p></div></aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => { let html = document.getElementById(d.dataset.tpl).innerHTML;
+  if (d.dataset.now) html = html.replace(`class="${d.dataset.now}"`, `class="${d.dataset.now} now"`);
+  if (d.dataset.now === 'S2') html = html.replace('class="S1"><i>2</i>', 'class="S1 dn"><i>✓</i>'); d.outerHTML = html; });
+const show = () => { const id = location.hash.slice(1) || 'u1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
