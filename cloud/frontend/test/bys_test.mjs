@@ -71,6 +71,13 @@ try {
     is('accepting changes the approved grade (her approval)', s0.approvedGrade !== g0 && s0.approvedGrade === s0.grade.round, `${g0} → ${s0.approvedGrade}`);
     is('then the pages, one by one', (await p.textContent('.card .what h1')).includes('דף 1 מתוך 3'));
     await p.screenshot({ path: path.join(OUT, `bys-pages-${w}.png`), fullPage: w < 700 });
+    // B8: a tap on a mark says what it is
+    { const s1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`), mk = Object.values(s1.results).flatMap(r => (r.marks || []).map(m => ({ ...m, q: r.q }))).find(m => m.page === 1 && m.box && m.kind === 'deduct');
+      if (mk) { const cb = await p.locator('canvas.sheet').boundingBox(), dims = await p.evaluate(() => { const c = document.querySelector('canvas.sheet'); return [c.width, c.height]; });
+        const sc = Math.min(cb.width / dims[0], cb.height / dims[1]), ox = (cb.width - dims[0] * sc) / 2, oy = (cb.height - dims[1] * sc) / 2, kk = dims[0] / 1000;
+        await p.mouse.click(cb.x + ox + (mk.box[0] + mk.box[2]) / 2 * kk * sc, cb.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
+        await p.waitForSelector('dialog.dlg'); is('a tap on a mark says what it is', (await p.textContent('dialog.dlg h2')).includes(`−${mk.amount}%`));
+        await p.click('dialog.dlg .go button'); await p.waitForSelector('dialog.dlg', { state: 'detached' }); } }
     // "בכתב ברור" (C10): the scan by default; "שניהם" reads the page (once), an unsure word opens a choice; the page in clear type
     is('the scan by default, with the switch', (await p.textContent('.card .seg button.on')) === 'הסריקה' && !(await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}/pages/1/reading`)).reading);
     await p.click('.card .seg >> text=שניהם');

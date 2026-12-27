@@ -28,6 +28,7 @@ import { match as matchFiles, missing as missingOf, roster, person as personOf, 
 import { summary as usageSummary } from './usage.js';
 import { readingOf, readPage, chooseWord } from './reading.js';
 import { daily as dailyBackup } from './backup.js';
+import { alerter } from './alerts.js';
 import { fields as groupFields, list as groupList, summary as groupSummary, fromExams as groupsFromExams } from './groups.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -78,7 +79,7 @@ function limiter(n, ms) {
 function router() {
   const routes = [];
   const add = (method, pattern, fn) => { const keys = []; const re = new RegExp('^' + pattern.replace(/\{(\w+)\}/g, (_, k) => { keys.push(k); return '([\\w.-]+)'; }) + '$'); routes.push({ method, pattern, re, keys, fn }); };
-  const match = (method, p) => { for (const r of routes) { const m = r.method === method && p.match(r.re); if (m) return { fn: r.fn, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) }; } return null; };
+  const match = (method, p) => { for (const r of routes) { const m = r.method === method && p.match(r.re); if (m) return { fn: r.fn, pattern: r.pattern, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) }; } return null; };
   return { routes, add, match, get: (p, f) => add('GET', p, f), post: (p, f) => add('POST', p, f), put: (p, f) => add('PUT', p, f), patch: (p, f) => add('PATCH', p, f), del: (p, f) => add('DELETE', p, f) };
 }
 async function body(req, max = MAX_JSON) {
@@ -108,9 +109,10 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   const ipOf = req => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
   const signInTooMany = limiter(+env.BODEKET_SIGNIN_PER_10MIN || 10, 10 * 60e3);    // codes cannot be guessed by trying
   const apiTooMany = limiter(+env.BODEKET_API_PER_MIN || 1500, 60e3);                // per teacher: a runaway screen, not her
+  const alert = alerter({ url: env.BODEKET_ALERT_URL || '', log });          // errors, by kind only (alerts.js, D3)
   const capUsd = Math.max(0, +env.BODEKET_MONTH_CAP_USD || 0);          // the owner's cap per teacher per month; 0: none
   const space = tid => ({ ...teacherSpace({ store, claude, images, capUsd }, tid), ahead, batchPoll });
-  const jobs = new Jobs({ store, log, concurrency: +env.BODEKET_WORKERS || 3, onCancel: j => j.kind === 'batch' ? batchCancel(space(j.tid), j) : null, handlers: {
+  const jobs = new Jobs({ store, log: (...a) => { log(...a); if (a[0] === 'job failed' && !['cancelled', 'rate_limited', 'cost_cap'].includes(a[2]?.code)) alert({ where: `job ${a[1]}`, code: a[2]?.code, name: a[2]?.name }).catch(() => {}); }, concurrency: +env.BODEKET_WORKERS || 3, onCancel: j => j.kind === 'batch' ? batchCancel(space(j.tid), j) : null, handlers: {
     batch: (j, c) => batchRun(space(j.tid), j, c),
     understand: (j, c) => understand(space(j.tid), j, c),
     grade: (j, c) => gradeRun(space(j.tid), j, c),
@@ -784,6 +786,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
 
   /* ------------------------------------------------------------ serving */
   async function handle(req, res) {
+    let matchedPattern = null;
     const url = new URL(req.url, 'http://x');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -811,7 +814,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
         res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'private, max-age=3600' }); return res.end(out.raw);
       }
       if (!url.pathname.startsWith('/api/')) return await serveStatic(url.pathname, res);
-      const m = r.match(req.method, url.pathname);
+      const m = r.match(req.method, url.pathname); matchedPattern = m?.pattern || null;
       if (!m) throw notFound('no such endpoint');
       const who = auth(req);
       if (apiTooMany(who.tid)) throw new HttpError(429, 'rate_limited', 'too many requests: wait a minute');
@@ -824,7 +827,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       res.end(JSON.stringify(out ?? null));
     } catch (e) {
       const status = e instanceof HttpError ? e.status : e instanceof Conflict ? 409 : e?.code === 'bad_path' ? 400 : e?.code === 'not_found' ? 404 : e?.code === 'cost_cap' ? 429 : e?.code === 'rate_limited' ? 429 : 500;
-      if (status === 500) log('request failed', req.method, url.pathname, e);
+      if (status === 500) { log('request failed', req.method, url.pathname, e); alert({ where: `${req.method} ${matchedPattern || 'static'}`, code: e?.code, name: e?.name }).catch(() => {}); }
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ error: { code: e?.code || 'error', message: status === 500 ? 'something went wrong' : e.message, ...(e instanceof Conflict ? { version: e.version } : {}) } }));
     }

@@ -32,8 +32,8 @@ try {
     await call('PUT', `/api/v1/exams/${eid}/rubric`, { text: RUBRIC });
     const j = await call('POST', `/api/v1/exams/${eid}/understanding`); await until(async () => (await call('GET', '/api/v1/jobs/' + j.id)).status === 'done');
     await call('POST', `/api/v1/exams/${eid}/confirm`, {});
-    const ctx = await browser.newContext(opts), p = await ctx.newPage(), w = opts.viewport.width;
-    const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text()); });
+    const ctx = await browser.newContext(opts), w = opts.viewport.width; let p = await ctx.newPage();
+    const errors = [], watch = pg => { pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text()); }); }; watch(p);
     await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdnjs/, r => r.abort());
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
 
@@ -59,13 +59,16 @@ try {
     await p.screenshot({ path: path.join(OUT, `upload-ready-${w}.png`), fullPage: w < 700 });
     await p.click('.opt[data-k="tomorrow"]');
     await p.click('#grade');
+    await p.waitForTimeout(150); await p.close();                    // C1: she closes the window; the grading goes on in the server
     await until(async () => (await call('GET', `/api/v1/exams/${eid}/papers`)).filter(s => s.status === 'review').length >= 3, 30000);
+    is('the window closed, and the grading went on', true);
+    p = await ctx.newPage(); watch(p); await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a')); await p.goto(`${base}/v2/#/e/${eid}/upload`);
     const after = await call('GET', `/api/v1/exams/${eid}/papers`);
     const jobs = await call('GET', `/api/v1/jobs?eid=${eid}`);
     is('the first three now, the rest in the half-price batch', after.filter(s => s.status === 'review').length >= 3 && jobs.some(j => j.kind === 'grade') && jobs.some(j => j.kind === 'batch'),
       JSON.stringify([after.map(s => [s.name, s.status, !!s.batch]), jobs.map(j => j.kind)]));
-    await p.waitForSelector('.decide a.ink', { timeout: 20000 });
-    is('then where to start', /להתחיל משאלה|לעבור על המבחנים/.test(await p.textContent('.decide a.ink')));
+    await p.waitForSelector('.decide a.ink, .next .ink', { timeout: 20000 });
+    is('back again: where to start', /להתחיל משאלה|לעבור על המבחנים|להמשיך|לפי תלמיד/.test(await p.textContent('.decide a.ink, .next .ink')), await p.textContent('.decide a.ink, .next .ink'));
     await p.screenshot({ path: path.join(OUT, `upload-grading-${w}.png`), fullPage: w < 700 });
     is('nothing is wider than the window', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
     is('no errors in the page', !errors.length, errors.join(' | '));

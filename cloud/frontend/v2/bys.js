@@ -3,7 +3,7 @@
 // approved) → a look over the pages, with the ink → the grade, how each question was decided, and approval.
 // Approving never changes a grade. The data: GET …/students, the paper, its proposals.
 import { api } from './api.js';
-import { h, toast, errText, pageBitmap, count } from './dom.js';
+import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 import { toolsMenu } from './tools.js';
 import { downloadPaper } from './download.js';
 import { modeOf, switcher, readingFor, pairs, drawClear, lineAt, wordChoice, wrongReading } from './reading.js';
@@ -131,7 +131,8 @@ function pagesView(eid, st, s, n, redraw) {
     if (mode !== 'scan') { if (mode === 'clear') paint();
       try { reading = await readingFor(eid, s.id, n); } catch (e) { return failed(e); } }
     if (mode === 'both') left.replaceChildren(pairs(bm, reading, onPage(n), onWord));
-    else { paint(); if (mode === 'clear') c.onclick = ev => { const i = lineAt(ev, c, reading); if (i < 0) return; peek.has(i) ? peek.delete(i) : peek.add(i); paint(); }; }
+    else { paint(); if (mode === 'clear') c.onclick = ev => { const i = lineAt(ev, c, reading); if (i < 0) return; peek.has(i) ? peek.delete(i) : peek.add(i); paint(); };
+      else c.onclick = ev => markAt(ev, c, onPage(n)); }
   }).catch(() => left.replaceChildren(h('p', { class: 'err' }, 'הדף לא נטען.')));
   return { sel, nodes: [h('div', { class: 'ind' }, left, card)] };
 }
@@ -154,4 +155,14 @@ function gradeView(eid, st, s, nextSt) {
       h('button', { class: 'ghost keep', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; toast('מכין את ה־PDF…');
         try { toast(`הורד: ${await downloadPaper(eid, st.sid)}`); } catch { toast('לא הצלחתי להכין את ה־PDF. אפשר לנסות שוב.'); } finally { b.disabled = false; } } }, '⬇ המבחן המתוקן'),
       h('span', { class: 'note' }, `האישור לא משנה את הציון.${st.open.length ? ' מה שעוד מחכה בשאלות יגיע אחר כך כהצעה.' : ''}${nextSt && nextSt.sid !== st.sid ? ` הבא: ${nextSt.name}.` : ''}`)))];
+}
+
+/** B8: a tap (or click) on a mark on the page says what it is: the question, the part, how much, and the words */
+function markAt(ev, c, marks) {
+  const r = c.getBoundingClientRect(), sc = Math.min(r.width / c.width, r.height / c.height), k = c.width / 1000;
+  const x = (ev.clientX - r.left - (r.width - c.width * sc) / 2) / sc / k, y = (ev.clientY - r.top - (r.height - c.height * sc) / 2) / sc / k;
+  const m = marks.filter(m => m.box).find(m => x >= m.box[0] - 14 && x <= m.box[2] + 14 && y >= m.box[1] - 30 && y <= m.box[3] + 14);
+  if (!m) return;
+  dialog(m.kind === 'deduct' ? `−${m.amount}% · שאלה ${m.q}${m.part ? `, סעיף ${m.part}` : ''}` : `שאלה ${m.q}${m.part ? `, סעיף ${m.part}` : ''}`,
+    [m.why ? h('p', {}, m.why) : h('p', {}, m.kind === 'ok' ? 'כאן לא ירד כלום.' : 'אין טקסט לסימון הזה.'), h('p', { class: 'note' }, 'לשנות: בכלים, „הסימון שבחרת”, מהמסך של השאלה.')]);
 }

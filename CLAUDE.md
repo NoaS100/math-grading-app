@@ -29,7 +29,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | Path | What |
 |---|---|
 | `cloud/shared/` | the pure grading logic, **generated** from `app/engine.js` by `build.mjs` (never edit `grader.cjs` or `test/`) |
-| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `home.js` (the home's summary), `people.js` (the class list, matching files to students), `groups.js` (study groups across their exams), `reading.js` ("בכתב ברור"), `backup.js` (sealed backups and restore), `snap.js` (marks onto their line of ink, the artifact's G.snap), `usage.js` (what the work cost, in her words), `batch.js` (grading through the Message Batches API), `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
+| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `home.js` (the home's summary), `people.js` (the class list, matching files to students), `groups.js` (study groups across their exams), `reading.js` ("בכתב ברור"), `backup.js` (sealed backups and restore), `snap.js` (marks onto their line of ink, the artifact's G.snap), `alerts.js` (errors by kind only, to a webhook), `usage.js` (what the work cost, in her words), `batch.js` (grading through the Message Batches API), `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
 | `cloud/frontend/legacy/` | phase 0: `platform.js` gives the app's screens their platform over the backend; `byquestion.js` the cloud's by-question screens (off unless `BODEKET_CLOUD_BYQ=1`); `batch.js` "בדיקת כל השאר עד מחר, בחצי מחיר" (grades as `gradeStudent` does, step by step for the class, through the Message Batches API) |
 | `cloud/frontend/` (rest) | the skeleton's own screens at `/skeleton/` (tests the new API; not the teacher's UI) |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
@@ -67,7 +67,7 @@ Say in the report which of these ran and what they printed. A UI change gets scr
 (390×844), looked at, not only taken.
 
 ## After merging `main`
-Run `node cloud/shared/build.mjs`. If it stops with "uses G.x, which stays in the browser", read `G.x` in `app/engine.js`: if it
+`cloud/scripts/sync-main.sh` does all of this in one command. By hand: run `node cloud/shared/build.mjs`. If it stops with "uses G.x, which stays in the browser", read `G.x` in `app/engine.js`: if it
 does not touch the DOM or a canvas, add it to `KEEP`; otherwise the server needs its own version. Then run all the tests. Two things a merge often brings:
 - a new job in `TIER` (`app/core.js`): add it to `TIER` in `cloud/backend/src/claude.js` (`contract_test` fails until you do);
 - a change in `gradeStudent` (`app/run.js`): `cloud/frontend/legacy/batch.js` does the same steps, and `batch_bridge_test` fails
