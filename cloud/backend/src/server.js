@@ -23,6 +23,7 @@ import { locateJob, original } from './questionnaire.js';
 import { students } from './students.js';
 import { policy, skillRules, suggestions, impact, topicOf as ruleTopic, cleanText, GENERAL, NOTES } from './policy.js';
 import { rulePhrasePrompt } from './prompts.js';
+import { examSummary, home, ACTIVE } from './home.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -530,6 +531,15 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     const gradedAfter = (ts, scope) => exs.filter(e => !scope || scope === 'all' || scope === e.id).reduce((a, e) => a + (ps[e.id] || []).filter(s => (s.gradedAt || 0) > ts).length, 0);
     const names = Object.fromEntries((await store.list(T(who.tid, 'exams'))).map(e => [e.id, e.title]));
     return policy({ rules, skill: skillRules(skill?.text || await space(who.tid).rules()), exams: exs, suggested: suggestions(exs, fl, dismissed), gradedAfter, names });
+  });
+  /* "המבחנים שלי" (cloud/design/concepts/home.html): all her exams at once, what comes next, and what is beside the work */
+  r.get('/api/v1/home', async ({ who }) => {
+    const all = await store.list(T(who.tid, 'exams')), exs = all.filter(e => !e.deleted), ps = await papersOf(who, exs), fl = await flowsOf(who, exs);
+    const active = await jobs.list(j => j.tid === who.tid && ['grade', 'batch'].includes(j.kind) && ACTIVE.includes(j.status));
+    const sums = await Promise.all(exs.map(async e => examSummary(e, ps[e.id] || [], Object.fromEntries(Object.entries(fl[e.id] || {}).map(([q, d]) => [q, d?.done || {}])),
+      active.filter(j => j.eid === e.id), (await store.list(T(who.tid, 'exams', e.id, 'proposals'))).filter(p => p.status === 'open'))));
+    const withU = exs.filter(e => e.understanding);
+    return home(sums, { suggestions: suggestions(withU, await flowsOf(who, withU), await dismissedOf(who)).length, deleted: all.filter(e => e.deleted).length });
   });
   r.post('/api/v1/policy/suggestions/{id}/accept', async ({ who, p, req }) => {
     const b = await json(req), exs = await myExams(who), s0 = suggestions(exs, await flowsOf(who, exs), await dismissedOf(who)).find(x => x.id === p.id);

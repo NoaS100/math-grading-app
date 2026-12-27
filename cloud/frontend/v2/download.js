@@ -36,3 +36,20 @@ export async function downloadPaper(eid, sid, opts) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   return name;
 }
+/** every approved paper of the class, in one ZIP (a PDF per student), made in the browser; step(done, total) as it goes */
+export async function downloadClass(eid, step = () => {}) {
+  await script(CDN + 'jszip/3.10.1/jszip.min.js');
+  const [ex, papers] = await Promise.all([api.exam(eid), api.papers(eid)]);
+  const ok = papers.filter(s => s.status === 'approved'), zip = new globalThis.JSZip(), used = new Set();
+  for (const [i, s] of ok.entries()) {
+    step(i, ok.length);
+    const { bytes, name } = await paperPdf(eid, s.id);
+    let n = name; for (let k = 2; used.has(n); k++) n = name.replace(/\.pdf$/, ` (${k}).pdf`);
+    used.add(n); zip.file(n, bytes);
+  }
+  step(ok.length, ok.length);
+  const blob = await zip.generateAsync({ type: 'blob' }), name = `${ex.title}${ex.cls ? ' ' + ex.cls : ''} - המבחנים המתוקנים.zip`.replace(/[\\/:*?"<>|]/g, '');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  return { name, papers: ok.length };
+}

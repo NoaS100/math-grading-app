@@ -8,6 +8,7 @@ import { toolsMenu, recheck } from './tools.js';
 import { originalQuestion } from './original.js';
 import { byStudent } from './bys.js';
 import { policyPage, topNav } from './policy.js';
+import { homePage } from './home.js';
 
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -37,12 +38,13 @@ async function route() {
   if (!auth.get()) return signIn();
   try {
     if (first === 'rules') return await policyPage(root, eid || null, kind || null);
-    if (!eid) return await exams();
+    if (!eid) return await homePage(root);
     if (kind === 's') return await byStudent(root, eid, q || null, item || null, n || null);
     if (q == null || q === '') return await questions(eid);
     return await byQuestion(eid, +q, item || null);
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { auth.clear(); return signIn(); }
+    if (!(e instanceof ApiError)) console.error(e);
     root.replaceChildren(h('p', { class: 'err', style: 'padding:40px' }, errText(e)));
   }
 }
@@ -51,18 +53,11 @@ route();
 
 function signIn() {
   const inp = h('input', { id: 'token', type: 'password', autocomplete: 'current-password', 'aria-label': 'קוד כניסה' });
-  root.replaceChildren(h('form', { class: 'signin', onsubmit: ev => { ev.preventDefault(); auth.set(inp.value.trim()); route(); } },
+  root.replaceChildren(h('form', { class: 'signin', onsubmit: async ev => { ev.preventDefault(); auth.set(inp.value.trim()); await api.signInCookie(inp.value.trim()).catch(() => {}); route(); } },
     h('h1', { style: 'margin:0;font:var(--t-h2)' }, 'כניסה לבודקת'), inp, h('button', { class: 'ink', id: 'signin' }, 'כניסה')));
 }
 const bar = (crumb, qs) => h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, crumb), qs || null);
 
-async function exams() {
-  const list = (await api.exams()).filter(x => x.status === 'ready');
-  root.replaceChildren(h('div', { class: 'app', style: 'display:block' }, bar('המבחנים שלי', topNav('exams')),
-    h('main', { style: 'overflow:visible' }, h('div', { class: 'what' }, h('h1', {}, 'איזה מבחן בודקים?')),
-      list.length ? h('nav', { class: 'qpick' }, list.map(x => h('a', { href: `#/e/${encodeURIComponent(x.id)}` }, x.title, h('span', {}, x.cls || ''))))
-        : h('p', { class: 'empty-note' }, 'עוד אין מבחן מוכן לבדיקה.'))));
-}
 async function questions(eid) {
   const [ex, qs] = await Promise.all([api.exam(eid), api.questions(eid)]);
   root.replaceChildren(h('div', { class: 'app', style: 'display:block' }, bar([ex.title, ' · ', ex.cls || '']),

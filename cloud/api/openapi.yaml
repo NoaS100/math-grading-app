@@ -853,6 +853,16 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { eids: { type: array, items: { type: string } } } } } } }
       responses: { '202': { $ref: '#/components/responses/Job' } }
 
+  /home:
+    get:
+      tags: [exams]
+      x-skeleton: true
+      summary: |
+        "המבחנים שלי" (home.js): every exam she has, in the order she needs them (waits, Claude grading, a batch until
+        tomorrow, not graded, the rubric to confirm, no papers, closed), with the class at a glance (approved, waiting for her,
+        not graded), per question what still waits in the by-question flow, and the question to start with; the exam that
+        comes next; what Claude is grading now; how many suggestions of "איך אני בודקת" and proposals wait; deleted exams
+      responses: { '200': { description: '{ next, ready, exams: [{ eid, title, state, papers, approved, waiting, notGraded, running, qs, next, left, avg, proposals }], running, suggestions, proposals, deleted }' } }
   /policy:
     get:
       tags: [rules]
