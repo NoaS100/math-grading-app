@@ -63,7 +63,7 @@ export async function recheckJob(sp, job, ctx) {
   s = await saveMap(sp, ex, s, map);
   const pagesOf = (m, q) => JSON.stringify((m?.questions || []).find(x => x.q === q)?.pages || []);
   const data = await gradingData(sp, ex);
-  const qs = (map.questions || []).filter(q => q.pages?.length)
+  const qs = (map.questions || []).filter(q => q.pages?.length && !(s.dropped || []).some(d => +d.q === q.q))
     .filter(q => job.args.all || !s.results?.[q.q] || pagesOf(old, q.q) !== pagesOf(map, q.q) || q.pages.some(p => forced.has(p)));
   let replaced = 0; const proposals = [];
   for (const [k, q] of qs.entries()) {
@@ -83,7 +83,7 @@ export async function recheckJob(sp, job, ctx) {
       replaced++;
     } else proposals.push(await propose(sp.store, sp.T, ex, s, q.q, res, `נבדק מחדש אחרי שינוי בדפים`, `r${q.q}-${s.id}-${Date.now().toString(36)}`));
   }
-  await sp.store.patch(P, x => ({ pagesChanged: null, ...(x.status === 'new' || x.status === 'error' ? { status: 'review', gradedAt: Date.now() } : {}) }));
+  await sp.store.patch(P, x => ({ pagesChanged: null, skipDirty: [], ...(x.status === 'new' || x.status === 'error' ? { status: 'review', gradedAt: Date.now() } : {}) }));
   const gone = Object.keys(s.results || {}).map(Number).filter(k => !(map.questions || []).some(x => x.q === k && x.pages?.length));   // kept as they were
   return { questions: qs.length, replaced, proposals: proposals.length, gone };
 }

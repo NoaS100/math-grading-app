@@ -29,7 +29,7 @@ export const line = papers => papers.filter(s => !s.seen && s.status !== 'approv
 /** the version one question of a paper was graded or last checked against */
 export const qVersion = (s, q) => Math.max(s.rubricVersion || 0, s.qv?.[q] || 0);
 /** by question (§11): her line for question q = the papers that answered it, whose answer she has not opened or approved */
-export const answered = (s, q) => !!s.map?.questions?.some(x => x.q === +q && x.pages?.length);
+export const answered = (s, q) => !!s.map?.questions?.some(x => x.q === +q && x.pages?.length) && !(s.dropped || []).some(d => +d.q === +q);   // a question she took out is not answered
 export const qLine = (papers, q) => papers.filter(s => s.status !== 'error' && s.status !== 'approved' && !s.seen && answered(s, q) && !s.qSeen?.[q] && !s.qApproved?.[q]).sort(byOrder);
 export const qReady = (s, ex, q) => !!s.results?.[q] && qVersion(s, q) >= (ex.rubricVersion || 0);
 /** may a correction change this question of this paper directly (marked, with put back)? Only if she has not seen it */

@@ -597,6 +597,44 @@ paths:
       responses:
         '200': { description: The paper with its new grade, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } }
         '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/papers/{sid}/skip:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    put:
+      tags: [review]
+      x-skeleton: true
+      summary: |
+        What Claude grades on this paper (areas.js, the artifact's data): areas not to grade (box null = the whole page), or with
+        kind only the only part of a page to grade; page units, width 1000. The pages she touched become hers (skipFixed) and the
+        paper is marked pagesChanged; grading again is her press (recheck).
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [skip], properties: { skip: { type: array, items: { type: object, required: [page], properties: { id: { type: string }, page: { type: integer }, box: { type: [array, 'null'], items: { type: number } }, why: { type: string }, kind: { enum: [only] } } } } } } } } }
+      responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/questions/{q}/drop:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [review]
+      x-skeleton: true
+      summary: '"שאלה N מחוקה או לא להגשה? לא לבדוק אותה": out of grading and of the grade; what it had is kept to bring it back'
+      requestBody: { content: { application/json: { schema: { type: object, properties: { why: { type: string } } } } } }
+      responses: { '200': { description: The paper } }
+  /exams/{eid}/papers/{sid}/questions/{q}/undrop:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [review]
+      x-skeleton: true
+      summary: The question comes back, with the grading it had; if Claude never graded it, it is graded now
+      responses: { '200': { description: The paper }, '404': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/questions/{q}/marks:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [review]
+      x-skeleton: true
+      summary: |
+        She adds a deduction where she clicked (page, box, amount, why), or with text a margin note with no points (page, y, text). The
+        part is the one written above that place, the points come off its step, and the marks follow (G.normalize).
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [page], properties: { page: { type: integer }, box: { type: array, items: { type: number } }, amount: { type: number }, why: { type: string }, part: { type: string }, y: { type: number }, text: { type: string } } } } } }
+      responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
   /exams/{eid}/papers/{sid}/questions/{q}/marks/{k}:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' }, { name: k, in: path, required: true, schema: { type: integer, minimum: 0 } } ]
     patch:
@@ -902,6 +940,9 @@ components:
         questionsApproved: { type: integer }
         questionsTotal: { type: integer }
         readyToReturn: { type: boolean, description: every question approved (or the whole paper) }
+        skip: { type: array, description: 'areas not to grade, or (kind only) the only part to grade: { id, page, box | null, why, by, kind? } (areas.js)', items: { type: object } }
+        skipFixed: { type: array, items: { type: integer }, description: pages whose areas she set herself }
+        dropped: { type: array, description: 'questions she took out of grading: { q, why, by, at, was }', items: { type: object } }
         pagesChanged: { type: [object, 'null'], description: 'the pages changed after grading (page tools): { at, what, pages }; recheck clears it' }
         updates:
           type: array

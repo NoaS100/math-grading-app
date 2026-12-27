@@ -21,7 +21,7 @@ const KEEP = ['gradeMore',
   'topicKinds', 'rulesFor', 'rubricSection', 'iso',
   'understandPrompt', 'mapPrompt', 'scoreBoxPrompt', 'whyPrompt', 'prompt', 'feedbackPrompt', 'pathPrompt', 'compact', 'fixPrompt', 'comparePrompt', 'rereadPrompt',
   'toPage', 'toPixels', 'tidy', 'unmarked', 'markFor', 'normalize', 'reasonOf', 'noReason', 'deductNums', 'circled',
-  'applyDecision', 'marginLines', 'keepHerMarks', 'keepHerDecisions', 'syncMarks', 'renumber', 'partWith',
+  'applyDecision', 'areasFor', 'marginLines', 'keepHerMarks', 'keepHerDecisions', 'syncMarks', 'renumber', 'partWith',
   'score', 'scheme', 'qPoints', 'trackText', 'grade', 'fmt', 'isMissing', 'heb', 'markLine0', 'markLine', 'short', 'clean',
   'isMath', 'mathParse', 'uniScripts',
 ];

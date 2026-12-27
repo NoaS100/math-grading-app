@@ -148,7 +148,8 @@ export async function gradeAsk(sp, ex, stu, q, { rubric, rules, sessionRules }) 
   const { used, imgs } = await viewsFor(sp, stu, pgs);
   return { pgs, used, imgs, version: ex.rubricVersion || 0,        // this question is graded against this version
     prompt: G.prompt({ q: q.q, points: G.grade(stu.results || {}, stu, ex).points(q.q), rules: G.rulesFor(rules, topicOf(ex, q.q)), rubric: rub, views: used,
-      studentLabel: 'תלמיד/ה', sessionRules, herWay: '', examNotes: examNotes(ex), statement: statementOf(ex, q.q) }) };
+      studentLabel: 'תלמיד/ה', sessionRules, herWay: '', examNotes: examNotes(ex), statement: statementOf(ex, q.q),
+      areas: G.areasFor(stu.skip || [], used), fixed: (stu.skipFixed || []).filter(p => pgs.includes(p)) }) };   // her areas (areas.js)
 }
 /** Claude's answer for question q → the paper, saved at once. { pgs, used, version }: from gradeAsk.
  * never: a question that has a result already keeps it (a batch answer that comes after she graded it some other way) */
@@ -165,7 +166,7 @@ export async function saveGrade(sp, ex, sid, q, res, { pgs, used, version }, { k
 }
 export const gradingData = async (sp, ex) => ({ rubric: (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '', rules: await sp.rules(), sessionRules: await sp.sessionRules() });
 /** a paper is graded when every question found on it is */
-export const allGraded = s => !!s.map && (s.map.questions || []).filter(q => q.pages?.length).every(q => s.results?.[q.q] || (s.skipped || []).includes(q.q));
+export const allGraded = s => !!s.map && (s.map.questions || []).filter(q => q.pages?.length).every(q => s.results?.[q.q] || (s.skipped || []).includes(q.q) || (s.dropped || []).some(d => +d.q === q.q));
 
 /* ------------------------------------------------------------ 4. grade one paper, question by question */
 export async function gradePaper(sp, ex, stu, ctx) {
@@ -177,6 +178,7 @@ export async function gradePaper(sp, ex, stu, ctx) {
   const qs = (stu.map.questions || []).filter(q => q.pages?.length);
   for (const [k, q] of qs.entries()) {
     if (stu.results?.[q.q]) continue;                            // graded before the job stopped (or by question): never twice
+    if ((stu.dropped || []).some(d => +d.q === q.q)) continue;    // she took it out of grading (areas.js)
     if (await ctx.cancelled()) throw new ClaudeError('cancelled');
     await ctx.progress({ now: `${stu.name}: שאלה ${q.q} (${k + 1} מתוך ${qs.length})` });
     const r = await gradeQuestion(sp, ex, stu, q, ctx, data);
