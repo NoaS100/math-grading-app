@@ -194,6 +194,7 @@ Only ink goes into the corrected exam. Every screen is read in one order, from t
 
 ## Typography
 **Headings and the grade:** Heebo 900. **Body:** Assistant. **The questionnaire:** Frank Ruhl Libre (it is printed).
+**Chosen (28.12):** the owner compared eight Hebrew pairings (`cloud/design/concepts/fonts.html`) and kept this one.
 **Handwriting:** Caveat, in mockups only (real pages are scans).
 - **h1** 32/1.2: what this is. **h2** 24: a section. **question** Assistant 800 19: the decision's question.
 - **lead** 18, **body** 17/1.55, **label** 700 15, **meta** 14 (only for secondary information, never what she must read).
