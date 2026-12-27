@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>כמה עבד Claude מחדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* "כמה עבד Claude", in the line of the new screens. In the app it is tables of requests and tokens, for a page whose work
+   is paid by her plan. In the cloud the work is paid by use, so the one thing is what it cost, in words she uses: this
+   month, per exam, per student; what half price saved. Tokens and requests are folded under "הפרטים", for whoever asks.
+   The decision, last: the default of the upload's choice (now, or the rest by tomorrow at half the price).
+   Charts: one series each, blue (the system's colour for numbers she reads), values on the marks, a table beside. */
+.app.us{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.us main{padding:28px 48px 24px;gap:16px}
+.us .decide{position:static;margin-top:0}
+.hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tile{background:var(--surface);border-radius:var(--r-card);padding:16px 20px;display:grid;gap:2px}
+.tile b{font:900 34px var(--f-head);color:var(--blue)}.tile span{font-size:16px;color:var(--ink-2)}
+.tile.save b{color:var(--green)}
+.tile small{font-size:13px;color:var(--ink-3)}
+.panel{background:var(--surface);border-radius:var(--r-card);padding:16px 20px;display:grid;gap:10px}
+.panel h2{margin:0;font:800 17px var(--f-body)}
+.days{direction:ltr;display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:2px;align-items:end;height:120px}
+.days i{display:block;background:var(--blue);border-radius:4px 4px 0 0;min-height:0}
+.days i.b{background:repeating-linear-gradient(-45deg,var(--blue) 0 3px,color-mix(in srgb,var(--blue) 40%,var(--surface)) 3px 6px)}
+.days-x{direction:ltr;display:flex;justify-content:space-between;font:600 12px var(--f-body);color:var(--ink-3)}
+.key{display:flex;gap:16px;font:600 13px var(--f-body);color:var(--ink-3)}.key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-inline-end:6px;background:var(--blue)}
+.key i.b{background:repeating-linear-gradient(-45deg,var(--blue) 0 3px,color-mix(in srgb,var(--blue) 40%,var(--surface)) 3px 6px)}
+.us table{width:100%;border-collapse:collapse;font-size:16px}
+.us th,.us td{padding:10px 12px;border-top:1px solid var(--line);text-align:start;white-space:nowrap}
+.us thead th{border-top:0;font:800 14px var(--f-body);color:var(--ink-2)}
+.us td.n,.us th.n{text-align:center}.us td.c{font:800 17px var(--f-body);color:var(--blue)}
+.us th:last-child,.us td:last-child{width:100%}
+.us td a{color:var(--ink);font-weight:700}
+.kinds{display:grid;gap:8px}
+.wk{display:grid;grid-template-columns:minmax(0,1fr) 56px;gap:4px 10px;align-items:center;font-size:15px}
+.wk .bar2{grid-column:1/-1;height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}.wk .bar2 i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.wk b{text-align:end;font-weight:800}
+.side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:8px}
+.side .card > b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2);line-height:1.5}
+details.more{background:var(--surface);border-radius:var(--r-card);padding:12px 20px}
+details.more summary{cursor:pointer;font:800 16px var(--f-body);list-style:none}details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:" ▾";opacity:.6}
+.choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{background:var(--surface);border:2px solid var(--line-strong);border-radius:var(--r-card);padding:10px 14px;display:grid;gap:2px}
+.opt.on{border-color:var(--red);background:var(--red-tint)}.opt b{font:800 17px var(--f-body)}.opt span{font-size:14px;color:var(--ink-2)}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){
+  .us main{padding:16px 14px 20px}.hero,.choice{grid-template-columns:1fr}
+  .us .side{display:grid;padding:4px 14px 30px;background:none}
+  .us th.h,.us td.h{display:none}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#w1">1 · החודש</a><a href="#w2">2 · מבחן אחד</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">המבחנים שלי › <b>כמה עבד Claude</b></span>
+  <nav class="qs" aria-label="בודקת"><a href="#">המבחנים שלי</a><a href="#">איך אני בודקת</a></nav></header></template>
+<template id="kinds"><div class="card"><b>על מה הלך</b>
+    <div class="kinds">
+      <div class="wk"><span>בדיקת השאלות</span><b>31 ₪</b><span class="bar2"><i style="width:100%"></i></span></div>
+      <div class="wk"><span>איזו שאלה בכל דף</span><b>8 ₪</b><span class="bar2"><i style="width:26%"></i></span></div>
+      <div class="wk"><span>בדיקה חוזרת, כשביקשת</span><b>4 ₪</b><span class="bar2"><i style="width:13%"></i></span></div>
+      <div class="wk"><span>קריאת המחוון</span><b>2 ₪</b><span class="bar2"><i style="width:6%"></i></span></div>
+      <div class="wk"><span>הערות לתלמיד ודף הסיכום</span><b>1 ₪</b><span class="bar2"><i style="width:3%"></i></span></div>
+    </div></div>
+  <div class="card"><b>מה זה אומר</b><p>הסכומים הם הערכה, לפי המחיר של Claude ושער של בערך 3.7 ₪ לדולר. מה שנבדק „עד מחר” עולה חצי.</p></div></template>
+
+<!-- 1 · this month: what it cost, in her words; the default of the upload's choice is the decision -->
+<section class="st" id="w1"><div class="app us">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">החודש</span><span>30 הימים האחרונים</span></span></div>
+    <div class="what"><h1>החודש: בערך 46 ₪</h1><p>Claude בדק בשבילך 3 מבחנים, 84 תלמידים. בממוצע בערך 0.55 ₪ למבחן של תלמיד/ה.</p></div>
+    <div class="hero">
+      <div class="tile"><b>46 ₪</b><span>החודש</span><small>בערך $12.40</small></div>
+      <div class="tile"><b>0.55 ₪</b><span>למבחן של תלמיד/ה</span><small>בממוצע, כל השאלות</small></div>
+      <div class="tile save"><b>12 ₪</b><span>חסכת ב„עד מחר, בחצי מחיר”</span><small>38 מבחנים נבדקו בלילה</small></div>
+    </div>
+    <div class="panel"><h2>לפי יום</h2>
+      <div class="days" role="img" aria-label="עלות לפי יום ב־30 הימים האחרונים. הכי הרבה: 14 בדצמבר, 9 ₪">
+        <i style="height:0"></i><i style="height:0"></i><i style="height:6%"></i><i style="height:0"></i><i style="height:0"></i><i style="height:0"></i><i style="height:0"></i>
+        <i style="height:42%" title="4.12: 3.8 ₪"></i><i class="b" style="height:30%" title="5.12: 2.7 ₪, חצי מחיר"></i><i style="height:4%"></i><i style="height:0"></i><i style="height:0"></i><i style="height:0"></i><i style="height:0"></i>
+        <i style="height:100%" title="14.12: 9 ₪"></i><i style="height:22%"></i><i class="b" style="height:48%" title="16.12: 4.3 ₪, חצי מחיר"></i><i style="height:0"></i><i style="height:0"></i><i style="height:3%"></i><i style="height:0"></i>
+        <i style="height:0"></i><i style="height:0"></i><i style="height:0"></i><i style="height:64%" title="25.12: 5.8 ₪"></i><i class="b" style="height:52%" title="26.12: 4.7 ₪, חצי מחיר"></i><i style="height:18%"></i><i style="height:8%"></i><i style="height:0"></i><i style="height:2%"></i></div>
+      <div class="days-x" aria-hidden="true"><span>28.11</span><span>7.12</span><span>17.12</span><span>היום</span></div>
+      <div class="key"><span><i></i>בדיקה עכשיו</span><span><i class="b"></i>עד מחר, בחצי מחיר</span></div></div>
+    <div class="panel"><h2>לפי מבחן</h2>
+      <table><thead><tr><th>מבחן</th><th class="n h">תלמידים</th><th class="n">בערך</th><th class="n h">לתלמיד/ה</th><th></th></tr></thead>
+        <tbody><tr><td><a href="#w2">מתכונת חורף · יא 5</a></td><td class="n h">28</td><td class="n c">18 ₪</td><td class="n h">0.64 ₪</td><td></td></tr>
+          <tr><td><a href="#">מבחן בגאומטריה · יא 2</a></td><td class="n h">27</td><td class="n c">11 ₪</td><td class="n h">0.41 ₪</td><td></td></tr>
+          <tr><td><a href="#">בוחן נגזרות · יב 3</a></td><td class="n h">29</td><td class="n c">17 ₪</td><td class="n h">0.59 ₪</td><td></td></tr></tbody></table></div>
+    <details class="more"><summary>הפרטים: בקשות, תמונות, טוקנים</summary></details>
+    <div class="decide"><span class="q">במבחן הבא, כשהמבחנים עולים, לבחור מראש:</span>
+      <div class="choice" role="radiogroup" aria-label="ברירת המחדל"><div class="opt" role="radio" aria-checked="false"><b>עכשיו</b><span>מוכן תוך כמה דקות לכל מבחן, המחיר הרגיל</span></div>
+        <div class="opt on" role="radio" aria-checked="true"><b>3 עכשיו, השאר עד מחר</b><span>חצי מחיר לרוב הכיתה</span></div></div>
+      <div class="go"><span class="note">זו רק ברירת המחדל. בכל מבחן אפשר לבחור אחרת.</span></div></div>
+  </main>
+  <aside class="side"><h2>החודש, לפי סוג העבודה</h2><div data-tpl="kinds"></div></aside>
+</div></section>
+
+<!-- 2 · one exam: what it cost, per student, and what half price saved -->
+<section class="st" id="w2"><div class="app us">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ החודש</span><span class="on">מתכונת חורף · יא 5</span></span></div>
+    <div class="what"><h1>מתכונת חורף: בערך 18 ₪</h1><p>28 תלמידים, בערך 0.64 ₪ למבחן. 25 מהם נבדקו בלילה, בחצי מחיר: זה חסך בערך 9 ₪.</p></div>
+    <div class="hero">
+      <div class="tile"><b>18 ₪</b><span>כל המבחן</span><small>בערך $4.90</small></div>
+      <div class="tile"><b>0.64 ₪</b><span>למבחן של תלמיד/ה</span><small>הכי יקר: 1.40 ₪, מבחן של 10 דפים</small></div>
+      <div class="tile save"><b>9 ₪</b><span>חסכת בחצי מחיר</span><small>25 מתוך 28 בלילה</small></div>
+    </div>
+    <div class="panel"><h2>מה עלה יותר, ולמה</h2>
+      <table><thead><tr><th>מה</th><th class="n">בערך</th><th></th></tr></thead>
+        <tbody><tr><td>בדיקת 4 השאלות אצל 28 תלמידים</td><td class="n c">12 ₪</td><td></td></tr>
+          <tr><td>איזו שאלה בכל דף</td><td class="n c">3 ₪</td><td></td></tr>
+          <tr><td>בדיקה חוזרת של 3 מבחנים, כשביקשת</td><td class="n c">2 ₪</td><td></td></tr>
+          <tr><td>קריאת המחוון והשאלון</td><td class="n c">1 ₪</td><td></td></tr></tbody></table></div>
+    <details class="more"><summary>הפרטים: בקשות, תמונות, טוקנים</summary></details>
+    <div class="decide"><div class="go"><button class="ink">חזרה לחודש</button><span class="note">„בדיקה חוזרת” עולה רק כשלוחצים עליה.</span></div></div>
+  </main>
+  <aside class="side"><h2>במבחן הזה</h2><div class="card"><b>מבחן ארוך עולה יותר</b><p>כל דף נשלח ל־Claude כתמונה. מבחן של 10 דפים עולה בערך פי שניים ממבחן של 4.</p></div></aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
+const show = () => { const id = location.hash.slice(1) || 'w1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
