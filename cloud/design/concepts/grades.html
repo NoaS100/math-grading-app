@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>טבלת ציונים מחדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* The grades table, in the line of the new screens. Its one job is to give the grades back: to משוב, to Excel, and the
+   corrected papers to the class. The table is the evidence, read from the right: the student, each question, the grade;
+   the export is the decision, last. When papers still wait, the one next step is to approve them, and the export waits
+   beside it. Beside the table, the class at a glance: how the grades spread, and the question that was hardest.
+   Charts: one series each, in ink (no colour to decode), labels on the bars, the numbers also in the table. */
+.app.gr{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.gr main{padding:28px 48px 24px;gap:16px}
+.tbl{background:var(--surface);border-radius:var(--r-card);overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{padding:10px 14px;border-top:1px solid var(--line);text-align:start;white-space:nowrap}
+thead th{border-top:0;font:800 14px var(--f-body);color:var(--ink-2);vertical-align:bottom}
+thead th small{display:block;font:600 12px var(--f-body);color:var(--ink-3)}
+th.q,td.q{text-align:center;width:72px;direction:ltr}
+td.q.low{color:var(--red);font-weight:700}
+td.g{font:900 20px var(--f-head);text-align:center;width:80px}
+th.g{text-align:center}
+td.nm b{font-weight:700}td.nm small{color:var(--ink-3);margin-inline-start:8px}
+td.stt{color:var(--green);font-weight:700}td.stt.w{color:var(--yellow-ink)}
+tr.wait td{background:color-mix(in srgb,var(--surface) 92%,var(--yellow-tint))}
+tr.wait td.g{color:var(--ink-3)}
+th:last-child,td:last-child{width:100%}
+tfoot td{font-weight:800;background:var(--sunk);border-top:2px solid var(--line-strong)}
+.qavg{display:block;height:6px;border-radius:3px;background:var(--sunk);margin-top:6px;overflow:hidden}
+.qavg i{display:block;height:100%;background:var(--ink-2);border-radius:3px}
+th.hard .qavg i{background:var(--red)}
+.hist{direction:ltr;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;align-items:end;height:130px;padding-top:18px}
+.hist div{position:relative;background:var(--ink-2);border-radius:4px 4px 0 0;min-height:2px}
+.hist div b{position:absolute;top:-20px;inset-inline:0;text-align:center;font:800 13px var(--f-body);color:var(--ink)}
+.hist-x{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;font:600 12px var(--f-body);color:var(--ink-3);text-align:center;direction:ltr;margin-top:4px}
+.side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:6px}
+.side .card b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2);line-height:1.5}.side .card a{color:var(--ink);font-weight:700}
+.big{font:900 34px var(--f-head)}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){
+  .gr main{padding:16px 14px 20px}
+  .gr .side{display:grid;padding:4px 14px 30px;background:none}
+  th.q,td.q{display:none}
+  .go .ghost.keep{display:block;flex:1}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#g1">1 · הכל אושר</a><a href="#g2">2 · עוד מחכים</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">המבחנים שלי › מתכונת חורף · יא 5 › <b>טבלת ציונים</b></span>
+  <nav class="qs" aria-label="בודקת"><a class="on" href="#">המבחנים שלי</a><a href="#">איך אני בודקת</a></nav></header></template>
+<template id="head"><thead><tr><th>תלמיד/ה</th>
+  <th class="q">שאלה 1<small>25 נק׳</small><span class="qavg"><i style="width:84%"></i></span></th>
+  <th class="q">שאלה 2<small>25 נק׳</small><span class="qavg"><i style="width:77%"></i></span></th>
+  <th class="q">שאלה 3<small>25 נק׳</small><span class="qavg"><i style="width:81%"></i></span></th>
+  <th class="q hard">שאלה 4<small>25 נק׳</small><span class="qavg"><i style="width:54%"></i></span></th>
+  <th class="g">ציון</th><th></th></tr></thead></template>
+<template id="side"><h2>הכיתה במבט אחד</h2>
+  <div class="card"><b>איך הציונים התפזרו</b>
+    <div class="hist" role="img" aria-label="מספר התלמידים בכל טווח ציונים: עד 54: 1, 55–64: 2, 65–74: 5, 75–84: 9, 85–94: 6, 95–100: 3">
+      <div style="height:11%" title="עד 54: תלמיד/ה אחד/ת"><b>1</b></div><div style="height:22%" title="55–64: 2"><b>2</b></div><div style="height:56%" title="65–74: 5"><b>5</b></div>
+      <div style="height:100%" title="75–84: 9"><b>9</b></div><div style="height:67%" title="85–94: 6"><b>6</b></div><div style="height:33%" title="95–100: 3"><b>3</b></div></div>
+    <div class="hist-x" aria-hidden="true"><span>−54</span><span>55</span><span>65</span><span>75</span><span>85</span><span>95+</span></div></div>
+  <div class="card"><b>הכי קשה לכיתה: שאלה 4</b><p>ממוצע 54% בשאלה. הטעות שחזרה הכי הרבה: משפט הסינוסים בלי נימוק, אצל 11 תלמידים.</p><a href="#">לשאלה 4</a></div></template>
+
+<!-- 1 · all approved: the table is the evidence, giving the grades back is the decision -->
+<section class="stt" id="g1"><div class="app gr">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ 26 מבחנים אושרו</span><span class="on">טבלת ציונים</span></span></div>
+    <div class="what"><h1>ממוצע 78</h1><p>כל 26 המבחנים אושרו. נשאר להחזיר את הציונים ואת המבחנים המתוקנים.</p></div>
+    <div class="tbl"><table><template data-tpl="head"></template>
+      <tbody>
+        <tr><td class="nm"><b>אדם רוזן</b></td><td class="q">92</td><td class="q">80</td><td class="q">88</td><td class="q">60</td><td class="g">80</td><td class="stt">✓ אושר</td></tr>
+        <tr><td class="nm"><b>איתי לוי</b></td><td class="q">100</td><td class="q">96</td><td class="q">90</td><td class="q">84</td><td class="g">93</td><td class="stt">✓ אושר</td></tr>
+        <tr><td class="nm"><b>ליה מזרחי</b><small>הקלה</small></td><td class="q">76</td><td class="q">70</td><td class="q">82</td><td class="q low">36</td><td class="g">66</td><td class="stt">✓ אושר</td></tr>
+        <tr><td class="nm"><b>מאיה כהן-שלום</b></td><td class="q">88</td><td class="q">64</td><td class="q">78</td><td class="q">52</td><td class="g">71</td><td class="stt">✓ אושר</td></tr>
+        <tr><td class="nm"><b>נועה ברק</b></td><td class="q">96</td><td class="q">92</td><td class="q">100</td><td class="q">72</td><td class="g">90</td><td class="stt">✓ אושר</td></tr>
+        <tr><td class="nm"><b>עומר פרץ</b></td><td class="q">68</td><td class="q">60</td><td class="q">74</td><td class="q low">28</td><td class="g">58</td><td class="stt">✓ אושר</td></tr>
+        <tr><td class="nm"><b>שירה דהן</b></td><td class="q">84</td><td class="q">88</td><td class="q">80</td><td class="q">64</td><td class="g">79</td><td class="stt">✓ אושר</td></tr>
+      </tbody>
+      <tfoot><tr><td>ממוצע הכיתה</td><td class="q">84</td><td class="q">77</td><td class="q">81</td><td class="q">54</td><td class="g">78</td><td></td></tr></tfoot></table></div>
+    <div class="decide"><span class="q">להחזיר את הציונים</span>
+      <div class="go"><button class="ink">להעתיק למשוב</button><button class="ghost">להוריד לאקסל</button><button class="ghost">להוריד את המבחנים המתוקנים</button>
+        <span class="note">„להעתיק למשוב”: שם וציון בכל שורה, מוכן להדבקה.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="side"></div></aside>
+</div></section>
+
+<!-- 2 · some still wait: approving them is the one next step; the export waits beside it -->
+<section class="stt" id="g2"><div class="app gr">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">טבלת ציונים</span><span>24 מתוך 26 אושרו</span></span></div>
+    <div class="what"><h1>עוד 2 מבחנים מחכים לך</h1><p>הציונים שלהם עוד יכולים להשתנות. ממוצע 24 המבחנים שאושרו: 78.</p></div>
+    <div class="tbl"><table><template data-tpl="head"></template>
+      <tbody>
+        <tr class="wait"><td class="nm"><b>מאיה כהן-שלום</b></td><td class="q">88</td><td class="q">64</td><td class="q">78</td><td class="q">52</td><td class="g">71</td><td class="stt w">מחכה לך</td></tr>
+        <tr class="wait"><td class="nm"><b>עומר פרץ</b></td><td class="q">68</td><td class="q">60</td><td class="q">74</td><td class="q low">28</td><td class="g">58</td><td class="stt w">מחכה לך</td></tr>
+        <tr><td class="nm"><b>אדם רוזן</b></td><td class="q">92</td><td class="q">80</td><td class="q">88</td><td class="q">60</td><td class="g">80</td><td class="stt">✓ אושר</td></tr>
+        <tr><td class="nm"><b>איתי לוי</b></td><td class="q">100</td><td class="q">96</td><td class="q">90</td><td class="q">84</td><td class="g">93</td><td class="stt">✓ אושר</td></tr>
+        <tr><td class="nm"><b>נועה ברק</b></td><td class="q">96</td><td class="q">92</td><td class="q">100</td><td class="q">72</td><td class="g">90</td><td class="stt">✓ אושר</td></tr>
+      </tbody></table></div>
+    <div class="decide"><div class="go"><button class="ink">לאשר את 2 הנותרים ←</button><button class="ghost keep">להעתיק בכל זאת</button>
+      <span class="note">„להעתיק בכל זאת”: גם הציונים שעוד לא אושרו, מסומנים.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="side"></div></aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
+const show = () => { const id = location.hash.slice(1) || 'g1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
