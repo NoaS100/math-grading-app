@@ -41,7 +41,7 @@ try {
     await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdnjs/, r => r.abort());
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
 
-    await p.goto(`${base}/v2/#/`); await p.waitForSelector('.side .quiet');
+    await p.goto(`${base}/v2/#/exams`); await p.waitForSelector('.side .quiet');
     await p.click('.side .quiet a >> text=כמה עלתה הבדיקה');
     await p.waitForSelector('.us .hero');
     is('the month in shekels, from the home screen', S.ils > 0 && /החודש: בערך .*₪/.test(await p.textContent('.what h1')), JSON.stringify(S).slice(0, 200));

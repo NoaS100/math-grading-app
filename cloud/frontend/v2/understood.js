@@ -46,6 +46,6 @@ export async function understoodPage(root, eid) {
     h('p', { class: 'quiet' }, h('a', { href: '#', onclick: async ev => { ev.preventDefault();
       try { const r = await api.rubric(eid); dialog('המחוון, כמו שהועלה', h('pre', { class: 'rubtext' }, r.text || 'המחוון לא נשמר כטקסט.')); } catch (e) { toast(errText(e)); } } }, 'לקרוא את המחוון המקורי')));
   root.replaceChildren(h('div', { class: 'app und notools' }, h('header', { class: 'bar' }, logo(),
-    h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('a', { href: at }, ex.title, ex.cls ? ` · ${ex.cls}` : ''), ' › ', h('b', {}, 'כך הובן המחוון')), topNav('exams')),
+    h('span', { class: 'crumb' }, h('a', { href: '#/exams' }, 'המבחנים שלי'), ' › ', h('a', { href: at }, ex.title, ex.cls ? ` · ${ex.cls}` : ''), ' › ', h('b', {}, 'כך הובן המחוון')), topNav('exams')),
     main, side));
 }

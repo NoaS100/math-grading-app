@@ -95,5 +95,5 @@ export async function gradesPage(root, eid) {
       if (it) why.append(` הטעות שחזרה הכי הרבה: ${it.why || it.stepName || `סעיף ${it.part}`}, אצל ${it.members.length} תלמידים.`); }).catch(() => {});
   }
   root.replaceChildren(h('div', { class: 'app gr' }, h('header', { class: 'bar' }, logo(),
-    h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('a', { href: `#/e/${enc(eid)}` }, ex.title, ex.cls ? ` · ${ex.cls}` : ''), ' › ', h('b', {}, 'טבלת ציונים')), topNav('exams')), main, side));
+    h('span', { class: 'crumb' }, h('a', { href: '#/exams' }, 'המבחנים שלי'), ' › ', h('a', { href: `#/e/${enc(eid)}` }, ex.title, ex.cls ? ` · ${ex.cls}` : ''), ' › ', h('b', {}, 'טבלת ציונים')), topNav('exams')), main, side));
 }

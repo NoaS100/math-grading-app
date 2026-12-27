@@ -73,7 +73,7 @@ export async function examPage(root, eid) {
   const mine = hm.running.filter(r => r.eid === eid), spent = cost?.exams?.find(x => x.eid === eid);
   const del = h('a', { class: 'del', href: '#', onclick: ev => { ev.preventDefault();
     dialog('למחוק את המבחן?', h('p', {}, `„${ex.title}” יעבור למבחנים שנמחקו. אפשר להחזיר אותו עד 30 יום, מ„המבחנים שלי”.`), [
-      { label: 'למחוק', primary: true, run: async () => { await api.delExam(eid); toast('המבחן נמחק. אפשר להחזיר אותו עד 30 יום.'); location.hash = '#/'; } }, { label: 'ביטול' }]); } },
+      { label: 'למחוק', primary: true, run: async () => { await api.delExam(eid); toast('המבחן נמחק. אפשר להחזיר אותו עד 30 יום.'); location.hash = '#/exams'; } }, { label: 'ביטול' }]); } },
     'למחוק את המבחן', h('small', {}, 'אפשר להחזיר עד 30 יום'));
   const side = h('aside', { class: 'side' }, h('h2', {}, 'הבדיקה במבחן הזה'),
     h('div', { class: 'card' }, mine.length ? [h('b', {}, 'בבדיקה עכשיו'), mine.map(r => h('div', { class: 'r' }, h('span', {}, r.kind === 'batch' ? 'עד מחר, בחצי מחיר' : 'בדיקה עכשיו'),
@@ -88,7 +88,7 @@ export async function examPage(root, eid) {
       spent?.ils > 0 ? h('li', {}, h('a', { href: `#/usage/${enc(eid)}` }, 'כמה עלה', h('small', {}, `בערך ${sh(spent.ils)}`))) : null,
       h('li', {}, del)));
   root.replaceChildren(h('div', { class: 'app ex2' }, h('header', { class: 'bar' }, logo(),
-    h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('b', {}, ex.title, ex.cls ? ` · ${ex.cls}` : '')), topNav('exams')), main, side));
+    h('span', { class: 'crumb' }, h('a', { href: '#/exams' }, 'המבחנים שלי'), ' › ', h('b', {}, ex.title, ex.cls ? ` · ${ex.cls}` : '')), topNav('exams')), main, side));
 }
 
 /** the exam's study group (groups.js): a link to it, or a way to put the exam in one (a new one from its students too) */

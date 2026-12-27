@@ -14,7 +14,7 @@ const dm = d => { const [, m, dd] = d.split('-'); return `${+dd}.${+m}`; };
 
 function shell(root, crumb, main, side) {
   root.replaceChildren(h('div', { class: 'app us' }, h('header', { class: 'bar' }, logo(),
-    h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', crumb), topNav('exams')), main, side));
+    h('span', { class: 'crumb' }, h('a', { href: '#/exams' }, 'המבחנים שלי'), ' › ', crumb), topNav('exams')), main, side));
 }
 const tile = (big, what, small, cls) => h('div', { class: 'tile' + (cls ? ' ' + cls : '') }, h('b', {}, big), h('span', {}, what), small ? h('small', {}, small) : null);
 const details = d => h('details', { class: 'more' }, h('summary', {}, 'הפרטים: בקשות, תמונות, טוקנים'),

@@ -28,7 +28,7 @@ try {
     const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text()); });
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
-    await p.goto(`${base}/v2/#/`); await p.waitForSelector('.home');
+    await p.goto(`${base}/v2/#/exams`); await p.waitForSelector('.home');
     is('the menu has הגדרות', await p.isVisible('.bar .qs a[href="#/settings"]'));
     await p.click('.bar .qs a[href="#/settings"]'); await p.waitForSelector('text=שנת הלימודים');
     await p.screenshot({ path: path.join(OUT, `settings-${w}.png`), fullPage: w < 700 });
@@ -47,7 +47,7 @@ try {
     await p.waitForTimeout(500);                       // the two saves above are done
     is('the school years: this one, said her way', /תשפ״|תשצ״/.test(await p.textContent('[role=radiogroup][aria-label="שנת הלימודים"]')));
     await call('PUT', '/api/v1/settings/ui', { ...(await call('GET', '/api/v1/settings/ui')), year: 2001 });
-    await p.goto(`${base}/v2/#/`); await p.waitForSelector('.home');
+    await p.goto(`${base}/v2/#/exams`); await p.waitForSelector('.home');
     is('another year: the home says what it hides, with a way to choose', (await p.textContent('.side')).includes('משנה אחרת') && await p.isVisible('.side a[href="#/settings"]'));
     await p.goto(`${base}/v2/#/settings`); await p.waitForSelector('text=שנת הלימודים');
     await p.click('[role=radiogroup][aria-label="שנת הלימודים"] >> text=כל השנים'); await p.waitForTimeout(300);

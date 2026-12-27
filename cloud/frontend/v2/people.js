@@ -18,7 +18,7 @@ const dm = d => { const m = String(d || '').match(/^\d{4}-(\d{2})-(\d{2})/); ret
 
 function shell(root, crumb, main, side) {
   root.replaceChildren(h('div', { class: 'app pp' }, h('header', { class: 'bar' }, logo(),
-    h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', crumb), topNav('students')), main, side));
+    h('span', { class: 'crumb' }, h('a', { href: '#/exams' }, 'המבחנים שלי'), ' › ', crumb), topNav('students')), main, side));
 }
 /** how the grades went: a small line, the last one marked (aria-hidden: the grade is written beside it) */
 function spark(xs) {

@@ -42,7 +42,7 @@ try {
     await p.goto(`${base}/v2/#/terms`); await p.waitForSelector('.legal .doc h1:text-is("תנאי שימוש")');
     is('תנאי שימוש: grading is a proposal she decides', /את מחליטה/.test(await p.textContent('.legal .doc')));
     await p.goto(`${base}/v2/#/`); await p.waitForSelector('.signin2');
-    await p.fill('#token', 'her-code'); await p.click('#signin'); await p.waitForSelector('.home');
+    await p.fill('#token', 'her-code'); await p.click('#signin'); await p.waitForSelector('.map .hello');
     await p.goto(`${base}/v2/#/settings`); await p.waitForSelector('text=פרטיות ונגישות');
     is('the settings link to them', await p.isVisible('.srow .legal-links a[href="#/access"]'));
     await p.goto(`${base}/v2/#/privacy`); await p.waitForSelector('.legal .doc h1');

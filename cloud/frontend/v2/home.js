@@ -11,10 +11,10 @@ import { downloadClass } from './download.js';
 const enc = encodeURIComponent;
 const UNITS = u => (u ? `${u} יח״ל` : '');
 const day = t => { if (!t) return ''; const d = new Date(t); return Number.isNaN(+d) ? String(t) : `${d.getDate()}.${d.getMonth() + 1}`; };
-const meta = e => [e.cls, /\d\s*יח/.test(e.cls || '') ? '' : UNITS(e.units), day(e.date || e.created), e.papers ? count(e.papers, 'תלמיד/ה אחד/ת', 'תלמידים') : (e.state === 'setup' ? 'עוד לא הועלו מבחנים' : '')].filter(Boolean).join(' · ');
+export const meta = e => [e.cls, /\d\s*יח/.test(e.cls || '') ? '' : UNITS(e.units), day(e.date || e.created), e.papers ? count(e.papers, 'תלמיד/ה אחד/ת', 'תלמידים') : (e.state === 'setup' ? 'עוד לא הועלו מבחנים' : '')].filter(Boolean).join(' · ');
 
 /** the class at a glance, right to left: approved, waiting for her, not graded yet (Claude still grading: striped) */
-function prog(e, label = true) {
+export function prog(e, label = true) {
   const p = h('div', { class: 'prog', role: 'img', 'aria-label': [`${e.approved} אושרו`, `${e.waiting} מחכים לך`, e.notGraded ? `${e.notGraded} עוד לא נבדקו` : ''].filter(Boolean).join(', ') },
     e.approved ? h('i', { class: 'ok', style: `flex:${e.approved}` }) : null, e.waiting ? h('i', { class: 'w', style: `flex:${e.waiting}` }) : null,
     e.notGraded ? h('i', { class: 'cl', style: `flex:${e.notGraded}` }) : null);
@@ -22,7 +22,7 @@ function prog(e, label = true) {
   return [p, h('div', { class: 'legend' }, e.approved ? h('span', { class: 'ok' }, `${e.approved} אושרו`) : null, e.waiting ? h('span', { class: 'w' }, `${e.waiting} מחכים לך`) : null,
     e.notGraded ? h('span', { class: 'cl' }, e.running ? `${e.notGraded} עוד בבדיקה` : `${e.notGraded} עוד לא נבדקו`) : null)];
 }
-const running = r => !r ? '' : r.kind === 'batch' ? (r.status === 'waiting' ? 'נבדק עד מחר, בחצי מחיר' : 'נשלח לבדיקה בחצי מחיר')
+export const running = r => !r ? '' : r.kind === 'batch' ? (r.status === 'waiting' ? 'נבדק עד מחר, בחצי מחיר' : 'נשלח לבדיקה בחצי מחיר')
   : `בבדיקה: ${r.done} מתוך ${r.total || '…'}`;
 
 /** one row: what it is, where it is, one button */

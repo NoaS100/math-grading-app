@@ -35,7 +35,7 @@ try {
     await ctx.route('https://cdnjs.cloudflare.com/**', r => { const k = LIBS && Object.keys(CDN).find(k => r.request().url().endsWith(k)); return k ? r.fulfill({ path: path.join(LIBS, CDN[k]), contentType: 'text/javascript' }) : r.abort(); });
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
 
-    await p.goto(`${base}/v2/`);
+    await p.goto(`${base}/v2/#/exams`);
     await p.waitForSelector('.next');
     is('the first time: one thing, a new exam', /מבחן ראשון/.test(await p.textContent('.next')) && (await p.locator('.ex').count()) === 0);
     await p.screenshot({ path: path.join(OUT, `home-first-${w}.png`), fullPage: w < 700 });
@@ -62,7 +62,7 @@ try {
     is('the button opens that question', p.url().endsWith(`/q/${q}`));
 
     for (const sid of sids) await call('POST', `/api/v1/exams/${eid}/papers/${sid}/approve`, {});
-    await p.goto(`${base}/v2/#/`); await p.waitForSelector('.next .kicker.calm');
+    await p.goto(`${base}/v2/#/exams`); await p.waitForSelector('.next .kicker.calm');
     is('all approved: ready to give back', /מוכן להחזרה/.test(await p.textContent('.next h2')) && (await p.locator('details.closed-list').count()) === 0);
     await p.screenshot({ path: path.join(OUT, `home-ready-${w}.png`), fullPage: w < 700 });
     if (LIBS) {

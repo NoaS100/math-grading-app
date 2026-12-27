@@ -22,7 +22,7 @@ async function docxText(f) { await lib('jszip/3.10.1/jszip.min.js'); const G = a
 
 function shell(root, main, side, crumb = 'מבחן חדש') {
   root.replaceChildren(h('div', { class: 'app setup' }, h('header', { class: 'bar' }, logo(),
-    h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('b', {}, crumb)), topNav('exams')), main, side));
+    h('span', { class: 'crumb' }, h('a', { href: '#/exams' }, 'המבחנים שלי'), ' › ', h('b', {}, crumb)), topNav('exams')), main, side));
 }
 const phase = (on, ...names) => h('div', { class: 'where' }, h('span', { class: 'phase' }, names.map((n, i) => h('span', { class: i < on ? 'dn' : i === on ? 'on' : null }, i < on ? '✓ ' : '', n))));
 const howSide = on => h('aside', { class: 'side' }, h('h2', {}, 'איך זה הולך'),

@@ -64,8 +64,9 @@ async function route() {
     if (first === 'settings') return await settingsPage(v);
     if (first === 'groups') return await groupsPage(v, eid || null);
     if (first === 'admin') return await adminPage(v);
-    if (first === 'map') return await mapPage(v);
-    if (!eid) return await homePage(v);
+    if (first === 'exams') return await homePage(v);
+    if (first === 'map') { location.replace('#/'); return; }
+    if (!eid) return await mapPage(v);                         // דף הבית: where she lands
     if (kind === 'setup') return await setupPage(v, eid, q || null);
     if (kind === 'grades') return await gradesPage(v, eid);
     if (kind === 'understood') return await understoodPage(v, eid);

@@ -32,7 +32,7 @@ try {
     await p.screenshot({ path: path.join(OUT, `signin-${w}.png`) });
     await p.fill('#token', 'wrong'); await p.click('#signin'); await p.waitForSelector('.signin2 .err:not([hidden])');
     is('a wrong code says so', (await p.textContent('.signin2 .err')).includes('הקוד לא נכון'));
-    await p.fill('#token', 'own-code'); await p.click('#signin'); await p.waitForSelector('.home');
+    await p.fill('#token', 'own-code'); await p.click('#signin'); await p.waitForSelector('.map .hello');
     await p.goto(`${base}/v2/#/settings`); await p.waitForSelector('text=קודי כניסה');
     await p.click('a[href="#/admin"]'); await p.waitForSelector('text=קוד חדש');
     await p.fill('input[aria-label="למי הקוד"]', `המורה ${w}`); await p.click('main .ink:text-is("ליצור קוד")'); await p.waitForSelector('.newcode code');
@@ -43,10 +43,10 @@ try {
     is('signed out', true);
     await p.fill('#token', code);
     is('the code pasted whole: into its four boxes', (await p.$$eval('.code4 .cbox', bs => bs.map(b => b.value).join('-'))) === code);
-    await p.click('#signin'); await p.waitForSelector('.home');
+    await p.click('#signin'); await p.waitForSelector('.map .hello');
     is('her own exams only', !(await p.textContent('main')).includes('של הבעלים'));
-    const p2 = await ctx.newPage(); await p2.goto(`${base}/v2/`); await p2.waitForSelector('.home, .signin2');
-    is('a new tab: still signed in (30 days on this computer)', await p2.isVisible('.home'));
+    const p2 = await ctx.newPage(); await p2.goto(`${base}/v2/`); await p2.waitForSelector('.map .hello, .signin2');
+    is('a new tab: still signed in (30 days on this computer)', await p2.isVisible('.map .hello'));
     await p2.close();
     const list = await (await fetch(base + '/api/v1/admin/codes', { headers: { Authorization: 'Bearer own-code' } })).json();
     await fetch(base + '/api/v1/admin/codes/' + list.find(c => c.name === `המורה ${w}`).id, { method: 'DELETE', headers: { Authorization: 'Bearer own-code' } });

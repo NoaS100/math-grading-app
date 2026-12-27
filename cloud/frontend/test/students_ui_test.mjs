@@ -47,7 +47,7 @@ try {
     await ctx.route('https://cdnjs.cloudflare.com/**', r => { const k = LIBS && Object.keys(CDN).find(k => r.request().url().endsWith(k)); return k ? r.fulfill({ path: path.join(LIBS, CDN[k]), contentType: 'text/javascript' }) : r.abort(); });
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
 
-    await p.goto(`${base}/v2/#/`); await p.waitForSelector('.bar .qs.mode a');
+    await p.goto(`${base}/v2/#/exams`); await p.waitForSelector('.bar .qs.mode a');
     await p.click('.bar .qs.mode a >> text=התלמידים'); await p.waitForSelector('.pp .grp');
     is('the main menu reaches the students, on the phone too', true);
     is('the class by level, one row each', (await p.locator('.grp').count()) === 2 && (await p.locator('.prow').count()) === 5 && /5 יח״ל/.test(await p.textContent('.grp h2')));

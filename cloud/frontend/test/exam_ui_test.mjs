@@ -41,7 +41,7 @@ try {
     await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdnjs/, r => r.abort());
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
 
-    await p.goto(`${base}/v2/#/`); await p.waitForSelector('.list .ex, .next');
+    await p.goto(`${base}/v2/#/exams`); await p.waitForSelector('.list .ex, .next');
     await p.goto(`${base}/v2/#/e/${eid}`); await p.waitForSelector('.ex2 .next');
     is('the next step: the question with the shared mistake, and why', (await p.textContent('.next h2')).includes(`שאלה ${H.next.q}`) && /טעות אחת חוזרת/.test(await p.textContent('.next p')));
     is('the questions in order, each with what waits in it', (await p.locator('.qs2 .qc').count()) === 3 && (await p.locator('.qs2 .qc.now').count()) === 1 && (await p.locator('.qs2 .tiers span').count()) >= 3);
@@ -65,7 +65,7 @@ try {
     await p.screenshot({ path: path.join(OUT, `exam-ready-${w}.png`), fullPage: w < 700 });
     await p.click('.side a.del');
     await p.click('dialog .go .ink');
-    await p.waitForURL(/#\/$/);
+    await p.waitForURL(/#\/exams$/);
     const h = await call('GET', '/api/v1/home');
     is('deleted: back home, and it can come back', h.deleted === 1 && !h.exams.some(e => e.eid === eid));
     is('nothing is wider than the window', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));

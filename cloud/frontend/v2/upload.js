@@ -24,7 +24,7 @@ const watched = new Set();
 
 function shell(root, ex, main, side) {
   root.replaceChildren(h('div', { class: 'app up' }, h('header', { class: 'bar' }, logo(),
-    h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('b', {}, ex.title, ex.cls ? ` · ${ex.cls}` : '')), topNav('exams')), main, side));
+    h('span', { class: 'crumb' }, h('a', { href: '#/exams' }, 'המבחנים שלי'), ' › ', h('b', {}, ex.title, ex.cls ? ` · ${ex.cls}` : '')), topNav('exams')), main, side));
 }
 const phase = (on, papers) => h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'dn' }, '✓ המחוון'),
   h('span', { class: on === 1 ? 'on' : on > 1 ? 'dn' : null }, on > 1 ? '✓ ' : '', papers ? `המבחנים · ${papers}` : 'המבחנים'),

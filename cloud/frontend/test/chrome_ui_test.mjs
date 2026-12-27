@@ -19,7 +19,7 @@ const is = (what, ok, more = '') => { if (!ok) bad++; console.log((ok ? '✓ ' :
 const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 40)); } };
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-chrome-'));
 await fs.mkdir(OUT, { recursive: true });
-const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'tok-a:ta:teacher,own-code:owner:admin' }, claude: new FakeClaude({ delayMs: 2 }), log: () => {} });
+const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'tok-a:ta:teacher,own-code:owner:admin,tok-new:tn:teacher' }, claude: new FakeClaude({ delayMs: 2 }), log: () => {} });
 const base = `http://127.0.0.1:${(await app.listen(0)).port}`;
 const call = async (m, p, b, hd = {}, tok = 'tok-a') => { const isBuf = Buffer.isBuffer(b); const r = await fetch(base + p, { method: m, headers: { Authorization: 'Bearer ' + tok, ...(b && !isBuf ? { 'Content-Type': 'application/json' } : {}), ...hd }, body: b == null ? undefined : isBuf ? b : JSON.stringify(b) }); return r.json(); };
 const eid = (await call('POST', '/api/v1/exams', { title: 'מבחן לדוגמה', cls: 'יא 5' })).id;
@@ -30,9 +30,18 @@ const sids = [];
 for (const name of NAMES.slice(0, 2)) { const s = await call('POST', `/api/v1/exams/${eid}/papers`, { name }); sids.push(s.id); for (let k = 0; k < 2; k++) await call('POST', `/api/v1/exams/${eid}/papers/${s.id}/pages`, png(850, 1100), { 'Content-Type': 'image/png' }); }
 const run = await call('POST', `/api/v1/exams/${eid}/runs`, {}); await until(async () => (await call('GET', '/api/v1/jobs/' + run.id)).status === 'done');
 await call('POST', `/api/v1/exams/${eid}/papers/${sids[1]}/approve`);
+// a second exam, all approved; a third still being set up
+const done = (await call('POST', '/api/v1/exams', { title: 'בוחן שנבדק', cls: 'יא 2' })).id;
+await call('PUT', `/api/v1/exams/${done}/rubric`, { text: RUBRIC });
+const j2 = await call('POST', `/api/v1/exams/${done}/understanding`); await until(async () => (await call('GET', '/api/v1/jobs/' + j2.id)).status === 'done');
+await call('POST', `/api/v1/exams/${done}/confirm`, {});
+const sd = await call('POST', `/api/v1/exams/${done}/papers`, { name: NAMES[2] }); await call('POST', `/api/v1/exams/${done}/papers/${sd.id}/pages`, png(850, 1100), { 'Content-Type': 'image/png' });
+const run2 = await call('POST', `/api/v1/exams/${done}/runs`, {}); await until(async () => (await call('GET', '/api/v1/jobs/' + run2.id)).status === 'done');
+await call('POST', `/api/v1/exams/${done}/papers/${sd.id}/approve`);
+const prep = (await call('POST', '/api/v1/exams', { title: 'מבחן בהכנה', cls: 'יב 1' })).id;
 
 // [hash, has its own menu in the line, has tools]
-const SCREENS = [['#/map', false, false], ['#/', false, false], ['#/new', false, false], ['#/students', false, false], ['#/groups', false, false], ['#/rules', false, false],
+const SCREENS = [['#/', false, false], ['#/exams', false, false], ['#/new', false, false], ['#/students', false, false], ['#/groups', false, false], ['#/rules', false, false],
   ['#/settings', false, false], ['#/usage', false, false], [`#/e/${eid}`, false, false], [`#/e/${eid}/grades`, false, false], [`#/e/${eid}/upload`, false, false],
   [`#/e/${eid}/understood`, false, false], [`#/e/${eid}/s`, true, false], [`#/e/${eid}/s/${sids[0]}/pages`, true, true], [`#/e/${eid}/q/2`, true, true], ['#/privacy', false, false]];
 const browser = await chromium.launch();
@@ -47,20 +56,24 @@ try {
       await p.goto(`${base}/v2/${hash}`); await p.reload(); await p.waitForSelector('.bar a.logo');
       await p.waitForTimeout(150);
       const s = await p.evaluate(() => ({ logo: document.querySelector('.bar a.logo')?.getAttribute('href'), report: !!document.querySelector('.bar button.report'),
-        pills: document.querySelectorAll('.bar nav.qs.mode a[href="#/students"]').length, menu: !!document.querySelector('.bar details.menu'),
+        pills: document.querySelectorAll('.bar nav.qs.mode a[href="#/exams"]').length, menu: !!document.querySelector('.bar details.menu'),
         tools: !!document.querySelector('.app > aside.tools'), dead: !!document.querySelector('.tools button[disabled]'),
         wide: document.documentElement.scrollWidth > innerWidth + 1, bar: document.querySelector('.bar').getBoundingClientRect().height }));
-      const ok = s.logo === '#/map' && s.report && (local ? s.menu : s.pills === 1) && s.tools === tools && !s.dead && !s.wide;
+      const ok = s.logo === '#/' && s.report && (local ? s.menu : s.pills === 1) && s.tools === tools && !s.dead && !s.wide;
       if (!ok) wrong.push(`${hash} ${JSON.stringify(s)}`);
       if (w < 700 && s.bar > 100) wrong.push(`${hash}: the top line is ${s.bar}px high`);
     }
     is(`every screen (${SCREENS.length}): "בודקת" to דף הבית, the menu, "דיווח על תקלה", tools only where there are tools`, !wrong.length, '\n   ' + wrong.join('\n   '));
 
-    // דף הבית: what waits now, and the whole site
-    await p.goto(`${base}/v2/#/map`); await p.reload(); await p.waitForSelector('.mapgrid');
-    is('דף הבית: what waits for her, first', (await p.textContent('.now-card')).includes('מחכה לך') && await p.isVisible(`.now-card a[href="#/e/${eid}"]`));
-    const hrefs = await p.$$eval('.mapgrid a', as => as.map(a => a.getAttribute('href')));
-    is('and every place of the site', ['#/', '#/new', '#/rules', '#/students', '#/groups', '#/settings', '#/usage', '#/privacy', '#/terms', '#/access', `#/e/${eid}/grades`].every(x => hrefs.includes(x)), hrefs.join(' '));
+    // דף הבית: only her work. What waits now, what is left, a new exam, what is done
+    await p.goto(`${base}/v2/#/`); await p.reload(); await p.waitForSelector('.map .hello');
+    is('דף הבית: what waits for her, first, with the way on', (await p.textContent('.now-card')).includes('מחכה לך עכשיו') && await p.isVisible(`.now-card a[href="#/e/${eid}"]`));
+    is('a new exam and every exam, at the top', await p.isVisible('.hello a[href="#/new"]') && await p.isVisible('.hello a[href="#/exams"]'));
+    const left = await p.textContent('.hgrp >> nth=0'), doneT = await p.textContent('.hgrp >> nth=1');
+    is('what is left: the exam being set up, with its way on', left.includes('נשאר לבדוק') && left.includes('מבחן בהכנה') && await p.isVisible(`.hgrp a[href="#/e/${prep}/setup"]`));
+    is('what is done: approved, its average, its grades', doneT.includes('נבדקו') && doneT.includes('בוחן שנבדק') && /כל המבחנים אושרו|המבחן אושר/.test(doneT) && await p.isVisible(`.hgrp a[href="#/e/${done}/grades"]`));
+    const mainHrefs = await p.$$eval('main a', as => as.map(a => a.getAttribute('href')));
+    is('nothing else: no settings, no legal pages, no costs', !mainHrefs.some(x => /#\/(settings|privacy|terms|access|usage|admin)/.test(x)), mainHrefs.join(' '));
     await p.screenshot({ path: path.join(OUT, `map-${w}.png`), fullPage: true });
 
     // the folded menu on a screen with its own menu
@@ -83,6 +96,13 @@ try {
     is('no errors in the page', !errors.length, errors.join(' | '));
     await ctx.close();
   }
+  // a teacher with no exam yet: the first one
+  { const ctx = await browser.newContext({ viewport: { width: 1920, height: 913 } }), p = await ctx.newPage();
+    await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-new'));
+    await p.goto(`${base}/v2/`); await p.waitForSelector('.map .now-card');
+    is('no exam yet: the first one, and nothing else', (await p.textContent('.now-card')).includes('המבחן הראשון שלך') && !(await p.$('.hgrp')));
+    await p.screenshot({ path: path.join(OUT, 'map-first-1920.png') });
+    await ctx.close(); }
   // the owner's screen: the reports, and one marked handled
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 913 } }), p = await ctx.newPage();
   await ctx.addCookies([{ name: 'bdk', value: 'own-code', url: base }]);

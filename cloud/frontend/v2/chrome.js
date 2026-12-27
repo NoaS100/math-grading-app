@@ -5,9 +5,9 @@ import { api } from './api.js';
 import { h, toast, errText, dialog } from './dom.js';
 
 export const SITE = [                                          // the site's menu, in its order
-  ['exams', '#/', 'המבחנים שלי'], ['students', '#/students', 'התלמידים'], ['rules', '#/rules', 'איך אני בודקת'], ['settings', '#/settings', 'הגדרות'],
+  ['home', '#/', 'דף הבית'], ['exams', '#/exams', 'המבחנים שלי'], ['students', '#/students', 'התלמידים'], ['rules', '#/rules', 'איך אני בודקת'], ['settings', '#/settings', 'הגדרות'],
 ];
-export const logo = () => h('a', { class: 'logo', href: '#/map', 'aria-label': 'בודקת: דף הבית' }, 'בודקת ', h('i', { 'aria-hidden': 'true' }, '✓'));
+export const logo = () => h('a', { class: 'logo', href: '#/', 'aria-label': 'בודקת: דף הבית' }, 'בודקת ', h('i', { 'aria-hidden': 'true' }, '✓'));
 
 /** the site's menu as pills (the screens without a menu of their own) */
 export function mainNav(on) {
@@ -20,7 +20,7 @@ addEventListener('click', ev => { for (const d of document.querySelectorAll('det
 /** the site's menu folded into one button (the screens with a menu of their own in the line) */
 export function menuButton(on) {
   const d = h('details', { class: 'menu' }, h('summary', {}, 'תפריט'),
-    h('nav', { 'aria-label': 'בודקת' }, [['map', '#/map', 'דף הבית'], ...SITE].map(([k, href, t]) => h('a', { href, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, t))));
+    h('nav', { 'aria-label': 'בודקת' }, SITE.map(([k, href, t]) => h('a', { href, class: on === k ? 'on' : null, 'aria-current': on === k ? 'page' : null }, t))));
   d.addEventListener('click', ev => { if (ev.target.closest('a')) d.open = false; });
   d.addEventListener('keydown', ev => { if (ev.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); } });
   return d;
