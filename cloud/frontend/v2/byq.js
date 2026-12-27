@@ -13,6 +13,7 @@ import { newExam, setupPage } from './setup.js';
 import { uploadPage } from './upload.js';
 import { gradesPage } from './grades.js';
 import { usagePage } from './usage.js';
+import { examPage } from './exam.js';
 
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -49,7 +50,7 @@ async function route() {
     if (kind === 'grades') return await gradesPage(root, eid);
     if (kind === 'upload') return await uploadPage(root, eid, q === 'more');
     if (kind === 's') return await byStudent(root, eid, q || null, item || null, n || null);
-    if (q == null || q === '') return await questions(eid);
+    if (q == null || q === '') return await examPage(root, eid);
     return await byQuestion(eid, +q, item || null);
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { auth.clear(); return signIn(); }
@@ -66,14 +67,6 @@ function signIn() {
     h('h1', { style: 'margin:0;font:var(--t-h2)' }, 'כניסה לבודקת'), inp, h('button', { class: 'ink', id: 'signin' }, 'כניסה')));
 }
 const bar = (crumb, qs) => h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, crumb), qs || null);
-
-async function questions(eid) {
-  const [ex, qs] = await Promise.all([api.exam(eid), api.questions(eid)]);
-  root.replaceChildren(h('div', { class: 'app', style: 'display:block' }, bar([ex.title, ' · ', ex.cls || '']),
-    h('main', { style: 'overflow:visible' }, h('div', { class: 'what' }, h('h1', {}, 'באיזו שאלה מתחילים?'), h('p', { class: 'sub' }, 'עוברים שאלה אחת אצל כל הכיתה.')),
-      h('nav', { class: 'qpick' }, qs.map(x => h('a', { href: `#/e/${encodeURIComponent(eid)}/q/${x.q}` }, `שאלה ${x.q}${x.topic ? ' · ' + x.topic : ''}`,
-        h('span', {}, `${x.graded} נבדקו מתוך ${x.answered}`))), h('a', { href: `#/e/${encodeURIComponent(eid)}/s`, class: 'bys' }, 'לפי תלמיד: לעבור על כל מבחן ולאשר', h('span', {}, 'אחרי השאלות'))))));
-}
 
 /* ------------------------------------------------------------ by question */
 const selected = new Map();          // item → the student she clicked (the tools act on that student's paper)

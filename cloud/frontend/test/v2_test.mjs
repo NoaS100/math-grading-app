@@ -58,9 +58,9 @@ try {
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
     const w = opts.viewport.width;
     await p.goto(`${base}/v2/#/e/${eid}`);
-    await p.waitForSelector('.qpick a', { timeout: 8000 }).catch(async e => { console.log('page:', (await p.content()).slice(0, 800), errors); throw e; });
-    is('the questions of the exam, and by student', (await p.locator('.qpick a:not(.bys)').count()) === 3 && (await p.locator('.qpick a.bys').count()) === 1);
-    await p.click('.qpick a >> nth=2');
+    await p.waitForSelector('.qs2 .qc', { timeout: 8000 }).catch(async e => { console.log('page:', (await p.content()).slice(0, 800), errors); throw e; });
+    is('the exam page: the next step, the questions, and by student', (await p.locator('.next .ink').count()) === 1 && (await p.locator('.qs2 .qc').count()) === 3 && (await p.locator('.row2').count()) === 1);
+    await p.click('.qs2 .qc >> nth=2');
     await p.waitForSelector('.decide .ink');
     is('the first item is the shared mistake', (await p.textContent('.where .phase .on')).includes('טעויות שחוזרות'), await p.textContent('.where'));
     is('one crop per student', (await p.locator('.evid .crop').count()) === 3);

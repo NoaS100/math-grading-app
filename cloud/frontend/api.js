@@ -27,6 +27,7 @@ export const api = {
   me: () => get('/me'),
   exams: () => get('/exams'),
   exam: id => get(`/exams/${e(id)}`),
+  delExam: id => call('DELETE', `/exams/${e(id)}`),
   newExam: b => post('/exams', b),
   putRubric: (id, text, name) => put(`/exams/${e(id)}/rubric`, { text, name }),
   understand: id => post(`/exams/${e(id)}/understanding`),

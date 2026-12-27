@@ -49,6 +49,7 @@ LIBS=<same> node cloud/frontend/test/v2_test.mjs                            # th
 LIBS=<same> node cloud/frontend/test/bys_test.mjs                           # the new by-student screen (Playwright; without LIBS the download step is skipped)
 LIBS=<same> node cloud/frontend/test/home_ui_test.mjs                       # "המבחנים שלי" at /v2/ (Playwright; without LIBS the ZIP step is skipped)
 LIBS=<same> node cloud/frontend/test/setup_ui_test.mjs                      # setting up an exam at /v2/#/new (Playwright; with LIBS the rubric is a PDF)
+node cloud/frontend/test/exam_ui_test.mjs                                   # the exam page at /v2/#/e/{eid} (Playwright)
 node cloud/frontend/test/usage_ui_test.mjs                                  # "כמה עבד Claude" at /v2/#/usage (Playwright)
 LIBS=<same> node cloud/frontend/test/grades_ui_test.mjs                     # the grades table at /v2/#/e/{eid}/grades (Playwright; without LIBS the ZIP step is skipped)
 node cloud/frontend/test/upload_ui_test.mjs                                 # uploading the papers at /v2/#/e/{eid}/upload (Playwright)

@@ -481,3 +481,43 @@ details.more summary::after{content:" ▾";opacity:.6}
 .us .phase a{text-decoration:none;color:var(--green);padding:4px 14px;font-weight:700;font-size:15px}
 details.more p{margin:8px 0 0;color:var(--ink-2)}
 .opt{cursor:pointer}
+
+/* the exam page (cloud/design/concepts/exam2.html) */
+.app.ex2{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.ex2 main{padding:28px 48px 28px;gap:18px}
+.ex2 .next{background:var(--surface);border-radius:var(--r-sheet);padding:22px 26px;display:grid;gap:12px;box-shadow:var(--sh-thumb)}
+.ex2 .next .kicker{font:var(--t-label);color:var(--red)}.next .kicker.calm{color:var(--green)}
+.ex2 .next h2{margin:0;font:var(--t-h1)}.next p{margin:0;font:var(--t-lead);color:var(--ink-2)}
+.ex2 .prog{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--sunk);gap:2px}
+.ex2 .prog .ok{background:var(--green)}.prog .w{background:var(--red)}.prog .cl{background:repeating-linear-gradient(-45deg,var(--pencil) 0 4px,transparent 4px 8px)}
+.ex2 .legend{display:flex;gap:18px;flex-wrap:wrap;font:var(--t-label);color:var(--ink-2)}
+.ex2 .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+.ex2 .legend .ok::before{background:var(--green)}.legend .w::before{background:var(--red)}.legend .cl::before{background:repeating-linear-gradient(-45deg,var(--pencil) 0 2px,transparent 2px 4px);outline:1px solid var(--pencil)}
+.ex2 .sec{margin:6px 0 0;font:800 16px var(--f-body);color:var(--ink-2)}
+.qs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.qc{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:8px;text-decoration:none;color:var(--ink);border:2px solid transparent}
+.qc.now{border-color:var(--ink)}
+.qc .qh{display:flex;align-items:baseline;gap:10px}.qc .qh b{font:900 22px var(--f-head)}.qc .qh span{color:var(--ink-2)}
+.qc .qh .tag{margin-inline-start:auto;font:700 13px var(--f-body);border-radius:999px;padding:2px 10px;background:var(--red-tint);color:var(--red)}
+.qc .qh .tag.dn{background:var(--green-tint);color:var(--green)}.qc .qh .tag.cl{background:var(--sunk);color:var(--ink-3)}
+.tiers{display:flex;gap:6px;flex-wrap:wrap}
+.tiers span{font:700 13px var(--f-body);border-radius:8px;padding:3px 8px;background:var(--sunk);color:var(--ink-2)}
+.tiers span.on{background:var(--ink);color:var(--on-ink)}
+.mini{height:6px;border-radius:3px;background:var(--sunk);overflow:hidden;display:flex}.mini i{background:var(--green)}.mini i.cl{background:repeating-linear-gradient(-45deg,var(--pencil) 0 3px,transparent 3px 6px)}
+.row2{background:var(--surface);border-radius:var(--r-card);padding:14px 18px;display:flex;align-items:center;gap:14px;text-decoration:none;color:var(--ink)}
+.row2 b{font:800 18px var(--f-body)}.row2 span{color:var(--ink-2)}.row2 .go2{margin-inline-start:auto;font:700 16px var(--f-body);border:2px solid var(--line-strong);border-radius:999px;padding:8px 16px;white-space:nowrap}
+.ex2 .side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:6px}
+.ex2 .side .card b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2)}
+.ex2 .side .card .r{display:flex;justify-content:space-between;font-size:15px}.side .card .r span:last-child{color:var(--ink-3)}
+.links{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.links a{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:700}
+.links a:hover{background:var(--surface)}.links a small{margin-inline-start:auto;font-weight:400;color:var(--ink-3)}
+.links a.del{color:var(--red);font-weight:600}
+@media(max-width:700px){
+  .ex2 main{padding:16px 14px 20px}.next{padding:18px 16px}.next h2{font:var(--t-h2)}
+  .next .go{flex-direction:column;align-items:stretch}.next .go .ink,.next .go .ghost{display:grid;place-items:center;width:100%}
+  .ex2 .side{display:grid;padding:4px 14px 30px;background:none}
+  .row2{flex-wrap:wrap}.row2 .go2{margin-inline-start:0}
+}
+.ex2 .bar .crumb a{color:inherit}
+.ex2 .next .go a{display:inline-grid;place-items:center;text-decoration:none}
