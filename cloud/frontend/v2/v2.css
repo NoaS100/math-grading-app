@@ -1,0 +1,33 @@
+/* What the new screens add to ui/grade.css. Everything else comes from the design system (DESIGN.md). */
+*{box-sizing:border-box;min-width:0}
+body{margin:0}
+button{font:inherit;cursor:pointer;color:inherit}
+button:disabled{cursor:default}
+.app{min-height:100vh}
+.bar a{color:inherit}
+.what .sub{margin:6px 0 0;font-size:18px;color:var(--ink-2)}
+.crop canvas{display:block;width:100%;height:auto;background:var(--paper)}
+.crop .wait{padding:20px 14px;color:var(--paper-ink-3);background:var(--paper);font-size:15px}
+.amount button.claude small{color:var(--ink-3)}
+.list{display:grid;gap:10px}
+.lrow{display:grid;grid-template-columns:180px minmax(0,1fr) 240px auto;gap:14px;align-items:center;background:var(--surface);border-radius:var(--r-card);padding:10px 14px}
+.lrow canvas{width:100%;border-radius:var(--r-tag)}
+.lrow b{font-weight:800}.lrow .meta{font-size:15px;color:var(--ink-2)}
+.lrow .amt{direction:ltr;unicode-bidi:isolate;font:800 16px var(--f-body);color:var(--red)}
+.endq td.n{direction:ltr;text-align:end;font-weight:800}
+.empty-note{background:var(--surface);border-radius:var(--r-card);padding:20px 24px;font-size:18px}
+.map li{cursor:pointer}
+.map li button{all:unset;display:contents;cursor:pointer}
+.qpick{display:grid;gap:10px;max-width:720px}
+.qpick a{display:flex;justify-content:space-between;align-items:center;background:var(--surface);border-radius:var(--r-card);padding:16px 20px;color:var(--ink);text-decoration:none;font:800 18px var(--f-body);min-height:var(--h-control)}
+.qpick a span{font:400 15px var(--f-body);color:var(--ink-2)}
+.signin{display:grid;gap:12px;max-width:420px;margin:12vh auto;background:var(--surface);border-radius:var(--r-card);padding:28px}
+.signin input{min-height:var(--h-control);border-radius:var(--r-control);border:2px solid var(--line-strong);padding:0 14px;font:inherit;background:var(--surface);color:var(--ink)}
+.err{color:var(--red);font-weight:700}
+#toast{position:fixed;inset-block-end:24px;inset-inline-start:50%;transform:translateX(50%);background:var(--chrome);color:var(--chrome-ink);border-radius:var(--r-control);padding:12px 18px;font:600 16px var(--f-body);opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
+#toast.on{opacity:1}
+.tools.closed button[disabled]{opacity:.55}
+@media(max-width:700px){
+  .lrow{grid-template-columns:minmax(0,1fr) auto}.lrow canvas{grid-column:1/-1}
+}
+.crop .ch .tag-p{color:var(--pencil-ink);border-color:var(--pencil)}

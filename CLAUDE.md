@@ -35,7 +35,8 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
 | `cloud/docs/` | requirements, tasks, tools, the UX review and the design audit |
 | `cloud/design/` | B3/B4 mockups (static HTML, kit content only) and the screenshot scripts; pictures go to `private/out/design/` |
-| `cloud/design/system/` | the design system (B5): `tokens.css` (light and dark) and `index.html`, every component; `concepts/grade.css` is the shared screen style built on it. `DESIGN.md` describes it |
+| `cloud/frontend/ui/` | the design system (B5), shared by the screens and the mockups: `tokens.css` (light and dark), `grade.css` (the screen styles), `icons.js` (line icons). `cloud/design/system/index.html` shows every component; `DESIGN.md` describes it |
+| `cloud/frontend/v2/` | the new screens on the API (B7), at `/v2/`: by question first |
 | `PRODUCT.md`, `DESIGN.md`, `.impeccable/` | what Impeccable reads: product truth and the incumbent visual system |
 | `.claude/` | third-party design skills (Impeccable, Sumi, jakubkrehel/skills), pinned and read before they came in: `.claude/THIRD_PARTY.md`. Use them on the test kit only |
 
@@ -44,6 +45,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 node cloud/shared/build.mjs --check && node cloud/shared/run-tests.mjs     # the copy matches app/, its unit tests pass
 node --test cloud/backend/test/*_test.mjs                                   # backend, contract, corrections, survey
 node cloud/frontend/test/ui_test.mjs                                        # skeleton screens (Playwright)
+node cloud/frontend/test/v2_test.mjs                                        # the new screens at /v2/ (Playwright)
 LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
 LIBS=<same> node cloud/frontend/test/batch_bridge_test.mjs   # the batch button: the same grades as the regular run
 ```

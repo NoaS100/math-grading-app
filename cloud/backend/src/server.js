@@ -468,18 +468,24 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   const TYPES = { '.md': 'text/markdown; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
   /* /            → the app she knows (app/, unchanged, with the bridge: /app/)
    * /skeleton/   → the small screens of the new API (cloud/frontend)
-   * /legacy/     → the bridge's own files (cloud/frontend/legacy) */
+   * /legacy/     → the bridge's own files (cloud/frontend/legacy)
+   * /v2/         → the new screens on the API (cloud/frontend/v2, with ui/ and api.js) */
   const byq = String(env.BODEKET_CLOUD_BYQ || '').trim() === '1';
   const APP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
     "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
   const SKEL_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+  const V2_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'";
   async function serveStatic(p, res) {
     if (p === '/' || p === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
     if (p === '/skeleton') { res.writeHead(302, { Location: '/skeleton/' }); return res.end(); }
+    if (p === '/v2') { res.writeHead(302, { Location: '/v2/' }); return res.end(); }
     let root, rel, csp;
     if (p.startsWith('/app/')) [root, rel, csp] = [APP, p.slice(4), APP_CSP];
     else if (p.startsWith('/legacy/')) [root, rel, csp] = [path.join(FRONTEND, 'legacy'), p.slice(7), APP_CSP];
     else if (p.startsWith('/skeleton/')) [root, rel, csp] = [FRONTEND, p.slice(9), SKEL_CSP];
+    else if (p.startsWith('/v2/')) {             // the new screens (B7); they share the design system (ui/) and the API client
+      const r2 = p.slice(3); [root, rel, csp] = [FRONTEND, r2.startsWith('/ui/') || r2 === '/api.js' ? r2 : '/v2' + (r2 === '/' ? '/index.html' : r2), V2_CSP];
+    }
     else throw notFound();
     const f = path.resolve(root, '.' + (rel === '/' ? '/index.html' : rel));
     if (!f.startsWith(root + path.sep) || f.includes(`${path.sep}test${path.sep}`) || (root === FRONTEND && f.includes(`${path.sep}legacy${path.sep}`))) throw notFound();

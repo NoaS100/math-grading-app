@@ -152,8 +152,8 @@ components:
 # Design System: בודקת
 
 > B5, 27.12.2026. Built from the two screens the owner approved: by question (`cloud/design/concepts/byq2.html`) and by
-> student (`concepts/bystudent.html`). The tokens are `cloud/design/system/tokens.css`; the shared screen styles are
-> `concepts/grade.css`; every component in light and dark is on `cloud/design/system/index.html`. This replaces the
+> student (`concepts/bystudent.html`). The tokens are `cloud/frontend/ui/tokens.css`; the shared screen styles are
+> `cloud/frontend/ui/grade.css`; every component in light and dark is on `cloud/design/system/index.html`. This replaces the
 > incumbent system of `app/` (navy band, Rubik, boxes in one centred column), which the owner rejected in three rounds.
 > `app/` itself is unchanged: it comes from `main`.
 
@@ -232,7 +232,7 @@ amounts and chips. No coloured side stripe on cards.
   tag for tools the app does not have yet.
 - **Page** (`.pg`): paper, the red margin line, Claude's notes in the margin, the blue circle, a page pill. **Page strip**
   (`.thumbs`): red number for a page with a deduction.
-- **Icons** (`system/icons.js`): line icons on a 24px grid, 1.8 stroke, round ends, one style; next to a tool, never in a
+- **Icons** (`cloud/frontend/ui/icons.js`): line icons on a 24px grid, 1.8 stroke, round ends, one style; next to a tool, never in a
   group heading. The owner chose them over emoji (27.12).
 - **Claude's reading** (`.seg`, `.pairs`): a three-way switch, הסריקה · שניהם · מה Claude קרא. "שניהם" puts under each
   scan line what Claude read, typed, on a `--page-read` band; a word Claude is not sure of has a dotted `--page-unsure`

@@ -1,26 +1,26 @@
 /* Shared by byq2.html (by question) and bystudent.html (by student): the reading order, the question column,
-   the folded tools on the right, the fitted page. Taken out of byq2.html; colours, shadows and the main sizes are the tokens of ../system/tokens.css. */
+   the folded tools on the right, the fitted page. Taken out of byq2.html; colours, shadows and the main sizes are the tokens of tokens.css. */
 /* Version 2 of byq.html, for reading. One reading order on every screen, from the top right (Hebrew mirrors the F):
    1 where am I (one line), 2 what this is (the title), 3 the evidence (the student's own lines, with the lines around them),
    4 the decision, last, where the reading ends. The question's map is a narrow column beside it, not a band above.
    The page fits the window whole. Items that wait for her (a shared mistake, one student's mistake, a yellow decision,
    unclear writing, a recheck finding) are the flow; tools are in one folding menu, two levels at most. */
-body{background:var(--desk);color:var(--ink);font:17px/1.55 Assistant,sans-serif}
+body{background:var(--desk);color:var(--ink);font:17px/1.55 var(--f-body)}
 .st{display:none}.st.on{display:block}
 .steps{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:90;display:flex;gap:4px;background:#333c;border-radius:8px;padding:4px;font:13px system-ui}
 .steps a{color:#fff;text-decoration:none;padding:6px 10px;border-radius:5px}.steps a.on{background:#fff;color:#222}
 body.shot .steps{display:none}
 .pen-p{outline:2px dashed var(--page-pencil);outline-offset:5px;border-radius:3px}
-.tag-p{direction:ltr;font:700 15px Assistant;color:var(--page-pencil-ink);border:2px dashed var(--page-pencil);border-radius:999px;padding:0 8px;white-space:nowrap}
+.tag-p{direction:ltr;font:700 15px var(--f-body);color:var(--page-pencil-ink);border:2px dashed var(--page-pencil);border-radius:999px;padding:0 8px;white-space:nowrap}
 .pen-i{outline:2.5px solid var(--page-red);outline-offset:5px;border-radius:3px}
-.tag-i{direction:ltr;font:800 15px Assistant;color:var(--page-red);border:2.5px solid var(--page-red);border-radius:999px;padding:0 8px;white-space:nowrap}
-.ok-i{direction:ltr;font:800 15px Assistant;color:var(--page-green)}
+.tag-i{direction:ltr;font:800 15px var(--f-body);color:var(--page-red);border:2.5px solid var(--page-red);border-radius:999px;padding:0 8px;white-space:nowrap}
+.ok-i{direction:ltr;font:800 15px var(--f-body);color:var(--page-green)}
 /* .pen-*, .tag-*, .ok-i are marks on the student's paper: they use the paper tokens, the same in dark mode. */
 /* shell: the top line, then three areas: the reading column, the question column, the folded tools */
 .app{display:grid;grid-template-columns:56px minmax(0,1fr) 380px;grid-template-rows:56px 1fr;height:100vh}
 .app.tools-open{grid-template-columns:360px minmax(0,1fr) 380px}
 .bar{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 28px;background:var(--chrome);color:var(--chrome-ink)}
-.bar .logo{font:900 20px Heebo}.bar .logo i{font-style:normal;color:var(--chrome-red)}
+.bar .logo{font:900 20px var(--f-head)}.bar .logo i{font-style:normal;color:var(--chrome-red)}
 .bar .crumb{font-size:16px;color:var(--chrome-ink-2)}.bar .crumb b{color:var(--chrome-ink);font-weight:800}
 .bar .qs{display:flex;gap:4px;margin-inline-start:auto}
 .bar .qs a{display:grid;place-items:center;min-width:40px;height:36px;border-radius:999px;color:var(--chrome-ink);text-decoration:none;font-weight:700;font-size:15px;opacity:.7}
@@ -32,7 +32,7 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
 .where .phase span{padding:4px 14px;border-radius:999px;font-weight:700;font-size:15px;color:var(--ink-3)}
 .where .phase span.on{background:var(--ink);color:var(--on-ink)}.where .phase span.dn{color:var(--green)}
 /* 2 what this is */
-.what h1{margin:0;font:900 32px/1.2 Heebo}
+.what h1{margin:0;font:900 32px/1.2 var(--f-head)}
 .what p{margin:6px 0 0;font-size:18px;color:var(--ink-2)}
 .what .rule{display:inline-block;margin-top:8px;background:var(--surface);border-radius:8px;padding:4px 12px;font-size:16px}
 /* 3 the evidence: each student's lines, with the line above and below */
@@ -44,54 +44,54 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
 .crop .ln{height:40px;display:flex;align-items:center;justify-content:flex-end;gap:14px;direction:ltr;font:500 28px/1 Caveat,cursive;color:var(--hand);white-space:nowrap}
 .crop .ln.dim{color:var(--hand-dim)}
 .crop .ln .tag-p,.crop .ln .tag-i{order:-1}
-.crop .was{display:block;padding:6px 14px;background:var(--yellow-tint);font:700 14px Assistant;color:var(--yellow-ink)}
+.crop .was{display:block;padding:6px 14px;background:var(--yellow-tint);font:700 14px var(--f-body);color:var(--yellow-ink)}
 /* 4 the decision, last in the reading order */
 .decide{margin-top:auto;position:sticky;bottom:0;background:var(--surface);border-radius:14px;padding:16px 20px;display:grid;gap:12px;box-shadow:var(--sh-decide)}
-.decide .q{font:800 19px Assistant}
+.decide .q{font:800 19px var(--f-body)}
 .amount{display:flex;gap:8px;flex-wrap:wrap}
-.amount button{min-height:48px;min-width:64px;padding:0 14px;border-radius:999px;border:2px solid var(--line-strong);background:var(--surface);font:800 17px Assistant;direction:ltr;color:var(--ink)}
+.amount button{min-height:48px;min-width:64px;padding:0 14px;border-radius:999px;border:2px solid var(--line-strong);background:var(--surface);font:800 17px var(--f-body);direction:ltr;color:var(--ink)}
 .amount button.on{border-color:var(--red);color:var(--red);background:var(--red-tint)}
-.amount button small{display:block;font:600 11px Assistant;direction:rtl;margin-top:-4px}
+.amount button small{display:block;font:600 11px var(--f-body);direction:rtl;margin-top:-4px}
 .go{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.ink{min-height:var(--h-primary);padding:0 26px;border-radius:var(--r-pill);border:0;background:var(--red-fill);color:var(--on-red);font:800 19px Assistant}
-.ghost{min-height:var(--h-primary);padding:0 18px;border-radius:var(--r-pill);border:2px solid var(--ink);background:transparent;color:var(--ink);font:700 17px Assistant}
+.ink{min-height:var(--h-primary);padding:0 26px;border-radius:var(--r-pill);border:0;background:var(--red-fill);color:var(--on-red);font:800 19px var(--f-body)}
+.ghost{min-height:var(--h-primary);padding:0 18px;border-radius:var(--r-pill);border:2px solid var(--ink);background:transparent;color:var(--ink);font:700 17px var(--f-body)}
 .go .note{font-size:15px;color:var(--ink-2)}
 /* the question column: the map of the question, in the order of the solution, and the original question */
 .side{background:var(--side);overflow:auto;padding:22px 20px;display:grid;gap:16px;align-content:start}
-.side h2{margin:0;font:800 16px Assistant;color:var(--ink-2)}
-.origb{min-height:48px;border-radius:12px;border:2px solid var(--ink);background:var(--surface);color:var(--ink);font:700 17px Assistant;text-align:start;padding:0 14px}
+.side h2{margin:0;font:800 16px var(--f-body);color:var(--ink-2)}
+.origb{min-height:48px;border-radius:12px;border:2px solid var(--ink);background:var(--surface);color:var(--ink);font:700 17px var(--f-body);text-align:start;padding:0 14px}
 .origb.on{background:var(--ink);color:var(--on-ink)}
 .map{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .map li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px 8px;padding:8px 10px;border-radius:10px}
 .map li .d{grid-row:1/3;width:22px;height:22px;border-radius:50%;border:2px dashed var(--pencil);margin-top:3px}
 .map li.dn .d{border:2.5px solid var(--red);background:var(--red)}.map li.now{background:var(--ink);color:var(--on-ink)}.map li.now .d{border:2px solid var(--on-ink)}
 .map li b{font-weight:700}.map li small{font-size:14px;color:var(--ink-3)}.map li.now small{color:color-mix(in srgb,var(--on-ink) 80%,var(--ink))}
-.map li.pt{display:block;font:900 15px Heebo;color:var(--ink-3);padding:10px 10px 0}
+.map li.pt{display:block;font:900 15px var(--f-head);color:var(--ink-3);padding:10px 10px 0}
 .map li.ind{grid-template-columns:28px minmax(0,1fr)}.map li.ind .d{border-style:solid;border-color:var(--pencil)}
-.orig{background:var(--paper);color:var(--paper-ink);border-radius:12px;padding:16px 18px;font:500 18px/1.75 "Frank Ruhl Libre",serif;box-shadow:inset 0 0 0 1px var(--line-strong);
+.orig{background:var(--paper);color:var(--paper-ink);border-radius:12px;padding:16px 18px;font:500 18px/1.75 var(--f-print);box-shadow:inset 0 0 0 1px var(--line-strong);
   background-image:radial-gradient(#00000009 1px,transparent 1px);background-size:3px 3px}
-.orig h2.oh{margin:0 0 4px;font:700 19px "Frank Ruhl Libre",serif;color:var(--paper-ink)}
+.orig h2.oh{margin:0 0 4px;font:700 19px var(--f-print);color:var(--paper-ink)}
 .orig ol{margin:4px 0 0;padding-inline-start:1.5em;list-style-type:hebrew}
 .orig .m{direction:ltr;unicode-bidi:isolate}
-.orig .src{display:block;font:600 13px Assistant;color:var(--paper-ink-3);margin-top:8px}
+.orig .src{display:block;font:600 13px var(--f-body);color:var(--paper-ink-3);margin-top:8px}
 /* the folded tools */
 .tools{background:var(--chrome);color:var(--chrome-ink);overflow:auto}
 .tools.closed{display:flex;flex-direction:column;align-items:center;padding-top:16px}
-.tools.closed button{writing-mode:vertical-rl;transform:rotate(180deg);background:none;border:0;color:var(--chrome-ink);font:800 16px Assistant;padding:12px 0;min-width:44px}
+.tools.closed button{writing-mode:vertical-rl;transform:rotate(180deg);background:none;border:0;color:var(--chrome-ink);font:800 16px var(--f-body);padding:12px 0;min-width:44px}
 .tools.open{padding:18px 16px;display:grid;gap:4px;align-content:start}
-.tools .th{display:flex;justify-content:space-between;align-items:center}.tools .th b{font:800 18px Assistant}.tools .th button{background:none;border:0;color:var(--chrome-ink);min-width:44px;min-height:44px;font-size:20px}
+.tools .th{display:flex;justify-content:space-between;align-items:center}.tools .th b{font:800 18px var(--f-body)}.tools .th button{background:none;border:0;color:var(--chrome-ink);min-width:44px;min-height:44px;font-size:20px}
 .tools details{border-top:1px solid var(--chrome-line);padding:4px 0}
-.tools summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:46px;padding:0 6px;font:800 16px Assistant}
+.tools summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:46px;padding:0 6px;font:800 16px var(--f-body)}
 .tools summary::-webkit-details-marker{display:none}
 .tools summary::after{content:"▾";opacity:.6}.tools details[open] summary::after{content:"▴"}
-.tools summary small{font:600 13px Assistant;color:var(--chrome-ink-3);margin-inline-start:auto;margin-inline-end:8px}
-.tools .it{display:block;width:100%;text-align:start;background:none;border:0;color:var(--chrome-ink);border-radius:8px;padding:9px 10px;min-height:44px;font:600 16px Assistant}
+.tools summary small{font:600 13px var(--f-body);color:var(--chrome-ink-3);margin-inline-start:auto;margin-inline-end:8px}
+.tools .it{display:block;width:100%;text-align:start;background:none;border:0;color:var(--chrome-ink);border-radius:8px;padding:9px 10px;min-height:44px;font:600 16px var(--f-body)}
 .tools .it:has(.ic){display:flex;flex-wrap:wrap;column-gap:10px;align-items:center}.tools .it:has(.ic) small{flex-basis:100%;padding-inline-start:32px}
 .ic{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-5px}
 .tools .it small{display:block;font-size:13px;color:var(--chrome-ink-3);font-weight:400}
 .tools .it:hover{background:var(--chrome-hover)}
-.tools .sec{display:block;font:700 13px Assistant;color:var(--chrome-ink-3);margin:14px 6px 2px;letter-spacing:.02em}
-.tools .new{font:700 11px Assistant;background:var(--new);color:var(--chrome);border-radius:4px;padding:0 5px;margin-inline-start:6px;vertical-align:middle}
+.tools .sec{display:block;font:700 13px var(--f-body);color:var(--chrome-ink-3);margin:14px 6px 2px;letter-spacing:.02em}
+.tools .new{font:700 11px var(--f-body);background:var(--new);color:var(--chrome);border-radius:4px;padding:0 5px;margin-inline-start:6px;vertical-align:middle}
 .tools details.ctx{background:var(--chrome-raised);border-radius:10px;border:0;padding:4px 6px;margin-bottom:6px}
 /* the page, whole, fitted to the window */
 .ind{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start;min-height:0}
@@ -99,39 +99,39 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
   background-image:linear-gradient(transparent calc(100% - 1px),var(--paper-rule) 1px);background-size:100% 4.6%;background-position:0 6%;container-type:inline-size}
 .pg .hw{position:absolute;inset-inline-start:6%;inset-inline-end:30%;top:6.5%;font:500 4.1cqi/1 Caveat,cursive;color:var(--hand)}
 .pg .hw div{direction:ltr;height:6.07cqi;display:flex;align-items:center;justify-content:flex-end;gap:2cqi;white-space:nowrap}
-.pg .hw .he{direction:rtl;justify-content:flex-start;font:600 2.3cqi Assistant}
+.pg .hw .he{direction:rtl;justify-content:flex-start;font:600 2.3cqi var(--f-body)}
 .pg .tag-p,.pg .tag-i,.pg .ok-i{font-size:2cqi}
-.pg .from{font:600 1.6cqi Assistant;color:var(--page-red);direction:rtl}
+.pg .from{font:600 1.6cqi var(--f-body);color:var(--page-red);direction:rtl}
 .pg .margin{position:absolute;inset-block:0;inset-inline-end:0;width:25%;border-inline-start:2px solid var(--page-red);padding:6% 2.4%;font-size:1.7cqi;line-height:1.4}
 .pg .margin p{margin:0 0 1.2em}.pg .margin .gr{color:var(--page-grey)}.pg .margin .rd{color:var(--page-red);font-weight:700}
-.pg .circle{position:absolute;inset-inline-start:48%;top:3%;font:800 4.4cqi/1 Assistant;color:var(--page-blue);border:3px solid var(--page-blue);border-radius:50%;padding:.3em .42em}
-.pg .no{position:absolute;bottom:2%;inset-inline-start:4%;background:color-mix(in srgb,var(--chrome) 80%,transparent);color:var(--chrome-ink);font:600 1.9cqi Assistant;padding:2px 10px;border-radius:20px}
+.pg .circle{position:absolute;inset-inline-start:48%;top:3%;font:800 4.4cqi/1 var(--f-body);color:var(--page-blue);border:3px solid var(--page-blue);border-radius:50%;padding:.3em .42em}
+.pg .no{position:absolute;bottom:2%;inset-inline-start:4%;background:color-mix(in srgb,var(--chrome) 80%,transparent);color:var(--chrome-ink);font:600 1.9cqi var(--f-body);padding:2px 10px;border-radius:20px}
 .card{display:grid;gap:14px;align-content:start}
 .card .zoom{background:var(--paper);border-radius:10px;padding:10px 22px;background-image:linear-gradient(transparent calc(100% - 1px),var(--paper-rule) 1px);background-size:100% 56px}
 .card .zoom .ln{height:56px;display:flex;align-items:center;justify-content:flex-end;gap:14px;direction:ltr;font:500 38px/1 Caveat,cursive;color:var(--hand);white-space:nowrap}
 .card .zoom .ln.dim{color:var(--hand-dim)}
 .card .zoom .ln .tag-p{order:-1}
-.card .kind{display:inline-flex;gap:8px;align-items:center;font:800 14px Assistant;background:var(--chrome);color:var(--chrome-ink);border-radius:6px;padding:2px 10px;justify-self:start}
+.card .kind{display:inline-flex;gap:8px;align-items:center;font:800 14px var(--f-body);background:var(--chrome);color:var(--chrome-ink);border-radius:6px;padding:2px 10px;justify-self:start}
 .rlist{background:var(--surface);border-radius:14px;overflow:hidden}
 .rr{display:grid;grid-template-columns:150px 190px minmax(0,1fr) 260px auto;gap:14px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);min-height:62px}
 .rr:last-child{border:0}.rr b{font-weight:800}.rr>span{font-size:15px;color:var(--ink-2)}
 .rr .ln{direction:ltr;display:flex;justify-content:flex-end;align-items:center;gap:12px;font:500 27px/1 Caveat,cursive;color:var(--hand);white-space:nowrap;background:var(--paper);border-radius:var(--r-tag);padding:6px 10px}
 .rr .ln .tag-p{order:-1}
 .rr .rb{font-size:14px;color:var(--pencil-ink)}
-.rr button{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid var(--line-strong);background:transparent;color:var(--ink);font:700 15px Assistant}
+.rr button{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid var(--line-strong);background:transparent;color:var(--ink);font:700 15px var(--f-body)}
 /* the end of the question */
 .endq{background:var(--surface);border-radius:14px;padding:22px 24px;display:grid;gap:14px}
 .endq table{border-collapse:collapse;width:100%}.endq td{padding:10px 8px;border-bottom:1px solid var(--line)}.endq td:last-child{text-align:end}
-.endq .avg{display:flex;gap:28px;font-size:17px}.endq .avg b{font:900 28px Heebo}
+.endq .avg{display:flex;gap:28px;font-size:17px}.endq .avg b{font:900 28px var(--f-head)}
 /* the reading switch and Claude's reading of the lines (B5): the scan, both (line under line), or the reading only */
 .seg{display:inline-flex;background:var(--sunk);border-radius:var(--r-pill);padding:3px;justify-self:start}
-.seg button{border:0;background:none;min-height:40px;padding:0 14px;border-radius:var(--r-pill);font:700 15px Assistant;color:var(--ink-2)}
+.seg button{border:0;background:none;min-height:40px;padding:0 14px;border-radius:var(--r-pill);font:700 15px var(--f-body);color:var(--ink-2)}
 .seg button.on{background:var(--ink);color:var(--on-ink)}
 .pairs{background:var(--paper);border-radius:var(--r-small);overflow:hidden;color:var(--paper-ink)}
 .pair{padding:6px 14px 8px;border-bottom:1px solid var(--paper-rule);display:grid;gap:4px}
 .pair .ln{direction:ltr;text-align:end;font:500 30px/1.2 Caveat,cursive;color:var(--hand)}
 .pair .rd{background:var(--page-read);box-shadow:inset 0 0 0 1px var(--page-read-line);border-radius:var(--r-tag);padding:4px 10px;direction:ltr;text-align:end;font:500 26px/1.2 Caveat,cursive;color:var(--paper-ink)}
-.pair .rd .he{display:block;direction:rtl;text-align:start;font:600 17px/1.4 Assistant}
+.pair .rd .he{display:block;direction:rtl;text-align:start;font:600 17px/1.4 var(--f-body)}
 .pair.wrong .rd{box-shadow:inset 0 0 0 2px var(--page-red)}
 .unc{text-decoration:2px dotted var(--page-unsure) underline;text-underline-offset:4px;color:var(--page-unsure)}
 @media(max-width:700px){

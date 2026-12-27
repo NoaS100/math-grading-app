@@ -1,0 +1,79 @@
+// The new by-question screen (cloud/frontend/v2) in a real browser, on the real backend with the fake Claude: three papers
+// with the same mistake in question 6 are one item; her amount for the class changes the grades; the end of the question.
+// At her screen size (1920×913) and on a phone (390×844), light and dark. Screenshots in private/out/cloud/v2/.
+//   node cloud/frontend/test/v2_test.mjs
+import { createRequire } from 'node:module';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createApp } from '../../backend/src/server.js';
+import { FakeClaude } from '../../backend/src/claude.js';
+import { png, RUBRIC, NAMES } from '../../backend/test/fixtures.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.resolve(here, '../../../private/out/cloud/v2');
+let bad = 0;
+const is = (what, ok, more = '') => { if (!ok) bad++; console.log((ok ? '✓ ' : '✗ ') + what + (ok ? '' : ' ' + more)); };
+const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 40)); } };
+
+const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-v2-'));
+await fs.mkdir(OUT, { recursive: true });
+const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'tok-a:ta:teacher' }, claude: new FakeClaude({ delayMs: 2 }), log: () => {} });
+const { port } = await app.listen(0);
+const base = `http://127.0.0.1:${port}`;
+const call = async (m, p, b, hd = {}) => { const isBuf = Buffer.isBuffer(b); const r = await fetch(base + p, { method: m, headers: { Authorization: 'Bearer tok-a', ...(b && !isBuf ? { 'Content-Type': 'application/json' } : {}), ...hd }, body: b == null ? undefined : isBuf ? b : JSON.stringify(b) }); return r.json(); };
+async function exam(title) {
+  const eid = (await call('POST', '/api/v1/exams', { title, cls: 'יא 5' })).id;
+  await call('PUT', `/api/v1/exams/${eid}/rubric`, { text: RUBRIC });
+  const j = await call('POST', `/api/v1/exams/${eid}/understanding`); await until(async () => (await call('GET', '/api/v1/jobs/' + j.id)).status === 'done');
+  await call('POST', `/api/v1/exams/${eid}/confirm`, {});
+  const sids = [];
+  for (const name of NAMES.slice(0, 3)) {
+    const s = await call('POST', `/api/v1/exams/${eid}/papers`, { name }); sids.push(s.id);
+    for (let k = 0; k < 3; k++) await call('POST', `/api/v1/exams/${eid}/papers/${s.id}/pages`, png(850, 1100), { 'Content-Type': 'image/png' });
+  }
+  const run = await call('POST', `/api/v1/exams/${eid}/runs`, {}); await until(async () => (await call('GET', '/api/v1/jobs/' + run.id)).status === 'done');
+  return { eid, sids };
+}
+const browser = await chromium.launch();
+try {
+  for (const [label, opts] of [['her Mac', { viewport: { width: 1920, height: 913 } }], ['a phone, dark', { viewport: { width: 390, height: 844 }, colorScheme: 'dark', isMobile: true, hasTouch: true }]]) {
+    console.log(`— ${label}`);
+    const { eid, sids } = await exam(`מבחן לדוגמה ${label}`);
+    await call('POST', `/api/v1/exams/${eid}/papers/${sids[0]}/questions/6/approve`);
+    const before = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).grade.exact;
+    const ctx = await browser.newContext(opts), p = await ctx.newPage();
+    const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text()); });
+    await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
+    const w = opts.viewport.width;
+    await p.goto(`${base}/v2/#/e/${eid}`);
+    await p.waitForSelector('.qpick a', { timeout: 8000 }).catch(async e => { console.log('page:', (await p.content()).slice(0, 800), errors); throw e; });
+    is('the questions of the exam', (await p.locator('.qpick a').count()) === 3);
+    await p.click('.qpick a >> nth=2');
+    await p.waitForSelector('.decide .ink');
+    is('the first item is the shared mistake', (await p.textContent('.where .phase .on')).includes('טעויות שחוזרות'), await p.textContent('.where'));
+    is('one crop per student', (await p.locator('.evid .crop').count()) === 3);
+    await p.waitForFunction(() => [...document.querySelectorAll('.evid canvas')].every(c => c.width > 0));
+    is('the approved paper says a change waits as a proposal', (await p.locator('.crop .was').count()) === 1);
+    is('Claude\'s amount is marked', (await p.textContent('.amount .claude')).includes('Claude'));
+    await p.screenshot({ path: path.join(OUT, `shared-${w}.png`), fullPage: w < 700 });
+    await p.click('.amount button:has-text("10%")');
+    is('the button says what happens', (await p.textContent('.decide .ink')) === 'בעט: להוריד 10% לכל ה־3', await p.textContent('.decide .ink'));
+    await p.click('.decide .ink');
+    await p.waitForSelector('text=סיימת את שאלה 6');
+    is('the toast says what changed', /2 מבחנים עודכנו, ו־1 מחכים לך כהצעה/.test(await p.textContent('#toast')), await p.textContent('#toast'));
+    const after = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).grade.exact;
+    is('her amount changed the grade of a paper she had not approved', after < before, `${before} → ${after}`);
+    is('the approved one has a proposal', (await call('GET', `/api/v1/exams/${eid}/proposals`)).length === 1);
+    is('the end lists her decision', (await p.textContent('.endq')).includes('−10%'));
+    await p.screenshot({ path: path.join(OUT, `end-${w}.png`), fullPage: w < 700 });
+    is('nothing is wider than the window', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
+    is('no errors in the page', !errors.length, errors.join(' | '));
+    await ctx.close();
+  }
+} finally { await browser.close(); await app.close(); await fs.rm(dir, { recursive: true, force: true }); }
+console.log(bad ? `${bad} failed` : 'all passed');
+process.exit(bad ? 1 : 0);
