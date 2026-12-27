@@ -15,7 +15,7 @@ export async function examPage(root, eid) {
   if (ex.status !== 'ready') { location.hash = `#/e/${enc(eid)}/setup`; return; }
   const e = hm.exams.find(x => x.eid === eid);
   if (!e || !e.papers) { location.hash = `#/e/${enc(eid)}/upload`; return; }
-  const [flows, cost] = await Promise.all([Promise.all(qs.map(x => api.flow(eid, x.q).catch(() => ({ items: [] })))), api.usageSummary(30).catch(() => null)]);
+  const [flows, cost, grs] = await Promise.all([Promise.all(qs.map(x => api.flow(eid, x.q).catch(() => ({ items: [] })))), api.usageSummary(30).catch(() => null), api.groups().catch(() => ({ groups: [] }))]);
   const at = `#/e/${enc(eid)}`, next = e.next?.q ?? null;
   const tierOf = (f, t) => f.items.filter(i => i.tier === t);
 
@@ -81,8 +81,25 @@ export async function examPage(root, eid) {
     h('h2', {}, 'המבחן'),
     h('ul', { class: 'links' }, h('li', {}, h('a', { href: `${at}/upload/more` }, 'עוד מבחנים', h('small', {}, 'להעלות'))),
       h('li', {}, h('a', { href: `${at}/grades` }, 'טבלת ציונים', h('small', {}, `${e.approved} אושרו`))),
+      groupLink(ex, grs.groups, () => examPage(root, eid)),
       spent?.ils > 0 ? h('li', {}, h('a', { href: `#/usage/${enc(eid)}` }, 'כמה עלה', h('small', {}, `בערך ${sh(spent.ils)}`))) : null,
       h('li', {}, del)));
   root.replaceChildren(h('div', { class: 'app ex2' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
     h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('b', {}, ex.title, ex.cls ? ` · ${ex.cls}` : '')), topNav('exams')), main, side));
+}
+
+/** the exam's study group (groups.js): a link to it, or a way to put the exam in one (a new one from its students too) */
+function groupLink(ex, groups, again) {
+  const g = groups.find(x => x.id === ex.gid);
+  if (g) return h('li', {}, h('a', { href: `#/groups/${enc(g.id)}` }, 'הקבוצה', h('small', {}, g.name)));
+  const pick = () => {
+    const sel = h('select', { 'aria-label': 'הקבוצה' }, groups.map(x => h('option', { value: x.id }, x.name)), h('option', { value: '' }, '+ קבוצה חדשה, מהתלמידים של המבחן'));
+    dialog('לשייך לקבוצה', [h('p', {}, 'התלמידים של המבחן ייכנסו לקבוצה. בקבוצה רואים את כל המבחנים שלה יחד.'), sel], [
+      { label: 'לשייך', primary: true, run: async () => {
+        if (sel.value) await api.groupExam(sel.value, ex.id);
+        else await api.newGroup({ name: [ex.cls, ex.units ? `${ex.units} יח״ל` : ''].filter(Boolean).join(' · ') || ex.title || 'קבוצה', units: ex.units || '', exams: [ex.id],
+          members: (await api.papers(ex.id)).map(s => s.pid).filter(Boolean) });
+        toast('המבחן שויך לקבוצה.'); again(); } }, { label: 'ביטול' }]);
+  };
+  return h('li', {}, h('a', { href: '#', onclick: ev => { ev.preventDefault(); pick(); } }, 'לשייך לקבוצה', h('small', {}, 'לראות את כל המבחנים שלה יחד')));
 }

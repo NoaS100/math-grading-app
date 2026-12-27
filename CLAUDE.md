@@ -29,7 +29,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | Path | What |
 |---|---|
 | `cloud/shared/` | the pure grading logic, **generated** from `app/engine.js` by `build.mjs` (never edit `grader.cjs` or `test/`) |
-| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `home.js` (the home's summary), `people.js` (the class list, matching files to students), `usage.js` (what the work cost, in her words), `batch.js` (grading through the Message Batches API), `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
+| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `home.js` (the home's summary), `people.js` (the class list, matching files to students), `groups.js` (study groups across their exams), `reading.js` ("בכתב ברור"), `usage.js` (what the work cost, in her words), `batch.js` (grading through the Message Batches API), `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
 | `cloud/frontend/legacy/` | phase 0: `platform.js` gives the app's screens their platform over the backend; `byquestion.js` the cloud's by-question screens (off unless `BODEKET_CLOUD_BYQ=1`); `batch.js` "בדיקת כל השאר עד מחר, בחצי מחיר" (grades as `gradeStudent` does, step by step for the class, through the Message Batches API) |
 | `cloud/frontend/` (rest) | the skeleton's own screens at `/skeleton/` (tests the new API; not the teacher's UI) |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
@@ -56,6 +56,8 @@ LIBS=<same> node cloud/frontend/test/grades_ui_test.mjs                     # th
 node cloud/frontend/test/upload_ui_test.mjs                                 # uploading the papers at /v2/#/e/{eid}/upload (Playwright)
 node cloud/frontend/test/policy_ui_test.mjs                                 # "איך אני בודקת" at /v2/#/rules (Playwright)
 node cloud/frontend/test/settings_ui_test.mjs                               # "הגדרות" at /v2/#/settings (Playwright)
+node cloud/frontend/test/groups_ui_test.mjs                                 # "הקבוצות" at /v2/#/groups (Playwright)
+node cloud/frontend/test/crawl.mjs <outdir>                                 # every /v2/ screen and link: errors, failed requests, overflow (a map, not a test)
 LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
 LIBS=<same> node cloud/frontend/test/batch_bridge_test.mjs   # the batch button: the same grades as the regular run
 ```

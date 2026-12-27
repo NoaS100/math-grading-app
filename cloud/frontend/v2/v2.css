@@ -618,3 +618,26 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .panel.set{display:grid;gap:10px}.panel.set h2{margin:0}.panel.set .sub{margin:0;color:var(--ink-2)}
 .panel.set .choice{display:flex;flex-wrap:wrap;gap:10px}
 .panel.set .links{display:grid;gap:2px}
+/* "הקבוצות" (groups.js) */
+.grps .prow.grow{grid-template-columns:minmax(0,1fr) 90px 170px 60px 190px}
+.grps .empty{margin:0;padding:0 20px 14px;color:var(--ink-2)}
+.grps .gm-wrap{display:grid;gap:10px}.grps .gm-wrap h2{margin:0}.grps .gm-wrap .sub{margin:0;color:var(--ink-3);font-size:14px}
+.gm-scroll{overflow-x:auto}
+.gm{border-collapse:collapse;width:100%;font-size:16px}
+.gm th,.gm td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}
+.gm th{font-weight:700;color:var(--ink-2);font-size:14px}.gm th a,.gm td a{color:inherit}
+.gm .n{text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
+.gm .low{color:var(--red)}.gm .none{color:var(--ink-3);font-weight:400}.gm .miss{color:var(--ink-3);font-weight:600;font-size:13px}
+.gm tfoot th,.gm tfoot td{border-top:2px solid var(--ink);border-bottom:0}
+.gm tbody tr:hover{background:var(--sunk)}
+.grps .wk .bar2 i.low{background:var(--red)}
+.grps .side .card select{font:600 15px var(--f-body);padding:8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);max-width:100%}
+.panel.set .fl{display:grid;gap:6px}.panel.set .fl input,.panel.set .fl select{font:600 17px var(--f-body);padding:10px 12px;border-radius:10px;border:1.5px solid var(--line-strong);background:var(--surface);color:var(--ink)}
+.panel.set .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px 14px}
+.pick label{display:flex;gap:8px;align-items:center;font-size:16px;padding:6px 0}.pick input{width:20px;height:20px}.pick small{color:var(--ink-3)}
+@media(max-width:700px){.grps .prow.grow{grid-template-columns:minmax(0,1fr) 60px}.grps .prow.grow .hr,.grps .prow.grow .n{display:none}.panel.set .row2{grid-template-columns:1fr}}
+.gm{width:auto;min-width:min(100%,520px)}.gm tfoot th,.gm tfoot td{background:none}
+.gm th:last-child,.gm td:last-child{padding-inline-start:22px}
+.pp .where .phase a:not(.on){color:var(--ink-2)}.pp .where .phase a.on{background:var(--ink);color:var(--on-ink)}
+.grps .gm-wrap table.gm{width:auto;min-width:0}

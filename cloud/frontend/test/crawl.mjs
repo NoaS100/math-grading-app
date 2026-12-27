@@ -34,7 +34,7 @@ const e3 = (await call('POST', '/api/v1/exams', { title: 'מבחן ריק', cls:
 const people = await call('GET', '/api/v1/people');
 const pid = (people.people || people.rows || people)[0]?.id;
 
-const start = ['#/', '#/new', '#/students', '#/students/add', pid ? `#/students/${pid}` : null, '#/rules', '#/usage', `#/usage/${eid}`,
+const start = ['#/', '#/new', '#/settings', '#/groups', '#/groups/new', '#/students', '#/students/add', pid ? `#/students/${pid}` : null, '#/rules', '#/usage', `#/usage/${eid}`,
   `#/e/${eid}`, `#/e/${eid}/q/2`, `#/e/${eid}/q/6`, `#/e/${eid}/s`, `#/e/${eid}/s/${sids[1]}`, `#/e/${eid}/s/${sids[1]}/pages`, `#/e/${eid}/s/${sids[1]}/grade`,
   `#/e/${eid}/grades`, `#/e/${eid}/upload`, `#/e/${eid}/upload/more`, `#/e/${eid}/setup`, `#/e/${e2}`, `#/e/${e2}/setup`, `#/e/${e3}`, `#/e/${e3}/setup`, `#/e/${e3}/upload`].filter(Boolean);
 const browser = await chromium.launch(), report = [];

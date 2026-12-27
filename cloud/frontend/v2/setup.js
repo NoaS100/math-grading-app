@@ -37,6 +37,10 @@ export function newExam(root) {
   const title = h('input', { id: 'exName', placeholder: 'יתמלא מהמחוון' }), cls = h('input', { id: 'exClass', placeholder: 'למשל: יא 5' });
   const units = h('select', { id: 'exUnits' }, h('option', { value: '' }, 'לבחור…'), ['5', '4', '3'].map(u => h('option', { value: u }, `${u} יח״ל`)));
   const date = h('input', { id: 'exDate', type: 'date', value: today() });
+  const grp = h('select', { id: 'exGroup' }, h('option', { value: '' }, 'בלי קבוצה'));   // her study groups (groups.js): picking one fills the class and level
+  api.groups().then(d => { for (const g of d.groups) grp.append(h('option', { value: g.id, 'data-units': g.units || '', 'data-name': g.name }, g.name)); if (!d.groups.length) grpL.hidden = true; }).catch(() => { grpL.hidden = true; });
+  grp.addEventListener('change', () => { const o = grp.selectedOptions[0]; if (!grp.value) return; if (o.dataset.units) units.value = o.dataset.units; if (!cls.value.trim()) cls.value = o.dataset.name.split(' · ')[0]; });
+  const grpL = h('label', {}, 'הקבוצה', grp);
   const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); rubric = e.dataTransfer.files[0] || rubric; draw(); } });
   const small = h('div', { class: 'small-drop' });
   const go = h('button', { class: 'ink', id: 'read', onclick: () => start() }, 'לקרוא את המחוון ←');
@@ -57,6 +61,7 @@ export function newExam(root) {
     try {
       say('מכין את הקבצים…');
       const ex = await api.newExam({ title: title.value.trim(), cls: cls.value.trim(), units: units.value, date: date.value || today() });
+      if (grp.value) await api.groupExam(grp.value, ex.id).catch(() => {});
       if (isPdf(rubric)) await eachPage([rubric], (b, i) => api.rubricPage(ex.id, b, i === 1, rubric.name), (i, n) => say(`מכין את המחוון: עמוד ${i} מתוך ${n}`));
       else { const text = isDocx(rubric) ? await docxText(rubric) : await rubric.text();
         if (text.trim().length < 50) throw { mine: 'לא מצאתי טקסט בקובץ. האם זה המחוון?' };
@@ -72,7 +77,7 @@ export function newExam(root) {
     h('div', { class: 'what' }, h('h1', {}, 'מבחן חדש'), h('p', {}, 'מתחילים במחוון. הוא נקרא, ואת רואה מה הובן לפני שמשהו נבדק.')),
     drop, small,
     h('details', { class: 'details' }, h('summary', {}, 'פרטי המבחן ', h('small', {}, 'השם יתמלא מהמחוון. אפשר לשנות.')),
-      h('div', { class: 'fields' }, h('label', {}, 'שם המבחן', title), h('label', {}, 'כיתה', cls), h('label', {}, 'יח״ל', units), h('label', {}, 'תאריך', date))),
+      h('div', { class: 'fields' }, h('label', {}, 'שם המבחן', title), h('label', {}, 'כיתה', cls), h('label', {}, 'יח״ל', units), h('label', {}, 'תאריך', date), grpL)),
     h('div', { class: 'decide' }, h('div', { class: 'go' }, go, note)));
   shell(root, main, howSide(0));
 }

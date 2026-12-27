@@ -31,7 +31,7 @@ export async function peoplePage(root, pid) {
   if (pid === 'add') return addPage(root);
   if (pid) return onePage(root, pid);
   const r = await api.roster(), again = () => peoplePage(root);
-  const main = h('main', {}, h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'on' }, `התלמידים · ${r.rows.filter(x => x.active).length}`))),
+  const main = h('main', {}, h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'on' }, `התלמידים · ${r.rows.filter(x => x.active).length}`), h('a', { href: '#/groups' }, 'הקבוצות'))),
     h('div', { class: 'what' }, h('h1', {}, 'התלמידים שלי'), h('p', {}, 'כל תלמיד/ה פעם אחת, עם כל המבחנים. תלמיד/ה חדש/ה נוסף/ה לבד כשמעלים מבחן.')));
   const byId = new Map(r.rows.map(x => [x.id, x]));
   for (const [a, b] of r.doubles.slice(0, 1)) {                    // one doubled name at a time, a quiet question

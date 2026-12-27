@@ -27,6 +27,7 @@ import { examSummary, home, ACTIVE } from './home.js';
 import { match as matchFiles, missing as missingOf, roster, person as personOf, norm as normName } from './people.js';
 import { summary as usageSummary } from './usage.js';
 import { readingOf, readPage, chooseWord } from './reading.js';
+import { fields as groupFields, list as groupList, summary as groupSummary, fromExams as groupsFromExams } from './groups.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -190,6 +191,46 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   });
   const allPapers = async who => { const exs = await store.list(T(who.tid, 'exams'));
     const ps = Object.fromEntries(await Promise.all(exs.filter(e => !e.deleted).map(async e => [e.id, await store.list(T(who.tid, 'exams', e.id, 'papers'))]))); return { exs, papersOf: id => ps[id] || [] }; };
+  /* study groups (groups.js): the students she teaches together, and their exams (exam.gid) */
+  const group = async (who, gid) => { const g = await store.get(T(who.tid, 'groups', gid)); if (!g) throw notFound('no such group'); return { ...g, id: gid }; };
+  const gErr = e => { if (e?.code === 'bad') throw bad(e.message); throw e; };
+  const setExams = async (who, gid, eids, on) => { for (const eid of eids) { const ex = await store.get(T(who.tid, 'exams', String(eid))); if (ex && !ex.deleted) await store.patch(T(who.tid, 'exams', String(eid)), { gid: on ? gid : null }); } };
+  r.get('/api/v1/groups', async ({ who }) => {
+    const { exs, papersOf } = await allPapers(who), gs = (await store.list(T(who.tid, 'groups'))).map(clean);
+    return { groups: groupList(gs, exs, papersOf), suggested: groupsFromExams(exs, papersOf, gs) };
+  });
+  r.post('/api/v1/groups', async ({ who, req }) => {
+    const b = await json(req); let f; try { f = groupFields(b); } catch (e) { gErr(e); }
+    const id = newId(), g = await store.put(T(who.tid, 'groups', id), { members: [], ...f, created: Date.now() });
+    if (Array.isArray(b.exams)) await setExams(who, id, b.exams.slice(0, 100), true);
+    return status(201, clean(g));
+  });
+  r.get('/api/v1/groups/{gid}', async ({ who, p }) => {
+    const g = await group(who, p.gid), { exs, papersOf } = await allPapers(who);
+    return groupSummary(g, await store.list(T(who.tid, 'people')), exs, papersOf);
+  });
+  r.patch('/api/v1/groups/{gid}', async ({ who, p, req }) => {
+    const g = await group(who, p.gid), b = await json(req); let f; try { f = groupFields(b, { partial: true }); } catch (e) { gErr(e); }
+    let members = f.members || g.members || [];
+    if (Array.isArray(b.add)) members = [...new Set([...members, ...b.add.map(String)])].slice(0, 300);
+    if (Array.isArray(b.remove)) members = members.filter(x => !b.remove.map(String).includes(x));
+    return clean(await store.patch(T(who.tid, 'groups', p.gid), { ...f, members }));
+  });
+  r.del('/api/v1/groups/{gid}', async ({ who, p }) => {          // the group goes; its exams and students stay
+    await group(who, p.gid);
+    await setExams(who, p.gid, (await store.list(T(who.tid, 'exams'))).filter(e => e.gid === p.gid).map(e => e.id), false);
+    await store.del(T(who.tid, 'groups', p.gid)); return { deleted: true };
+  });
+  r.post('/api/v1/groups/{gid}/exams', async ({ who, p, req }) => {
+    await group(who, p.gid); const b = await json(req); const ex = await store.get(T(who.tid, 'exams', String(b.eid || ''))); if (!ex) throw notFound('no such exam');
+    await setExams(who, p.gid, [b.eid], true);
+    if (b.members !== false) {                                    // its students join the group
+      const pids = (await store.list(T(who.tid, 'exams', String(b.eid), 'papers'))).map(s => s.pid).filter(Boolean);
+      await store.patch(T(who.tid, 'groups', p.gid), x => ({ members: [...new Set([...(x.members || []), ...pids])].slice(0, 300) }));
+    }
+    return { gid: p.gid, eid: String(b.eid) };
+  });
+  r.del('/api/v1/groups/{gid}/exams/{eid}', async ({ who, p }) => { await group(who, p.gid); await setExams(who, p.gid, [p.eid], false); return { gid: null, eid: p.eid }; });
   r.get('/api/v1/people/summary', async ({ who }) => { const { exs, papersOf } = await allPapers(who); return roster(await store.list(T(who.tid, 'people')), exs, papersOf); });
   r.get('/api/v1/people/{pid}', async ({ who, p }) => {
     const x = await store.get(T(who.tid, 'people', p.pid)); if (!x) throw notFound('no such student');
@@ -220,7 +261,9 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     const ex = await exam(who.tid, p.eid), b = await json(req);
     const files = (Array.isArray(b.files) ? b.files : []).map(String).slice(0, 400);
     const [people, papers] = await Promise.all([store.list(T(who.tid, 'people')), store.list(T(who.tid, 'exams', p.eid, 'papers'))]);
-    return { rows: matchFiles(files, people, papers, ex.units || ''), missing: missingOf(people, papers, ex.units || '') };
+    const g = ex.gid ? await store.get(T(who.tid, 'groups', ex.gid)) : null;          // the exam's group: who of it has no paper (else: the level)
+    const group = g ? people.filter(x => (g.members || []).includes(x.id)) : people;
+    return { rows: matchFiles(files, people, papers, ex.units || ''), missing: missingOf(group, papers, g ? '' : ex.units || '') };
   });
   r.get('/api/v1/exams/{eid}/papers/{sid}', async ({ who, p }) => withGrade(await paper(who.tid, p.eid, p.sid), await exam(who.tid, p.eid)));
   r.post('/api/v1/exams/{eid}/papers/{sid}/pages', async ({ who, p, req }) => {

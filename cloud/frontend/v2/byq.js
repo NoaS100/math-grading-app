@@ -10,6 +10,7 @@ import { byStudent } from './bys.js';
 import { policyPage, topNav } from './policy.js';
 import { homePage } from './home.js';
 import { settingsPage, applyLook, syncLook } from './settings.js';
+import { groupsPage } from './groups.js';
 import { newExam, setupPage } from './setup.js';
 import { uploadPage } from './upload.js';
 import { gradesPage } from './grades.js';
@@ -49,6 +50,7 @@ async function route() {
     if (first === 'rules') return await policyPage(root, eid || null, kind || null);
     if (first === 'new') return newExam(root);
     if (first === 'settings') return await settingsPage(root);
+    if (first === 'groups') return await groupsPage(root, eid || null);
     if (!eid) return await homePage(root);
     if (kind === 'setup') return await setupPage(root, eid, q || null);
     if (kind === 'grades') return await gradesPage(root, eid);

@@ -595,6 +595,49 @@ paths:
       summary: Turn one page (לסובב את הדף). The paper is marked pagesChanged; grading again is her press (recheck)
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [by], properties: { by: { enum: [90, 180, 270, -90] } } } } } }
       responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /groups:
+    get:
+      tags: [people]
+      x-skeleton: true
+      summary: Her study groups (the students she teaches together, for a school year), and groups she could make from exams that have none
+      responses: { '200': { description: '{ groups: [{ id, name, units, year, members, exams, last }], suggested: [{ name, units, year, exams, members }] }' } }
+    post:
+      tags: [people]
+      x-skeleton: true
+      summary: A new group (name required); exams listed join it
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, units: { enum: ['', '3', '4', '5'] }, year: { type: integer }, members: { type: array, items: { type: string } }, exams: { type: array, items: { type: string } } } } } } }
+      responses: { '201': { description: The group }, '400': { $ref: '#/components/responses/Error' } }
+  /groups/{gid}:
+    parameters: [ { name: gid, in: path, required: true, schema: { type: string } } ]
+    get:
+      tags: [people]
+      x-skeleton: true
+      summary: The group across its exams (every member's grade in every exam, exam averages, topics, who has no paper, students of its exams who are not members)
+      responses: { '200': { description: The summary }, '404': { $ref: '#/components/responses/Error' } }
+    patch:
+      tags: [people]
+      x-skeleton: true
+      summary: Rename, level, year, note; members replaced, or add / remove
+      responses: { '200': { description: The group }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [people]
+      x-skeleton: true
+      summary: The group goes; its exams and students stay
+      responses: { '200': { description: '{ deleted: true }' }, '404': { $ref: '#/components/responses/Error' } }
+  /groups/{gid}/exams:
+    parameters: [ { name: gid, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [people]
+      x-skeleton: true
+      summary: An exam joins the group (its students join too, unless members is false)
+      responses: { '200': { description: '{ gid, eid }' }, '404': { $ref: '#/components/responses/Error' } }
+  /groups/{gid}/exams/{eid}:
+    parameters: [ { name: gid, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/eid' } ]
+    delete:
+      tags: [people]
+      x-skeleton: true
+      summary: The exam leaves the group
+      responses: { '200': { description: '{ gid: null, eid }' }, '404': { $ref: '#/components/responses/Error' } }
   /exams/{eid}/papers/{sid}/pages/{n}/reading:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
     get:
