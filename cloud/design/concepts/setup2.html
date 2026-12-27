@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>בניית מבחן מחדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&family=Frank+Ruhl+Libre:wght@400;700&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* Setting up an exam, in the line of the new screens: one central thing per screen, read from the top right, the
+   decision last. Today the app asks for everything on one form, then shows what Claude understood as one long table
+   with the grade's tracks, Claude's questions and a free text box beside it. Here it is a path of small steps:
+   1 the rubric (the one thing to give; the questionnaire and the details are smaller, and Claude fills the details),
+   2 Claude reads (on the server: she can close the window), 3 Claude's questions, one at a time, with the line of the
+   rubric each comes from, 4 each question of the rubric, one at a time, with the printed question beside it,
+   5 how the grade is computed, and "הכל נכון, אפשר להתחיל", which leads to uploading the papers.
+   The column beside the work is the map of the setup: what she confirmed, what is left. */
+.app.setup{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.setup main{padding:28px 48px 24px;gap:18px}
+.drop{display:grid;gap:8px;justify-items:center;text-align:center;border:3px dashed var(--line-strong);border-radius:var(--r-sheet);background:var(--surface);padding:44px 24px}
+.drop .ic{width:44px;height:44px;color:var(--red)}
+.drop b{font:var(--t-h2)}.drop span{font:var(--t-lead);color:var(--ink-2)}
+.drop .pick{margin-top:6px}
+.drop.has{border-style:solid;border-color:var(--green);background:color-mix(in srgb,var(--surface) 92%,var(--green))}
+.drop.has b{color:var(--green)}
+.small-drop{display:flex;align-items:center;gap:14px;border:2px dashed var(--line-strong);border-radius:var(--r-card);background:var(--surface);padding:14px 18px}
+.small-drop b{font:800 17px var(--f-body)}.small-drop span{font-size:15px;color:var(--ink-2)}.small-drop .ghost{margin-inline-start:auto;min-height:var(--h-control)}
+.details{background:var(--surface);border-radius:var(--r-card);padding:12px 18px}
+.details summary{cursor:pointer;font:800 16px var(--f-body);list-style:none;display:flex;gap:10px;align-items:center}
+.details summary::-webkit-details-marker{display:none}
+.details summary small{font:400 15px var(--f-body);color:var(--ink-3)}
+.fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.fields label{display:grid;gap:4px;font:var(--t-label);color:var(--ink-2)}
+.fields input,.fields select{min-height:var(--h-control);border-radius:var(--r-control);border:2px solid var(--line-strong);padding:0 12px;font:inherit;background:var(--surface);color:var(--ink)}
+.hint{font-size:15px;color:var(--ink-3);margin:0}
+.reading{background:var(--surface);border-radius:var(--r-sheet);padding:24px 28px;display:grid;gap:14px}
+.reading ol{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.reading li{display:flex;gap:12px;align-items:center;font-size:18px}
+.reading li i{font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:800 14px var(--f-body);background:var(--sunk);color:var(--ink-3)}
+.reading li.dn i{background:var(--green);color:#fff}.reading li.dn{color:var(--ink-2)}
+.reading li.on{font-weight:800}.reading li.on i{background:var(--ink);color:var(--on-ink)}
+.bar2{height:10px;border-radius:999px;background:var(--sunk);overflow:hidden}.bar2 i{display:block;height:100%;width:58%;background:var(--ink)}
+/* the rubric as printed: the line a question comes from, marked in pencil */
+.rub{background:var(--paper);color:var(--paper-ink);border-radius:var(--r-small);padding:16px 22px;font:18px/1.8 var(--f-print);box-shadow:var(--sh-thumb)}
+.rub .src{display:block;font:700 13px var(--f-body);color:var(--paper-ink-3);margin-bottom:4px}
+.rub mark{background:none;outline:2px dashed var(--page-pencil);outline-offset:3px;border-radius:3px;color:inherit}
+.rub .dim{color:var(--paper-ink-3)}
+.ask{display:grid;gap:4px}.ask h1{margin:0;font:var(--t-h1)}.ask p{margin:0;font:var(--t-lead);color:var(--ink-2)}
+.qhead{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.qhead h1{margin:0;font:var(--t-h1)}.qhead span{font:var(--t-lead);color:var(--ink-2)}
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+.parts{background:var(--surface);border-radius:var(--r-card);overflow:hidden}
+.part{padding:14px 18px;border-top:1px solid var(--line);display:grid;gap:8px}.part:first-child{border-top:0}
+.part .ph{display:flex;align-items:baseline;gap:12px}.part .ph b{font:800 19px var(--f-body)}.part .ph .w{font:900 22px var(--f-head);direction:ltr}
+.part .ans{font-size:16px;color:var(--ink-2)}.part .ans .math{font-weight:700;color:var(--ink)}
+.stp{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.stp li{display:grid;grid-template-columns:minmax(0,1fr) 56px minmax(0,1fr);gap:10px;font-size:16px;padding:6px 0;border-top:1px dashed var(--line)}
+.stp li:first-child{border-top:0}.stp li .w{direction:ltr;text-align:start;font-weight:800}.stp li .off{color:var(--red);font-size:15px}
+.weights{display:flex;height:14px;border-radius:999px;overflow:hidden;gap:2px}.weights i{background:var(--ink)}.weights i+i{background:var(--ink-3)}
+.printed{background:var(--paper);color:var(--paper-ink);border-radius:var(--r-small);padding:18px 22px;font:17px/1.75 var(--f-print);box-shadow:var(--sh-page)}
+.printed b{font-family:var(--f-print)}.printed .src{display:block;font:700 13px var(--f-body);color:var(--paper-ink-3);margin-bottom:6px}
+.tracks{display:grid;gap:10px}
+.track{background:var(--surface);border:2px solid var(--line-strong);border-radius:var(--r-card);padding:14px 18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center}
+.track.on{border-color:var(--red);background:var(--red-tint)}
+.track .r{width:22px;height:22px;border-radius:50%;border:2px solid var(--line-strong);grid-row:1/3}
+.track.on .r{border:7px solid var(--red)}
+.track b{font:800 19px var(--f-body)}.track span{font-size:16px;color:var(--ink-2)}
+.example{background:var(--sunk);border-radius:var(--r-card);padding:12px 16px;font-size:16px;color:var(--ink-2)}
+.example b{color:var(--ink)}
+.fix{display:grid;gap:8px;background:var(--surface);border-radius:var(--r-card);padding:12px 16px}
+.fix textarea{width:100%;border-radius:var(--r-control);border:2px solid var(--line-strong);padding:10px 12px;font:inherit;background:var(--surface);color:var(--ink);resize:vertical}
+.smap{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.smap li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-weight:700}
+.smap li i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:800 12px var(--f-body);background:var(--sunk);color:var(--ink-3)}
+.smap li.dn i{background:var(--green);color:#fff}.smap li small{margin-inline-start:auto;font-weight:400;color:var(--ink-3)}
+.smap li.now{background:var(--ink);color:var(--on-ink)}.smap li.now i{background:var(--on-ink);color:var(--ink)}.smap li.now small{color:var(--on-ink)}
+.smap li.pt{font:800 14px var(--f-body);color:var(--ink-3);padding:12px 10px 2px}
+.smap li.warn i{background:var(--yellow-tint);color:var(--yellow-ink)}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){
+  .setup main{padding:16px 14px 20px}
+  .fields,.two{grid-template-columns:1fr}
+  .drop{padding:28px 16px}.small-drop{flex-wrap:wrap}.small-drop .ghost{margin-inline-start:0;display:inline-block}
+  .stp li{grid-template-columns:minmax(0,1fr) 48px}.stp li .off{grid-column:1/-1}
+  .setup .side{display:none}
+  .two .printed{order:-1}
+  .amount.opts{flex-direction:column}.amount.opts button{width:100%;text-align:start;padding:8px 16px}
+  .go .ghost.keep{display:block;flex:1}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#n1">1 · המחוון</a><a href="#n2">2 · Claude קורא</a><a href="#n3">3 · Claude שואל</a><a href="#n4">4 · שאלה במחוון</a><a href="#n5">5 · הציון, ואפשר להתחיל</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">המבחנים שלי › <b>מבחן חדש</b></span>
+  <nav class="qs" aria-label="בודקת"><a class="on" href="#">המבחנים שלי</a><a href="#">איך אני בודקת</a></nav></header></template>
+<template id="map"><h2>מה צריך לאשר</h2>
+  <ol class="smap">
+    <li class="pt">Claude שואל</li>
+    <li class="A1"><i>1</i>סקיצה בלי חישוב<small>שאלה 4</small></li>
+    <li class="A2"><i>2</i>שתי דרכים בשאלה 6<small>שאלה 6</small></li>
+    <li class="pt">המחוון, שאלה אחרי שאלה</li>
+    <li class="Q1"><i>1</i>שאלה 1 · בעיית תנועה<small>2 סעיפים</small></li>
+    <li class="Q2"><i>2</i>שאלה 2 · סדרות<small>3 סעיפים</small></li>
+    <li class="Q3"><i>3</i>שאלה 3 · גאומטריה<small>2 סעיפים</small></li>
+    <li class="Q4 warn"><i>!</i>שאלה 4 · טריגונומטריה<small>הסכום 95%</small></li>
+    <li class="Q5"><i>5</i>שאלה 5 · חדו״א<small>4 סעיפים</small></li>
+    <li class="Q6"><i>6</i>שאלה 6 · חדו״א<small>3 סעיפים</small></li>
+    <li class="pt">בסוף</li>
+    <li class="G"><i>%</i>איך מחושב הציון<small>5 מתוך 6</small></li>
+  </ol></template>
+
+<!-- 1 · the rubric: the one thing to give. The questionnaire and the details are smaller; Claude fills the details -->
+<section class="st" id="n1"><div class="app setup">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">המחוון</span><span>Claude קורא</span><span>לאשר</span><span>המבחנים</span></span></div>
+    <div class="what"><h1>מבחן חדש</h1><p>מתחילים במחוון. Claude קורא אותו, ומראה לך מה הבין לפני שהוא בודק משהו.</p></div>
+    <label class="drop has"><svg class="ic" aria-hidden="true"><use href="#i-addpage"/></svg><b>✓ מחוון מתכונת חורף.docx</b><span>12 עמודים. אפשר להחליף: לגרור לכאן קובץ אחר.</span></label>
+    <div class="small-drop"><div><b>השאלון</b> <span>· לא חובה. כמו שהתלמידים קיבלו, PDF, Word או תמונות. ככה Claude יראה לך את השאלה המקורית.</span></div><button class="ghost">לבחור קובץ</button></div>
+    <details class="details"><summary>פרטי המבחן <small>Claude ימלא מהמחוון: השם, הכיתה, יח״ל והתאריך. אפשר לשנות.</small></summary>
+      <div class="fields"><label>שם המבחן<input value="" placeholder="למשל: מתכונת 1"></label><label>כיתה<input placeholder="למשל: יא 5"></label><label>יח״ל<select><option>5 יח״ל</option></select></label><label>תאריך<input type="date" value="2026-12-27"></label></div></details>
+    <div class="decide"><div class="go"><button class="ink">Claude, תקרא את המחוון ←</button><span class="note">אין מחוון? בשיחה עם Claude מצרפים את השאלון וכותבים „תבנה מחוון לשאלון הזה”.</span></div></div>
+  </main>
+  <aside class="side"><h2>איך זה הולך</h2>
+    <ol class="smap"><li class="now"><i>1</i>המחוון<small>עכשיו</small></li><li><i>2</i>Claude קורא<small>דקה או שתיים</small></li><li><i>3</i>את מאשרת מה הבין<small>דבר אחד בכל פעם</small></li><li><i>4</i>מעלים את המבחנים<small>ו־Claude בודק</small></li></ol>
+    <p class="hint">כל מה שתאשרי כאן נשמר עם המבחן. אפשר לעצור באמצע ולחזור.</p></aside>
+</div></section>
+
+<!-- 2 · Claude reads, on the server: she can close the window -->
+<section class="st" id="n2"><div class="app setup">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ המחוון</span><span class="on">Claude קורא</span><span>לאשר</span><span>המבחנים</span></span></div>
+    <div class="what"><h1>Claude קורא את המחוון</h1><p>זה לוקח דקה או שתיים. אפשר לסגור את החלון: כשתחזרי, זה יחכה לך ב„המבחנים שלי”.</p></div>
+    <div class="reading"><div class="bar2"><i></i></div>
+      <ol><li class="dn"><i>✓</i>קרא את 12 העמודים של המחוון</li><li class="dn"><i>✓</i>מצא 6 שאלות, 16 סעיפים</li><li class="on"><i>3</i>בודק שהניקוד בכל שאלה מסתכם ל־100%</li><li><i>4</i>מוצא כל שאלה בשאלון</li><li><i>5</i>מכין שאלות אלייך, רק על מה שלא ברור</li></ol></div>
+  </main>
+  <aside class="side"><h2>איך זה הולך</h2>
+    <ol class="smap"><li class="dn"><i>✓</i>המחוון</li><li class="now"><i>2</i>Claude קורא<small>עכשיו</small></li><li><i>3</i>את מאשרת מה הבין</li><li><i>4</i>מעלים את המבחנים</li></ol></aside>
+</div></section>
+
+<!-- 3 · Claude asks: one question at a time, with the line of the rubric it comes from, the answer last -->
+<section class="st" id="n3"><div class="app setup">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">Claude שואל · 1 מתוך 2</span><span>המחוון · 6 שאלות</span><span>הציון</span></span><span>שאלה 4</span></div>
+    <div class="ask"><h1>סקיצה בלי חישוב: לתת עליה ניקוד?</h1><p>במחוון כתוב „סקיצה נכונה” בלי ניקוד משלה. אם תלמיד/ה ציירו את המשולש וסימנו את הנתונים אבל לא חישבו, מה לתת?</p></div>
+    <div class="rub"><span class="src">מהמחוון · עמוד 7, שאלה 4 סעיף א</span>
+      <span class="dim">א. חישוב אורך הצלע BC בעזרת משפט הקוסינוסים — 30%</span><br>
+      <mark>סקיצה נכונה עם סימון הנתונים.</mark> <span class="dim">הצבה נכונה במשפט — 15%, חישוב — 15%.</span></div>
+    <div class="decide"><span class="q">על סקיצה בלי חישוב:</span>
+      <div class="amount opts" role="group" aria-label="התשובה"><button class="on">לא לתת ניקוד<small>ההצעה של Claude</small></button><button>5% מהסעיף</button><button>חצי מהסעיף</button><button>תשובה אחרת</button></div>
+      <div class="go"><button class="ink">להמשיך ←</button><button class="ghost">הקודם</button><span class="note">Claude יבדוק כך בשאלה 4 במבחן הזה. אפשר לשמור גם ב„איך אני בודקת”.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="map" data-now="A1"></div></aside>
+</div></section>
+
+<!-- 4 · one question of the rubric: what Claude read, the printed question beside it, the decision last -->
+<section class="st" id="n4"><div class="app setup">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ Claude שואל</span><span class="on">המחוון · 4 מתוך 6</span><span>הציון</span></span></div>
+    <div class="qhead"><h1>שאלה 4 · טריגונומטריה</h1><span>2 סעיפים · 20 נקודות במבחן</span></div>
+    <p class="was" style="margin:0;background:var(--yellow-tint);color:var(--yellow-ink);border-radius:var(--r-small);padding:8px 14px;font-weight:700">⚠ הסעיפים מסתכמים ל־95%, לא ל־100%. בסעיף ב חסר שלב, או שהמשקל שלו לא נכון?</p>
+    <div class="two">
+      <div class="parts">
+        <div class="part"><div class="ph"><b>סעיף א</b><span class="w">30%</span></div><div class="weights" aria-hidden="true"><i style="flex:15"></i><i style="flex:15"></i></div>
+          <div class="ans">תשובה סופית: <span class="math">BC ≈ 7.21</span></div>
+          <ol class="stp"><li><span>הצבה נכונה במשפט הקוסינוסים</span><span class="w">15%</span><span class="off">הצבה שגויה: 0 לשלב</span></li>
+            <li><span>חישוב הצלע</span><span class="w">15%</span><span class="off">טעות חישוב: הורדה 5%</span></li></ol></div>
+        <div class="part"><div class="ph"><b>סעיף ב</b><span class="w">65%</span></div><div class="weights" aria-hidden="true"><i style="flex:25"></i><i style="flex:25"></i><i style="flex:15"></i></div>
+          <div class="ans">תשובה סופית: <span class="math">S ≈ 18.4</span></div>
+          <ol class="stp"><li><span>מציאת הזווית במשפט הסינוסים</span><span class="w">25%</span><span class="off">בלי נימוק: הורדה 5%</span></li>
+            <li><span>נוסחת השטח</span><span class="w">25%</span><span class="off"></span></li>
+            <li><span>תשובה סופית עם יחידות</span><span class="w">15%</span><span class="off">בלי יחידות: הערה בלבד</span></li></ol></div>
+      </div>
+      <div class="printed"><span class="src">מהשאלון · עמוד 2</span><b>4.</b> במשולש ABC נתון: AB = 6 ס״מ, AC = 8 ס״מ, והזווית BAC שווה 60°.<br>א. חשב/י את אורך הצלע BC.<br>ב. חשב/י את שטח המשולש ABC.</div>
+    </div>
+    <div class="decide"><span class="q">כך במחוון?</span>
+      <div class="go"><button class="ink">נכון, להמשיך ←</button><button class="ghost keep">משהו לא נכון</button><button class="ghost">הקודם</button><span class="note">„משהו לא נכון”: כותבים במילים שלך, ו־Claude מתקן ומראה שוב.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="map" data-now="Q4" data-done="A1 A2 Q1 Q2 Q3"></div></aside>
+</div></section>
+
+<!-- 5 · how the grade is computed, with an example, then "הכל נכון, אפשר להתחיל" -->
+<section class="st" id="n5"><div class="app setup">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ Claude שואל</span><span class="dn">✓ המחוון</span><span class="on">הציון</span></span></div>
+    <div class="what"><h1>איך מחושב הציון במבחן הזה?</h1><p>Claude הבין מהמחוון: עונים על 5 שאלות מתוך 6, כל שאלה 20 נקודות.</p></div>
+    <div class="tracks" role="radiogroup" aria-label="איך מחושב הציון">
+      <div class="track on" role="radio" aria-checked="true"><span class="r"></span><b>5 מתוך 6, כל שאלה 20 נקודות</b><span>ההצעה של Claude, מהמחוון: „יש לענות על חמש מתוך שש השאלות”</span></div>
+      <div class="track" role="radio" aria-checked="false"><span class="r"></span><b>כל השאלות נספרות</b><span>6 שאלות, כל שאלה 16⅔ נקודות</span></div>
+      <div class="track" role="radio" aria-checked="false"><span class="r"></span><b>אחרת</b><span>כמה שאלות, ומה המשקל של כל אחת</span></div>
+    </div>
+    <div class="example"><b>לדוגמה:</b> תלמיד/ה שענו על כל 6 השאלות: נספרות 5 השאלות הטובות ביותר, והשישית נבדקת ללמידה בלבד. כך כתוב גם בדף הסיכום.</div>
+    <div class="decide"><span class="q">הכל נכון?</span>
+      <div class="go"><button class="ink">הכל נכון, אפשר להתחיל ←</button><button class="ghost">הקודם</button><span class="note">אחרי זה: מעלים את הסריקות של הכיתה, ו־Claude מתחיל לבדוק.</span></div></div>
+  </main>
+  <aside class="side"><div data-tpl="map" data-now="G" data-done="A1 A2 Q1 Q2 Q3 Q4 Q5 Q6"></div></aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => { let html = document.getElementById(d.dataset.tpl).innerHTML;
+  for (const k of (d.dataset.done || '').split(' ').filter(Boolean)) html = html.replace(new RegExp(`class="${k}( warn)?"><i>[^<]*</i>`), `class="${k} dn"><i>✓</i>`);
+  if (d.dataset.now) html = html.replace(new RegExp(`class="${d.dataset.now}( warn)?"`), `class="${d.dataset.now} now"`); d.outerHTML = html; });
+const show = () => { const id = location.hash.slice(1) || 'n1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
