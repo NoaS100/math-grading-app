@@ -149,7 +149,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       questionsApproved: qs.filter(q => s.qApproved?.[q]).length, questionsTotal: qs.length,
       // ready to return: every question approved, and nothing about the whole paper waits for her (track, which questions count)
       readyToReturn: s.status === 'approved' || (qs.length > 0 && qs.every(q => s.qApproved?.[q]) && !g.ask), waitsForPaperChoice: !!g.ask }; };
-  const jobOut = j => j && { id: j.id, kind: j.kind, eid: j.eid, status: j.status, progress: j.progress, error: j.error, resumeAt: j.resumeAt, created: j.created, finished: j.finished, result: j.result ?? null };
+  const jobOut = j => j && { id: j.id, kind: j.kind, eid: j.eid, status: j.status, progress: j.progress, error: j.error, resumeAt: j.resumeAt, created: j.created, started: j.started || null, finished: j.finished, result: j.result ?? null };
 
   /* me, and leaving for good */
   r.get('/api/v1/me', async ({ who }) => ({ id: who.tid, role: who.role }));

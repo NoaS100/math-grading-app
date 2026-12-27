@@ -42,7 +42,7 @@ try {
     await p.screenshot({ path: path.join(OUT, `setup-new-${w}.png`) });
     await p.setInputFiles('.drop input[type=file]', LIBS ? [{ name: 'מחוון.pdf', mimeType: 'application/pdf', buffer: await pdf(3) }]
       : [{ name: 'מחוון.txt', mimeType: 'text/plain', buffer: Buffer.from(RUBRIC + '\n'.repeat(3) + 'פתרון מלא '.repeat(10)) }]);
-    await p.setInputFiles('.small-drop input[type=file]', [{ name: 'שאלון.png', mimeType: 'image/png', buffer: png(850, 1100) }]);
+    await p.setInputFiles('.drop.qn input[type=file]', [{ name: 'שאלון.png', mimeType: 'image/png', buffer: png(850, 1100) }]);
     is('chosen: the file\'s name, and the button is on', /✓/.test(await p.textContent('.drop b')) && !(await p.isDisabled('#read')));
     await p.click('#read');
     await p.waitForSelector('.reading', { timeout: 20000 });

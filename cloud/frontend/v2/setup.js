@@ -10,6 +10,7 @@ import { logo } from './chrome.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 import { eachPage } from './pdf.js';
+import { working } from './working.js';
 import { engineOnly as engine, lib } from './download.js';
 
 const enc = encodeURIComponent;
@@ -26,8 +27,8 @@ function shell(root, main, side, crumb = 'מבחן חדש') {
 }
 const phase = (on, ...names) => h('div', { class: 'where' }, h('span', { class: 'phase' }, names.map((n, i) => h('span', { class: i < on ? 'dn' : i === on ? 'on' : null }, i < on ? '✓ ' : '', n))));
 const howSide = on => h('aside', { class: 'side' }, h('h2', {}, 'איך זה הולך'),
-  h('ol', { class: 'smap' }, [['המחוון', 'עכשיו'], ['קריאת המחוון', 'דקה או שתיים'], ['את מאשרת מה הבין', 'דבר אחד בכל פעם'], ['מעלים את המבחנים', 'ונבדקים']].map(([t, s], i) =>
-    h('li', { class: i < on ? 'dn' : i === on ? 'now' : null }, h('i', {}, i < on ? '✓' : i + 1), t, h('small', {}, i === on ? 'עכשיו' : s)))),
+  h('ol', { class: 'smap' }, [['העלאת המחוון', 'Word או PDF'], ['קריאת המחוון', 'דקה או שתיים'], ['אישור מה שהובן', 'שאלה אחרי שאלה'], ['העלאת המבחנים', 'ואז הבדיקה']].map(([t, s], i) =>
+    h('li', { class: i < on ? 'dn' : i === on ? 'now' : null }, h('i', {}, i < on ? '✓' : i + 1), t, h('small', {}, i < on ? 'נעשה' : i === on ? 'עכשיו' : s)))),   // done, now, or what it takes
   h('p', { class: 'hint' }, 'כל מה שתאשרי נשמר עם המבחן. אפשר לעצור באמצע ולחזור.'));
 
 /* ------------------------------------------------------------ 1 · the rubric */
@@ -43,16 +44,16 @@ export function newExam(root) {
   grp.addEventListener('change', () => { const o = grp.selectedOptions[0]; if (!grp.value) return; if (o.dataset.units) units.value = o.dataset.units; if (!cls.value.trim()) cls.value = o.dataset.name.split(' · ')[0]; });
   const grpL = h('label', {}, 'הקבוצה', grp);
   const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); rubric = e.dataTransfer.files[0] || rubric; draw(); } });
-  const small = h('div', { class: 'small-drop' });
+  const small = h('label', { class: 'drop qn', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); if (e.dataTransfer.files.length) qn = [...e.dataTransfer.files]; draw(); } });   // like the rubric's, a little smaller: a click anywhere
   const go = h('button', { class: 'ink', id: 'read', onclick: () => start() }, 'לקרוא את המחוון ←');
   const note = h('span', { class: 'note' }, 'אין מחוון? בשיחה עם Claude מצרפים את השאלון וכותבים „תבנה מחוון לשאלון הזה”.');
   function draw() {
     drop.classList.toggle('has', !!rubric);
     drop.replaceChildren(icon('i-addpage'), rubric ? h('b', {}, '✓ ', h('bdi', {}, rubric.name)) : h('b', {}, 'המחוון'),
       h('span', {}, rubric ? 'אפשר להחליף: לגרור לכאן קובץ אחר, או ללחוץ.' : 'קובץ Word או PDF, עם הפתרון, החלוקה לסעיפים וההורדות. לגרור לכאן או ללחוץ.'), rIn);
-    small.replaceChildren(h('div', {}, h('b', {}, 'השאלון'), ' ', h('span', {}, qn.length ? `· ✓ ${qn.length === 1 ? qn[0].name : count(qn.length, 'קובץ אחד', 'קבצים')}`
-      : '· לא חובה. כמו שהתלמידים קיבלו: PDF, Word או תמונות. ככה תראי גם את השאלה המקורית.')),
-      h('button', { class: 'ghost keep', onclick: () => qIn.click() }, qn.length ? 'להחליף' : 'לבחור קובץ'), qIn);
+    small.classList.toggle('has', !!qn.length);
+    small.replaceChildren(icon('i-addpage'), qn.length ? h('b', {}, '✓ ', h('bdi', {}, qn.length === 1 ? qn[0].name : count(qn.length, 'קובץ אחד', 'קבצים'))) : h('b', {}, 'השאלון'),
+      h('span', {}, qn.length ? 'אפשר להחליף: לגרור לכאן קובץ אחר, או ללחוץ.' : 'לא חובה. כמו שהתלמידים קיבלו: PDF, Word או תמונות. ככה תראי גם את השאלה המקורית. לגרור לכאן או ללחוץ.'), qIn);
     go.disabled = !rubric;
   }
   draw();
@@ -84,7 +85,11 @@ export function newExam(root) {
 }
 
 /* ------------------------------------------------------------ 2 · Claude reads */
-const STEPS = [['transcribe', 'קריאת העמודים של המחוון'], ['understand', 'קריאת המחוון: השאלות, הסעיפים והמשקל'], ['locate', 'מציאת כל שאלה בשאלון']];
+const STEPS = [
+  ['transcribe', 'קריאת העמודים של המחוון', ['כל עמוד נקרא ומועתק לטקסט', 'הנוסחאות והטבלאות נשמרות כמו שהן', 'העמודים מחוברים למחוון אחד']],
+  ['understand', 'קריאת המחוון: השאלות, הסעיפים והמשקל', ['הפתרון המלא נקרא', 'המחוון מחולק לשאלות ולסעיפים', 'נקבע כמה שווה כל סעיף', 'נבדק שהסעיפים מסתכמים ל־100%', 'נרשמות ההורדות שבמחוון']],
+  ['locate', 'מציאת כל שאלה בשאלון', ['כל שאלה נמצאת בדף של השאלון', 'השאלה המקורית נגזרת מהדף, כדי שתראי אותה ליד הפתרון']],
+];
 let poll = null;
 async function reading(root, ex, j) {
   clearTimeout(poll);
@@ -94,8 +99,7 @@ async function reading(root, ex, j) {
   const main = h('main', {}, phase(1, 'המחוון', 'קריאת המחוון', 'לאשר', 'המבחנים'),
     h('div', { class: 'what' }, h('h1', {}, failed ? 'המחוון לא נקרא' : 'קוראים את המחוון'),
       h('p', {}, failed ? 'זה קורה לפעמים. אפשר לנסות שוב, ואם זה חוזר, להעלות את המחוון כקובץ Word.' : 'זה לוקח דקה או שתיים. אפשר לסגור את החלון: כשתחזרי, זה יחכה לך ב„המבחנים שלי”.')),
-    h('div', { class: 'reading' }, h('div', { class: 'bar2' }, h('i', { style: `width:${Math.round((at + 0.5) / steps.length * 100)}%` })),
-      h('ol', {}, steps.map(([, t], i) => h('li', { class: i < at ? 'dn' : i === at && !failed ? 'on' : null }, h('i', {}, i < at ? '✓' : i + 1), t)))),
+    working({ steps, at, since: j?.started || j?.created || null, usual: 'דקה או שתיים', failed }),
     failed ? h('div', { class: 'decide' }, h('div', { class: 'go' }, h('button', { class: 'ink', onclick: async () => { await api.understand(ex.id); setupPage(root, ex.id); } }, 'לנסות שוב'),
       h('a', { class: 'ghost keep', href: '#/new' }, 'להעלות מחוון אחר'))) : null);
   shell(root, main, howSide(1), ex.title);

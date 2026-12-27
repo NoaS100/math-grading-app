@@ -7,6 +7,7 @@ import { api } from './api.js';
 import { logo } from './chrome.js';
 import { dataNote } from './legal.js';
 import { cheer } from './cheer.js';
+import { clock } from './working.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 import { eachPage } from './pdf.js';
@@ -30,7 +31,7 @@ const phase = (on, papers) => h('div', { class: 'where' }, h('span', { class: 'p
   h('span', { class: on === 1 ? 'on' : on > 1 ? 'dn' : null }, on > 1 ? '✓ ' : '', papers ? `המבחנים · ${papers}` : 'המבחנים'),
   h('span', { class: on === 2 ? 'on' : null }, 'הבדיקה')));
 function side(on, miss) {
-  const steps = [['המחוון', 'אושר'], ['הסריקות', 'PDF לכל תלמיד/ה'], ['הבדיקה', 'אפשר להתחיל באמצע'], ['עוברים לפי שאלה', 'ומאשרים']];
+  const steps = [['המחוון', 'אושר'], ['העלאת המבחנים', 'PDF לכל תלמיד/ה'], ['הבדיקה', 'אפשר להתחיל לעבור באמצע'], ['מעבר לפי שאלה', 'ואישור המבחנים']];
   return h('aside', { class: 'side' }, h('h2', {}, 'איך זה הולך'),
     h('ol', { class: 'smap' }, steps.map(([t, s], i) => h('li', { class: i < on ? 'dn' : i === on ? 'now' : null }, h('i', {}, i < on ? '✓' : i + 1), t, h('small', {}, s)))),
     miss?.length ? h('div', { class: 'card warn' }, h('b', {}, miss.length === 1 ? 'חסר מבחן אחד מהקבוצה' : `חסרים ${miss.length} מבחנים מהקבוצה`),
@@ -69,6 +70,11 @@ function pick(root, ex, papers, miss) {
       ex.units ? h('span', { class: 'note' }, `רק תלמידים של ${ex.units} יח״ל, לפי השאלון.`) : null)));
   shell(root, ex, main, side(1, papers.length ? miss : null));
 }
+
+/** while the class is graded: what is being done right now (the job's own line), and for how long (working.js) */
+const nowLine = j => !j?.progress?.now ? null : h('div', { class: 'working nowline' },
+  h('p', { class: 'wnow' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('b', {}, 'עכשיו: '), j.progress.now),
+  j.progress.total ? h('p', { class: 'wtime' }, `${j.progress.done || 0} מתוך ${j.progress.total} מבחנים נבדקו`, j.started ? ` · עבר ${clock(Date.now() - j.started)}` : '') : null);
 
 /* ------------------------------------------------------------ 2 · whose is each paper: the rows in doubt, the sure ones folded */
 async function matchView(root, ex, rows, papers, miss) {
@@ -184,6 +190,7 @@ async function progress(root, ex, papers, miss) {
         batch ? ' השאר נבדקים עד מחר בבוקר, בחצי מחיר.' : '')),
       h('div', { class: 'prog', role: 'img', 'aria-label': `${ready} מוכנים מתוך ${papers.length}` }, ready ? h('i', { class: 'ok', style: `flex:${ready}` }) : null,
         papers.length - ready ? h('i', { class: 'cl', style: `flex:${papers.length - ready}` }) : null),
+      nowLine(active.find(j => j.kind === 'grade' && j.status === 'running')),
       list, h('div', { class: 'decide' }, h('div', { class: 'go' }, start, h('a', { class: 'ghost keep', href: `#/e/${enc(ex.id)}/upload/more` }, 'עוד מבחנים'),
         start && summary?.next?.students >= 2 ? h('span', { class: 'note' }, `שאלה ${summary.next.q}: טעות אחת חוזרת אצל ${summary.next.students} תלמידים.`) : null)));
   }

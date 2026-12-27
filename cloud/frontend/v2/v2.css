@@ -846,3 +846,26 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .issues .issue .txt{margin:0;white-space:pre-wrap;font-size:16px}.issues .issue .meta{margin:0;font-size:14px;color:var(--ink-3);grid-column:1}
 .issues .issue button{grid-row:1/3;grid-column:2;min-height:40px}.issues .issue.done{opacity:.7}
 .issues details summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(--ink-2)}
+
+/* the questionnaire's drop, under the rubric's: the same, a little smaller (setup.js) */
+.drop.qn{padding:26px 24px;gap:6px;margin-top:12px}.drop.qn .ic{width:36px;height:36px}.drop.qn b{font-size:20px}.drop.qn span{font-size:16px}
+.drop{cursor:pointer}
+@media(max-width:700px){.drop.qn{padding:20px 14px}}
+
+/* ------------------------------------------------------------ what is happening now (working.js) */
+.wbar{position:relative;height:10px;border-radius:999px;background:var(--sunk);overflow:hidden}
+.wbar i{position:absolute;inset-block:0;display:block;border-radius:999px}
+.wbar i.done{inset-inline-start:0;background:var(--acc-fill)}
+.wbar i.now{background:color-mix(in srgb,var(--acc-fill) 35%,var(--sunk));overflow:hidden}
+.wbar i.now b{position:absolute;inset-block:0;width:45%;border-radius:999px;background:linear-gradient(90deg,transparent,var(--acc-fill),transparent);animation:wsheen 1.8s linear infinite}
+@keyframes wsheen{from{transform:translateX(-120%)}to{transform:translateX(260%)}}
+[dir=rtl] .wbar i.now b{animation-name:wsheen-rtl}
+@keyframes wsheen-rtl{from{transform:translateX(120%)}to{transform:translateX(-260%)}}
+.wbar.stopped i.done{background:var(--ink-3)}
+.working .wnow{margin:2px 0 0;display:flex;align-items:center;gap:8px;font-size:17px;color:var(--ink)}
+.working .wnow b{font-weight:800}
+.working .wnow .dot{width:9px;height:9px;border-radius:50%;background:var(--acc-fill);flex:none;animation:wdot 1.2s ease-in-out infinite}
+@keyframes wdot{50%{opacity:.25}}
+.working .wtime{margin:0;font-size:15px;color:var(--ink-3)}.working .wtime .slow{color:var(--ink-2)}
+@media (prefers-reduced-motion: reduce){.wbar i.now b,.working .wnow .dot{animation:none}.wbar i.now b{display:none}}
+.nowline{display:grid;gap:4px}
