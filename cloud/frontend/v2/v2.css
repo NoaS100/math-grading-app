@@ -31,3 +31,19 @@ button:disabled{cursor:default}
   .lrow{grid-template-columns:minmax(0,1fr) auto}.lrow canvas{grid-column:1/-1}
 }
 .crop .ch .tag-p{color:var(--pencil-ink);border-color:var(--pencil)}
+/* the student she selected: the tools act on that paper */
+.crop{cursor:pointer;outline:3px solid transparent;outline-offset:2px}
+.crop.sel{outline-color:var(--ink)}
+/* dialogs (tools) */
+.dlg{border:0;border-radius:var(--r-card);background:var(--surface);color:var(--ink);padding:22px 24px;max-width:min(720px,92vw);width:100%;box-shadow:var(--sh-page)}
+.dlg::backdrop{background:#0008}
+.dlg h2{margin:0 0 10px;font:var(--t-h2)}
+.dlg .dlg-body{display:grid;gap:12px;margin-bottom:16px;max-height:70vh;overflow:auto}
+.dlg p{margin:0}.dlg .big{font-size:20px}.dlg .big b{font:var(--t-grade)}.dlg .warn{color:var(--yellow-ink);background:var(--yellow-tint);padding:8px 12px;border-radius:var(--r-small)}
+.dlg textarea{width:100%;border-radius:var(--r-control);border:2px solid var(--line-strong);padding:10px 12px;font:inherit;background:var(--surface);color:var(--ink);resize:vertical}
+.dlg .tbl{border-collapse:collapse;width:100%}.dlg .tbl td{padding:8px 6px;border-bottom:1px solid var(--line)}.dlg .tbl td.n{text-align:end;font-weight:800}
+.dlg .path h3{margin:6px 0 2px;font:var(--t-label)}.dlg .path ul{margin:0;padding-inline-start:1.2em;display:grid;gap:4px}.dlg .path .why{color:var(--ink-2);font-size:15px}
+.dlg .zoombox{overflow:auto;max-height:72vh;background:var(--paper);border-radius:var(--r-small)}
+.dlg .zoombox canvas{display:block;width:100%;height:auto}
+.dlg:has(.zoombox){max-width:min(1100px,96vw)}
+.tools .it[disabled]{opacity:.5;cursor:default}.tools .it[disabled]:hover{background:none}

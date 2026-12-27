@@ -182,6 +182,19 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => ({ results: { ...x.results, [p.q]: res }, seen: x.seen || Date.now() }), ifMatch(req));
     return withGrade(s, ex);
   });
+  /* one mark's words, as the student will read them (the margin text and the fix): from the tools menu */
+  r.patch('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/marks/{k}', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); const b = await json(req);
+    if (b.why == null && b.fix == null) throw bad('why or fix is required');
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+      const m = x.results?.[p.q]?.marks?.[+p.k]; if (!m) throw notFound('no such mark');
+      if (b.why != null) m.why = String(b.why).trim().slice(0, 300);
+      if (b.fix != null) m.fix = String(b.fix).trim().slice(0, 200);
+      m.edited = true;
+      return { results: x.results, seen: x.seen || Date.now() };
+    }, ifMatch(req));
+    return withGrade(s, ex);
+  });
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/decisions/{i}', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); const b = await json(req);
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {

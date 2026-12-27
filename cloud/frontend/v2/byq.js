@@ -3,35 +3,14 @@
 // Plain modules, no build step (B6). Text always goes in as text, never as markup. The data: GET …/questions/{q}/flow.
 import { api, auth, ApiError } from './api.js';   // /v2/api.js is cloud/frontend/api.js (server.js)
 
-/* ------------------------------------------------------------ small helpers */
-function h(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'class') e.className = v;
-    else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
-  return e;
-}
-const pc = n => h('bdi', { dir: 'ltr' }, `${Math.round(n * 10) / 10}%`);
-let tt;
-const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4000); };
-const errText = e => e instanceof ApiError
-  ? ({ 401: 'צריך להתחבר שוב.', 404: 'לא נמצא. אולי זה כבר השתנה: כדאי לרענן.', 409: 'המבחן השתנה בינתיים. כדאי לרענן.' }[e.status] || 'משהו השתבש. אפשר לנסות שוב.')
-  : 'אין חיבור לשרת. כדאי לבדוק את האינטרנט.';
+import { h, pc, toast, errText, pageBitmap } from './dom.js';
+import { toolsMenu } from './tools.js';
+
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
 const REASON = { big: 'הורדה גדולה', auto: 'סימון שנוסף לבד', pending: 'החלטה צהובה', unclear: 'כתב לא ברור' };
 
 /* ------------------------------------------------------------ the student's lines: a crop of the page, with the mark */
-const bitmaps = new Map();
-async function pageBitmap(eid, sid, n) {
-  const k = `${sid}/${n}`;
-  if (!bitmaps.has(k)) bitmaps.set(k, api.page(eid, sid, n).then(b => createImageBitmap(b)).catch(e => { bitmaps.delete(k); throw e; }));
-  return bitmaps.get(k);
-}
 /** a canvas with the lines around box (page units: width 1000), the box drawn as pencil (a proposal) or ink (decided) */
 function crop(eid, m, { ink = false, around = 70, width = 900 } = {}) {
   const c = h('canvas', { role: 'img', 'aria-label': `השורות של ${m.name}, דף ${m.page}` });
@@ -88,6 +67,8 @@ async function questions(eid) {
 }
 
 /* ------------------------------------------------------------ by question */
+const selected = new Map();          // item → the student she clicked (the tools act on that student's paper)
+let onSelect = () => {};
 async function byQuestion(eid, q, itemId) {
   const [ex, qs, f] = await Promise.all([api.exam(eid), api.questions(eid), api.flow(eid, q)]);
   const topic = qs.find(x => x.q === q)?.topic;
@@ -127,7 +108,11 @@ async function byQuestion(eid, q, itemId) {
   }
   const side = h('aside', { class: 'side' }, h('h2', {}, `בשאלה ${q}, לפי סדר הפתרון`), map,
     h('p', { style: 'margin:0;font-size:14px;color:var(--ink-3)' }, 'טעות שחוזרת: אצל שני תלמידים או יותר. צריך אותך: הורדה גדולה, סימון שנוסף לבד, החלטה צהובה או כתב לא ברור. לפי המחוון: הורדה קטנה, עד 10%.'));
-  const tools = h('aside', { class: 'tools closed', 'aria-label': 'כלים' }, h('button', { disabled: true, title: 'הכלים יגיעו בשלב הבא' }, 'כלים'));
+  const item = typeof cur === 'object' ? cur : null;
+  const selOf = () => item ? item.members.find(m => m.sid === selected.get(item.id)) || item.members[0] : null;
+  const ctx = () => ({ eid, q, item, sel: selOf(), refresh: route, rerender: () => { const t = toolsMenu(ctx()); tools.replaceWith(t); tools = t; } });
+  let tools = toolsMenu(ctx());
+  onSelect = sid => { if (!item) return; selected.set(item.id, sid); main.querySelectorAll('.crop').forEach(c => c.classList.toggle('sel', c.dataset.sid === sid)); ctx().rerender(); };
   const qsNav = h('nav', { class: 'qs', 'aria-label': 'שאלות' }, qs.map(x => h('a', { href: `#/e/${encodeURIComponent(eid)}/q/${x.q}`, class: x.q === q ? 'on' : x.approved && x.approved === x.answered ? 'dn' : null }, String(x.q))));
   root.replaceChildren(h('div', { class: 'app' }, bar([h('a', { href: `#/e/${encodeURIComponent(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, `שאלה ${q}${topic ? ' · ' + topic : ''}`)], qsNav), tools, main, side));
 }
@@ -140,7 +125,8 @@ function itemView(eid, q, it, f, next) {
     : many > 1 ? [`${many} תלמידים איבדו נקודות באותו מקום בסעיף ${it.part}${it.stepName ? ' (' + it.stepName + ')' : ''}. Claude הוריד `, pc(it.amount), ' לרובם.']
     : [`Claude הוריד `, pc(it.amount), ` בסעיף ${it.part}.`, it.reason ? ` ${REASON[it.reason]}: לכן זה מחכה לך.` : ''];
   const what = h('div', { class: 'what' }, h('h1', {}, title), h('p', { class: 'sub' }, sub), it.done ? h('span', { class: 'rule' }, 'כבר החלטת: ', it.done.amount != null ? pc(it.done.amount) : 'כמו ש־Claude בדק') : null);
-  const evid = h('div', { class: 'evid' }, it.members.map(m => h('div', { class: 'crop' },
+  const selSid = selected.get(it.id) || it.members[0].sid;
+  const evid = h('div', { class: 'evid' }, it.members.map(m => h('div', { class: `crop${m.sid === selSid ? ' sel' : ''}`, 'data-sid': m.sid, tabindex: '0', 'aria-label': `לבחור את ${m.name} (הכלים יפעלו על המבחן הזה)`, onclick: () => onSelect(m.sid), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(m.sid); } } },
     h('div', { class: 'ch' }, h('b', {}, m.name), h('span', {}, m.page ? `דף ${m.page}` : ''), m.amount != null && it.kind === 'deduct' ? h('span', { class: 'tag-p' }, `−${m.amount}% ?`) : null),
     crop(eid, m), m.state === 'approved' ? h('span', { class: 'was' }, 'המבחן הזה כבר אושר: שינוי יחכה לך כהצעה') : null)));
   if (many === 1) evid.style.gridTemplateColumns = 'minmax(0,1fr)';

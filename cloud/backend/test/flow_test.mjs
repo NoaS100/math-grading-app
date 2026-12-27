@@ -47,6 +47,10 @@ test('the same step lost on three papers is one shared item, with the crop of ea
   assert.equal(it.members.length, 3);
   assert.ok(it.members.every(m => m.page >= 1 && m.box?.length === 4), 'each member has its page and box: ' + JSON.stringify(it.members.map(m => [m.page, m.box])));
   assert.ok(/^[0-9a-f]{12}$/.test(it.id), 'an id that fits a path');
+  const m = it.members[1];
+  const e = await call('PATCH', `/api/v1/exams/${eid}/papers/${m.sid}/questions/6/marks/${m.k}`, { why: 'טעות בחישוב: 2 · 3 = 6' });
+  assert.equal(e.status, 200); assert.equal(e.body.results[6].marks[m.k].why, 'טעות בחישוב: 2 · 3 = 6');
+  assert.equal((await call('PATCH', `/api/v1/exams/${eid}/papers/${m.sid}/questions/6/marks/99`, { why: 'x' })).status, 404);
 });
 
 test('her amount for the class: the papers change, an approved one gets a proposal', async () => {

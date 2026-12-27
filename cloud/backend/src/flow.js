@@ -29,11 +29,11 @@ export function flow(papers, q, done = {}) {
   const byStep = new Map(), single = [];
   for (const s of graded) {
     const res = s.results[q];
-    (res.marks || []).forEach(m => {
+    (res.marks || []).forEach((m, mi) => {
       if (m.kind !== 'deduct' || !(+m.amount > 0)) return;
       const k = `${m.part}|${m.step ?? 0}`;
       if (!byStep.has(k)) byStep.set(k, []);
-      byStep.get(k).push({ s, m });
+      byStep.get(k).push({ s, m, mi });
     });
     (res.pending || []).forEach((d, i) => { if (d.chosen == null) single.push({ s, kind: 'pending', d, i }); });
     (res.unclear || []).forEach((u, i) => single.push({ s, kind: 'unclear', d: u, i }));
@@ -45,12 +45,12 @@ export function flow(papers, q, done = {}) {
     if (new Set(list.map(x => x.s.id)).size >= 2) {
       items.push({ key: `shared:${k}`, tier: 'shared', kind: 'deduct', part, step, stepName, pos: pos(part, step),
         why: common(list.map(x => x.m.why || '')) || '', amount: common(list.map(x => +x.m.amount)),
-        members: list.map(x => member(x.s, x.m)) });
+        members: list.map(x => member(x.s, x.m, { k: x.mi })) });
     } else {
-      const { s, m } = list[0];
+      const { s, m, mi } = list[0];
       const big = +m.amount > SMALL, reason = m.auto ? 'auto' : big ? 'big' : null;
       items.push({ key: `one:${s.id}:${k}`, tier: reason ? 'her' : 'rubric', reason, kind: 'deduct', part, step, stepName, pos: pos(part, step),
-        why: m.why || '', amount: +m.amount, members: [member(s, m)] });
+        why: m.why || '', amount: +m.amount, members: [member(s, m, { k: mi })] });
     }
   }
   for (const x of single) {

@@ -1,0 +1,42 @@
+// Small helpers shared by the new screens. Text always goes in as text (never as markup).
+import { api, ApiError } from './api.js';
+/* ------------------------------------------------------------ small helpers */
+export function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+  return e;
+}
+export const pc = n => h('bdi', { dir: 'ltr' }, `${Math.round(n * 10) / 10}%`);
+let tt;
+export const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4000); };
+export const errText = e => e instanceof ApiError
+  ? ({ 401: 'צריך להתחבר שוב.', 404: 'לא נמצא. אולי זה כבר השתנה: כדאי לרענן.', 409: 'המבחן השתנה בינתיים. כדאי לרענן.' }[e.status] || 'משהו השתבש. אפשר לנסות שוב.')
+  : 'אין חיבור לשרת. כדאי לבדוק את האינטרנט.';
+
+/* the page images, each read once */
+const bitmaps = new Map();
+export async function pageBitmap(eid, sid, n) {
+  const k = `${sid}/${n}`;
+  if (!bitmaps.has(k)) bitmaps.set(k, api.page(eid, sid, n).then(b => createImageBitmap(b)).catch(e => { bitmaps.delete(k); throw e; }));
+  return bitmaps.get(k);
+}
+
+/** a modal dialog: title, the body, and buttons [{ label, primary, run }] (run returns false to keep it open) */
+export function dialog(title, body, actions = [{ label: 'סגירה' }]) {
+  const d = h('dialog', { class: 'dlg', 'aria-label': title });
+  const close = () => { d.close(); d.remove(); };
+  d.append(h('h2', {}, title), h('div', { class: 'dlg-body' }, body),
+    h('div', { class: 'go' }, actions.map(a => h('button', { class: a.primary ? 'ink' : 'ghost', onclick: async ev => {
+      const b = ev.currentTarget; b.disabled = true;
+      try { if (!a.run || (await a.run()) !== false) close(); } catch (e) { toast(errText(e)); } finally { b.disabled = false; }
+    } }, a.label))));
+  d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
+  document.body.append(d); d.showModal();
+  return d;
+}

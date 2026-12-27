@@ -560,6 +560,15 @@ paths:
       responses:
         '200': { description: The paper with its new grade, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } }
         '409': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/papers/{sid}/questions/{q}/marks/{k}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' }, { name: k, in: path, required: true, schema: { type: integer, minimum: 0 } } ]
+    patch:
+      tags: [review]
+      x-skeleton: true
+      summary: One mark's words as the student will read them (why, the margin text; fix, the correction). Points change through the flow's decide
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { why: { type: string, maxLength: 300 }, fix: { type: string, maxLength: 200 } } } } } }
+      responses: { '200': { description: The paper }, '404': { $ref: '#/components/responses/Error' } }
   /exams/{eid}/papers/{sid}/questions/{q}/decisions/{i}:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' }, { name: i, in: path, required: true, schema: { type: integer, minimum: 0 } } ]
     post:
@@ -989,7 +998,7 @@ components:
               amount: { type: [number, 'null'] }
               options: { type: array, items: { type: object, properties: { label: { type: string }, score: { type: number } } } }
               done: { type: [object, 'null'] }
-              members: { type: array, items: { type: object, properties: { sid: { type: string }, name: { type: string }, state: { enum: [graded, opened, approved] }, page: { type: [integer, 'null'] }, box: { type: [array, 'null'], items: { type: number } }, amount: { type: [number, 'null'] }, why: { type: string }, read: { type: string }, i: { type: integer } } } }
+              members: { type: array, items: { type: object, properties: { sid: { type: string }, name: { type: string }, k: { type: integer, description: the mark's index in results[q].marks }, state: { enum: [graded, opened, approved] }, page: { type: [integer, 'null'] }, box: { type: [array, 'null'], items: { type: number } }, amount: { type: [number, 'null'] }, why: { type: string }, read: { type: string }, i: { type: integer } } } }
     QuestionAnswer:
       type: object
       properties:
