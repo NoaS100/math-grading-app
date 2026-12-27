@@ -91,16 +91,19 @@ async function matchView(root, ex, rows, papers, miss) {
   const people = await api.people(), byId = new Map(people.map(p => [p.id, p]));
   const doubt = rows.filter(r => r.why), sure = rows.filter(r => !r.why);
   const row = r => {
+    // no one like this in the class list: a new student by default (her wish, 28.12), unless the file's name is not a name (סריקה 0042)
+    const fresh = !r.pid && !(r.options || []).length && /[א-תa-z]{2,}/i.test(r.name || '') && !/סריקה|סרוק|תמונה|מסמך|scan|img|image|doc|page|^\d/i.test(r.name || '');
+    if (fresh && !r.skip) r.isNew = true;
     const opts = [...new Set([r.pid, ...r.options, ...people.map(p => p.id)].filter(Boolean))];
     const sel = h('select', { 'aria-label': `של מי הקובץ ${r.f.name}` },
-      r.pid ? null : h('option', { value: '' }, 'לבחור תלמיד/ה…'),
+      r.pid || fresh ? null : h('option', { value: '' }, 'לבחור תלמיד/ה…'),
       opts.map(id => h('option', { value: id, selected: id === r.pid }, byId.get(id)?.name + (byId.get(id)?.units && ex.units && byId.get(id).units !== ex.units ? ` (${byId.get(id).units} יח״ל)` : ''))),
-      h('option', { value: 'new', selected: !r.pid && !people.length }, `תלמיד/ה חדש/ה: ${r.name}`), h('option', { value: 'skip' }, 'לא להעלות את הקובץ הזה'));
+      h('option', { value: 'new', selected: fresh }, `תלמיד/ה חדש/ה: ${r.name}`), h('option', { value: 'skip' }, 'לא להעלות את הקובץ הזה'));
     const rpl = h('label', { class: 'rpl', hidden: !r.had }, h('input', { type: 'checkbox', onchange: e => { r.replace = e.target.checked; } }), ' להחליף את הסריקה הקודמת (המבחן ייבדק מחדש)');
     sel.addEventListener('change', () => { r.skip = sel.value === 'skip'; r.pid = sel.value === 'new' || sel.value === 'skip' || !sel.value ? null : sel.value; r.isNew = sel.value === 'new';
       r.had = r.pid ? papers.find(s => s.pid === r.pid)?.id || null : null; rpl.hidden = !r.had; if (!r.had) r.replace = false; });
     return h('div', { class: 'mrow' + (r.why ? ' doubt' : '') }, h('span', { class: 'f' }, h('bdi', {}, r.f.name)), h('span', { class: 'arr', 'aria-hidden': 'true' }, '←'), sel,
-      r.why ? h('span', { class: 'why' }, r.why) : null, rpl);
+      r.why ? h('span', { class: 'why' }, fresh ? 'לא מצאתי שם כזה ברשימת הכיתה, אז זה יהיה תלמיד/ה חדש/ה. אם זה מישהו מהרשימה, אפשר לבחור אותו.' : r.why) : null, rpl);
   };
   const goB = h('button', { class: 'ink', id: 'send', onclick: () => {
     const left = rows.filter(r => !r.skip && !r.pid && !r.isNew);

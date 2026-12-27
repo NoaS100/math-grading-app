@@ -42,9 +42,10 @@ try {
     is('the scans: one thing', (await p.locator('.drop').count()) === 1 && /5 יח״ל/.test(await p.textContent('.decide')));
     await p.screenshot({ path: path.join(OUT, `upload-${w}.png`) });
     const file = n => ({ name: n, mimeType: 'image/png', buffer: png(850, 1100) });
-    await p.setInputFiles('.drop input[type=file]', [file('נועה ברק.png'), file('איתי ל.png'), file('מאיה כהן-שלום.png'), file('סריקה 0042.png')]);
+    await p.setInputFiles('.drop input[type=file]', [file('נועה ברק.png'), file('איתי ל.png'), file('מאיה כהן-שלום.png'), file('סריקה 0042.png'), file('עומר פרץ.png')]);
     await p.waitForSelector('.match');
-    is('whose is each paper: two in doubt, two sure (folded)', (await p.locator('.mrow.doubt').count()) === 2 && /2 קבצים התאימו/.test(await p.textContent('.sure summary')));
+    is('whose is each paper: three in doubt, two sure (folded)', (await p.locator('.mrow.doubt').count()) === 3 && /2 קבצים התאימו/.test(await p.textContent('.sure summary')));
+    is('a name not in the class list: a new student by default', (await p.inputValue('select[aria-label="של מי הקובץ עומר פרץ.png"]')) === 'new' && (await p.inputValue('select[aria-label="של מי הקובץ סריקה 0042.png"]')) === '');
     await p.screenshot({ path: path.join(OUT, `upload-match-${w}.png`), fullPage: w < 700 });
     await p.click('#send');
     is('an unknown name must be chosen first', (await p.locator('.match').count()) === 1);
@@ -52,7 +53,7 @@ try {
     await p.click('#send');
     await p.waitForSelector('#grade', { timeout: 12000 });
     const papers = await call('GET', `/api/v1/exams/${eid}/papers`);
-    is('four papers up, a new student for the unknown name, the near one is hers', papers.length === 4 && papers.some(s => s.name === 'איתי לוי') && papers.some(s => s.name === 'סריקה') && papers.every(s => s.pages.length === 1),
+    is('five papers up, new students for the unknown names, the near one is hers', papers.length === 5 && papers.some(s => s.name === 'עומר פרץ') && papers.some(s => s.name === 'איתי לוי') && papers.some(s => s.name === 'סריקה') && papers.every(s => s.pages.length === 1),
       JSON.stringify(papers.map(s => [s.name, s.pages.length])));
     is('one missing from the group, beside it', /יונתן אבוטבול/.test(await p.textContent('.side .card.warn')) || w < 700 && /יונתן אבוטבול/.test(await p.textContent('.side')));
     is('grading waits for her: nothing sent to Claude yet', papers.every(s => s.status === 'new'));
