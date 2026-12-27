@@ -123,7 +123,7 @@ async function send(root, ex, rows) {
 
 /* ------------------------------------------------------------ 3 · the class arriving and Claude grading */
 async function progress(root, ex, papers, miss) {
-  const [jobs, hm] = await Promise.all([api.jobs(ex.id), api.home().catch(() => null)]);
+  const [jobs, hm, pref] = await Promise.all([api.jobs(ex.id), api.home().catch(() => null), api.setting('grading').catch(() => ({}))]);
   const active = jobs.filter(j => ['grade', 'batch'].includes(j.kind) && ['queued', 'running', 'waiting'].includes(j.status));
   const up = sending.get(ex.id) || new Map(), upping = [...up.values()].filter(u => !u.done && !u.failed);
   papers = [...papers].sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -147,7 +147,7 @@ async function progress(root, ex, papers, miss) {
     [...up.values()].filter(u => !u.sid).map(u => h('div', { class: 'crow' }, h('b', {}, u.name || '…'), h('span', { class: 'np' }), h('span', { class: 'st-up' }, u.failed ? 'לא עלה' : 'עולה…'))));
 
   const main = h('main', {}, phase(2, count(papers.length, 'מבחן אחד', 'מבחנים')));
-  let choose = 'now';
+  let choose = pref.default === 'tomorrow' ? 'tomorrow' : 'now';     // what she chose in "כמה עבד Claude"
   if (waiting.length && !upping.length && !active.length) {                // the one decision: how to grade what waits
     const opts = [['now', 'עכשיו', `${waiting.length === 1 ? 'המבחן מוכן' : 'כל המבחנים מוכנים'} בדרך כלל תוך כמה דקות לכל מבחן.`, 'המחיר הרגיל'],
       ['tomorrow', 'השאר עד מחר בבוקר', waiting.length > NOW_FIRST ? `Claude בודק עכשיו את ${NOW_FIRST} הראשונים, כדי שתוכלי להתחיל, ואת השאר בלילה.` : 'Claude בודק את כולם בלילה.', 'חצי מחיר']];

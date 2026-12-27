@@ -139,7 +139,7 @@ export async function batchRun(sp, job, ctx) {
   for (const sid of st.papers) {
     const stu = await sp.store.get(P(sp, eid, sid));
     if (!stu || stu.batch !== job.id) continue;
-    if (allGraded(stu)) { graded++; await release(sp, eid, sid, job.id, { status: 'review', gradedAt: Date.now(), rubricVersion: st.version }); }
+    if (allGraded(stu)) { graded++; await release(sp, eid, sid, job.id, { status: 'review', gradedAt: Date.now(), rubricVersion: st.version, viaBatch: true }); }
     else { failed.add(sid); await release(sp, eid, sid, job.id, { status: 'new' }); }
   }
   await ctx.progress({ now: '', done: st.papers.length });

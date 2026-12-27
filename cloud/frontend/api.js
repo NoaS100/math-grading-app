@@ -99,5 +99,8 @@ export const api = {
   cancel: jid => post(`/jobs/${e(jid)}/cancel`),
   grades: id => get(`/exams/${e(id)}/grades`),
   usage: days => get(`/usage?days=${days}`),
+  usageSummary: days => get(`/usage/summary?days=${days || 30}`),
+  setting: k => get(`/settings/${e(k)}`),
+  putSetting: (k, b) => put(`/settings/${e(k)}`, b),
   notices: () => get('/notices'),
 };

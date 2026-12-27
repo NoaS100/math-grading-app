@@ -25,6 +25,7 @@ import { policy, skillRules, suggestions, impact, topicOf as ruleTopic, cleanTex
 import { rulePhrasePrompt } from './prompts.js';
 import { examSummary, home, ACTIVE } from './home.js';
 import { match as matchFiles, missing as missingOf } from './people.js';
+import { summary as usageSummary } from './usage.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -596,7 +597,7 @@ export function createApp({ env = process.env, store, claude, images = new PassT
       impact: impact(exs.filter(e => e.status === 'ready'), id => ps[id] || [], topic) };
   });
   r.del('/api/v1/rules/{id}', async ({ who, p }) => { await store.del(T(who.tid, 'rules', p.id)); return { deleted: true }; });
-  const SETTINGS = ['ui', 'units', 'table', 'suggest', 'skill'];
+  const SETTINGS = ['ui', 'units', 'table', 'suggest', 'skill', 'grading'];
   const setting = k => { if (!SETTINGS.includes(k)) throw notFound('no such setting'); return k; };
   r.get('/api/v1/settings/{key}', async ({ who, p }) => clean(await store.get(T(who.tid, 'settings', setting(p.key)))) || {});
   r.put('/api/v1/settings/{key}', async ({ who, p, req }) => {         // skill = her SKILL.md text (עדכון מקובץ הסקיל)
@@ -606,6 +607,13 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   });
 
   /* usage */
+  r.get('/api/v1/usage/summary', async ({ who, query }) => {       // "כמה עבד Claude": the money, in her words (usage.js)
+    const span = Math.min(366, +query.get('days') || 30), from = new Date(Date.now() - (span - 1) * 864e5).toISOString().slice(0, 10);
+    const days = (await store.list(T(who.tid, 'usage'))).filter(d => d.day >= from), exs = await store.list(T(who.tid, 'exams'));
+    const ids = [...new Set(days.flatMap(d => Object.keys(d.exams || {})))].filter(id => exs.some(e => e.id === id));
+    const ps = Object.fromEntries(await Promise.all(ids.map(async id => [id, await store.list(T(who.tid, 'exams', id, 'papers'))])));
+    return usageSummary(days, exs, id => ps[id] || [], { rate: +env.BODEKET_ILS_PER_USD || 3.7, span });
+  });
   r.get('/api/v1/usage', async ({ who, query }) => {
     const days = Math.min(366, +query.get('days') || 30), from = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
     return (await store.list(T(who.tid, 'usage'))).filter(d => d.day >= from).map(clean);

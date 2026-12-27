@@ -151,7 +151,7 @@ paths:
         '200': { description: Deleted, content: { application/json: { schema: { type: object, properties: { deleted: { const: true } } } } } }
 
   /settings/{key}:
-    parameters: [ { name: key, in: path, required: true, schema: { enum: [ui, units, table, suggest, skill] } } ]
+    parameters: [ { name: key, in: path, required: true, schema: { enum: [ui, units, table, suggest, skill, grading] } } ]
     get:
       tags: [account]
       x-skeleton: true
@@ -962,6 +962,16 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { text: { type: string }, where: { type: string }, errors: { type: array, items: { type: string } }, shot: { type: string, description: 'id of an uploaded screenshot' } } } } } }
       responses: { '201': { description: Saved } }
 
+  /usage/summary:
+    get:
+      tags: [usage]
+      x-skeleton: true
+      summary: |
+        "כמה עבד Claude" (usage.js): what the work cost, in shekels (an estimate: the list prices and BODEKET_ILS_PER_USD),
+        this month, per exam, per paper, what half price saved, by day (with the half-price part) and by kind of work in her
+        words; the counts (requests, images, tokens) under details.
+      parameters: [ { name: days, in: query, schema: { type: integer, default: 30 } } ]
+      responses: { '200': { description: '{ rate, ils, usd, saved, papers, perPaper, exams: [{ eid, title, papers, ils, saved, perPaper, kinds }], days: [{ day, ils, batch }], kinds, details }' } }
   /usage:
     get:
       tags: [usage]

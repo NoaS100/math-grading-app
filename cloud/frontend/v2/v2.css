@@ -435,3 +435,49 @@ tfoot td.g{color:var(--blue)}
 .gr td.nm a{color:var(--ink);text-decoration:none}
 .gr .decide a.ink{display:inline-grid;place-items:center;text-decoration:none}
 @media(max-width:700px){.gr .decide .go{flex-wrap:wrap}.gr .decide .go .ink{flex-basis:100%}.gr .decide .go .ghost.keep{flex:1 1 100%}}
+
+/* "כמה עבד Claude" (cloud/design/concepts/usage.html) */
+.app.us{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.us main{padding:28px 48px 24px;gap:16px}
+.us .decide{position:static;margin-top:0}
+.hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tile{background:var(--surface);border-radius:var(--r-card);padding:16px 20px;display:grid;gap:2px}
+.tile b{font:900 34px var(--f-head);color:var(--blue)}.tile span{font-size:16px;color:var(--ink-2)}
+.tile.save b{color:var(--green)}
+.tile small{font-size:13px;color:var(--ink-3)}
+.panel{background:var(--surface);border-radius:var(--r-card);padding:16px 20px;display:grid;gap:10px}
+.panel h2{margin:0;font:800 17px var(--f-body)}
+.days{direction:ltr;display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:2px;align-items:end;height:120px}
+.days i{display:block;background:var(--blue);border-radius:4px 4px 0 0;min-height:0}
+.days i.b{background:repeating-linear-gradient(-45deg,var(--blue) 0 3px,color-mix(in srgb,var(--blue) 40%,var(--surface)) 3px 6px)}
+.days-x{direction:ltr;display:flex;justify-content:space-between;font:600 12px var(--f-body);color:var(--ink-3)}
+.key{display:flex;gap:16px;font:600 13px var(--f-body);color:var(--ink-3)}.key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-inline-end:6px;background:var(--blue)}
+.key i.b{background:repeating-linear-gradient(-45deg,var(--blue) 0 3px,color-mix(in srgb,var(--blue) 40%,var(--surface)) 3px 6px)}
+.us table{width:100%;border-collapse:collapse;font-size:16px}
+.us th,.us td{padding:10px 12px;border-top:1px solid var(--line);text-align:start;white-space:nowrap}
+.us thead th{border-top:0;font:800 14px var(--f-body);color:var(--ink-2)}
+.us td.n,.us th.n{text-align:center}.us td.c{font:800 17px var(--f-body);color:var(--blue)}
+.us th:last-child,.us td:last-child{width:100%}
+.us td a{color:var(--ink);font-weight:700}
+.kinds{display:grid;gap:8px}
+.wk{display:grid;grid-template-columns:minmax(0,1fr) 56px;gap:4px 10px;align-items:center;font-size:15px}
+.wk .bar2{grid-column:1/-1;height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}.wk .bar2 i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.wk b{text-align:end;font-weight:800}
+.side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:8px}
+.side .card > b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2);line-height:1.5}
+details.more{background:var(--surface);border-radius:var(--r-card);padding:12px 20px}
+details.more summary{cursor:pointer;font:800 16px var(--f-body);list-style:none}details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:" ▾";opacity:.6}
+.choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{background:var(--surface);border:2px solid var(--line-strong);border-radius:var(--r-card);padding:10px 14px;display:grid;gap:2px}
+.opt.on{border-color:var(--red);background:var(--red-tint)}.opt b{font:800 17px var(--f-body)}.opt span{font-size:14px;color:var(--ink-2)}
+@media(max-width:700px){
+  .us main{padding:16px 14px 20px}.hero,.choice{grid-template-columns:1fr}
+  .us .side{display:grid;padding:4px 14px 30px;background:none}
+  .us th.h,.us td.h{display:none}
+}
+.us .bar .crumb a{color:inherit}
+.us .decide a.ink{display:inline-grid;place-items:center;text-decoration:none}
+.us .phase a{text-decoration:none;color:var(--green);padding:4px 14px;font-weight:700;font-size:15px}
+details.more p{margin:8px 0 0;color:var(--ink-2)}
+.opt{cursor:pointer}
