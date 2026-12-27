@@ -925,7 +925,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     routes: r.routes.map(x => [x.method, x.pattern]),
     async listen(port = +env.PORT || 8787, host = env.HOST || '127.0.0.1') {
       if (claude instanceof AnthropicClaude && String(env.BODEKET_DEV || '').trim() === '1' && !env.BODEKET_ALLOW_DEV_REAL)
-        throw new Error('The real Claude means real student data: start without BODEKET_DEV (it uses a public key and public codes), with BODEKET_DATA_KEY and BODEKET_DEV_TOKENS set. See cloud/docs/RUN.md.');
+        throw new Error('The real Claude means real student data, and BODEKET_DEV=1 is set (it uses a public key and public codes). In PowerShell: Remove-Item Env:BODEKET_DEV (or open a new window), set BODEKET_DATA_KEY and BODEKET_DEV_TOKENS, and run node src/server.js again. See cloud/docs/RUN.md.');
       if (!imagesGiven) { const sh = await loadSharp(env); if (sh) images = new SharpImages(sh); }   // the pages cut and turned as Claude must see them
       if (claude instanceof AnthropicClaude && images instanceof PassThroughImages)
         throw new Error('The real Claude needs the page images cut to size: run "npm install" in cloud/backend (it installs sharp), then start again.');
