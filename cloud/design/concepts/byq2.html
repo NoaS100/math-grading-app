@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>לפי שאלה, גרסה 2: סדר קריאה אחד</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&family=Frank+Ruhl+Libre:wght@500;700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+/* Version 2 of byq.html, for reading. One reading order on every screen, from the top right (Hebrew mirrors the F):
+   1 where am I (one line), 2 what this is (the title), 3 the evidence (the student's own lines, with the lines around them),
+   4 the decision, last, where the reading ends. The question's map is a narrow column beside it, not a band above.
+   The page fits the window whole. Items that wait for her (a shared mistake, one student's mistake, a yellow decision,
+   unclear writing, a recheck finding) are the flow; tools are in one folding menu, two levels at most. */
+body{background:#d9d5cc;color:#1d1d1b;font:17px/1.55 Assistant,sans-serif}
+.st{display:none}.st.on{display:block}
+.steps{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:90;display:flex;gap:4px;background:#333c;border-radius:8px;padding:4px;font:13px system-ui}
+.steps a{color:#fff;text-decoration:none;padding:6px 10px;border-radius:5px}.steps a.on{background:#fff;color:#222}
+body.shot .steps{display:none}
+.pen-p{outline:2px dashed #8a8a86;outline-offset:5px;border-radius:3px}
+.tag-p{direction:ltr;font:700 15px Assistant;color:#55554f;border:2px dashed #8a8a86;border-radius:999px;padding:0 8px;white-space:nowrap}
+.pen-i{outline:2.5px solid #cf2328;outline-offset:5px;border-radius:3px}
+.tag-i{direction:ltr;font:800 15px Assistant;color:#cf2328;border:2.5px solid #cf2328;border-radius:999px;padding:0 8px;white-space:nowrap}
+.ok-i{direction:ltr;font:800 15px Assistant;color:#11703d}
+/* shell: the top line, then three areas: the reading column, the question column, the folded tools */
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px 56px;grid-template-rows:56px 1fr;height:100vh}
+.app.tools-open{grid-template-columns:minmax(0,1fr) 380px 340px}
+.bar{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 28px;background:#1d1d1b;color:#fff}
+.bar .logo{font:900 20px Heebo}.bar .logo i{font-style:normal;color:#ff5a5f}
+.bar .crumb{font-size:16px;color:#e8e4da}.bar .crumb b{color:#fff;font-weight:800}
+.bar .qs{display:flex;gap:4px;margin-inline-start:auto}
+.bar .qs a{display:grid;place-items:center;min-width:40px;height:36px;border-radius:999px;color:#fff;text-decoration:none;font-weight:700;font-size:15px;opacity:.7}
+.bar .qs a.on{background:#fff;color:#1d1d1b;opacity:1}.bar .qs a.dn{opacity:1;color:#8fd6a8}
+main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap:16px;min-width:0}
+/* 1 where am I */
+.where{display:flex;align-items:center;gap:12px;font-size:16px;color:#3d3b36}
+.where .phase{display:inline-flex;gap:0;border-radius:999px;background:#ece8e0;padding:3px}
+.where .phase span{padding:4px 14px;border-radius:999px;font-weight:700;font-size:15px;color:#6b675f}
+.where .phase span.on{background:#1d1d1b;color:#fff}.where .phase span.dn{color:#11703d}
+/* 2 what this is */
+.what h1{margin:0;font:900 32px/1.2 Heebo}
+.what p{margin:6px 0 0;font-size:18px;color:#3d3b36}
+.what .rule{display:inline-block;margin-top:8px;background:#fffefb;border-radius:8px;padding:4px 12px;font-size:16px}
+/* 3 the evidence: each student's lines, with the line above and below */
+.evid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.crop{background:#fffefb;border-radius:10px;overflow:hidden;box-shadow:0 1px 0 #0001}
+.crop .ch{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid #eee9de;font-size:15px}
+.crop .ch b{font-size:17px}.crop .ch span{color:#6b675f}.crop .ch .out{margin-inline-start:auto;background:none;border:0;text-decoration:underline;font-size:15px;color:#1d1d1b;min-height:36px}
+.crop .lines{padding:6px 22px 8px;background-image:linear-gradient(transparent calc(100% - 1px),#d9e6f5 1px);background-size:100% 40px;background-position:0 6px}
+.crop .ln{height:40px;display:flex;align-items:center;justify-content:flex-end;gap:14px;direction:ltr;font:500 28px/1 Caveat,cursive;color:#2a3550;white-space:nowrap}
+.crop .ln.dim{color:#2a355099}
+.crop .ln .tag-p,.crop .ln .tag-i{order:-1}
+.crop .was{display:block;padding:6px 14px;background:#fff2c7;font:700 14px Assistant;color:#5f4300}
+/* 4 the decision, last in the reading order */
+.decide{margin-top:auto;position:sticky;bottom:0;background:#fffefb;border-radius:14px;padding:16px 20px;display:grid;gap:12px;box-shadow:0 -6px 24px -10px #0003}
+.decide .q{font:800 19px Assistant}
+.amount{display:flex;gap:8px;flex-wrap:wrap}
+.amount button{min-height:48px;min-width:64px;padding:0 14px;border-radius:999px;border:2px solid #cfc9bc;background:#fffefb;font:800 17px Assistant;direction:ltr}
+.amount button.on{border-color:#cf2328;color:#cf2328;background:#fff4f3}
+.amount button small{display:block;font:600 11px Assistant;direction:rtl;margin-top:-4px}
+.go{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ink{min-height:54px;padding:0 26px;border-radius:999px;border:0;background:#cf2328;color:#fff;font:800 19px Assistant}
+.ghost{min-height:54px;padding:0 18px;border-radius:999px;border:2px solid #1d1d1b;background:transparent;font:700 17px Assistant}
+.go .note{font-size:15px;color:#3d3b36}
+/* the question column: the map of the question, in the order of the solution, and the original question */
+.side{background:#efebe3;overflow:auto;padding:22px 20px;display:grid;gap:16px;align-content:start}
+.side h2{margin:0;font:800 16px Assistant;color:#3d3b36}
+.origb{min-height:48px;border-radius:12px;border:2px solid #1d1d1b;background:#fffefb;font:700 17px Assistant;text-align:start;padding:0 14px}
+.origb.on{background:#1d1d1b;color:#fff}
+.map{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.map li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px 8px;padding:8px 10px;border-radius:10px}
+.map li .d{grid-row:1/3;width:22px;height:22px;border-radius:50%;border:2px dashed #8a8a86;margin-top:3px}
+.map li.dn .d{border:2.5px solid #cf2328;background:#cf2328}.map li.now{background:#1d1d1b;color:#fff}.map li.now .d{border:2px solid #fff}
+.map li b{font-weight:700}.map li small{font-size:14px;color:#6b675f}.map li.now small{color:#d8d3c8}
+.map li.pt{display:block;font:900 15px Heebo;color:#6b675f;padding:10px 10px 0}
+.map li.ind{grid-template-columns:28px minmax(0,1fr)}.map li.ind .d{border-style:solid;border-color:#b9b4a9}
+.orig{background:#fffefb;border-radius:12px;padding:16px 18px;font:500 18px/1.75 "Frank Ruhl Libre",serif;box-shadow:inset 0 0 0 1px #ddd9cf;
+  background-image:radial-gradient(#00000009 1px,transparent 1px);background-size:3px 3px}
+.orig h2.oh{margin:0 0 4px;font:700 19px "Frank Ruhl Libre",serif;color:#1d1d1b}
+.orig ol{margin:4px 0 0;padding-inline-start:1.5em;list-style-type:hebrew}
+.orig .m{direction:ltr;unicode-bidi:isolate}
+.orig .src{display:block;font:600 13px Assistant;color:#6b675f;margin-top:8px}
+/* the folded tools */
+.tools{background:#1d1d1b;color:#fff;overflow:auto}
+.tools.closed{display:flex;flex-direction:column;align-items:center;padding-top:16px}
+.tools.closed button{writing-mode:vertical-rl;transform:rotate(180deg);background:none;border:0;color:#fff;font:800 16px Assistant;padding:12px 0;min-width:44px}
+.tools.open{padding:18px 16px;display:grid;gap:4px;align-content:start}
+.tools .th{display:flex;justify-content:space-between;align-items:center}.tools .th b{font:800 18px Assistant}.tools .th button{background:none;border:0;color:#fff;min-width:44px;min-height:44px;font-size:20px}
+.tools details{border-top:1px solid #ffffff1f;padding:4px 0}
+.tools summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:46px;padding:0 6px;font:800 16px Assistant}
+.tools summary::-webkit-details-marker{display:none}
+.tools summary::after{content:"▾";opacity:.6}.tools details[open] summary::after{content:"▴"}
+.tools summary small{font:600 13px Assistant;color:#b9b4a9;margin-inline-start:auto;margin-inline-end:8px}
+.tools .it{display:block;width:100%;text-align:start;background:none;border:0;color:#fff;border-radius:8px;padding:9px 10px;min-height:44px;font:600 16px Assistant}
+.tools .it small{display:block;font-size:13px;color:#c9c4b8;font-weight:400}
+.tools .it:hover{background:#ffffff14}
+.tools details.ctx{background:#2c2b28;border-radius:10px;border:0;padding:4px 6px;margin-bottom:6px}
+/* the page, whole, fitted to the window */
+.ind{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start;min-height:0}
+.pg{position:relative;height:calc(100vh - 56px - 52px - 60px);aspect-ratio:1/1.32;background:#fffefb;box-shadow:0 16px 40px -18px #0006;border-radius:3px;
+  background-image:linear-gradient(transparent calc(100% - 1px),#d9e6f5 1px);background-size:100% 4.6%;background-position:0 6%;container-type:inline-size}
+.pg .hw{position:absolute;inset-inline-start:6%;inset-inline-end:30%;top:6.5%;font:500 4.1cqi/1 Caveat,cursive;color:#2a3550}
+.pg .hw div{direction:ltr;height:6.07cqi;display:flex;align-items:center;justify-content:flex-end;gap:2cqi;white-space:nowrap}
+.pg .hw .he{direction:rtl;justify-content:flex-start;font:600 2.3cqi Assistant}
+.pg .tag-p,.pg .tag-i,.pg .ok-i{font-size:2cqi}
+.pg .from{font:600 1.6cqi Assistant;color:#cf2328;direction:rtl}
+.pg .margin{position:absolute;inset-block:0;inset-inline-end:0;width:25%;border-inline-start:2px solid #cf2328;padding:6% 2.4%;font-size:1.7cqi;line-height:1.4}
+.pg .margin p{margin:0 0 1.2em}.pg .margin .gr{color:#6f6f68}.pg .margin .rd{color:#cf2328;font-weight:700}
+.pg .circle{position:absolute;inset-inline-start:48%;top:3%;font:800 4.4cqi/1 Assistant;color:#1f5fbf;border:3px solid #1f5fbf;border-radius:50%;padding:.3em .42em}
+.pg .no{position:absolute;bottom:2%;inset-inline-start:4%;background:#1d1d1bcc;color:#fff;font:600 1.9cqi Assistant;padding:2px 10px;border-radius:20px}
+.card{display:grid;gap:14px;align-content:start}
+.card .zoom{background:#fffefb;border-radius:10px;padding:10px 22px;background-image:linear-gradient(transparent calc(100% - 1px),#d9e6f5 1px);background-size:100% 56px}
+.card .zoom .ln{height:56px;display:flex;align-items:center;justify-content:flex-end;gap:14px;direction:ltr;font:500 38px/1 Caveat,cursive;color:#2a3550;white-space:nowrap}
+.card .zoom .ln.dim{color:#2a355099}
+.card .zoom .ln .tag-p{order:-1}
+.card .kind{display:inline-flex;gap:8px;align-items:center;font:800 14px Assistant;background:#1d1d1b;color:#fff;border-radius:6px;padding:2px 10px;justify-self:start}
+/* the end of the question */
+.endq{background:#fffefb;border-radius:14px;padding:22px 24px;display:grid;gap:14px}
+.endq table{border-collapse:collapse;width:100%}.endq td{padding:10px 8px;border-bottom:1px solid #eee8dc}.endq td:last-child{text-align:end}
+.endq .avg{display:flex;gap:28px;font-size:17px}.endq .avg b{font:900 28px Heebo}
+@media(max-width:700px){
+  .app,.app.tools-open{display:block;height:auto}
+  .bar{position:sticky;top:0;z-index:20;padding:0 14px;gap:10px;height:52px}.bar .qs{display:none}
+  .bar .crumb{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+  main{padding:14px 14px 20px;gap:14px;overflow:visible}
+  .where .phase span:not(.on){display:none}
+  .where{flex-wrap:wrap}.what h1{font-size:25px}
+  .evid{grid-template-columns:1fr}.crop .ln{font-size:25px;height:38px}.crop .lines{background-size:100% 38px;padding:6px 12px}
+  .decide{position:sticky;bottom:0;border-radius:14px 14px 0 0;margin:0 -14px;padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+  .amount{flex-wrap:nowrap;overflow-x:auto}.go .note{display:none}.go .ghost{display:none}.go .ink{flex:1}
+  .side{display:none}
+  .tools.closed{position:fixed;top:8px;inset-inline-end:12px;z-index:30;flex-direction:row;padding:0;background:none}.tools.closed button{writing-mode:horizontal-tb;transform:none;background:#ffffff1f;border-radius:999px;padding:6px 12px;min-height:36px}
+  .tools.open{position:fixed;inset:auto 0 0 0;height:75vh;border-radius:18px 18px 0 0;z-index:40}
+  .ind{grid-template-columns:1fr}.pg{height:auto;width:100%}
+  .card .zoom .ln{font-size:28px;height:44px}.card .zoom{background-size:100% 44px}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#s1">1 · טעות שחוזרת</a><a href="#s2">2 · השאלה המקורית</a><a href="#s3">3 · תלמיד אחד, והכלים</a><a href="#s4">4 · סוף השאלה</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">מבחן לדוגמה · יא 5 › <b>שאלה 6 · חדו״א</b></span>
+  <nav class="qs" aria-label="שאלות"><a class="dn" href="#">1 ✓</a><a class="dn" href="#">2 ✓</a><a class="dn" href="#">3 ✓</a><a class="dn" href="#">4 ✓</a><a href="#">5</a><a class="on" href="#">6</a></nav></header></template>
+<template id="map"><h2>בשאלה 6, לפי סדר הפתרון</h2>
+  <ol class="map">
+    <li class="pt">סעיף א</li>
+    <li class="M1"><span class="d"></span><b>השוואה לאפס: פתרון אחד</b><small>טעות שחוזרת · 4 תלמידים</small></li>
+    <li class="pt">סעיף ב</li>
+    <li class="M2"><span class="d"></span><b>בלי סוג הקיצון</b><small>טעות שחוזרת · 3 תלמידים</small></li>
+    <li class="pt">אחר כך, כל תלמיד לבד</li>
+    <li class="ind M3"><span class="d"></span><b>עומר פרץ · סעיף ג</b><small>טעות בהצבה</small></li>
+    <li class="ind M4"><span class="d"></span><b>איתי לוי · סעיף א</b><small>כתב לא ברור</small></li>
+    <li class="ind M5"><span class="d"></span><b>יונתן אבוטבול · סעיף ג</b><small>החלטה צהובה</small></li>
+  </ol>
+  <p style="margin:0;font-size:14px;color:#6b675f">טעות שחוזרת: אותה טעות אצל שני תלמידים או יותר.</p></template>
+<template id="tclosed"><aside class="tools closed" aria-label="כלים"><button>כלים</button></aside></template>
+
+<!-- ======================================================== 1: a shared mistake, read in one order -->
+<section class="st" id="s1"><div class="app">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">טעויות שחוזרות · 1 מתוך 2</span><span>כל תלמיד לבד · 3</span><span>סוף השאלה</span></span><span>סעיף א · השוואה לאפס</span></div>
+    <div class="what"><h1>פתרון אחד: <span class="math">x = 1</span>, בלי <span class="math">x = −1</span></h1>
+      <p>4 תלמידים מצאו רק את הפתרון החיובי. Claude הוריד 10% לכל אחד.</p><span class="rule">במחוון: "פתרון אחד: הורדה 10%"</span></div>
+    <div class="evid">
+      <div class="crop"><div class="ch"><b>אדם רוזן</b><span>דף 6</span><button class="out">לא שייך</button></div>
+        <div class="lines"><div class="ln dim">f′(x) = 3x² − 3</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">3x² − 3 = 0 → x = 1</span></div><div class="ln dim">f(1) = −2</div></div></div>
+      <div class="crop"><div class="ch"><b>ליה מזרחי</b><span>דף 5</span><button class="out">לא שייך</button></div>
+        <div class="lines"><div class="ln dim">f′(x) = 3x² − 3 = 0</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">x² = 1 → x = 1</span></div><div class="ln dim">min (1, −2)</div></div></div>
+      <div class="crop"><div class="ch"><b>נועה ברק</b><span>דף 6</span><button class="out">לא שייך</button></div>
+        <div class="lines"><div class="ln dim">3x² = 3</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">x = √1 = 1</span></div><div class="ln dim">f″(1) = 6</div></div></div>
+      <div class="crop"><div class="ch"><b>שירה דהן</b><span>דף 7</span><button class="out">לא שייך</button></div>
+        <div class="lines"><div class="ln dim">f′(x) = 3x² − 3</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">f′ = 0 ⇔ x = 1</span></div><div class="ln dim">f(1) = 1 − 3 = −2</div></div>
+        <span class="was">את המבחן של שירה כבר אישרת: אצלה זה יחכה כהצעה</span></div>
+    </div>
+    <div class="decide"><span class="q">כמה להוריד לכל ה־4?</span>
+      <div class="amount"><button>0%</button><button>5%</button><button class="on">10%<small>במחוון</small></button><button>15%</button><button>אחר</button></div>
+      <div class="go"><button class="ink">בעט: להוריד 10% לכל ה־4</button><button class="ghost">לפתוח אחד־אחד</button><span class="note">אחר כך: טעות שחוזרת 2, בסעיף ב.</span></div></div>
+  </main>
+  <aside class="side"><button class="origb">השאלה המקורית</button><div data-tpl="map" data-now="M1"></div></aside>
+  <div data-tpl="tclosed"></div>
+</div></section>
+
+<!-- ======================================================== 2: the original question opens in the question column -->
+<section class="st" id="s2"><div class="app">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">טעויות שחוזרות · 1 מתוך 2</span><span>כל תלמיד לבד · 3</span><span>סוף השאלה</span></span><span>סעיף א · השוואה לאפס</span></div>
+    <div class="what"><h1>פתרון אחד: <span class="math">x = 1</span>, בלי <span class="math">x = −1</span></h1>
+      <p>4 תלמידים מצאו רק את הפתרון החיובי. Claude הוריד 10% לכל אחד.</p><span class="rule">במחוון: "פתרון אחד: הורדה 10%"</span></div>
+    <div class="evid">
+      <div class="crop"><div class="ch"><b>אדם רוזן</b><span>דף 6</span><button class="out">לא שייך</button></div>
+        <div class="lines"><div class="ln dim">f′(x) = 3x² − 3</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">3x² − 3 = 0 → x = 1</span></div><div class="ln dim">f(1) = −2</div></div></div>
+      <div class="crop"><div class="ch"><b>ליה מזרחי</b><span>דף 5</span><button class="out">לא שייך</button></div>
+        <div class="lines"><div class="ln dim">f′(x) = 3x² − 3 = 0</div><div class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">x² = 1 → x = 1</span></div><div class="ln dim">min (1, −2)</div></div></div>
+    </div>
+    <div class="decide"><span class="q">כמה להוריד לכל ה־4?</span>
+      <div class="amount"><button>0%</button><button>5%</button><button class="on">10%<small>במחוון</small></button><button>15%</button><button>אחר</button></div>
+      <div class="go"><button class="ink">בעט: להוריד 10% לכל ה־4</button><button class="ghost">לפתוח אחד־אחד</button></div></div>
+  </main>
+  <aside class="side"><button class="origb on">השאלה המקורית ▴</button>
+    <div class="orig"><h2 class="oh">שאלה 6 (25 נקודות)</h2>נתונה הפונקציה <span class="m">f(x) = x³ − 3x</span>.
+      <ol><li>מצאי את <span class="m">f′(x)</span> ואת הנקודות שבהן <span class="m">f′(x) = 0</span>.</li><li>מצאי את נקודות הקיצון של הפונקציה, וקבעי את סוגן.</li>
+        <li>חשבי את השטח הכלוא בין גרף הפונקציה, ציר ה־<span class="m">x</span> והישרים <span class="m">x = 0</span>, <span class="m">x = 1</span>.</li></ol>
+      <span class="src">מתוך השאלון שהעלית, עמוד 4</span></div>
+    <div data-tpl="map" data-now="M1"></div></aside>
+  <div data-tpl="tclosed"></div>
+</div></section>
+
+<!-- ======================================================== 3: one student: the whole page, the item beside it, the tools open -->
+<section class="st" id="s3"><div class="app tools-open">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ טעויות שחוזרות</span><span class="on">כל תלמיד לבד · 1 מתוך 3</span><span>סוף השאלה</span></span><span>עומר פרץ · סעיף ג</span></div>
+    <div class="ind">
+      <div class="pg">
+        <span class="circle">70</span>
+        <div class="hw">
+          <div class="he">שאלה 6</div><div class="he">א.</div>
+          <div>f′(x) = 3x² − 3</div>
+          <div><span class="tag-i">① −10%</span><span class="pen-i">3x² − 3 = 0 → x = 1</span><span class="from">(בטעות שחוזרת)</span></div>
+          <div class="he">ב.</div>
+          <div><span class="ok-i">✓ 30%</span>f″(1) = 6 > 0 → min (1, −2)</div>
+          <div class="he">ג.</div>
+          <div><span>∫₀¹ (x³ − 3x) dx = x<sup>4</sup>/4 − 3x²/2</span></div>
+          <div><span class="tag-p">−5% ?</span><span class="pen-p">= 1/4 − 3/2 = −5/4</span></div>
+          <div>S = 5/4</div>
+        </div>
+        <div class="margin"><p class="rd">שאלה 6: 70%</p><p class="rd">סעיף א: 30% מתוך 40%</p><p class="rd">סעיף ב: 30% מתוך 30%</p><p class="gr">Claude מציע: סעיף ג, 25% מתוך 30%</p></div>
+        <span class="no">דף 6 מתוך 7 · כל הדף</span>
+      </div>
+      <div class="card">
+        <span class="kind">טעות של תלמיד אחד</span>
+        <div class="what"><h1>טעות בהצבה: השטח <span class="math">4/3</span>, לא <span class="math">5/4</span></h1>
+          <p>Claude מציע להוריד 5% בסעיף ג.</p><span class="rule">במחוון: "טעות בהצבה: הורדה 5%"</span></div>
+        <div class="zoom"><div class="ln dim"><span>x<sup>4</sup>/4 − 3x²/2</span></div><div class="ln"><span class="tag-p">−5% ?</span><span class="pen-p">= 1/4 − 3/2 = −5/4</span></div><div class="ln dim">S = 5/4</div></div>
+        <div class="decide" style="position:static"><div class="go"><button class="ink">בעט: להוריד 5%</button><button class="ghost">לשנות</button><button class="ghost">בלי הורדה</button></div>
+          <span class="note" style="font-size:15px">הבא: איתי לוי · כתב לא ברור בסעיף א</span></div>
+      </div>
+    </div>
+  </main>
+  <aside class="side"><button class="origb">השאלה המקורית</button><div data-tpl="map" data-now="M3"></div></aside>
+  <aside class="tools open" aria-label="כלים">
+    <div class="th"><b>כלים</b><button aria-label="לסגור">›</button></div>
+    <details class="ctx" open><summary>הסימון שבחרת <small>סעיף ג · −5%</small></summary>
+      <button class="it">לשנות את ההורדה<small>בלי הורדה, או אחוז אחר</small></button>
+      <button class="it">לשנות את הטקסט בשוליים<small>מה שהתלמיד יקרא</small></button>
+      <button class="it">להזיז או לשנות את המלבן</button>
+      <button class="it">Claude, למה ירדו כאן?</button>
+      <button class="it">מחיקת הסימון</button></details>
+    <details><summary>להוסיף על הדף</summary>
+      <button class="it">+ הוספת הורדה</button><button class="it">הערה בשוליים<small>בלי הורדה</small></button></details>
+    <details><summary>מה נבדק בדף הזה</summary>
+      <button class="it">לסמן רק מה לבדוק<small>חלק שלא נבדק, והיה צריך</small></button>
+      <button class="it">לסמן מה לא לבדוק<small>טיוטה, עבודה מחוקה</small></button>
+      <button class="it">כל הדף לא לבדיקה</button>
+      <button class="it">שאלה 6 מחוקה או לא הגיעה? לא לבדוק אותה</button></details>
+    <details><summary>הדפים והמבחן</summary>
+      <button class="it">הוספת דפים שחסרו</button><button class="it">זה מבחן אחר? להעביר</button><button class="it">כל המבחנים של התלמיד</button>
+      <button class="it">להגדיל את הדף</button><button class="it">דרך הפתרון של התלמיד</button></details>
+    <details><summary>הציון</summary>
+      <button class="it">איך מחושב הציון<small>מסלול, הקלה ואילו שאלות נספרות</small></button><button class="it">מה השתנה בציון</button></details>
+    <details><summary>Claude והמחוון</summary>
+      <button class="it">משהו לא נכון בשאלה 6? לכתוב ל־Claude</button>
+      <button class="it">הערה על הדרך ש־Claude בודק<small>אפשר לשמור ככלל ב„הכללים שלי”</small></button>
+      <button class="it">תיקון או הבהרה במחוון</button></details>
+    <details><summary>להוריד ולדווח</summary>
+      <button class="it">המבחן המתוקן (לתלמיד)</button><button class="it">עותק לעצמי<small>עם הדגשות הבדיקה</small></button><button class="it">דיווח על תקלה</button></details>
+  </aside>
+</div></section>
+
+<!-- ======================================================== 4: the end of the question -->
+<section class="st" id="s4"><div class="app">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ טעויות שחוזרות</span><span class="dn">✓ כל תלמיד לבד</span><span class="on">סוף השאלה</span></span></div>
+    <div class="what"><h1>סיימת את שאלה 6</h1><p>5 החלטות. כל אחת אפשר לבטל מכאן.</p></div>
+    <section class="endq">
+      <div class="avg"><span>ממוצע בשאלה: <b>85</b> ← <b>81</b></span><span>9 סימונים בדיו</span></div>
+      <table>
+        <tr><td>טעות שחוזרת · סעיף א · פתרון אחד</td><td>4 תלמידים</td><td>−10% לכולם</td></tr>
+        <tr><td>טעות שחוזרת · סעיף ב · בלי סוג הקיצון</td><td>3 תלמידים</td><td>−5% לכולם (שינית מ־10%)</td></tr>
+        <tr><td>עומר פרץ · סעיף ג · טעות בהצבה</td><td>1</td><td>−5%</td></tr>
+        <tr><td>איתי לוי · סעיף א · כתב לא ברור</td><td>1</td><td>Claude קרא נכון</td></tr>
+        <tr><td>יונתן אבוטבול · סעיף ג · החלטה צהובה</td><td>1</td><td>חצי מהניקוד</td></tr>
+      </table>
+    </section>
+    <div class="decide"><div class="go"><button class="ink">לשאלה 5 ←</button><button class="ghost">לעבור לפי תלמיד</button><span class="note">שירה דהן: מחכה לך הצעה אחת.</span></div></div>
+  </main>
+  <aside class="side"><button class="origb">השאלה המקורית</button><div data-tpl="map" data-now="done"></div></aside>
+  <div data-tpl="tclosed"></div>
+</div></section>
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => {
+  let html = document.getElementById(d.dataset.tpl).innerHTML;
+  if (d.dataset.tpl === 'map') {
+    const order = ['M1', 'M2', 'M3', 'M4', 'M5'], now = d.dataset.now, i = now === 'done' ? 99 : order.indexOf(now);
+    order.forEach((m, k) => { html = html.replace(new RegExp(`class="(ind )?${m}"`), (x, ind) => `class="${ind || ''}${k < i ? 'dn' : k === i ? 'now' : ''}"`); });
+  }
+  d.outerHTML = html;
+});
+const show = () => { const id = location.hash.slice(1) || 's1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="nav.js"></script>
+</body>
+</html>
