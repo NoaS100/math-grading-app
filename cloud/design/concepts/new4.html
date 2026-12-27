@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ארבעת המסכים החדשים</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<link rel="stylesheet" href="../../frontend/v2/v2.css">
+<style>
+/* A short design round (the owner, 28.12) for the four screens built without a mockup: settings, groups, sign-in and the
+   sign-in codes. What changes, against what was built:
+   - settings: three groups by what they are about (how it looks · the work · the account), not six cards of the same
+     weight; the look is a switch with a small preview, not big boxes; a chosen option is ink, never red (red is for
+     deductions);
+   - groups: one central thing on each: the list says how each group's last exams went (a small line of averages); a
+     group made from an exam shows who would be in it before the press; the group page starts with the one thing to
+     know (the weakest topic, who dropped), then the table, coloured as the grades table;
+   - a new group: the students by class, with "all of יא 5" in one press;
+   - sign-in: the code in its four groups, as it is written;
+   - the codes: the new code is the one thing on the screen, large, with copy and "לשלוח בוואטסאפ".
+   Content is the test kit's invented names only. */
+.n4 main{padding:28px 48px 24px;gap:18px}
+.setgrid{display:grid;gap:18px}
+.sgrp{background:var(--surface);border-radius:var(--r-card);padding:6px 0}
+.sgrp>h2{margin:0;padding:14px 22px 4px;font:800 15px var(--f-body);color:var(--ink-3);letter-spacing:.02em}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center;padding:14px 22px;border-top:1px solid var(--line)}
+.sgrp>h2+.srow{border-top:0}
+.srow b{font:700 17px var(--f-body)}.srow p{grid-column:1;margin:0;font-size:15px;color:var(--ink-3)}.srow>.ctl{grid-row:1/3;grid-column:2}
+.srow a.go2{color:var(--ink);font-weight:700;text-decoration:none}.srow a.go2::after{content:" ←"}
+.look{display:flex;gap:10px}
+.look button{display:grid;gap:6px;justify-items:center;border:2px solid var(--line-strong);background:var(--surface);border-radius:14px;padding:8px 10px 6px;font:700 14px var(--f-body);color:var(--ink);cursor:pointer}
+.look button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.look i{display:block;width:64px;height:40px;border-radius:7px;box-shadow:inset 0 0 0 1px #0002}
+.look i.l{background:linear-gradient(#1c1c1a 0 9px,#f4f1ea 9px)}.look i.d{background:linear-gradient(#111 0 9px,#23221f 9px)}.look i.s{background:linear-gradient(90deg,#f4f1ea 50%,#23221f 50%);position:relative}
+.look i.s::before{content:"";position:absolute;inset:0 0 auto;height:9px;background:#1c1c1a;border-radius:7px 7px 0 0}
+.seg.big button{min-height:44px;padding:0 18px;font-size:16px}
+.seg .aa{font:800 15px var(--f-body)}.seg .aa.l{font-size:19px}
+.sfoot{display:flex;justify-content:space-between;align-items:center;padding:4px 6px;color:var(--ink-3);font-size:14px}
+/* groups */
+.glist{display:grid;gap:12px}
+.gcard{background:var(--surface);border-radius:var(--r-card);padding:16px 22px;display:grid;grid-template-columns:minmax(0,1fr) 160px 70px;gap:4px 22px;align-items:center;text-decoration:none;color:var(--ink)}
+.gcard b{font:800 19px var(--f-body)}.gcard p{margin:0;grid-column:1;font-size:15px;color:var(--ink-3)}
+.gcard .avg{grid-row:1/3;grid-column:3;font:900 30px var(--f-head);text-align:center}.gcard .avg small{display:block;font:600 12px var(--f-body);color:var(--ink-3)}
+.gcard svg{grid-row:1/3;grid-column:2;width:160px;height:40px}
+.gcard svg polyline{fill:none;stroke:var(--blue);stroke-width:2.5}.gcard svg line{stroke:var(--red);stroke-dasharray:3 4;stroke-width:1;opacity:.6}.gcard svg circle{fill:var(--blue)}
+.sugg{background:var(--yellow-tint);border-radius:var(--r-card);padding:16px 22px;display:grid;gap:10px}
+.sugg b{font:800 18px var(--f-body)}.sugg p{margin:0}.sugg .who{display:flex;flex-wrap:wrap;gap:6px}
+.sugg .who span{background:var(--surface);border-radius:999px;padding:3px 12px;font-size:15px}
+.sugg .go{display:flex;gap:10px;align-items:center}
+.ttl{display:flex;justify-content:space-between;align-items:end;gap:20px}
+.insight{background:var(--surface);border-radius:var(--r-card);padding:18px 22px;display:grid;gap:6px;border-inline-start:6px solid var(--red)}
+.insight .k{font:800 14px var(--f-body);color:var(--red)}.insight h2{margin:0;font:900 24px var(--f-head)}.insight p{margin:0;color:var(--ink-2)}
+.mx{background:var(--surface);border-radius:var(--r-card);overflow:auto}
+.mx table{border-collapse:collapse;font-size:16px;width:100%}
+.mx th,.mx td{padding:10px 14px;border-top:1px solid var(--line);white-space:nowrap;text-align:start}
+.mx thead th{border-top:0;font:800 14px var(--f-body);color:var(--ink-2);vertical-align:bottom}.mx thead th small{display:block;font:600 12px var(--f-body);color:var(--ink-3)}
+.mx td.c{text-align:center;width:84px;font-weight:700}.mx td.low{color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--surface))}
+.mx td.miss{color:var(--ink-3);font-weight:600;font-size:13px}
+.mx td.g{font:900 20px var(--f-head);text-align:center;width:84px}
+.mx tfoot td,.mx tfoot th{border-top:2px solid var(--ink);font-weight:800}
+.mx .up{color:var(--green);font-size:13px;margin-inline-start:4px}.mx .dn{color:var(--red);font-size:13px;margin-inline-start:4px}
+.topics{display:grid;gap:10px}
+.tp2{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:4px 10px;font-size:15px}.tp2 i{grid-column:1/-1;height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}
+.tp2 i::before{content:"";display:block;height:100%;width:var(--w);background:var(--blue);border-radius:4px}.tp2.low i::before{background:var(--red)}.tp2.low b{color:var(--red)}
+/* new group */
+.cls{display:grid;gap:4px}.cls h3{margin:0;display:flex;justify-content:space-between;align-items:center;font:800 16px var(--f-body)}
+.cls h3 button{font:700 14px var(--f-body);background:none;border:1.5px solid var(--line-strong);border-radius:999px;padding:4px 12px;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:flex;gap:8px;align-items:center;border:1.5px solid var(--line-strong);border-radius:999px;padding:6px 14px 6px 10px;font-size:16px;background:var(--surface)}
+.chips label.on{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
+.chips label::before{content:"";width:16px;height:16px;border-radius:5px;border:1.5px solid currentColor}.chips label.on::before{content:"✓";font-size:12px;display:grid;place-items:center;border-color:transparent}
+.row3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px}
+.fl2{display:grid;gap:6px}.fl2 b{font:700 15px var(--f-body)}
+.fl2 .inp{font:600 17px var(--f-body);padding:10px 12px;border-radius:10px;border:1.5px solid var(--line-strong);background:var(--surface);color:var(--ink);min-height:22px}
+.fl2 .inp.ph{color:var(--ink-3)}
+/* sign-in */
+.code4{display:flex;gap:8px;direction:ltr;justify-content:center}
+.code4 span{width:72px;height:52px;border-radius:12px;border:1.5px solid var(--line-strong);display:grid;place-items:center;font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;color:var(--ink-3)}
+.code4 span.on{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 15%,transparent)}
+/* the new code */
+.newcode{background:var(--surface);border-radius:var(--r-card);padding:26px 26px 22px;display:grid;gap:14px;justify-items:start;border:2px solid var(--ink)}
+.newcode .k{font:800 14px var(--f-body);color:var(--green)}.newcode h2{margin:0;font:900 26px var(--f-head)}
+.newcode code{font:800 40px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;direction:ltr;background:var(--sunk);padding:12px 20px;border-radius:12px}
+.newcode p{margin:0;color:var(--ink-2)}
+.crow2{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 10px;align-items:center;padding:12px 22px;border-top:1px solid var(--line)}
+.crow2 b{grid-column:1;grid-row:1}.crow2 p{margin:0;grid-column:1;grid-row:2;font-size:14px;color:var(--ink-3)}.crow2 button{grid-row:1/3;width:auto}.crow2 button:nth-of-type(1){grid-column:2}.crow2 button:nth-of-type(2){grid-column:3}
+@media(max-width:700px){
+  .crow2{grid-template-columns:1fr 1fr}.crow2 b,.crow2 p{grid-column:1/-1}.crow2 p{grid-row:2}.crow2 button{grid-row:3}.crow2 button:nth-of-type(1){grid-column:1}.crow2 button:nth-of-type(2){grid-column:2}
+  .n4 main{padding:16px 14px 24px}
+  .srow{grid-template-columns:1fr}.srow>.ctl{grid-row:auto;grid-column:1;margin-top:8px}.look button{padding:6px}.look i{width:52px;height:34px}
+  .gcard{grid-template-columns:minmax(0,1fr) 60px}.gcard svg{display:none}.gcard .avg{grid-column:2}
+  .row3{grid-template-columns:1fr 1fr}.row3 .fl2:first-child{grid-column:1/-1}
+  .code4 span{width:60px;height:48px;font-size:18px}.newcode code{font-size:24px;padding:10px 12px}
+  .ttl{flex-direction:column;align-items:stretch}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#a1">1 · הגדרות</a><a href="#a2">2 · הקבוצות</a><a href="#a3">3 · קבוצה</a><a href="#a4">4 · קבוצה חדשה</a><a href="#a5">5 · כניסה</a><a href="#a6">6 · קוד חדש</a></nav>
+
+<template id="nav"><nav class="qs mode" aria-label="בודקת"><a href="#">המבחנים שלי</a><a href="#" data-on="students">התלמידים</a><a href="#">איך אני בודקת</a><a href="#" data-on="settings">הגדרות</a></nav></template>
+<template id="tclosed"><aside class="tools closed" aria-label="כלים"><button disabled>כלים</button></aside></template>
+
+<!-- 1 · settings: three groups, rows; the look with a preview; chosen is ink -->
+<section class="st" id="a1"><div class="app n4" data-nav="settings">
+  <header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb"><b>הגדרות</b></span><div data-tpl="nav"></div></header><div data-tpl="tclosed"></div>
+  <main>
+    <div class="what"><h1>הגדרות</h1><p class="sub">כל שינוי נשמר מיד.</p></div>
+    <div class="setgrid">
+      <div class="sgrp"><h2>איך זה נראה</h2>
+        <div class="srow"><b>מראה</b><p>„כמו המחשב” מתחלף לבד בערב.</p>
+          <div class="ctl look" role="radiogroup" aria-label="מראה"><button class="on"><i class="s"></i>כמו המחשב</button><button><i class="l"></i>בהיר</button><button><i class="d"></i>כהה</button></div></div>
+        <div class="srow"><b>גודל הטקסט</b><p>הכול קצת יותר גדול, בכל המסכים.</p>
+          <div class="ctl seg big" role="radiogroup" aria-label="גודל הטקסט"><button class="on"><span class="aa">א</span> רגיל</button><button><span class="aa l">א</span> גדול</button></div></div>
+      </div>
+      <div class="sgrp"><h2>העבודה</h2>
+        <div class="srow"><b>שנת הלימודים</b><p>„המבחנים שלי” מראה רק אותה. שום דבר לא נמחק.</p>
+          <div class="ctl seg big" role="radiogroup" aria-label="שנה"><button class="on">תשפ״ז, השנה</button><button>תשפ״ו</button><button>כל השנים</button></div></div>
+        <div class="srow"><b>כשמבחנים עולים</b><p>מה מסומן מראש ב„מתי לבדוק”. בכל מבחן אפשר אחרת.</p>
+          <div class="ctl seg big" role="radiogroup" aria-label="ברירת המחדל"><button class="on">עכשיו</button><button>3 עכשיו, השאר עד מחר</button></div></div>
+        <div class="srow"><b>הקבוצות והתלמידים</b><p>הכיתות, קבוצות הלימוד והרמות.</p><a class="ctl go2" href="#a2">לפתוח</a></div>
+        <div class="srow"><b>איך אני בודקת</b><p>הכללים שלך, לפי נושא.</p><a class="ctl go2" href="#">לפתוח</a></div>
+      </div>
+      <div class="sgrp"><h2>החשבון</h2>
+        <div class="srow"><b>קודי כניסה</b><p>קוד לכל מורה, ולבטל קוד. רק את רואה את זה.</p><a class="ctl go2" href="#a6">לפתוח</a></div>
+        <div class="srow"><b>כמה עלתה הבדיקה</b><p>החודש: בערך 41 ₪.</p><a class="ctl go2" href="#">לפתוח</a></div>
+        <div class="srow"><b>יציאה</b><p>אחר כך צריך את קוד הכניסה כדי להיכנס.</p><button class="ctl ghost">יציאה מהחשבון</button></div>
+      </div>
+    </div>
+  </main>
+  <aside class="side"><h2>מה נשמר איפה</h2><p class="how">המראה וגודל הטקסט נשמרים גם במחשב הזה, כדי שהדף ייפתח מיד כמו שבחרת.</p><p class="how small">השנה וברירת המחדל נשמרות בחשבון, בכל מחשב.</p></aside>
+</div></section>
+
+<!-- 2 · groups: each with how its exams went; a group from an exam shows who would be in it -->
+<section class="st" id="a2"><div class="app n4 pp" data-nav="students">
+  <header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb"><a href="#">התלמידים</a> › <b>הקבוצות</b></span><div data-tpl="nav"></div></header>
+  <main>
+    <div class="where"><span class="phase"><a href="#">התלמידים · 26</a><a class="on" href="#">הקבוצות · 2</a></span></div>
+    <div class="ttl"><div class="what"><h1>הקבוצות שלי</h1><p>בקבוצה רואים את כל המבחנים שלה יחד: מי עלה, מי ירד, ואיזה נושא קשה לכולם.</p></div><a class="ghost btnlink" href="#a4">+ קבוצה חדשה</a></div>
+    <div class="sugg"><b>יב 2 · 4 יח״ל: קבוצה חדשה?</b><p>8 תלמידים במבחן „בוחן נגזרות”, שעוד לא בקבוצה:</p>
+      <div class="who"><span>ליה מזרחי</span><span>שירה דהן</span><span>עומר פרץ</span><span>ועוד 5</span></div>
+      <div class="go"><button class="ink">ליצור את הקבוצה</button><button class="ghost">לא עכשיו</button></div></div>
+    <div class="glist">
+      <a class="gcard" href="#a3"><b>יא 5 · 5 יח״ל</b><p>18 תלמידים · 4 מבחנים · האחרון: מתכונת חורף</p>
+        <svg viewBox="0 0 160 40" aria-hidden="true"><line x1="0" y1="30" x2="160" y2="30"/><polyline points="8,18 56,14 104,22 152,12"/><circle cx="152" cy="12" r="3.5"/></svg><span class="avg">78<small>ממוצע אחרון</small></span></a>
+      <a class="gcard" href="#a3"><b>י 3 · 4 יח״ל</b><p>8 תלמידים · 2 מבחנים · האחרון: בוחן נובמבר</p>
+        <svg viewBox="0 0 160 40" aria-hidden="true"><line x1="0" y1="30" x2="160" y2="30"/><polyline points="8,14 152,24"/><circle cx="152" cy="24" r="3.5"/></svg><span class="avg">66<small>ממוצע אחרון</small></span></a>
+    </div>
+  </main>
+  <aside class="side"><h2>איך זה עובד</h2><p class="how">מבחן שייך לקבוצה אחת. כשמשייכים מבחן לקבוצה, התלמידים שלו נכנסים אליה.</p><p class="how small">תלמיד/ה יכול/ה להיות בכמה קבוצות. מחיקת קבוצה לא מוחקת תלמידים או מבחנים.</p></aside>
+</div></section>
+
+<!-- 3 · one group: the one thing to know first, then the table, coloured as the grades -->
+<section class="st" id="a3"><div class="app n4 pp" data-nav="students">
+  <header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb"><a href="#">התלמידים</a> › <a href="#">הקבוצות</a> › <b>יא 5 · 5 יח״ל</b></span><div data-tpl="nav"></div></header>
+  <main>
+    <div class="what"><h1>יא 5 · 5 יח״ל</h1><p>תשפ״ז · 18 תלמידים · 4 מבחנים. הממוצע: 76.</p></div>
+    <div class="insight"><span class="k">מה לדעת על הקבוצה</span><h2>חדו״א קשה לכולם: 58% בממוצע</h2><p>בשלושה מבחנים ברצף. ושלושה תלמידים ירדו ביותר מ־10 במתכונת: איתי לוי, שירה דהן, ליה מזרחי.</p></div>
+    <div class="mx"><table>
+      <thead><tr><th>תלמיד/ה</th><th class="c">בוחן אוקטובר<small>14.10</small></th><th class="c">בוחן נובמבר<small>18.11</small></th><th class="c">בוחן נגזרות<small>9.12</small></th><th class="c">מתכונת חורף<small>24.12</small></th><th class="c">ממוצע</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#">איתי לוי</a></td><td class="c" style="background:color-mix(in srgb,var(--blue) 26%,var(--surface))">92</td><td class="c" style="background:color-mix(in srgb,var(--blue) 22%,var(--surface))">88</td><td class="c" style="background:color-mix(in srgb,var(--blue) 14%,var(--surface))">74</td><td class="c" style="background:color-mix(in srgb,var(--blue) 6%,var(--surface))">61<span class="dn">↓13</span></td><td class="g">79</td></tr>
+        <tr><td><a href="#">ליה מזרחי</a></td><td class="c" style="background:color-mix(in srgb,var(--blue) 18%,var(--surface))">81</td><td class="c" style="background:color-mix(in srgb,var(--blue) 16%,var(--surface))">78</td><td class="c" style="background:color-mix(in srgb,var(--blue) 12%,var(--surface))">70</td><td class="c low">54<span class="dn">↓16</span></td><td class="g">71</td></tr>
+        <tr><td><a href="#">מאיה כהן-שלום</a></td><td class="c" style="background:color-mix(in srgb,var(--blue) 30%,var(--surface))">97</td><td class="c" style="background:color-mix(in srgb,var(--blue) 28%,var(--surface))">95</td><td class="c" style="background:color-mix(in srgb,var(--blue) 26%,var(--surface))">93</td><td class="c" style="background:color-mix(in srgb,var(--blue) 28%,var(--surface))">95</td><td class="g">95</td></tr>
+        <tr><td><a href="#">נועה ברק</a></td><td class="c" style="background:color-mix(in srgb,var(--blue) 14%,var(--surface))">74</td><td class="c miss">חסר/ה</td><td class="c" style="background:color-mix(in srgb,var(--blue) 18%,var(--surface))">80</td><td class="c" style="background:color-mix(in srgb,var(--blue) 20%,var(--surface))">84<span class="up">↑4</span></td><td class="g">79</td></tr>
+        <tr><td><a href="#">שירה דהן</a></td><td class="c" style="background:color-mix(in srgb,var(--blue) 22%,var(--surface))">86</td><td class="c" style="background:color-mix(in srgb,var(--blue) 20%,var(--surface))">84</td><td class="c" style="background:color-mix(in srgb,var(--blue) 18%,var(--surface))">80</td><td class="c" style="background:color-mix(in srgb,var(--blue) 8%,var(--surface))">66<span class="dn">↓14</span></td><td class="g">79</td></tr>
+        <tr><td><a href="#">יונתן אבוטבול</a></td><td class="c low">48</td><td class="c" style="background:color-mix(in srgb,var(--blue) 5%,var(--surface))">57</td><td class="c" style="background:color-mix(in srgb,var(--blue) 8%,var(--surface))">63</td><td class="c" style="background:color-mix(in srgb,var(--blue) 10%,var(--surface))">68<span class="up">↑5</span></td><td class="g">59</td></tr>
+      </tbody>
+      <tfoot><tr><th>ממוצע</th><td class="c">80</td><td class="c">80</td><td class="c">77</td><td class="c">71</td><td class="g">76</td></tr></tfoot>
+    </table></div>
+    <p class="legend2" style="margin:0;color:var(--ink-3);font-size:14px">כהה יותר: ציון גבוה יותר. אדום: מתחת ל־55. החץ: מה השתנה מהמבחן הקודם (10 ומעלה). „חסר/ה”: אין מבחן.</p>
+  </main>
+  <aside class="side"><h2>הקבוצה במבט אחד</h2>
+    <div class="card"><b>לפי נושא, מהקשה</b><div class="topics">
+      <div class="tp2 low" style="--w:58%"><span>חדו״א</span><b>58%</b><i></i></div><div class="tp2" style="--w:74%"><span>סדרות</span><b>74%</b><i></i></div><div class="tp2" style="--w:86%"><span>אלגברה</span><b>86%</b><i></i></div></div></div>
+    <div class="card"><b>במבחנים של הקבוצה, ולא בקבוצה</b><p>עומר פרץ.</p><button class="ghost">להוסיף לקבוצה</button></div>
+    <div class="card"><b>לשייך מבחן לקבוצה</b><p>„בוחן נגזרות” של יב 2 עוד בלי קבוצה.</p><button class="ghost">לבחור מבחן</button></div>
+    <p class="quiet"><a href="#a4">לשנות שם, רמה או תלמידים</a> · <a href="#">למחוק את הקבוצה</a></p></aside>
+</div></section>
+
+<!-- 4 · a new group: the details in one row, the students by class, a whole class in one press -->
+<section class="st" id="a4"><div class="app n4 pp" data-nav="students">
+  <header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb"><a href="#">התלמידים</a> › <a href="#">הקבוצות</a> › <b>קבוצה חדשה</b></span><div data-tpl="nav"></div></header>
+  <main>
+    <div class="what"><h1>קבוצה חדשה</h1></div>
+    <div class="panel"><div class="row3">
+      <div class="fl2"><b>שם</b><span class="inp">יא 5 · 5 יח״ל</span></div><div class="fl2"><b>רמה</b><span class="inp">5 יח״ל</span></div><div class="fl2"><b>שנה</b><span class="inp">תשפ״ז</span></div></div></div>
+    <div class="panel"><h2 style="margin:0">מי בקבוצה</h2><p style="margin:0;color:var(--ink-3)">התלמידים של 5 יח״ל, לפי כיתה. אפשר לבחור כיתה שלמה.</p>
+      <div class="cls"><h3>יא 5 · 4 <button>לבחור את כל יא 5</button></h3><div class="chips"><label class="on">איתי לוי</label><label class="on">ליה מזרחי</label><label class="on">מאיה כהן-שלום</label><label class="on">נועה ברק</label></div></div>
+      <div class="cls"><h3>יא 6 · 3 <button>לבחור את כל יא 6</button></h3><div class="chips"><label class="on">שירה דהן</label><label>עומר פרץ</label><label class="on">יונתן אבוטבול</label></div></div></div>
+    <div class="decide"><div class="go"><button class="ink">ליצור את הקבוצה · 6 תלמידים</button><button class="ghost keep">ביטול</button></div></div>
+  </main>
+  <aside class="side"><h2>רמה</h2><p class="how">כשבוחרים רמה, הרשימה מראה רק את התלמידים שלה (ומי שכבר נבחר/ה).</p></aside>
+</div></section>
+
+<!-- 5 · sign-in: the code as it is written, in four groups -->
+<section class="st" id="a5"><div class="signin-page">
+  <form class="signin2" onsubmit="return false">
+    <span class="logo big">בודקת <i>✓</i></span>
+    <h1>כניסה</h1><p class="sub">עם הקוד שקיבלת. ארבע קבוצות של ארבע אותיות ומספרים.</p>
+    <div class="code4" aria-label="קוד הכניסה"><span class="on">9wrb</span><span class="on">zkf8</span><span>····</span><span>····</span></div>
+    <label class="keep"><input type="checkbox" checked> להישאר מחוברת במחשב הזה (30 יום)</label>
+    <button class="ink">כניסה</button>
+    <p class="small">אפשר גם להדביק את כל הקוד בבת אחת. אין לך קוד? מי שהזמין/ה אותך יכול/ה לתת קוד חדש.</p>
+  </form>
+</div></section>
+
+<!-- 6 · the codes: the new code is the one thing on the screen -->
+<section class="st" id="a6"><div class="app n4" data-nav="settings">
+  <header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb"><a href="#">הגדרות</a> › <b>קודי כניסה</b></span><div data-tpl="nav"></div></header><div data-tpl="tclosed"></div>
+  <main>
+    <div class="newcode"><span class="k">✓ הקוד מוכן</span><h2>הקוד של אמא</h2><code>9wrb-zkf8-9upt-65x2</code>
+      <p>את הקוד הזה רואים רק עכשיו. לשלוח לה, והיא נכנסת איתו. אם הוא אבד: לבטל ולתת חדש.</p>
+      <div class="go"><button class="ink">להעתיק</button><button class="ghost">לשלוח בוואטסאפ</button></div></div>
+    <div class="sgrp"><h2>הקודים · 3</h2>
+      <div class="crow2"><b>אמא</b><p>נוצר היום · עוד לא נכנסה</p><button class="ghost">עוד קוד לאותה מורה</button><button class="ghost">לבטל</button></div>
+      <div class="crow2"><b>אמא (טלפון)</b><p>נוצר 20.12 · נכנסה אתמול</p><button class="ghost">עוד קוד לאותה מורה</button><button class="ghost">לבטל</button></div>
+      <div class="crow2"><b>מורה מחליפה</b><p>נוצר 2.12 · נכנסה 3.12</p><button class="ghost">עוד קוד לאותה מורה</button><button class="ghost">לבטל</button></div></div>
+    <div class="panel set"><h2>קוד חדש</h2><div class="fl2"><b>למי</b><span class="inp ph">למשל: אמא</span></div><div class="go"><button class="ghost">ליצור קוד</button></div></div>
+  </main>
+  <aside class="side"><h2>מה כאן</h2><p class="how">לכל מורה קוד משלה, והיא רואה רק את המבחנים שלה. קוד נוסף לאותה מורה (למשל לטלפון) רואה את אותם מבחנים.</p>
+    <p class="how small">מפתח הגישה לבדיקה לא נמצא כאן ולא בדפדפן: הוא נשמר רק בשרת.</p></aside>
+</div></section>
+
+<script>
+for (let k = 0; k < 3; k++) document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
+document.querySelectorAll('[data-nav]').forEach(app => app.querySelectorAll('.qs a').forEach(a => a.classList.toggle('on', a.dataset.on === app.dataset.nav)));
+const show = () => { const id = location.hash.slice(1) || 'a1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
