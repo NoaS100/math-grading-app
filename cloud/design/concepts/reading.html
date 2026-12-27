@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מה Claude קרא</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* "מה Claude קרא" (C10) on the student's page, as decided: a three-way switch, הסריקה · שניהם · מה Claude קרא, the scan
+   by default and again on every paper. What Claude read is a reading, not what the student wrote: always on a light blue
+   band, never in ink; a word Claude is not sure of has a dotted underline and opens a choice. It is for her only: never in
+   the corrected paper, and grading goes by the scan. A choice that changes how Claude reads a line is a recheck of that
+   line, and on a paper she approved, a proposal. The reading is made only when she asks (a cheap model), and kept.
+   The handwriting is Caveat in mockups only (real pages are scans); the reading is typed, in the body face. */
+.ind{grid-template-columns:auto minmax(0,1fr)}
+.card .seg{margin-bottom:2px}
+.why{margin:0;font-size:16px;color:var(--ink-2)}
+.only{display:flex;gap:8px;align-items:center;font:600 14px var(--f-body);color:var(--ink-3)}
+.only::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--page-read);box-shadow:inset 0 0 0 1px var(--page-read-line)}
+/* the reading, typed and clear (math left to right, Hebrew right to left) */
+.pairs{max-height:calc(100vh - 56px - 52px - 60px);overflow:auto;box-shadow:var(--sh-page)}
+.pair .ln{font-size:34px}
+.pair .rd{font:600 21px/1.35 var(--f-body);letter-spacing:.01em}
+.pair .rd .he{font:600 19px/1.4 var(--f-body)}
+.pair .q{direction:rtl;text-align:start;font:700 14px var(--f-body);color:var(--paper-ink-3);padding:6px 0 0}
+.pair .mk{font:800 15px var(--f-body);color:var(--page-red);border:2.5px solid var(--page-red);border-radius:999px;padding:0 8px;margin-inline-end:10px;direction:ltr;display:inline-block}
+.unc{cursor:pointer}
+.pop{position:relative;background:var(--surface);border-radius:var(--r-card);box-shadow:0 10px 30px -10px #0005;padding:14px 16px;display:grid;gap:10px;border:2px solid var(--page-unsure)}
+.pop b{font:800 17px var(--f-body)}.pop p{margin:0;font-size:15px;color:var(--ink-2)}
+.pop .amount button{direction:ltr;font-size:19px}
+/* the whole page in clear type: the bands in the place of the lines, the marks still on */
+.pg.read .hw div:not(.he){font:600 2.5cqi var(--f-body);background:var(--page-read);box-shadow:inset 0 0 0 1px var(--page-read-line);border-radius:4px;padding:0 1.2cqi;height:5.2cqi;margin:.43cqi 0;color:var(--paper-ink)}
+.pg.read .hw div.open{height:auto;flex-direction:column;align-items:flex-end;padding:.6cqi 1.2cqi;gap:.3cqi}
+.pg.read .hw div.open .orig{font:500 4.1cqi/1 Caveat,cursive;color:var(--hand)}
+.pg.read .hw div.open small{font:600 1.5cqi var(--f-body);color:var(--paper-ink-3);direction:rtl}
+.exam{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.exam li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-radius:10px;align-items:center}
+.exam li b{font-weight:800}.exam li small{grid-column:1;font-size:14px;color:var(--ink-3)}
+.exam li .pts{grid-row:1/3;grid-column:2;font:900 20px Heebo;direction:ltr}
+.exam li.out,.exam li.out small{color:var(--ink-3)}.exam li.out .pts{font-weight:600}.exam li.now{background:var(--ink);color:var(--on-ink)}.exam li.now small{color:color-mix(in srgb,var(--on-ink) 80%,var(--ink))}
+.exam li.wait .pts::after{content:" ●";color:var(--red);font-size:14px}
+.total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding:10px 12px 0;font:800 17px Assistant}.total b{font:900 30px Heebo}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){
+  .ind{grid-template-columns:1fr}.pg{height:auto;width:100%}
+  .pairs{max-height:none;width:auto!important}.pair .ln{font-size:26px}.pair .rd{font-size:18px}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#c1">1 · הסריקה</a><a href="#c2">2 · שניהם</a><a href="#c3">3 · מילה לא בטוחה</a><a href="#c4">4 · מה Claude קרא</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">מתכונת חורף · יא 5 › לפי תלמיד › <b>עומר פרץ</b></span>
+  <nav class="qs" aria-label="בודקת"><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים</a><a href="#">איך אני בודקת</a></nav></header></template>
+<template id="tclosed"><aside class="tools closed" aria-label="כלים"><button>כלים</button></aside></template>
+<template id="exam"><h2>המבחן של עומר פרץ</h2><ol class="exam">
+  <li><b>שאלה 1 · אלגברה</b><small>דפים 1 עד 2 · נספרת</small><span class="pts">80</span></li>
+  <li><b>שאלה 2 · סדרות</b><small>דפים 3 עד 4 · נספרת</small><span class="pts">60</span></li>
+  <li class="now"><b>שאלה 6 · חדו״א</b><small>דפים 6 עד 7 · נספרת</small><span class="pts">70</span></li></ol>
+  <div class="total"><span>הציון · 4 מתוך 6 נספרות</span><b>58</b></div></template>
+<template id="page"><span class="circle">70</span>
+  <div class="hw">
+    <div class="he">שאלה 6</div><div class="he">ג.</div>
+    <div>∫₀¹ (x³ − 3x) dx</div>
+    <div>[x⁴/4 − 3x²/2]₀¹</div>
+    <div><span class="tag-i">③ −5%</span><span class="pen-i">= 1/4 − 3/2 = −5/4</span></div>
+    <div>S = 5/4</div>
+    <div class="he">לכן השטח הוא 5/4</div>
+  </div>
+  <div class="margin"><p class="rd">שאלה 6: 70%</p><p class="rd">③ טעות בהצבה</p><p class="gr">כתב לא ברור בשורה האחרונה</p></div>
+  <span class="no">דף 7 מתוך 7</span></template>
+
+<!-- 1 · the scan, by default: the switch is there, and says what it does -->
+<section class="st" id="c1"><div class="app">
+  <div data-tpl="bar"></div><div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ מחכה לך</span><span class="on">הדפים · 7 מתוך 7</span><span>הציון והאישור</span></span><span>עומר פרץ · 3 מתוך 28</span></div>
+    <div class="ind"><div class="pg"><div data-tpl="page"></div></div>
+      <div class="card">
+        <div class="seg" role="group" aria-label="איך להציג"><button class="on">הסריקה</button><button>שניהם</button><button>מה Claude קרא</button></div>
+        <div class="what"><h1>דף 7: שאלה 6, סעיף ג</h1><p>הכתב קשה לקריאה? „שניהם” מראה מתחת לכל שורה מה Claude קרא, בכתב ברור.</p></div>
+        <p class="only">רק בשבילך. התלמיד/ה מקבל/ת את הסריקה עם הסימונים, ו־Claude בודק לפי הסריקה.</p>
+        <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost keep">הקודם</button></div></div>
+      </div></div>
+  </main>
+  <aside class="side"><div data-tpl="exam"></div></aside>
+</div></section>
+
+<!-- 2 · both: under each scan line, what Claude read, typed; an unsure word is dotted -->
+<section class="st" id="c2"><div class="app">
+  <div data-tpl="bar"></div><div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ מחכה לך</span><span class="on">הדפים · 7 מתוך 7</span><span>הציון והאישור</span></span><span>עומר פרץ · 3 מתוך 28</span></div>
+    <div class="ind">
+      <div class="pairs" style="width:min(640px,46vw)">
+        <div class="pair"><div class="q">שאלה 6 · ג</div></div>
+        <div class="pair"><div class="ln">∫₀¹ (x³ − 3x) dx</div><div class="rd">∫ (x³ − 3x) dx, מ־0 עד 1</div></div>
+        <div class="pair"><div class="ln">[x⁴/4 − 3x²/2]₀¹</div><div class="rd">[ x⁴/4 − 3x²/2 ] בין 0 ל־1</div></div>
+        <div class="pair wrong"><div class="ln">= 1/4 − 3/2 = −5/4</div><div class="rd"><span class="mk">③ −5%</span>= 1/4 − 3/2 = −5/4</div></div>
+        <div class="pair"><div class="ln">S = 5/4</div><div class="rd">S = <u class="unc">5/4</u></div></div>
+        <div class="pair"><div class="ln" style="direction:rtl;text-align:start;font-size:28px">לכן השטח הוא 5/4</div><div class="rd"><span class="he">לכן השטח הוא <u class="unc">5/4</u></span></div></div>
+      </div>
+      <div class="card">
+        <div class="seg" role="group" aria-label="איך להציג"><button>הסריקה</button><button class="on">שניהם</button><button>מה Claude קרא</button></div>
+        <div class="what"><h1>מה Claude קרא בדף 7</h1><p>כל שורה מהסריקה, ומתחת מה ש־Claude קרא. מילה בקו מנוקד: Claude לא בטוח בה. אפשר ללחוץ עליה.</p></div>
+        <p class="only">הרצועה הכחלחלה היא הקריאה של Claude, לא מה שהתלמיד/ה כתב/ה.</p>
+        <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost keep">Claude קרא לא נכון</button></div>
+          <span class="note" style="font-size:15px">„Claude קרא לא נכון”: כותבים מה כתוב, ו־Claude בודק את השורה מחדש.</span></div>
+      </div></div>
+  </main>
+  <aside class="side"><div data-tpl="exam"></div></aside>
+</div></section>
+
+<!-- 3 · a word Claude is not sure of: the choice, and what it changes -->
+<section class="st" id="c3"><div class="app">
+  <div data-tpl="bar"></div><div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ מחכה לך</span><span class="on">הדפים · 7 מתוך 7</span><span>הציון והאישור</span></span><span>עומר פרץ · 3 מתוך 28</span></div>
+    <div class="ind">
+      <div class="pairs" style="width:min(640px,46vw)">
+        <div class="pair"><div class="q">שאלה 6 · ג</div></div>
+        <div class="pair"><div class="ln">= 1/4 − 3/2 = −5/4</div><div class="rd"><span class="mk">③ −5%</span>= 1/4 − 3/2 = −5/4</div></div>
+        <div class="pair"><div class="ln" style="font-size:48px">S = 5/4</div><div class="rd" style="font-size:26px">S = <u class="unc">5/4</u></div></div>
+      </div>
+      <div class="card">
+        <div class="pop" role="dialog" aria-label="מה כתוב כאן"><b>מה כתוב כאן?</b>
+          <p>Claude קרא 5/4, ולא היה בטוח: אולי 5/9. השורה הגדולה היא מהסריקה.</p>
+          <div class="amount" role="group" aria-label="מה כתוב"><button class="on">5/4<small>כך Claude קרא</small></button><button>5/9</button><button>משהו אחר</button></div>
+          <p>Claude בדק לפי 5/4. אם תבחרי 5/9, Claude יבדוק את השורה הזו שוב, ומה שישתנה יחכה לך כהצעה: הציון לא משתנה בלעדייך.</p>
+          <div class="go"><button class="ink">כן, כתוב 5/4</button><button class="ghost keep">ביטול</button></div></div>
+      </div></div>
+  </main>
+  <aside class="side"><div data-tpl="exam"></div></aside>
+</div></section>
+
+<!-- 4 · the page in clear type: the bands in the place of the lines, the marks still on; a tap shows the original -->
+<section class="st" id="c4"><div class="app">
+  <div data-tpl="bar"></div><div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ מחכה לך</span><span class="on">הדפים · 7 מתוך 7</span><span>הציון והאישור</span></span><span>עומר פרץ · 3 מתוך 28</span></div>
+    <div class="ind"><div class="pg read"><span class="circle">70</span>
+        <div class="hw">
+          <div class="he">שאלה 6</div><div class="he">ג.</div>
+          <div>∫ (x³ − 3x) dx, מ־0 עד 1</div>
+          <div class="open"><span>[ x⁴/4 − 3x²/2 ] בין 0 ל־1</span><span class="orig">[x⁴/4 − 3x²/2]₀¹</span><small>מהסריקה</small></div>
+          <div><span class="tag-i">③ −5%</span><span class="pen-i">= 1/4 − 3/2 = −5/4</span></div>
+          <div>S = <u class="unc">5/4</u></div>
+          <div style="direction:rtl;justify-content:flex-start">לכן השטח הוא <u class="unc">5/4</u></div>
+        </div>
+        <div class="margin"><p class="rd">שאלה 6: 70%</p><p class="rd">③ טעות בהצבה</p></div>
+        <span class="no">דף 7 מתוך 7</span></div>
+      <div class="card">
+        <div class="seg" role="group" aria-label="איך להציג"><button>הסריקה</button><button>שניהם</button><button class="on">מה Claude קרא</button></div>
+        <div class="what"><h1>הדף בכתב ברור</h1><p>כל שורה כמו ש־Claude קרא אותה, במקום שלה בדף. לחיצה על שורה מראה את השורה מהסריקה.</p></div>
+        <p class="only">רק בשבילך. במבחן המתוקן נשארת הסריקה.</p>
+        <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost keep">Claude קרא לא נכון</button></div></div>
+      </div></div>
+  </main>
+  <aside class="side"><div data-tpl="exam"></div></aside>
+</div></section>
+
+<script>
+for (let k = 0; k < 3; k++) document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
+const show = () => { const id = location.hash.slice(1) || 'c1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
