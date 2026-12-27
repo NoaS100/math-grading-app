@@ -147,7 +147,7 @@ function itemView(eid, q, it, f, next) {
     const primary = h('button', { class: 'ink' });
     const label = () => { primary.textContent = pick ? `בעט: להוריד ${pick}%${many > 1 ? ` לכל ה־${many}` : ''}` : `בעט: בלי הורדה${many > 1 ? ` לכל ה־${many}` : ''}`; };
     const draw = () => row.replaceChildren(...opts.map(a => h('button', { class: `${a === pick ? 'on' : ''}${a === it.amount ? ' claude' : ''}`, 'aria-pressed': String(a === pick), onclick: () => { pick = a; draw(); label(); } },
-      h('bdi', { dir: 'ltr' }, `${a}%`), a === it.amount ? h('small', {}, 'Claude') : null)),
+      h('bdi', { dir: 'ltr' }, `${a}%`), a === it.amount ? h('small', {}, 'הוצע') : null)),
       h('button', { onclick: () => { const v = parseFloat(prompt('כמה אחוזים להוריד?', String(pick)) || ''); if (Number.isFinite(v) && v >= 0 && v <= 100) { if (!opts.includes(v)) opts.push(v); opts.sort((a, b) => a - b); pick = v; draw(); label(); } } }, 'אחר'));
     draw(); label();
     primary.onclick = () => send(pick === it.amount ? {} : { amount: pick }, r => pick === it.amount ? 'נשמר, כמו שנבדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);

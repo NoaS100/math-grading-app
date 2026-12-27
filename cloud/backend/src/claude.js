@@ -17,6 +17,16 @@ export const TIER = { grade: 'complex', map: 'complex', cross: 'complex', fix: '
   rulephrase: 'default' };                // cloud only: her rule in her words → one clear rule and its topic (text only)
 /* a prompt is a string, or { fixed, rest }: the fixed part (same for many papers) first, so it can be cached */
 export const promptText = p => typeof p === 'string' ? p : p.fixed + p.rest;
+/** a grading prompt (G.prompt, a single string from app/engine.js) → { fixed, rest }, so the part every paper of a question
+ * shares is cached: the opening, her rules, the rubric and the question go first; the list of this paper's images and
+ * the task (with her areas on this paper) go after the images. The same text, its paragraphs moved, nothing changed.
+ * A prompt without the markers stays a string (no cache, the order as before). */
+export function gradeSplit(p) {
+  if (typeof p !== 'string') return p;
+  const at = m => p.indexOf(m), img = at('\nTHE IMAGES are '), rules = at('\nTHE TEACHER\'S RULES'), task = at('\nTASK: grade question ');
+  if (!(img > 0 && rules > img && task > rules)) return p;
+  return { fixed: p.slice(0, img) + p.slice(rules, task), rest: '\n' + p.slice(img, rules).trimStart() + p.slice(task) };
+}
 // The model ids are configuration, not code: BODEKET_MODEL_COMPLEX and BODEKET_MODEL_DEFAULT (set on the host, chosen by
 // the owner from Anthropic's current model list). Effort per tier can be set the same way.
 export function modelsFrom(env = process.env) {
@@ -60,10 +70,12 @@ export class AnthropicClaude {
     this.client = new Anthropic(this.apiKey ? { apiKey: this.apiKey } : {});  // else ANTHROPIC_API_KEY from the host's secrets
     return this.client;
   }
-  /** the request for one job: the fixed part first and marked for the cache, then the images and this paper's own part */
+  /** the request for one job: the fixed part first and marked for the cache (5 minutes: a class is graded paper after
+   * paper, each read keeps it), then the images and this paper's own part */
   request({ job, prompt, images = [], tier: askedTier }) {
     const { model, effort, tier } = askedTier ? { ...this.models[askedTier], tier: askedTier } : pick(job, this.models, this.perJob);
     const img = images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.type || 'image/jpeg', data: i.data.toString('base64') } }));
+    if (job === 'grade') prompt = gradeSplit(prompt);                         // from the server and from the app (compat.js) alike
     const content = typeof prompt === 'string' ? [...img, { type: 'text', text: prompt }]
       : [{ type: 'text', text: prompt.fixed, cache_control: { type: 'ephemeral' } }, ...img, { type: 'text', text: prompt.rest }];
     return { model, tier, params: { model, max_tokens: 32000, thinking: { type: 'adaptive' }, output_config: { effort }, messages: [{ role: 'user', content }] } };

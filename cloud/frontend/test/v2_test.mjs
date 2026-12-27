@@ -66,7 +66,7 @@ try {
     is('one crop per student', (await p.locator('.evid .crop').count()) === 3);
     await p.waitForFunction(() => [...document.querySelectorAll('.evid canvas')].every(c => c.width > 0));
     is('the approved paper says a change waits as a proposal', (await p.locator('.crop .was').count()) === 1);
-    is('Claude\'s amount is marked', (await p.textContent('.amount .claude')).includes('Claude'));
+    is('the suggested amount is marked', (await p.textContent('.amount .claude')).includes('הוצע'));
     // the original question: the question as Claude read it, then the questionnaire she adds, cut to the question
     const ob = w < 700 ? '.orig-phone .origb' : '.side .origb', oc = w < 700 ? '.orig-phone .orig' : '.side .orig';
     await p.click(ob);
