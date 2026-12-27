@@ -71,14 +71,17 @@ export class AnthropicClaude {
     this.client = new Anthropic(this.apiKey ? { apiKey: this.apiKey } : {});  // else ANTHROPIC_API_KEY from the host's secrets
     return this.client;
   }
-  /** the request for one job: the fixed part first and marked for the cache (5 minutes: a class is graded paper after
-   * paper, each read keeps it), then the images and this paper's own part */
+  /** the request for one job. grade: the fixed part (her rules, the rubric, the question) first and marked for the cache
+   * for an hour (the same question of the next student comes minutes later, and in a batch hours may pass; a read costs a
+   * tenth, a write twice), then the images and this paper's own part. cross: its two readings send the very same request,
+   * so the second reads all of it, pages included, from the cache (5 minutes: it starts as soon as the first ends). */
   request({ job, prompt, images = [], tier: askedTier }) {
     const { model, effort, tier } = askedTier ? { ...this.models[askedTier], tier: askedTier } : pick(job, this.models, this.perJob);
     const img = images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.type || 'image/jpeg', data: i.data.toString('base64') } }));
     if (job === 'grade') prompt = gradeSplit(prompt);                         // from the server and from the app (compat.js) alike
-    const content = typeof prompt === 'string' ? [...img, { type: 'text', text: prompt }]
-      : [{ type: 'text', text: prompt.fixed, cache_control: { type: 'ephemeral' } }, ...img, { type: 'text', text: prompt.rest }];
+    const content = typeof prompt !== 'string' ? [{ type: 'text', text: prompt.fixed, cache_control: { type: 'ephemeral', ttl: '1h' } }, ...img, { type: 'text', text: prompt.rest }]
+      : job === 'cross' ? [...img, { type: 'text', text: prompt, cache_control: { type: 'ephemeral' } }]
+      : [...img, { type: 'text', text: prompt }];
     return { model, tier, params: { model, max_tokens: 32000, thinking: { type: 'adaptive' }, output_config: { effort }, messages: [{ role: 'user', content }] } };
   }
   async json({ job, prompt, images = [], signal, tier: askedTier }) {
@@ -138,7 +141,8 @@ function fromMessage(msg, model, tier) {
   const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
   const u = msg.usage || {};
   return { value: parseJson(text), usage: { model, tier, priceKey: tier, inTok: u.input_tokens || 0, outTok: u.output_tokens || 0,
-    cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, measured: true } };
+    cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0,
+    cacheWrite1h: u.cache_creation?.ephemeral_1h_input_tokens || 0, measured: true } };
 }
 /** the most one batch takes: the API allows 100,000 requests and 256 MB; we stay well under */
 export const BATCH_MAX = { requests: 5000, bytes: 150e6 };

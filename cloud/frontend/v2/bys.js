@@ -32,10 +32,12 @@ export async function byStudent(root, eid, sid, step, n) {
   if (!sid) return queue(root, ex, eid, list);
   const st = list.find(x => x.sid === sid); if (!st) return go(eid);
   const pos = list.indexOf(st), nextSt = list.slice(pos + 1).concat(list.slice(0, pos)).find(x => x.group === 'waits' || x.group === 'ready');
+  // the steps: each one she is not on is a link, so she can go back to the pages to fix something
+  const stepAt = (to, cls, text) => to === null ? h('span', { class: cls }, text) : h('a', { class: cls, href: `#/e/${enc(eid)}/s/${enc(sid)}/${to}` }, text);
   const where = cur => h('div', { class: 'where' }, h('span', { class: 'phase' },
-    h('span', { class: cur === 'wait' ? 'on' : 'dn' }, cur === 'wait' ? `מחכה לך · ${st.waits + st.pending}` : '✓ מחכה לך'),
-    h('span', { class: cur === 'pages' ? 'on' : cur === 'grade' ? 'dn' : null }, cur === 'grade' ? '✓ הדפים' : 'הדפים'),
-    h('span', { class: cur === 'grade' ? 'on' : null }, 'הציון והאישור')), h('span', {}, `${st.name} · ${pos + 1} מתוך ${list.length}`));
+    stepAt(cur === 'wait' || !(st.waits || st.pending) ? null : 'wait', cur === 'wait' ? 'on' : 'dn', cur === 'wait' ? `מחכה לך · ${st.waits + st.pending}` : '✓ מחכה לך'),
+    stepAt(cur === 'pages' ? null : 'pages', cur === 'pages' ? 'on' : cur === 'grade' ? 'dn' : null, cur === 'grade' ? '✓ הדפים' : 'הדפים'),
+    stepAt(cur === 'grade' ? null : 'grade', cur === 'grade' ? 'on' : null, 'הציון והאישור')), h('span', {}, `${st.name} · ${pos + 1} מתוך ${list.length}`));
   if (!step) step = st.waits || st.pending ? 'wait' : 'pages';
   if (step === 'wait' && !(st.waits || st.pending)) step = 'pages';
   const s = await api.paper(eid, sid);
@@ -141,12 +143,17 @@ function pagesView(eid, st, s, n, redraw) {
       try { reading = await readingFor(eid, s.id, n); } catch (e) { return failed(e); } }
     if (mode === 'both') left.replaceChildren(pairs(bm, reading, onPage(n), onWord));
     else { if (mode === 'scan') { try { art = await rendered(); } catch { art = null; } } paint(); if (mode === 'clear') c.onclick = ev => { const i = lineAt(ev, c, reading); if (i < 0) return; peek.has(i) ? peek.delete(i) : peek.add(i); paint(); };
-      else c.onclick = ev => markAt(ev, c, onPage(n), { eid, s, refresh: redraw, art }); }
+      else { c.onclick = ev => markAt(ev, c, onPage(n), { eid, s, refresh: redraw, art });
+        if (mode === 'scan') popOnPage(eid, s, n, onPage(n), redraw); } }
   }).catch(() => left.replaceChildren(h('p', { class: 'err' }, 'הדף לא נטען.')));
   return { sel, nodes: [h('div', { class: 'ind' }, left, card)] };
 }
 
 /* 4 · the grade, how each question was decided, approval */
+/* a mark to open when its page shows: from the grade step ("לתקן בדף"), and back there after saving */
+const OPEN = 'bodeket.openMark';
+const openLater = (sid, q, k, back) => sessionStorage.setItem(OPEN, JSON.stringify({ sid, q, k, back }));
+const popped = new Set();   // deductions with no reason already shown on their page, this visit
 /** a deduction with no reason cannot be approved (the student must read why): each one, with a line to write it */
 async function reasonsCard(eid, s, refresh) {
   const G = await engineOnly().catch(() => null); if (!G) return null;
@@ -158,7 +165,8 @@ async function reasonsCard(eid, s, refresh) {
       const save = async () => { if (!inp.value.trim()) return inp.focus();
         try { await api.patchMark(eid, s.id, x.q, x.k, { why: inp.value }, s.version); toast('הנימוק נשמר.'); refresh(); } catch (e) { toast(errText(e)); } };
       inp.onkeydown = ev => { if (ev.key === 'Enter') save(); };
-      return h('div', { class: 'nwrow' }, h('b', {}, `שאלה ${x.q}, סעיף ${x.m.part}: −${x.m.amount}%`), inp, h('button', { class: 'ghost keep', onclick: save }, 'שמירה')); }));
+      const onPage = x.m.page ? h('a', { class: 'nwpage', href: `#/e/${enc(eid)}/s/${enc(s.id)}/pages/${x.m.page}`, onclick: () => openLater(s.id, x.q, x.k, 'grade') }, `לתקן בדף ${x.m.page}`) : null;
+      return h('div', { class: 'nwrow' }, h('b', {}, `שאלה ${x.q}, סעיף ${x.m.part}: −${x.m.amount}%`), inp, h('button', { class: 'ghost keep', onclick: save }, 'שמירה'), onPage); }));
 }
 function gradeView(eid, st, s, nextSt, reasons) {
   const counted = st.questions.filter(x => x.counted && x.pct != null);
@@ -188,6 +196,17 @@ function gradeView(eid, st, s, nextSt, reasons) {
 }
 
 /** B8: a tap (or click) on a mark on the page says what it is: the question, the part, how much, and the words */
+/** on arriving at a page: the mark she asked to fix opens by itself; else a deduction here with no reason pops up once */
+async function popOnPage(eid, s, n, marks, refresh) {
+  let want = null; try { want = JSON.parse(sessionStorage.getItem(OPEN) || 'null'); } catch {}
+  if (want && want.sid === s.id) { const m = marks.find(x => x.q === +want.q && x.k === +want.k);
+    if (m) { sessionStorage.removeItem(OPEN); return editMark(eid, s, m, want.back === 'grade' ? () => { location.hash = `#/e/${enc(eid)}/s/${enc(s.id)}/grade`; } : refresh, { need: true }); } }
+  const G = await engineOnly().catch(() => null); if (!G || document.querySelector('dialog.dlg')) return;
+  for (const [q, r] of Object.entries(s.results || {})) for (const x of G.noReason(r)) {
+    const m = marks.find(y => y.q === +q && y.k === x.i), key = `${s.id}:${q}:${x.i}`;
+    if (m && !popped.has(key)) { popped.add(key); return editMark(eid, s, m, refresh, { need: true }); }
+  }
+}
 function markAt(ev, c, marks, { eid, s, refresh, art }) {
   const r = c.getBoundingClientRect(), sc = Math.min(r.width / c.width, r.height / c.height), k = art ? c.width / art.units.W : c.width / 1000;
   const x = (ev.clientX - r.left - (r.width - c.width * sc) / 2) / sc / k - (art ? art.M : 0), y = (ev.clientY - r.top - (r.height - c.height * sc) / 2) / sc / k;
@@ -200,7 +219,7 @@ function markAt(ev, c, marks, { eid, s, refresh, art }) {
 }
 /** a mark on the page, as she edits it: how much the step loses, the reason the student reads, where it sits.
  * Her own change, so it applies at once (an approved paper goes back to her for approval). */
-function editMark(eid, s, m, refresh) {
+function editMark(eid, s, m, refresh, { need = false } = {}) {
   const res = s.results?.[m.q], st = res?.parts?.find(p => p.part === m.part)?.steps?.[m.step ?? 0];
   const where = `שאלה ${m.q}${m.part ? `, סעיף ${m.part}` : ''}`;
   if (!st || (m.kind !== 'deduct' && m.kind !== 'note')) {
@@ -208,17 +227,21 @@ function editMark(eid, s, m, refresh) {
   }
   const w = +st.weight || 0, onStep = (res.marks || []).filter(y => y.kind === 'deduct' && y.part === m.part && (y.step ?? 0) === (m.step ?? 0)).reduce((a, y) => a + (+y.amount || 0), 0);
   const amt = h('input', { type: 'number', class: 'em-amt', min: '0', max: String(w), step: '0.5', inputmode: 'decimal', 'aria-label': 'כמה להוריד, באחוזים' }); amt.value = String(onStep);
-  const why = h('textarea', { rows: 3, maxlength: '300', class: 'em-why', 'aria-label': 'הנימוק בשוליים' }); why.value = m.why || '';
+  const why = h('textarea', { rows: 3, maxlength: '300', class: 'em-why', 'aria-label': 'הנימוק בשוליים', autofocus: need ? '' : null }); why.value = m.why || '';
   const sid = s.id, sel = { sid, name: s.name, k: m.k, page: m.page };
   const save = async amount => {
     const a = amount ?? +amt.value;
     if (!Number.isFinite(a) || a < 0 || a > w) { toast(`אפשר להוריד מ־0 עד ${w}%.`); return false; }
     if (a > 0 && !why.value.trim() && !m.why) { toast('לכל הורדה צריך נימוק: מה היה חסר, ואיך עושים נכון.'); why.focus(); return false; }
     const was = s.status === 'approved';
-    await api.patchMark(eid, sid, m.q, m.k, { amount: a, ...(why.value.trim() ? { why: why.value } : {}) }, s.version);
-    toast(was ? 'נשמר. הציון השתנה, אז המבחן מחכה לאישור שלך שוב.' : 'נשמר.'); refresh();
+    const body = { ...(a !== onStep ? { amount: a } : {}), ...(why.value.trim() && why.value.trim() !== (m.why || '') ? { why: why.value } : {}) };
+    if (!Object.keys(body).length) return;                                  // nothing changed
+    await api.patchMark(eid, sid, m.q, m.k, body, s.version);
+    toast(was && a !== onStep ? 'נשמר. הציון השתנה, אז המבחן מחכה לאישור שלך שוב.' : 'נשמר.'); refresh();
   };
-  dialog(`${where}${st.name ? ` · ${st.name}` : ''}`, [
+  if (need) setTimeout(() => why.focus(), 50);
+  dialog(`${need ? 'חסר נימוק · ' : ''}${where}${st.name ? ` · ${st.name}` : ''}`, [
+    need ? h('p', { class: 'em-need' }, 'להורדה הזו אין נימוק, ובלי נימוק אי אפשר לאשר את המבחן. משפט קצר: מה היה חסר, ואיך עושים נכון.') : null,
     h('label', { class: 'em-row' }, h('span', {}, 'כמה להוריד'), h('span', { class: 'em-num' }, h('bdi', { dir: 'ltr' }, '−'), amt, h('bdi', { dir: 'ltr' }, `% מתוך ${w}%`))),
     h('label', { class: 'em-row col' }, h('span', {}, 'הנימוק שהתלמיד/ה יקרא/תקרא בשוליים'), why),
     h('p', { class: 'note' }, 'השינוי שלך נשמר מיד. אפשר לחזור ולשנות שוב.')], [
@@ -226,4 +249,23 @@ function editMark(eid, s, m, refresh) {
     { label: 'להזיז את המלבן', run: () => { moveEditor({ eid, q: m.q, sel, refresh }); } },
     ...(onStep > 0 ? [{ label: 'בלי הורדה כאן', run: () => save(0) }] : []),
     { label: 'ביטול' }]);
+}
+
+/** after her decision by question: a deduction it left with no reason is asked for at once, so approving does not stop later */
+export async function askReasons(eid, s, q) {
+  const G = await engineOnly().catch(() => null), res = s?.results?.[q]; if (!G || !res) return;
+  const need = G.noReason(res); if (!need.length) return;
+  const st = x => res.parts?.find(p => p.part === x.m.part)?.steps?.[x.m.step ?? 0];
+  const boxes = need.map(x => { const ta = h('textarea', { rows: 2, maxlength: '300', class: 'em-why', 'aria-label': `נימוק לסעיף ${x.m.part}` });
+    return { x, ta, row: h('label', { class: 'em-row col' }, h('span', {}, `${s.name}, סעיף ${x.m.part}${st(x)?.name ? ` · ${st(x).name}` : ''}: −${x.m.amount}%`), ta) }; });
+  await new Promise(done => {
+    const d = dialog('נימוק להורדה', [h('p', {}, 'מה שבחרת מוריד נקודות, ולתלמיד/ה צריך לכתוב למה. משפט קצר: מה היה חסר, ואיך עושים נכון.'), ...boxes.map(b => b.row)], [
+      { label: 'שמירה', primary: true, run: async () => {
+        if (boxes.some(b => !b.ta.value.trim())) { toast('צריך לכתוב נימוק לכל הורדה.'); return false; }
+        let ver = s.version; for (const b of boxes) ver = (await api.patchMark(eid, s.id, q, b.x.i, { why: b.ta.value }, ver)).version;
+        toast('הנימוק נשמר.'); } },
+      { label: 'אחר כך' }]);
+    d.addEventListener('close', () => done());
+    setTimeout(() => boxes[0]?.ta.focus(), 50);
+  });
 }

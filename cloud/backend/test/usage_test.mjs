@@ -22,5 +22,5 @@ test('the month, per exam and per paper, half price saved, by day and by kind', 
   const e = s.exams[0];
   assert.deepEqual([e.title, e.papers, e.ils, e.perPaper, e.batchPapers, e.maxPages], ['מבחן לדוגמה', 2, 14, 7, 1, 4]);
   assert.equal(s.perPaper, 7);
-  assert.deepEqual(s.details, { requests: 3, images: 6, inTok: 3000, outTok: 300 });
+  assert.deepEqual(s.details, { requests: 3, images: 6, inTok: 3000, outTok: 300, cacheRead: 0, cacheWrite: 0 });
 });

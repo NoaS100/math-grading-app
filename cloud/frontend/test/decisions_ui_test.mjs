@@ -57,12 +57,19 @@ try {
     const d1 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).results[2].pending[0];
     is('any score she gives: saved as her own, the step counted by it', d1.options[d1.chosen]?.mine && +d1.options[d1.chosen].score === w / 2);
     // a deduction with no reason (her own score, a step graded as right): the grade step asks for it, and approving waits
-    await app.store.patch(['t', 'ta', 'exams', eid, 'papers', s1.id], x => { const r = x.results[2]; r.parts.forEach(pp => pp.steps.forEach(st => { st.why = 'נכון.'; }));
+    await app.store.patch(['t', 'ta', 'exams', eid, 'papers', s1.id], x => { const r = x.results[2]; r.parts.forEach(pp => pp.steps.forEach((st, i) => { st.why = 'נכון.'; st.score = pp.part === part && i === 0 ? +st.weight - 3 : +st.weight; }));
       r.marks = (r.marks || []).filter(m => m.kind !== 'deduct'); r.marks.push({ kind: 'deduct', page: 1, part, step: 0, amount: 3, box: [200, 200, 400, 260], fix: '', fixDir: 'rtl' }); return { results: x.results }; });
     await p.goto(`${base}/v2/#/e/${eid}/s/${s1.id}/grade`); await p.reload(); await p.waitForSelector('.needwhy input');
     is('the grade step lists the deduction with no reason, and approving waits for it', /חסר נימוק/.test(await p.textContent('.needwhy')) && await p.$eval('.decide .go button.ink', b => b.disabled));
     await p.screenshot({ path: path.join(OUT, `needwhy-${wd}.png`), fullPage: wd < 700 });
-    await p.fill('.needwhy input', 'חסרה בדיקה של התשובה בהצבה.'); await p.click('.needwhy button:has-text("שמירה")');
+    is('the steps are links back: to the pages', !!(await p.$(`.where .phase a[href$="/pages"]`)));
+    if (wd > 700) {   // "לתקן בדף": its page, the mark open to edit, and back to the grade after saving
+      await p.click('.needwhy .nwpage'); await p.waitForSelector('dialog.dlg .em-need');
+      is('the page opens with the mark that has no reason, to write it', /חסר נימוק/.test(await p.textContent('dialog.dlg h2')));
+      await p.screenshot({ path: path.join(OUT, `needwhy-page-${wd}.png`) });
+      await p.fill('dialog.dlg .em-why', 'חסרה בדיקה של התשובה בהצבה.'); await p.click('dialog.dlg .go button:has-text("שמירה")');
+      await p.waitForFunction(() => /\/grade$/.test(location.hash));
+    } else { await p.fill('.needwhy input', 'חסרה בדיקה של התשובה בהצבה.'); await p.click('.needwhy button:has-text("שמירה")'); }
     await p.waitForFunction(() => !document.querySelector('.needwhy') && !document.querySelector('.decide .go button.ink').disabled);
     const m1 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).results[2].marks.find(m => m.kind === 'deduct' && m.amount === 3);
     is('her reason is saved on the mark, and the paper can be approved', m1?.why === 'חסרה בדיקה של התשובה בהצבה.');

@@ -54,10 +54,11 @@ async function countUse(store, T, { job, eid, usage, images, ms, err }) {
   const day = new Date().toISOString().slice(0, 10);
   const u = usage || { model: 'unknown', tier: '', inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, measured: false };
   const price = PRICES[u.priceKey] || { in: 0, out: 0, cacheRead: 0 };
-  const usd = (u.inTok * price.in + u.outTok * price.out + u.cacheRead * price.cacheRead + u.cacheWrite * price.in * 1.25) / 1e6 * (u.batch ? 0.5 : 1);   // a batch: half
+  const w1h = Math.min(u.cacheWrite1h || 0, u.cacheWrite || 0);    // writing to the cache: 1.25 × the price for 5 minutes, 2 × for an hour
+  const usd = (u.inTok * price.in + u.outTok * price.out + u.cacheRead * price.cacheRead + ((u.cacheWrite || 0) - w1h) * price.in * 1.25 + w1h * price.in * 2) / 1e6 * (u.batch ? 0.5 : 1);   // a batch: half
   // saved: what half price saved on a batch call (the full price was twice what it cost)
-  const add = (o, k) => { const x = o[k] = o[k] || { n: 0, fail: 0, inTok: 0, outTok: 0, cacheRead: 0, images: 0, ms: 0, usd: 0 };
-    x.n++; if (err) x.fail++; x.inTok += u.inTok; x.outTok += u.outTok; x.cacheRead += u.cacheRead; x.images += images; x.ms += ms; x.usd += usd;
+  const add = (o, k) => { const x = o[k] = o[k] || { n: 0, fail: 0, inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, images: 0, ms: 0, usd: 0 };
+    x.n++; if (err) x.fail++; x.inTok += u.inTok; x.outTok += u.outTok; x.cacheRead += u.cacheRead || 0; x.cacheWrite = (x.cacheWrite || 0) + (u.cacheWrite || 0); x.images += images; x.ms += ms; x.usd += usd;
     if (u.batch) { x.saved = (x.saved || 0) + usd; x.batchUsd = (x.batchUsd || 0) + usd; } };
   const now = (await store.get(T('usage', day))) || { day, jobs: {}, exams: {}, models: {}, measured: true };
   const d = { day, jobs: now.jobs, exams: now.exams, models: now.models, examJobs: now.examJobs || {}, measured: now.measured && !!u.measured };

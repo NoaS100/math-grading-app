@@ -26,9 +26,13 @@ test('the request: fixed part first and marked, then the images, then the paperâ
   const img = [{ data: Buffer.from('ab'), type: 'image/png' }];
   const g = c.request({ job: 'grade', prompt: one, images: img }).params.messages[0].content;
   assert.deepEqual(g.map(x => x.type), ['text', 'image', 'text']);
-  assert.deepEqual(g[0].cache_control, { type: 'ephemeral' });
+  assert.deepEqual(g[0].cache_control, { type: 'ephemeral', ttl: '1h' }, 'an hour: the next student, or a batch, comes later than 5 minutes');
   assert.ok(g[2].text.includes('TASK: grade question 2'));
   const m = c.request({ job: 'map', prompt: 'ONE student', images: img }).params.messages[0].content;
   assert.deepEqual(m.map(x => x.type), ['image', 'text'], 'page sorting is untouched (main only)');
+  assert.ok(!m.some(x => x.cache_control), 'nothing of page sorting is marked');
+  const x = c.request({ job: 'cross', prompt: 'CROSSED', images: img }).params.messages[0].content;
+  assert.deepEqual(x.map(y => y.type), ['image', 'text'], 'the crossed-out readings: the same text and order');
+  assert.deepEqual(x[1].cache_control, { type: 'ephemeral' }, 'the second reading reads the first from the cache, pages included');
   assert.equal(gradeSplit('no markers here'), 'no markers here');
 });

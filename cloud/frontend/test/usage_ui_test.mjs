@@ -57,8 +57,9 @@ try {
     await p.waitForSelector('.us .what h1 >> text=מבחן לדוגמה');
     is('one exam: what it cost, and what cost more', /מבחן לדוגמה: בערך/.test(await p.textContent('.what h1')) && (await p.locator('.panel tbody tr').count()) >= 2);
     await p.screenshot({ path: path.join(OUT, `usage-exam-${w}.png`), fullPage: w < 700 });
-    const s4 = await call('POST', `/api/v1/exams/${eid}/papers`, { name: NAMES[3] });
-    await call('POST', `/api/v1/exams/${eid}/papers/${s4.id}/pages`, png(850, 1100), { 'Content-Type': 'image/png' });
+    for (const n of [NAMES[3], 'שירה דהן', 'עומר פרץ', 'אדם רוזן']) {   // more than 3 waiting: only then the choice of now or tomorrow
+      const s4 = await call('POST', `/api/v1/exams/${eid}/papers`, { name: `${n} ${w}` });
+      await call('POST', `/api/v1/exams/${eid}/papers/${s4.id}/pages`, png(850, 1100), { 'Content-Type': 'image/png' }); }
     await p.goto(`${base}/v2/#/e/${eid}/upload`); await p.waitForSelector('#grade');
     is('and the upload starts on it', (await p.getAttribute('.opt[data-k="tomorrow"]', 'aria-checked')) === 'true');
     is('nothing is wider than the window', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));

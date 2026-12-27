@@ -11,8 +11,8 @@ export const KIND = {
   read: 'בכתב ברור', rulephrase: 'איך אני בודקת', skill: 'איך אני בודקת', rules: 'איך אני בודקת',
 };
 const kindOf = j => KIND[j] || 'עוד';
-const z = () => ({ usd: 0, saved: 0, n: 0, images: 0, inTok: 0, outTok: 0 });
-const plus = (a, c) => { a.usd += c.usd || 0; a.saved += c.saved || 0; a.n += c.n || 0; a.images += c.images || 0; a.inTok += c.inTok || 0; a.outTok += c.outTok || 0; return a; };
+const z = () => ({ usd: 0, saved: 0, n: 0, images: 0, inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0 });
+const plus = (a, c) => { a.usd += c.usd || 0; a.saved += c.saved || 0; a.n += c.n || 0; a.images += c.images || 0; a.inTok += c.inTok || 0; a.outTok += c.outTok || 0; a.cacheRead += c.cacheRead || 0; a.cacheWrite += c.cacheWrite || 0; return a; };
 
 /** days: the usage docs, newest last; exams: her exams; papersOf: eid → its papers; rate: shekels per dollar */
 export function summary(days, exams, papersOf, { rate = 3.7, span = 30, today = new Date() } = {}) {
@@ -41,5 +41,5 @@ export function summary(days, exams, papersOf, { rate = 3.7, span = 30, today = 
     perPaper: papers ? Math.round(list.reduce((a, e) => a + (e.papers ? e.ils : 0), 0) / papers * 100) / 100 : null,
     days: perDay.map(d => ({ day: d.day, ils: ils(d.usd), batch: ils(d.batchUsd) })),
     kinds: Object.entries(kinds).map(([k, c]) => ({ kind: k, ils: ils(c.usd) })).filter(k => k.ils > 0).sort((a, b) => b.ils - a.ils),
-    details: { requests: total.n, images: total.images, inTok: total.inTok, outTok: total.outTok } };
+    details: { requests: total.n, images: total.images, inTok: total.inTok, outTok: total.outTok, cacheRead: total.cacheRead, cacheWrite: total.cacheWrite } };
 }

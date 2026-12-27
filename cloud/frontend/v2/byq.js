@@ -10,7 +10,7 @@ import { richText } from './mathtext.js';
 import { engineOnly } from './download.js';
 import { toolsMenu, recheck } from './tools.js';
 import { originalQuestion } from './original.js';
-import { byStudent } from './bys.js';
+import { byStudent, askReasons } from './bys.js';
 import { policyPage, topNav } from './policy.js';
 import { homePage } from './home.js';
 import { settingsPage, applyLook, syncLook } from './settings.js';
@@ -292,7 +292,7 @@ function itemView(eid, q, it, f, next) {
     const m = it.members[0];
     const w = +it.weight || 0, opts = (it.options || []).filter(o => !o.mine);
     const pts = o => w ? h('small', {}, `${o.score} מתוך ${w}`) : null;
-    const save = async (fn, msg) => { try { const s = await api.paper(eid, m.sid); await fn(s.version); toast(msg); next(); } catch (e) { toast(errText(e)); } };   // on the paper: it leaves the flow by itself
+    const save = async (fn, msg) => { try { const s = await api.paper(eid, m.sid); const after = await fn(s.version); toast(msg); await askReasons(eid, after, q); next(); } catch (e) { toast(errText(e)); } };   // on the paper: it leaves the flow by itself
     const own = h('input', { type: 'number', class: 'own-score', min: 0, max: w || undefined, step: 0.5, inputmode: 'decimal', 'aria-label': `כמה נקודות${w ? ` מתוך ${w}` : ''}`, hidden: true });
     const ownGo = h('button', { class: 'ink', hidden: true, onclick: () => { const v = +own.value; if (own.value === '' || !(v >= 0) || (w && v > w)) { own.focus(); return toast(w ? `מספר מ־0 עד ${w}.` : 'צריך מספר.'); }
       save(ver => api.decideScore(eid, m.sid, q, m.i, v, ver), `נשמר: ${v}${w ? ` מתוך ${w}` : ''}.`); } }, 'לשמור');

@@ -2,7 +2,7 @@
 // work: what waits for her now, what is left to grade in each exam, a new exam, the exams that are done. The rest of the site
 // is in the menu. "המבחנים שלי" (every exam, home.js) is at #/exams.
 import { api } from './api.js';
-import { h, count } from './dom.js';
+import { h, count, dialog, toast, errText } from './dom.js';
 import { bar } from './chrome.js';
 import { prog, meta, running } from './home.js';
 
@@ -21,7 +21,17 @@ function onward(e) {
 const what = e => e.state === 'setup' ? 'עוד לא מוכן: המחוון והשאלון' : e.state === 'empty' ? 'מוכן, עוד לא הועלו מבחנים'
   : [e.waiting ? count(e.waiting, 'מבחן אחד מחכה לך', 'מבחנים מחכים לך') : '', running(e.running), !e.running && e.notGraded ? count(e.notGraded, 'מבחן אחד עוד לא נבדק', 'מבחנים עוד לא נבדקו') : ''].filter(Boolean).join(' · ');
 
+/** a small trash button on each exam: "בטוח?" first, then to the deleted exams, back within 30 days from "כל המבחנים" */
+function delButton(e, again) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'ic'); svg.setAttribute('aria-hidden', 'true');
+  const pth = document.createElementNS(ns, 'path'); pth.setAttribute('d', 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'); svg.append(pth);
+  return h('button', { class: 'ghost keep icon del', title: 'למחוק את המבחן', 'aria-label': `למחוק את המבחן ${e.title}`, onclick: () =>
+    dialog('למחוק את המבחן?', h('p', {}, `„${e.title}”${e.papers ? `, עם ${count(e.papers, 'המבחן של תלמיד/ה אחד/ת', 'המבחנים של התלמידים')},` : ''} יעבור למבחנים שנמחקו. אפשר להחזיר אותו עד 30 יום, מ„כל המבחנים”.`), [
+      { label: 'כן, למחוק', primary: true, run: async () => { try { await api.delExam(e.eid); toast('המבחן נמחק. אפשר להחזיר אותו עד 30 יום.'); again(); } catch (err) { toast(errText(err)); return false; } } },
+      { label: 'ביטול' }]) }, svg);
+}
 export async function mapPage(root) {
+  const again = () => mapPage(root);
   const hm = await api.home();
   const exams = (hm.exams || []).filter(e => !e.deleted);
   const next = exams.find(e => e.eid === hm.next);
@@ -48,12 +58,12 @@ export async function mapPage(root) {
   if (open.length) main.append(h('section', { class: 'hgrp' }, h('h2', {}, 'נשאר לבדוק'),
     h('div', { class: 'hlist' }, open.map(e => { const [href, label] = onward(e);
       return h('div', { class: 'hrow' }, h('a', { class: 't', href: `#/e/${enc(e.eid)}${e.state === 'setup' ? '/setup' : ''}` }, h('b', {}, e.title), h('span', {}, meta(e))),
-        h('div', { class: 'st' }, e.papers ? prog(e, false) : null, h('span', {}, what(e))), h('a', { class: 'ghost btnlink', href }, label)); }))));
+        h('div', { class: 'st' }, e.papers ? prog(e, false) : null, h('span', {}, what(e))), h('div', { class: 'acts' }, h('a', { class: 'ghost btnlink', href }, label), delButton(e, again))); }))));
 
   if (done.length) main.append(h('section', { class: 'hgrp' }, h('h2', {}, 'נבדקו'),
     h('div', { class: 'hlist' }, done.map(e => h('div', { class: 'hrow' }, h('a', { class: 't', href: `#/e/${enc(e.eid)}` }, h('b', {}, e.title), h('span', {}, meta(e))),
       h('div', { class: 'st' }, h('span', { class: 'ok' }, `✓ ${count(e.papers, 'המבחן אושר', 'כל המבחנים אושרו')}`, e.avg != null ? ` · ממוצע ${e.avg}` : '')),
-      h('a', { class: 'ghost btnlink', href: `#/e/${enc(e.eid)}/grades` }, 'טבלת ציונים')))),
+      h('div', { class: 'acts' }, h('a', { class: 'ghost btnlink', href: `#/e/${enc(e.eid)}/grades` }, 'טבלת ציונים'), delButton(e, again))))),
     exams.filter(e => e.state === 'closed').length > done.length ? h('a', { class: 'more', href: '#/exams' }, 'לכל המבחנים ←') : null));
 
   if (exams.length) main.append(h('nav', { class: 'also', 'aria-label': 'עוד' }, h('span', {}, 'עוד:'),

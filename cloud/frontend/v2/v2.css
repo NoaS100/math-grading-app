@@ -997,3 +997,11 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .dlg .em-num{display:inline-flex;align-items:center;gap:6px;font-weight:700}
 .dlg .em-amt{width:5.5em;font:inherit;padding:6px 8px;border:1px solid var(--line-strong);border-radius:var(--r-control);background:var(--surface);color:var(--ink);text-align:center}
 .dlg .em-why{font:inherit;padding:8px 10px;border:1px solid var(--line-strong);border-radius:var(--r-control);background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box}
+.needwhy .nwpage{grid-column:1/-1;justify-self:start;font-size:.95rem}
+.dlg .em-need{background:var(--acc-tint);color:var(--ink);border-inline-start:4px solid var(--acc);padding:8px 12px;border-radius:var(--r-small);margin:0 0 6px}
+.where .phase a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+/* the home page: each exam's buttons, and the trash */
+.hrow .acts{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+.hrow .del{width:44px;height:44px;padding:0;display:inline-grid;place-items:center;border-radius:50%;flex:none}
+.hrow .del .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hrow .del:hover{color:var(--chrome-red,#b42318);border-color:currentColor}

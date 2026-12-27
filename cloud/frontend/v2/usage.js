@@ -18,7 +18,8 @@ function shell(root, crumb, main, side) {
 }
 const tile = (big, what, small, cls) => h('div', { class: 'tile' + (cls ? ' ' + cls : '') }, h('b', {}, big), h('span', {}, what), small ? h('small', {}, small) : null);
 const details = d => h('details', { class: 'more' }, h('summary', {}, 'הפרטים: בקשות, תמונות, טוקנים'),
-  h('p', {}, `${num(d.requests)} בקשות, ${num(d.images)} תמונות של דפים, ${num(d.inTok)} טוקנים שנשלחו ו־${num(d.outTok)} שחזרו.`));
+  h('p', {}, `${num(d.requests)} בקשות, ${num(d.images)} תמונות של דפים, ${num(d.inTok)} טוקנים שנשלחו ו־${num(d.outTok)} שחזרו.`),
+  h('p', {}, d.cacheRead || d.cacheWrite ? `עוד ${num(d.cacheRead || 0)} טוקנים נקראו מהזיכרון הזמני (עשירית מהמחיר), ו־${num(d.cacheWrite || 0)} נשמרו בו לפעם הבאה.` : 'עוד לא נקרא כלום מהזיכרון הזמני.'));
 const kindsCard = (kinds, title = 'על מה הלך') => { const top = Math.max(0.01, ...kinds.map(k => k.ils));
   return h('div', { class: 'card' }, h('b', {}, title), h('div', { class: 'kinds' }, kinds.map(k => h('div', { class: 'wk' }, h('span', {}, k.kind), h('b', {}, sh(k.ils)),
     h('span', { class: 'bar2' }, h('i', { style: `width:${Math.max(2, Math.round(k.ils / top * 100))}%` })))))); };

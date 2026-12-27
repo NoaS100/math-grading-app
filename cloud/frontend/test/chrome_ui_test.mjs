@@ -75,6 +75,16 @@ try {
     const mainHrefs = await p.$$eval('main a', as => as.map(a => a.getAttribute('href')));
     is('nothing else: no settings, no legal pages, no costs', !mainHrefs.some(x => /#\/(settings|privacy|terms|access|usage|admin)/.test(x)), mainHrefs.join(' '));
     await p.screenshot({ path: path.join(OUT, `map-${w}.png`), fullPage: true });
+    // deleting an exam from דף הבית: "בטוח?" first, then gone from here and back from the deleted exams
+    { const gone = (await call('POST', '/api/v1/exams', { title: `למחיקה ${w}`, cls: 'ט 1' })).id;
+      await p.reload(); await p.waitForSelector(`.hrow button.del[aria-label$="למחיקה ${w}"]`);
+      await p.click(`.hrow button.del[aria-label$="למחיקה ${w}"]`); await p.waitForSelector('dialog.dlg');
+      is('a trash button on each exam asks "בטוח?" first', /למחוק את המבחן\?/.test(await p.textContent('dialog.dlg h2')) && /30 יום/.test(await p.textContent('dialog.dlg')));
+      if (w > 700) await p.screenshot({ path: path.join(OUT, `map-delete-${w}.png`) });
+      await p.click('dialog.dlg .go button:has-text("כן, למחוק")'); await p.waitForFunction(t => !document.body.textContent.includes(t), `למחיקה ${w}`);
+      const del = await call('GET', '/api/v1/exams?deleted=1');
+      is('deleted: gone from דף הבית, and kept with the deleted exams', del.some(x => x.id === gone));
+      await call('POST', `/api/v1/exams/${gone}/restore`); await call('DELETE', `/api/v1/exams/${gone}`); }
 
     // the folded menu on a screen with its own menu
     await p.goto(`${base}/v2/#/e/${eid}/q/2`); await p.reload(); await p.waitForSelector('.bar details.menu');
