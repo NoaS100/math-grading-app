@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { pageEditor, wholePage, dropDialog } from './editor.js';
 import { eachPage, ACCEPT } from './pdf.js';
+import { downloadPaper } from './download.js';
 import { h, pc, toast, dialog, pageBitmap, forget, count } from './dom.js';
 
 const KEY = 'bodeket.tools';
@@ -73,8 +74,8 @@ export function toolsMenu(ctx) {
     it(null, 'תיקון או הבהרה במחוון', () => correctionDialog(ctx), { sub: 'לכל הכיתה, מכאן והלאה' }),
   ], { open: false }));
   kids.push(group('להוריד ולדווח', null, [
-    it('i-download', 'המבחן המתוקן (לתלמיד)', null, { soon: true }),
-    it('i-download', 'עותק לעצמי', null, { soon: 'עם הדגשות הבדיקה' }),
+    it('i-download', 'המבחן המתוקן (לתלמיד)', sel ? () => dl(ctx) : null, { sub: sel ? `של ${who}, PDF` : need }),
+    it('i-download', 'עותק לעצמי', sel ? () => dl(ctx, true) : null, { sub: 'עם האזורים שלא נבדקו' }),
     it('i-flag', 'דיווח על תקלה', () => reportDialog()),
   ], { open: false }));
   box.append(...kids);
@@ -216,4 +217,10 @@ export function recheck(eid, sel, refresh, ask = false) {
   if (!ask) return go().catch(e => toast(String(e.message || e)));
   dialog(`לבדוק מחדש את המבחן של ${sel.name}?`, h('p', {}, sel.pagesChanged ? 'Claude יבדוק שוב את השאלות שהדפים שלהן השתנו. מה שכבר פתחת או אישרת יחכה לך כהצעה.' : 'Claude יבדוק שוב את כל המבחן. מה שכבר פתחת או אישרת יחכה לך כהצעה.'),
     [{ label: 'לבדוק מחדש', primary: true, run: go }, { label: 'ביטול' }]);
+}
+
+async function dl({ eid, sel }, mine = false) {
+  toast('מכין את ה־PDF…');
+  try { const name = await downloadPaper(eid, sel.sid, { mine }); toast(`הורד: ${name}`); }
+  catch { toast('לא הצלחתי להכין את ה־PDF. אפשר לנסות שוב.'); }
 }

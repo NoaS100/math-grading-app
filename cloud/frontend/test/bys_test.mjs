@@ -14,6 +14,8 @@ import { png, RUBRIC, NAMES } from '../../backend/test/fixtures.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(here, '../../../private/out/cloud/v2');
+// LIBS (optional): node_modules with pdf-lib@1.17.1, served in place of the CDN, for the download step
+const LIBS = process.env.LIBS ? path.resolve(process.env.LIBS) : null;
 let bad = 0;
 const is = (what, ok, more = '') => { if (!ok) bad++; console.log((ok ? '✓ ' : '✗ ') + what + (ok ? '' : ' ' + more)); };
 const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 40)); } };
@@ -47,6 +49,7 @@ try {
     const ctx = await browser.newContext(opts), p = await ctx.newPage(), w = opts.viewport.width;
     const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text()); });
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await ctx.route('https://cdnjs.cloudflare.com/**', r => LIBS && r.request().url().endsWith('pdf-lib/1.17.1/pdf-lib.min.js') ? r.fulfill({ path: path.join(LIBS, 'pdf-lib/dist/pdf-lib.min.js'), contentType: 'text/javascript' }) : r.abort());
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
     await p.goto(`${base}/v2/#/e/${eid}/s`);
     await p.waitForSelector('.queue .qr');
@@ -75,6 +78,14 @@ try {
     await p.goto(`${base}/v2/#/e/${eid}/s/${sids[1]}/grade`);
     await p.waitForSelector('.sumt table');
     await p.screenshot({ path: path.join(OUT, `bys-grade-${w}.png`), fullPage: w < 700 });
+    if (LIBS) {      // the corrected paper, drawn in the browser by the artifact's own code
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('.decide button:has-text("המבחן המתוקן")')]);
+      const file = path.join(OUT, `bys-paper-${w}.pdf`); await dl.saveAs(file);
+      const { PDFDocument } = createRequire(import.meta.url)(path.join(LIBS, 'pdf-lib'));
+      const doc = await PDFDocument.load(await fs.readFile(file));
+      await p.waitForFunction(() => /הורד:/.test(document.getElementById('toast').textContent));
+      is('the corrected paper downloads: its pages and the summary', doc.getPageCount() >= 4 && /\.pdf$/.test(await p.textContent('#toast')), `${doc.getPageCount()} pages, ${await p.textContent('#toast')}`);
+    } else console.log('· the download step is skipped: set LIBS');
     await p.click('.decide .ink');
     await p.waitForFunction(sid => !location.hash.includes(sid), sids[1]);
     const s1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`);

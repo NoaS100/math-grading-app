@@ -5,6 +5,7 @@
 import { api } from './api.js';
 import { h, toast, errText, pageBitmap, count } from './dom.js';
 import { toolsMenu } from './tools.js';
+import { downloadPaper } from './download.js';
 
 const TIER = { shared: 'טעות שחוזרת, החלטה לכל הכיתה', her: 'החלטה שלך', rubric: 'לפי המחוון, ברשימה' };
 const enc = encodeURIComponent;
@@ -129,6 +130,7 @@ function gradeView(eid, st, s, nextSt) {
       st.questions.map(x => h('tr', { class: x.counted ? null : 'out' }, h('td', {}, `שאלה ${x.q}`), h('td', { class: 'n' }, x.pct == null ? '—' : String(Math.round(x.pct))), h('td', {}, how(x) + (x.counted ? '' : ' · לא נספרת')))))),
     h('div', { class: 'decide' }, h('div', { class: 'go' },
       st.status === 'approved' ? h('span', { class: 'q' }, `✓ אושר עם ${st.approvedGrade}`) : h('button', { class: 'ink', onclick: approve }, `✓ אישור המבחן${nextSt && nextSt.sid !== st.sid ? ', ולתלמיד הבא' : ''}`),
-      h('button', { class: 'ghost', disabled: true, title: 'בקרוב' }, 'המבחן המתוקן · בקרוב'),
+      h('button', { class: 'ghost keep', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; toast('מכין את ה־PDF…');
+        try { toast(`הורד: ${await downloadPaper(eid, st.sid)}`); } catch { toast('לא הצלחתי להכין את ה־PDF. אפשר לנסות שוב.'); } finally { b.disabled = false; } } }, '⬇ המבחן המתוקן'),
       h('span', { class: 'note' }, `האישור לא משנה את הציון.${st.open.length ? ' מה שעוד מחכה בשאלות יגיע אחר כך כהצעה.' : ''}${nextSt && nextSt.sid !== st.sid ? ` הבא: ${nextSt.name}.` : ''}`)))];
 }

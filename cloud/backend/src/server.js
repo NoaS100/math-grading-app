@@ -596,6 +596,7 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     else if (p.startsWith('/skeleton/')) [root, rel, csp] = [FRONTEND, p.slice(9), SKEL_CSP];
     else if (p.startsWith('/v2/')) {             // the new screens (B7); they share the design system (ui/) and the API client
       const r2 = p.slice(3); [root, rel, csp] = [FRONTEND, r2.startsWith('/ui/') || r2 === '/api.js' ? r2 : '/v2' + (r2 === '/' ? '/index.html' : r2), V2_CSP];
+      if (r2 === '/engine.js') [root, rel] = [APP, '/engine.js'];       // the artifact's drawing of the corrected paper (G.render, G.summary, G.pdf), unchanged
     }
     else throw notFound();
     const f = path.resolve(root, '.' + (rel === '/' ? '/index.html' : rel));
