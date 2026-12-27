@@ -22,8 +22,8 @@ body.shot .steps{display:none}
 .tag-i{direction:ltr;font:800 15px Assistant;color:#cf2328;border:2.5px solid #cf2328;border-radius:999px;padding:0 8px;white-space:nowrap}
 .ok-i{direction:ltr;font:800 15px Assistant;color:#11703d}
 /* shell: the top line, then three areas: the reading column, the question column, the folded tools */
-.app{display:grid;grid-template-columns:minmax(0,1fr) 380px 56px;grid-template-rows:56px 1fr;height:100vh}
-.app.tools-open{grid-template-columns:minmax(0,1fr) 380px 340px}
+.app{display:grid;grid-template-columns:56px minmax(0,1fr) 380px;grid-template-rows:56px 1fr;height:100vh}
+.app.tools-open{grid-template-columns:360px minmax(0,1fr) 380px}
 .bar{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 28px;background:#1d1d1b;color:#fff}
 .bar .logo{font:900 20px Heebo}.bar .logo i{font-style:normal;color:#ff5a5f}
 .bar .crumb{font-size:16px;color:#e8e4da}.bar .crumb b{color:#fff;font-weight:800}
@@ -93,6 +93,8 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
 .tools .it{display:block;width:100%;text-align:start;background:none;border:0;color:#fff;border-radius:8px;padding:9px 10px;min-height:44px;font:600 16px Assistant}
 .tools .it small{display:block;font-size:13px;color:#c9c4b8;font-weight:400}
 .tools .it:hover{background:#ffffff14}
+.tools .sec{display:block;font:700 13px Assistant;color:#b9b4a9;margin:14px 6px 2px;letter-spacing:.02em}
+.tools .new{font:700 11px Assistant;background:#8fb4ff;color:#1d1d1b;border-radius:4px;padding:0 5px;margin-inline-start:6px;vertical-align:middle}
 .tools details.ctx{background:#2c2b28;border-radius:10px;border:0;padding:4px 6px;margin-bottom:6px}
 /* the page, whole, fitted to the window */
 .ind{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start;min-height:0}
@@ -113,6 +115,13 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
 .card .zoom .ln.dim{color:#2a355099}
 .card .zoom .ln .tag-p{order:-1}
 .card .kind{display:inline-flex;gap:8px;align-items:center;font:800 14px Assistant;background:#1d1d1b;color:#fff;border-radius:6px;padding:2px 10px;justify-self:start}
+.rlist{background:#fffefb;border-radius:14px;overflow:hidden}
+.rr{display:grid;grid-template-columns:150px 190px minmax(0,1fr) 260px auto;gap:14px;align-items:center;padding:10px 18px;border-bottom:1px solid #eee9de;min-height:62px}
+.rr:last-child{border:0}.rr b{font-weight:800}.rr>span{font-size:15px;color:#3d3b36}
+.rr .ln{direction:ltr;display:flex;justify-content:flex-end;align-items:center;gap:12px;font:500 27px/1 Caveat,cursive;color:#2a3550;white-space:nowrap}
+.rr .ln .tag-p{order:-1}
+.rr .rb{font-size:14px;color:#55554f}
+.rr button{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid #cfc9bc;background:transparent;font:700 15px Assistant}
 /* the end of the question */
 .endq{background:#fffefb;border-radius:14px;padding:22px 24px;display:grid;gap:14px}
 .endq table{border-collapse:collapse;width:100%}.endq td{padding:10px 8px;border-bottom:1px solid #eee8dc}.endq td:last-child{text-align:end}
@@ -131,12 +140,13 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
   .tools.closed{position:fixed;top:8px;inset-inline-end:12px;z-index:30;flex-direction:row;padding:0;background:none}.tools.closed button{writing-mode:horizontal-tb;transform:none;background:#ffffff1f;border-radius:999px;padding:6px 12px;min-height:36px}
   .tools.open{position:fixed;inset:auto 0 0 0;height:75vh;border-radius:18px 18px 0 0;z-index:40}
   .ind{grid-template-columns:1fr}.pg{height:auto;width:100%}
+  .rr{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.rr .rb{grid-column:1/-1}.rr .ln{grid-column:1/-1}.rr button{grid-row:1/3;grid-column:2}
   .card .zoom .ln{font-size:28px;height:44px}.card .zoom{background-size:100% 44px}
 }
 </style>
 </head>
 <body>
-<nav class="steps" aria-label="רגעים במוק"><a href="#s1">1 · טעות שחוזרת</a><a href="#s2">2 · השאלה המקורית</a><a href="#s3">3 · תלמיד אחד, והכלים</a><a href="#s4">4 · סוף השאלה</a></nav>
+<nav class="steps" aria-label="רגעים במוק"><a href="#s1">1 · טעות שחוזרת</a><a href="#s2">2 · השאלה המקורית</a><a href="#s3">3 · תלמיד אחד, והכלים</a><a href="#s3b">3ב · לפי המחוון</a><a href="#s4">4 · סוף השאלה</a></nav>
 
 <template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">מבחן לדוגמה · יא 5 › <b>שאלה 6 · חדו״א</b></span>
   <nav class="qs" aria-label="שאלות"><a class="dn" href="#">1 ✓</a><a class="dn" href="#">2 ✓</a><a class="dn" href="#">3 ✓</a><a class="dn" href="#">4 ✓</a><a href="#">5</a><a class="on" href="#">6</a></nav></header></template>
@@ -146,19 +156,22 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
     <li class="M1"><span class="d"></span><b>השוואה לאפס: פתרון אחד</b><small>טעות שחוזרת · 4 תלמידים</small></li>
     <li class="pt">סעיף ב</li>
     <li class="M2"><span class="d"></span><b>בלי סוג הקיצון</b><small>טעות שחוזרת · 3 תלמידים</small></li>
-    <li class="pt">אחר כך, כל תלמיד לבד</li>
+    <li class="pt">צריך את ההחלטה שלך</li>
     <li class="ind M3"><span class="d"></span><b>עומר פרץ · סעיף ג</b><small>טעות בהצבה</small></li>
     <li class="ind M4"><span class="d"></span><b>איתי לוי · סעיף א</b><small>כתב לא ברור</small></li>
     <li class="ind M5"><span class="d"></span><b>יונתן אבוטבול · סעיף ג</b><small>החלטה צהובה</small></li>
+    <li class="pt">לפי המחוון, Claude בטוח</li>
+    <li class="ind M6"><span class="d"></span><b>6 הורדות שכתובות במחוון</b><small>עוברים עליהן ברשימה אחת</small></li>
   </ol>
-  <p style="margin:0;font-size:14px;color:#6b675f">טעות שחוזרת: אותה טעות אצל שני תלמידים או יותר.</p></template>
+  <p style="margin:0;font-size:14px;color:#6b675f">טעות שחוזרת: אצל שני תלמידים או יותר. צריך אותך: לא במחוון, או ש־Claude לא בטוח. לפי המחוון: כתוב במחוון, Claude בטוח, וההורדה קטנה.</p></template>
 <template id="tclosed"><aside class="tools closed" aria-label="כלים"><button>כלים</button></aside></template>
 
 <!-- ======================================================== 1: a shared mistake, read in one order -->
 <section class="st" id="s1"><div class="app">
   <div data-tpl="bar"></div>
+  <div data-tpl="tclosed"></div>
   <main>
-    <div class="where"><span class="phase"><span class="on">טעויות שחוזרות · 1 מתוך 2</span><span>כל תלמיד לבד · 3</span><span>סוף השאלה</span></span><span>סעיף א · השוואה לאפס</span></div>
+    <div class="where"><span class="phase"><span class="on">טעויות שחוזרות · 1 מתוך 2</span><span>צריך אותך · 3</span><span>לפי המחוון · 6</span><span>סוף השאלה</span></span><span>סעיף א · השוואה לאפס</span></div>
     <div class="what"><h1>פתרון אחד: <span class="math">x = 1</span>, בלי <span class="math">x = −1</span></h1>
       <p>4 תלמידים מצאו רק את הפתרון החיובי. Claude הוריד 10% לכל אחד.</p><span class="rule">במחוון: "פתרון אחד: הורדה 10%"</span></div>
     <div class="evid">
@@ -177,14 +190,15 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
       <div class="go"><button class="ink">בעט: להוריד 10% לכל ה־4</button><button class="ghost">לפתוח אחד־אחד</button><span class="note">אחר כך: טעות שחוזרת 2, בסעיף ב.</span></div></div>
   </main>
   <aside class="side"><button class="origb">השאלה המקורית</button><div data-tpl="map" data-now="M1"></div></aside>
-  <div data-tpl="tclosed"></div>
+  
 </div></section>
 
 <!-- ======================================================== 2: the original question opens in the question column -->
 <section class="st" id="s2"><div class="app">
   <div data-tpl="bar"></div>
+  <div data-tpl="tclosed"></div>
   <main>
-    <div class="where"><span class="phase"><span class="on">טעויות שחוזרות · 1 מתוך 2</span><span>כל תלמיד לבד · 3</span><span>סוף השאלה</span></span><span>סעיף א · השוואה לאפס</span></div>
+    <div class="where"><span class="phase"><span class="on">טעויות שחוזרות · 1 מתוך 2</span><span>צריך אותך · 3</span><span>לפי המחוון · 6</span><span>סוף השאלה</span></span><span>סעיף א · השוואה לאפס</span></div>
     <div class="what"><h1>פתרון אחד: <span class="math">x = 1</span>, בלי <span class="math">x = −1</span></h1>
       <p>4 תלמידים מצאו רק את הפתרון החיובי. Claude הוריד 10% לכל אחד.</p><span class="rule">במחוון: "פתרון אחד: הורדה 10%"</span></div>
     <div class="evid">
@@ -203,14 +217,48 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
         <li>חשבי את השטח הכלוא בין גרף הפונקציה, ציר ה־<span class="m">x</span> והישרים <span class="m">x = 0</span>, <span class="m">x = 1</span>.</li></ol>
       <span class="src">מתוך השאלון שהעלית, עמוד 4</span></div>
     <div data-tpl="map" data-now="M1"></div></aside>
-  <div data-tpl="tclosed"></div>
+  
 </div></section>
 
 <!-- ======================================================== 3: one student: the whole page, the item beside it, the tools open -->
 <section class="st" id="s3"><div class="app tools-open">
   <div data-tpl="bar"></div>
+  <aside class="tools open" aria-label="כלים">
+    <div class="th"><b>כלים</b><button aria-label="לסגור">‹</button></div>
+    <details class="ctx" open><summary>✏️ הסימון שבחרת <small>סעיף ג · −5%</small></summary>
+      <button class="it">לשנות את ההורדה<small>בלי הורדה, או אחוז אחר</small></button>
+      <button class="it">לשנות את הטקסט בשוליים<small>מה שהתלמיד יקרא</small></button>
+      <button class="it">להזיז או לשנות את המלבן</button>
+      <button class="it">Claude, למה ירדו כאן?</button>
+      <button class="it">מחיקת הסימון</button></details>
+    <span class="sec">טופס הבחינה</span>
+    <details open><summary>📄 עריכת טופס הבחינה <small>הדפים עצמם</small></summary>
+      <button class="it">📑 הוספת דפים שחסרו</button>
+      <button class="it">🔄 לסובב את הדף <span class="new">חדש</span></button>
+      <button class="it">↕️ לשנות את סדר הדפים <span class="new">חדש</span></button>
+      <button class="it">👤 זה מבחן אחר? להעביר<small>הדף של תלמיד אחר</small></button>
+      <button class="it">🔍 להגדיל את הדף</button></details>
+    <details open><summary>🎯 עריכת הבדיקה של הטופס <small>מה Claude בודק</small></summary>
+      <button class="it">➕ להוסיף מקום לבדיקה<small>„לסמן רק מה לבדוק”: חלק שלא נבדק</small></button>
+      <button class="it">➖ להוריד מקום מהבדיקה<small>„לסמן מה לא לבדוק”: טיוטה, עבודה מחוקה</small></button>
+      <button class="it">⛔ כל הדף לא לבדיקה</button>
+      <button class="it">✂️ שאלה 6 מחוקה או לא הגיעה? לא לבדוק אותה</button>
+      <button class="it">🔁 לבדוק מחדש את הדף לפי האזורים</button></details>
+    <span class="sec">הציון וההערות</span>
+    <details><summary>✍️ להוסיף על הדף</summary>
+      <button class="it">+ הוספת הורדה</button><button class="it">הערה בשוליים<small>בלי הורדה</small></button></details>
+    <details><summary>🧮 הציון</summary>
+      <button class="it">איך מחושב הציון<small>מסלול, הקלה ואילו שאלות נספרות</small></button><button class="it">מה השתנה בציון</button>
+      <button class="it">דרך הפתרון של התלמיד</button><button class="it">כל המבחנים של התלמיד</button></details>
+    <details><summary>💬 Claude והמחוון</summary>
+      <button class="it">משהו לא נכון בשאלה 6? לכתוב ל־Claude</button>
+      <button class="it">הערה על הדרך ש־Claude בודק<small>אפשר לשמור ככלל ב„הכללים שלי”</small></button>
+      <button class="it">תיקון או הבהרה במחוון</button></details>
+    <details><summary>📤 להוריד ולדווח</summary>
+      <button class="it">⬇️ המבחן המתוקן (לתלמיד)</button><button class="it">⬇️ עותק לעצמי<small>עם הדגשות הבדיקה</small></button><button class="it">🐞 דיווח על תקלה</button></details>
+  </aside>
   <main>
-    <div class="where"><span class="phase"><span class="dn">✓ טעויות שחוזרות</span><span class="on">כל תלמיד לבד · 1 מתוך 3</span><span>סוף השאלה</span></span><span>עומר פרץ · סעיף ג</span></div>
+    <div class="where"><span class="phase"><span class="dn">✓ טעויות שחוזרות</span><span class="on">צריך אותך · 1 מתוך 3</span><span>לפי המחוון · 6</span><span>סוף השאלה</span></span><span>עומר פרץ · סעיף ג</span></div>
     <div class="ind">
       <div class="pg">
         <span class="circle">70</span>
@@ -229,7 +277,7 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
         <span class="no">דף 6 מתוך 7 · כל הדף</span>
       </div>
       <div class="card">
-        <span class="kind">טעות של תלמיד אחד</span>
+        <span class="kind">צריך את ההחלטה שלך · Claude לא בטוח</span>
         <div class="what"><h1>טעות בהצבה: השטח <span class="math">4/3</span>, לא <span class="math">5/4</span></h1>
           <p>Claude מציע להוריד 5% בסעיף ג.</p><span class="rule">במחוון: "טעות בהצבה: הורדה 5%"</span></div>
         <div class="zoom"><div class="ln dim"><span>x<sup>4</sup>/4 − 3x²/2</span></div><div class="ln"><span class="tag-p">−5% ?</span><span class="pen-p">= 1/4 − 3/2 = −5/4</span></div><div class="ln dim">S = 5/4</div></div>
@@ -239,41 +287,37 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
     </div>
   </main>
   <aside class="side"><button class="origb">השאלה המקורית</button><div data-tpl="map" data-now="M3"></div></aside>
-  <aside class="tools open" aria-label="כלים">
-    <div class="th"><b>כלים</b><button aria-label="לסגור">›</button></div>
-    <details class="ctx" open><summary>הסימון שבחרת <small>סעיף ג · −5%</small></summary>
-      <button class="it">לשנות את ההורדה<small>בלי הורדה, או אחוז אחר</small></button>
-      <button class="it">לשנות את הטקסט בשוליים<small>מה שהתלמיד יקרא</small></button>
-      <button class="it">להזיז או לשנות את המלבן</button>
-      <button class="it">Claude, למה ירדו כאן?</button>
-      <button class="it">מחיקת הסימון</button></details>
-    <details><summary>להוסיף על הדף</summary>
-      <button class="it">+ הוספת הורדה</button><button class="it">הערה בשוליים<small>בלי הורדה</small></button></details>
-    <details><summary>מה נבדק בדף הזה</summary>
-      <button class="it">לסמן רק מה לבדוק<small>חלק שלא נבדק, והיה צריך</small></button>
-      <button class="it">לסמן מה לא לבדוק<small>טיוטה, עבודה מחוקה</small></button>
-      <button class="it">כל הדף לא לבדיקה</button>
-      <button class="it">שאלה 6 מחוקה או לא הגיעה? לא לבדוק אותה</button></details>
-    <details><summary>הדפים והמבחן</summary>
-      <button class="it">הוספת דפים שחסרו</button><button class="it">זה מבחן אחר? להעביר</button><button class="it">כל המבחנים של התלמיד</button>
-      <button class="it">להגדיל את הדף</button><button class="it">דרך הפתרון של התלמיד</button></details>
-    <details><summary>הציון</summary>
-      <button class="it">איך מחושב הציון<small>מסלול, הקלה ואילו שאלות נספרות</small></button><button class="it">מה השתנה בציון</button></details>
-    <details><summary>Claude והמחוון</summary>
-      <button class="it">משהו לא נכון בשאלה 6? לכתוב ל־Claude</button>
-      <button class="it">הערה על הדרך ש־Claude בודק<small>אפשר לשמור ככלל ב„הכללים שלי”</small></button>
-      <button class="it">תיקון או הבהרה במחוון</button></details>
-    <details><summary>להוריד ולדווח</summary>
-      <button class="it">המבחן המתוקן (לתלמיד)</button><button class="it">עותק לעצמי<small>עם הדגשות הבדיקה</small></button><button class="it">דיווח על תקלה</button></details>
-  </aside>
+  
+</div></section>
+
+<!-- ======================================================== 3b: by the rubric: explicit in the rubric, Claude sure: one list, one press -->
+<section class="st" id="s3b"><div class="app">
+  <div data-tpl="bar"></div>
+  <div data-tpl="tclosed"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ טעויות שחוזרות</span><span class="dn">✓ צריך אותך</span><span class="on">לפי המחוון · 6</span><span>סוף השאלה</span></span></div>
+    <div class="what"><h1>6 הורדות שכתובות במחוון</h1>
+      <p>כל אחת כתובה במחוון במפורש, ו־Claude בטוח שהטעות קרתה. מה שצריך לבדוק: שהטעות באמת שם. הורדה גדולה (סעיף שלם) לא מגיעה לכאן: היא תמיד ב„צריך אותך”.</p></div>
+    <div class="rlist">
+      <div class="rr"><b>שירה דהן</b><span>סעיף ב · בלי סוג</span><span class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">(−1, 2) , (1, −2)</span></span><span class="rb">"בלי סוג: הורדה 10%"</span><button>לפתוח</button></div>
+      <div class="rr"><b>מאיה כהן שלום</b><span>סעיף ב · בלי סוג</span><span class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">(1, −2) , (−1, 2)</span></span><span class="rb">"בלי סוג: הורדה 10%"</span><button>לפתוח</button></div>
+      <div class="rr"><b>איתי לוי</b><span>סעיף ג · טעות בהצבה</span><span class="ln"><span class="tag-p">−5% ?</span><span class="pen-p">S = 1/4 − 3/2 + 1</span></span><span class="rb">"טעות בהצבה: הורדה 5%"</span><button>לפתוח</button></div>
+      <div class="rr"><b>עומר פרץ</b><span>סעיף ב · בלי סוג</span><span class="ln"><span class="tag-p">−10% ?</span><span class="pen-p">f″(−1) = −6</span></span><span class="rb">"בלי סוג: הורדה 10%"</span><button>לפתוח</button></div>
+      <div class="rr"><b>ליה מזרחי</b><span>סעיף ג · טעות בהצבה</span><span class="ln"><span class="tag-p">−5% ?</span><span class="pen-p">= 1/4 − 3/2 = −1</span></span><span class="rb">"טעות בהצבה: הורדה 5%"</span><button>לפתוח</button></div>
+      <div class="rr"><b>נועה ברק</b><span>סעיף ג · טעות בהצבה</span><span class="ln"><span class="tag-p">−5% ?</span><span class="pen-p">= 1/4 − 3/2 = 5/4</span></span><span class="rb">"טעות בהצבה: הורדה 5%"</span><button>לפתוח</button></div>
+    </div>
+    <div class="decide"><div class="go"><button class="ink">בעט: כל ה־6, כמו במחוון</button><button class="ghost">לעבור אחת־אחת</button><span class="note">אחת לא נכונה? „לפתוח”, ומשם „לשנות”.</span></div></div>
+  </main>
+  <aside class="side"><button class="origb">השאלה המקורית</button><div data-tpl="map" data-now="M6"></div></aside>
 </div></section>
 
 <!-- ======================================================== 4: the end of the question -->
 <section class="st" id="s4"><div class="app">
   <div data-tpl="bar"></div>
+  <div data-tpl="tclosed"></div>
   <main>
-    <div class="where"><span class="phase"><span class="dn">✓ טעויות שחוזרות</span><span class="dn">✓ כל תלמיד לבד</span><span class="on">סוף השאלה</span></span></div>
-    <div class="what"><h1>סיימת את שאלה 6</h1><p>5 החלטות. כל אחת אפשר לבטל מכאן.</p></div>
+    <div class="where"><span class="phase"><span class="dn">✓ טעויות שחוזרות</span><span class="dn">✓ צריך אותך</span><span class="dn">✓ לפי המחוון</span><span class="on">סוף השאלה</span></span></div>
+    <div class="what"><h1>סיימת את שאלה 6</h1><p>6 החלטות. כל אחת אפשר לבטל מכאן.</p></div>
     <section class="endq">
       <div class="avg"><span>ממוצע בשאלה: <b>85</b> ← <b>81</b></span><span>9 סימונים בדיו</span></div>
       <table>
@@ -282,18 +326,19 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
         <tr><td>עומר פרץ · סעיף ג · טעות בהצבה</td><td>1</td><td>−5%</td></tr>
         <tr><td>איתי לוי · סעיף א · כתב לא ברור</td><td>1</td><td>Claude קרא נכון</td></tr>
         <tr><td>יונתן אבוטבול · סעיף ג · החלטה צהובה</td><td>1</td><td>חצי מהניקוד</td></tr>
+        <tr><td>לפי המחוון · 6 הורדות</td><td>6</td><td>כמו במחוון</td></tr>
       </table>
     </section>
     <div class="decide"><div class="go"><button class="ink">לשאלה 5 ←</button><button class="ghost">לעבור לפי תלמיד</button><span class="note">שירה דהן: מחכה לך הצעה אחת.</span></div></div>
   </main>
   <aside class="side"><button class="origb">השאלה המקורית</button><div data-tpl="map" data-now="done"></div></aside>
-  <div data-tpl="tclosed"></div>
+  
 </div></section>
 <script>
 document.querySelectorAll('[data-tpl]').forEach(d => {
   let html = document.getElementById(d.dataset.tpl).innerHTML;
   if (d.dataset.tpl === 'map') {
-    const order = ['M1', 'M2', 'M3', 'M4', 'M5'], now = d.dataset.now, i = now === 'done' ? 99 : order.indexOf(now);
+    const order = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'], now = d.dataset.now, i = now === 'done' ? 99 : order.indexOf(now);
     order.forEach((m, k) => { html = html.replace(new RegExp(`class="(ind )?${m}"`), (x, ind) => `class="${ind || ''}${k < i ? 'dn' : k === i ? 'now' : ''}"`); });
   }
   d.outerHTML = html;
