@@ -1,0 +1,19 @@
+# A2: the cloud branch's tests on every push to it. The quick ones only (no browser, no network to Claude: FakeClaude).
+# The browser tests (Playwright) and the real-app bridge tests run before each commit, as CLAUDE.md lists them.
+name: cloud tests
+on:
+  push:
+    branches: [cloud]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: the shared copy matches app/, and its unit tests
+        run: node cloud/shared/build.mjs --check && node cloud/shared/run-tests.mjs
+      - name: backend, contract, limits, security, backups, privacy
+        run: node --test cloud/backend/test/*_test.mjs
