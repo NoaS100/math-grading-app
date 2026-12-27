@@ -985,3 +985,15 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .qctx.beside .qtext{font-size:16px;line-height:1.6}
 .qctx.beside .pc{padding:12px 14px}.qctx.beside .pc header b{font-size:17px}.qctx.beside .pc .psteps li{font-size:15px}
 @media(max-width:1100px){.ib{grid-template-columns:1fr}.qctx.beside{position:static;max-height:none}}
+/* the grade step: deductions still without a reason */
+.needwhy{background:var(--surface);border:1px solid var(--line);border-inline-start:4px solid var(--pencil);border-radius:12px;padding:14px 18px;margin:14px 0;display:grid;gap:10px}
+.needwhy h2{font-size:1.05rem;margin:0}.needwhy .how{margin:0}
+.needwhy .nwrow{display:grid;grid-template-columns:minmax(10em,auto) 1fr auto;gap:10px;align-items:center}
+.needwhy input{font:inherit;padding:8px 10px;border:1px solid var(--line-strong);border-radius:var(--r-control);min-width:0;background:var(--surface);color:var(--ink)}
+@media (max-width:700px){.needwhy .nwrow{grid-template-columns:1fr auto}.needwhy .nwrow b{grid-column:1/-1}}
+/* editing a mark from the page */
+.dlg .em-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0}
+.dlg .em-row.col{flex-direction:column;align-items:stretch}
+.dlg .em-num{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.dlg .em-amt{width:5.5em;font:inherit;padding:6px 8px;border:1px solid var(--line-strong);border-radius:var(--r-control);background:var(--surface);color:var(--ink);text-align:center}
+.dlg .em-why{font:inherit;padding:8px 10px;border:1px solid var(--line-strong);border-radius:var(--r-control);background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box}

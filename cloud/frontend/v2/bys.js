@@ -7,7 +7,8 @@ import { logo, menuButton, reportButton } from './chrome.js';
 import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 import { toolsMenu } from './tools.js';
 import { cheer } from './cheer.js';
-import { downloadPaper } from './download.js';
+import { moveEditor } from './editor.js';
+import { downloadPaper, engineOnly } from './download.js';
 import { modeOf, switcher, readingFor, pairs, drawClear, lineAt, wordChoice, wrongReading } from './reading.js';
 
 const TIER = { shared: 'טעות שחוזרת, החלטה לכל הכיתה', her: 'החלטה שלך', rubric: 'לפי המחוון, ברשימה' };
@@ -42,7 +43,7 @@ export async function byStudent(root, eid, sid, step, n) {
   let sel = null;
   if (step === 'wait') main.append(...await waitView(eid, st, s));
   else if (step === 'pages') { const v = pagesView(eid, st, s, +n || 1, () => byStudent(root, eid, sid, step, n)); sel = v.sel; main.append(...v.nodes); }
-  else main.append(...gradeView(eid, st, s, nextSt));
+  else main.append(...gradeView(eid, st, s, nextSt, await reasonsCard(eid, s, () => byStudent(root, eid, sid, step, n))));
   const ctx = () => ({ eid, q: sel?.q ?? st.questions[0]?.q, item: null, sel, refresh: () => byStudent(root, eid, sid, step, n), rerender: () => { const t = toolsMenu(ctx()); tools.replaceWith(t); tools = t; } });
   let tools = toolsMenu(ctx());
   root.replaceChildren(h('div', { class: 'app' }, bar(ex, eid, root), tools, main, examColumn(st, sel?.q)));
@@ -94,7 +95,7 @@ async function waitView(eid, st, s) {
 /* 3 · a look over the pages, with the ink on them; and, when she asks, the page in clear type (reading.js) */
 function pagesView(eid, st, s, n, redraw) {
   n = Math.max(1, Math.min(s.pages.length, n));
-  const marks = Object.values(s.results || {}).flatMap(r => (r.marks || []).map(m => ({ ...m, q: r.q })));
+  const marks = Object.entries(s.results || {}).flatMap(([q, r]) => (r.marks || []).map((m, k) => ({ ...m, q: +q, k })));
   const onPage = k => marks.filter(m => m.page === k);
   const qOf = k => Object.values(s.results || {}).find(r => (r.parts || []).some(p => p.page === k))?.q ?? null;
   const mode = modeOf(s.id), rot = s.pages[n - 1]?.rotate || 0, here = { eid, sid: s.id, n, q: qOf(n), name: st.name };
@@ -118,13 +119,19 @@ function pagesView(eid, st, s, n, redraw) {
   const body = h('div', { class: 'cardbody' }, h('span', { class: 'kind' }, ded.length ? `${count(ded.length, 'הורדה אחת', 'הורדות')} בדף` : 'מבט על הדף · אין כאן החלטה'), ...say,
     strip, s.pagesChanged ? h('span', { class: 'was changed' }, 'הדפים של המבחן השתנו: „לבדוק מחדש” בכלים.') : null, h('div', { class: 'decide', style: 'position:static' }, next));
   const card = h('div', { class: 'card' }, switcher(s.id, mode, redraw), body);
-  let reading = null, peek = new Set(), bm = null;
+  let reading = null, peek = new Set(), bm = null, art = null;
   const paint = () => { const g = c.getContext('2d'); g.direction = 'ltr';
     if (mode === 'clear' && reading) return drawClear(g, bm, reading, onPage(n), peek);
-    g.drawImage(bm, 0, 0); const k = bm.width / 1000;
-    for (const m of onPage(n)) { if (!m.box) continue; const [x0, y0, x1, y1] = m.box;
-      g.lineWidth = 4; g.strokeStyle = m.kind === 'deduct' ? '#cf2328' : m.kind === 'ok' ? '#11703d' : '#55554f'; g.strokeRect(x0 * k - 6, y0 * k - 6, (x1 - x0) * k + 12, (y1 - y0) * k + 12);
-      const t = m.kind === 'deduct' ? `−${m.amount}%` : m.kind === 'ok' ? `✓ ${m.pct ?? ''}%` : ''; if (t) { g.font = `800 ${Math.round(26 * k * 1.4)}px sans-serif`; g.fillStyle = g.strokeStyle; g.fillText(t, x0 * k, Math.max(28 * k, y0 * k - 14)); } } };
+    // the page as the student gets it: drawn by the artifact's own G.render, the same as the PDF (margin, pills, numbers, the score)
+    if (art) { c.width = art.canvas.width; c.height = art.canvas.height; c.getContext('2d').drawImage(art.canvas, 0, 0); return; }
+    g.drawImage(bm, 0, 0); };
+  const rendered = async () => {
+    const G = await engineOnly(), src = document.createElement('canvas'); src.width = bm.width; src.height = bm.height; src.getContext('2d').drawImage(bm, 0, 0);
+    const rs = Object.entries(s.results || {}).map(([q, r]) => ({ ...r, q: +q })).filter(r => r.parts && ((r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n));
+    const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
+    const out = G.render(src, n, rs, { review: true, draft: drafts.has(n), skip: (s.skip || []).filter(a => a.page === n) });
+    return { ...out, M: G.MARGIN };
+  };
   const onWord = (i, j) => body.replaceWith(wordChoice(here, reading, i, j, redraw));
   const failed = e => { const msg = h('div', { class: 'err' }, h('p', {}, 'הדף לא נקרא. ', errText(e)), h('button', { class: 'ghost', onclick: redraw }, 'לנסות שוב'));
     if (mode === 'both') left.replaceChildren(msg); else body.prepend(msg); };
@@ -133,14 +140,27 @@ function pagesView(eid, st, s, n, redraw) {
     if (mode !== 'scan') { if (mode === 'clear') paint();
       try { reading = await readingFor(eid, s.id, n); } catch (e) { return failed(e); } }
     if (mode === 'both') left.replaceChildren(pairs(bm, reading, onPage(n), onWord));
-    else { paint(); if (mode === 'clear') c.onclick = ev => { const i = lineAt(ev, c, reading); if (i < 0) return; peek.has(i) ? peek.delete(i) : peek.add(i); paint(); };
-      else c.onclick = ev => markAt(ev, c, onPage(n)); }
+    else { if (mode === 'scan') { try { art = await rendered(); } catch { art = null; } } paint(); if (mode === 'clear') c.onclick = ev => { const i = lineAt(ev, c, reading); if (i < 0) return; peek.has(i) ? peek.delete(i) : peek.add(i); paint(); };
+      else c.onclick = ev => markAt(ev, c, onPage(n), { eid, s, refresh: redraw, art }); }
   }).catch(() => left.replaceChildren(h('p', { class: 'err' }, 'הדף לא נטען.')));
   return { sel, nodes: [h('div', { class: 'ind' }, left, card)] };
 }
 
 /* 4 · the grade, how each question was decided, approval */
-function gradeView(eid, st, s, nextSt) {
+/** a deduction with no reason cannot be approved (the student must read why): each one, with a line to write it */
+async function reasonsCard(eid, s, refresh) {
+  const G = await engineOnly().catch(() => null); if (!G) return null;
+  const need = Object.entries(s.results || {}).flatMap(([q, r]) => G.noReason(r).map(x => ({ q: +q, k: x.i, m: x.m })));
+  if (!need.length) return null;
+  return h('section', { class: 'needwhy' }, h('h2', {}, need.length === 1 ? 'לפני האישור: להורדה אחת חסר נימוק' : `לפני האישור: ל־${need.length} הורדות חסר נימוק`),
+    h('p', { class: 'how' }, 'התלמיד/ה יקרא/תקרא את הנימוק בשוליים. משפט קצר מספיק.'),
+    need.map(x => { const inp = h('input', { type: 'text', maxlength: '300', 'aria-label': `נימוק לשאלה ${x.q}, סעיף ${x.m.part}`, placeholder: 'מה היה חסר, ואיך עושים נכון' });
+      const save = async () => { if (!inp.value.trim()) return inp.focus();
+        try { await api.patchMark(eid, s.id, x.q, x.k, { why: inp.value }, s.version); toast('הנימוק נשמר.'); refresh(); } catch (e) { toast(errText(e)); } };
+      inp.onkeydown = ev => { if (ev.key === 'Enter') save(); };
+      return h('div', { class: 'nwrow' }, h('b', {}, `שאלה ${x.q}, סעיף ${x.m.part}: −${x.m.amount}%`), inp, h('button', { class: 'ghost keep', onclick: save }, 'שמירה')); }));
+}
+function gradeView(eid, st, s, nextSt, reasons) {
   const counted = st.questions.filter(x => x.counted && x.pct != null);
   const waitsIn = q => st.open.filter(o => o.q === q).length;
   const how = x => waitsIn(x.q) ? (waitsIn(x.q) === 1 ? 'פריט אחד עוד מחכה לך בשאלה' : `${waitsIn(x.q)} פריטים עוד מחכים לך בשאלה`) : x.dropped ? `לא נבדקת: ${x.why || ''}` : !x.how.length ? (x.pct >= 100 ? 'בלי הורדות' : 'כמו שנבדק') : x.how.map(d => `${TIER[d.tier]}${d.amount != null ? ` (−${d.amount}%)` : ''}`).join(' · ');
@@ -153,25 +173,57 @@ function gradeView(eid, st, s, nextSt) {
       }
       cheer('paper', `${st.name} אושר/ה עם ${st.grade}.`);
       if (nextSt && nextSt.sid !== st.sid) go(eid, nextSt.sid); else go(eid); }
-    catch (e) { toast(e?.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור.' : errText(e)); }
+    catch (e) { toast(e?.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור: אפשר לכתוב אותו כאן למעלה.' : errText(e)); }
   };
   return [h('div', { class: 'what' }, h('h1', {}, `${st.name}: ${st.grade ?? '—'}`),
       h('p', { class: 'calc' }, `${counted.length} מתוך ${st.questions.filter(x => !x.dropped).length} שאלות נספרות.`, st.ask ? ' עוד לא ברור אילו שאלות נספרות: זה מחכה להחלטה שלך.' : '')),
     h('div', { class: 'sumt' }, h('table', {}, h('tr', {}, h('th', {}, 'שאלה'), h('th', { style: 'text-align:end' }, 'ציון'), h('th', {}, 'איך הוחלט')),
       st.questions.map(x => h('tr', { class: x.counted ? null : 'out' }, h('td', {}, `שאלה ${x.q}`), h('td', { class: 'n' }, x.pct == null ? '—' : String(Math.round(x.pct))), h('td', {}, how(x) + (x.counted ? '' : ' · לא נספרת')))))),
+    reasons,
     h('div', { class: 'decide' }, h('div', { class: 'go' },
-      st.status === 'approved' ? h('span', { class: 'q' }, `✓ אושר עם ${st.approvedGrade}`) : h('button', { class: 'ink', onclick: approve }, `✓ אישור המבחן${nextSt && nextSt.sid !== st.sid ? ', ולתלמיד הבא' : ''}`),
+      st.status === 'approved' ? h('span', { class: 'q' }, `✓ אושר עם ${st.approvedGrade}`) : h('button', { class: 'ink', onclick: approve, disabled: reasons ? '' : null, title: reasons ? 'קודם נימוק לכל הורדה' : null }, `✓ אישור המבחן${nextSt && nextSt.sid !== st.sid ? ', ולתלמיד הבא' : ''}`),
       h('button', { class: 'ghost keep', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; toast('מכין את ה־PDF…');
         try { toast(`הורד: ${await downloadPaper(eid, st.sid)}`); } catch { toast('לא הצלחתי להכין את ה־PDF. אפשר לנסות שוב.'); } finally { b.disabled = false; } } }, '⬇ המבחן המתוקן'),
       h('span', { class: 'note' }, `האישור לא משנה את הציון.${st.open.length ? ' מה שעוד מחכה בשאלות יגיע אחר כך כהצעה.' : ''}${nextSt && nextSt.sid !== st.sid ? ` הבא: ${nextSt.name}.` : ''}`)))];
 }
 
 /** B8: a tap (or click) on a mark on the page says what it is: the question, the part, how much, and the words */
-function markAt(ev, c, marks) {
-  const r = c.getBoundingClientRect(), sc = Math.min(r.width / c.width, r.height / c.height), k = c.width / 1000;
-  const x = (ev.clientX - r.left - (r.width - c.width * sc) / 2) / sc / k, y = (ev.clientY - r.top - (r.height - c.height * sc) / 2) / sc / k;
-  const m = marks.filter(m => m.box).find(m => x >= m.box[0] - 14 && x <= m.box[2] + 14 && y >= m.box[1] - 30 && y <= m.box[3] + 14);
+function markAt(ev, c, marks, { eid, s, refresh, art }) {
+  const r = c.getBoundingClientRect(), sc = Math.min(r.width / c.width, r.height / c.height), k = art ? c.width / art.units.W : c.width / 1000;
+  const x = (ev.clientX - r.left - (r.width - c.width * sc) / 2) / sc / k - (art ? art.M : 0), y = (ev.clientY - r.top - (r.height - c.height * sc) / 2) / sc / k;
+  const inside = (b, p = 14) => x >= b[0] - p && x <= b[2] + p && y >= b[1] - p && y <= b[3] + p;
+  const hit = new Set((art?.layout || []).filter(L => inside(L.rect, 8)).map(L => L.key));   // a pill or a number in the margin counts as its mark
+  const near = marks.filter(m => hit.has(`${m.q}:${m.k}`) || (m.box && inside(m.box) ));
+  const m = near.find(m => m.kind === 'deduct') || near[0];   // two marks at one spot: the deduction first
   if (!m) return;
-  dialog(m.kind === 'deduct' ? `−${m.amount}% · שאלה ${m.q}${m.part ? `, סעיף ${m.part}` : ''}` : `שאלה ${m.q}${m.part ? `, סעיף ${m.part}` : ''}`,
-    [m.why ? h('p', {}, m.why) : h('p', {}, m.kind === 'ok' ? 'כאן לא ירד כלום.' : 'אין טקסט לסימון הזה.'), h('p', { class: 'note' }, 'לשנות: בכלים, „הסימון שבחרת”, מהמסך של השאלה.')]);
+  editMark(eid, s, m, refresh);
+}
+/** a mark on the page, as she edits it: how much the step loses, the reason the student reads, where it sits.
+ * Her own change, so it applies at once (an approved paper goes back to her for approval). */
+function editMark(eid, s, m, refresh) {
+  const res = s.results?.[m.q], st = res?.parts?.find(p => p.part === m.part)?.steps?.[m.step ?? 0];
+  const where = `שאלה ${m.q}${m.part ? `, סעיף ${m.part}` : ''}`;
+  if (!st || (m.kind !== 'deduct' && m.kind !== 'note')) {
+    return dialog(m.kind === 'ok' ? `✓ ${where}` : where, [h('p', {}, m.why || (m.kind === 'ok' ? 'כאן לא ירד כלום.' : 'אין טקסט לסימון הזה.'))]);
+  }
+  const w = +st.weight || 0, onStep = (res.marks || []).filter(y => y.kind === 'deduct' && y.part === m.part && (y.step ?? 0) === (m.step ?? 0)).reduce((a, y) => a + (+y.amount || 0), 0);
+  const amt = h('input', { type: 'number', class: 'em-amt', min: '0', max: String(w), step: '0.5', inputmode: 'decimal', 'aria-label': 'כמה להוריד, באחוזים' }); amt.value = String(onStep);
+  const why = h('textarea', { rows: 3, maxlength: '300', class: 'em-why', 'aria-label': 'הנימוק בשוליים' }); why.value = m.why || '';
+  const sid = s.id, sel = { sid, name: s.name, k: m.k, page: m.page };
+  const save = async amount => {
+    const a = amount ?? +amt.value;
+    if (!Number.isFinite(a) || a < 0 || a > w) { toast(`אפשר להוריד מ־0 עד ${w}%.`); return false; }
+    if (a > 0 && !why.value.trim() && !m.why) { toast('לכל הורדה צריך נימוק: מה היה חסר, ואיך עושים נכון.'); why.focus(); return false; }
+    const was = s.status === 'approved';
+    await api.patchMark(eid, sid, m.q, m.k, { amount: a, ...(why.value.trim() ? { why: why.value } : {}) }, s.version);
+    toast(was ? 'נשמר. הציון השתנה, אז המבחן מחכה לאישור שלך שוב.' : 'נשמר.'); refresh();
+  };
+  dialog(`${where}${st.name ? ` · ${st.name}` : ''}`, [
+    h('label', { class: 'em-row' }, h('span', {}, 'כמה להוריד'), h('span', { class: 'em-num' }, h('bdi', { dir: 'ltr' }, '−'), amt, h('bdi', { dir: 'ltr' }, `% מתוך ${w}%`))),
+    h('label', { class: 'em-row col' }, h('span', {}, 'הנימוק שהתלמיד/ה יקרא/תקרא בשוליים'), why),
+    h('p', { class: 'note' }, 'השינוי שלך נשמר מיד. אפשר לחזור ולשנות שוב.')], [
+    { label: 'שמירה', primary: true, run: () => save() },
+    { label: 'להזיז את המלבן', run: () => { moveEditor({ eid, q: m.q, sel, refresh }); } },
+    ...(onStep > 0 ? [{ label: 'בלי הורדה כאן', run: () => save(0) }] : []),
+    { label: 'ביטול' }]);
 }

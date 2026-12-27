@@ -56,6 +56,16 @@ try {
     await p.waitForFunction(() => /נשמר/.test(document.getElementById('toast').textContent));
     const d1 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).results[2].pending[0];
     is('any score she gives: saved as her own, the step counted by it', d1.options[d1.chosen]?.mine && +d1.options[d1.chosen].score === w / 2);
+    // a deduction with no reason (her own score, a step graded as right): the grade step asks for it, and approving waits
+    await app.store.patch(['t', 'ta', 'exams', eid, 'papers', s1.id], x => { const r = x.results[2]; r.parts.forEach(pp => pp.steps.forEach(st => { st.why = 'נכון.'; }));
+      r.marks = (r.marks || []).filter(m => m.kind !== 'deduct'); r.marks.push({ kind: 'deduct', page: 1, part, step: 0, amount: 3, box: [200, 200, 400, 260], fix: '', fixDir: 'rtl' }); return { results: x.results }; });
+    await p.goto(`${base}/v2/#/e/${eid}/s/${s1.id}/grade`); await p.reload(); await p.waitForSelector('.needwhy input');
+    is('the grade step lists the deduction with no reason, and approving waits for it', /חסר נימוק/.test(await p.textContent('.needwhy')) && await p.$eval('.decide .go button.ink', b => b.disabled));
+    await p.screenshot({ path: path.join(OUT, `needwhy-${wd}.png`), fullPage: wd < 700 });
+    await p.fill('.needwhy input', 'חסרה בדיקה של התשובה בהצבה.'); await p.click('.needwhy button:has-text("שמירה")');
+    await p.waitForFunction(() => !document.querySelector('.needwhy') && !document.querySelector('.decide .go button.ink').disabled);
+    const m1 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).results[2].marks.find(m => m.kind === 'deduct' && m.amount === 3);
+    is('her reason is saved on the mark, and the paper can be approved', m1?.why === 'חסרה בדיקה של התשובה בהצבה.');
     // a hard-to-read line
     await p.goto(`${base}/v2/#/e/${eid}/q/2/${unc.id}`); await p.reload(); await p.waitForSelector('.decide .readas');
     is('a hard-to-read line says how it was read, and what changes if it is otherwise', /נקרא כ:/.test(await p.textContent('.readas')) && /אם כתוב משהו אחר/.test(await p.textContent('.readas')));

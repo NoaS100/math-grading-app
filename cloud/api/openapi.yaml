@@ -805,9 +805,9 @@ paths:
     patch:
       tags: [review]
       x-skeleton: true
-      summary: One mark's words as the student will read them (why, the margin text; fix, the correction). Points change through the flow's decide
+      summary: One mark as she edits it - its words (why, the margin text; fix, the correction), its place (box), and the step's deduction (amount, % of the question; 0 keeps it as a note). An approved paper goes back to review
       parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { why: { type: string, maxLength: 300 }, fix: { type: string, maxLength: 200 }, box: { type: array, items: { type: number }, minItems: 4, maxItems: 4, description: "where the mark sits, page units (להזיז או לשנות את המלבן)" } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { why: { type: string, maxLength: 300 }, fix: { type: string, maxLength: 200 }, box: { type: array, items: { type: number }, minItems: 4, maxItems: 4, description: "where the mark sits, page units (להזיז או לשנות את המלבן)" }, amount: { type: number, minimum: 0 } } } } } }
       responses: { '200': { description: The paper }, '404': { $ref: '#/components/responses/Error' } }
   /exams/{eid}/papers/{sid}/questions/{q}/decisions/{i}:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' }, { name: i, in: path, required: true, schema: { type: integer, minimum: 0 } } ]

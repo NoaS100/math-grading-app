@@ -16,7 +16,7 @@ import { batchRun, batchCancel } from './batch.js';
 import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary, aheadOf, qLine, qReady, qVersion, answered } from './corrections.js';
 import { surveyJob, card, answer as answerItem, cropFor } from './survey.js';
 import { compatRoutes } from './compat.js';
-import { flow, decide as flowDecide } from './flow.js';
+import { flow, decide as flowDecide, withDeduction } from './flow.js';
 import { rotate as rotatePage, reorder as reorderPages, movePage, recheckJob } from './pages.js';
 import { setSkip, drop as dropQ, undrop as undropQ, addMark } from './areas.js';
 import { locateJob, original } from './questionnaire.js';
@@ -450,10 +450,25 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   /* one mark's words, as the student will read them (the margin text and the fix): from the tools menu */
   r.patch('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/marks/{k}', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); const b = await json(req);
-    if (b.why == null && b.fix == null && b.box == null) throw bad('why, fix or box is required');
+    if (b.why == null && b.fix == null && b.box == null && b.amount == null) throw bad('why, fix, box or amount is required');
     const box = b.box == null ? null : Array.isArray(b.box) && b.box.length === 4 && b.box.every(Number.isFinite) && b.box[2] > b.box[0] && b.box[3] > b.box[1] ? b.box.map(v => Math.round(Math.max(0, Math.min(5000, v)))) : (() => { throw bad('box is [x1, y1, x2, y2]'); })();
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
       const m = x.results?.[p.q]?.marks?.[+p.k]; if (!m) throw notFound('no such mark');
+      let again = null;
+      if (b.amount != null) {                                        // her own amount for the step this mark is on (0: no deduction, the mark stays as a note)
+        const res = x.results[p.q], step = m.step ?? 0, st = res.parts?.find(y => y.part === m.part)?.steps?.[step], w = +st?.weight || 0, a = Math.round(+b.amount * 2) / 2;
+        if (!st) throw bad('this mark is on no step');
+        if (!Number.isFinite(a) || a < 0 || a > w) throw bad(`amount is 0 to ${w}`);
+        if (b.why != null) m.why = String(b.why).trim().slice(0, 300);
+        if (box) { m.box = box; m.moved = true; }
+        const r2 = withDeduction(res, m.part, step, a); if (!r2) throw bad('this mark is on no step');
+        const st2 = r2.parts.find(y => y.part === m.part).steps[step];
+        for (const d of r2.pending || []) if (d.part === m.part && (d.step ?? 0) === step && d.chosen != null) {   // a decision on this step: her amount is her own score for it
+          d.options = [...(d.options || []).filter(o => !o.mine), { label: `ניקוד שלך: ${st2.score} מתוך ${w}`, score: st2.score, mine: true }]; d.chosen = d.options.length - 1; d.by = 'her';
+        }
+        again = x.status === 'approved' ? { status: 'review' } : null;   // the grade she approved changed: she approves it again
+        return { results: { ...x.results, [p.q]: r2 }, seen: x.seen || Date.now(), ...again };
+      }
       if (box) { m.box = box; m.moved = true; }                     // "להזיז או לשנות את המלבן": where the mark sits, not what it takes off
       if (b.why != null) m.why = String(b.why).trim().slice(0, 300);
       if (b.fix != null) m.fix = String(b.fix).trim().slice(0, 200);

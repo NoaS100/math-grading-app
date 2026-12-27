@@ -74,10 +74,17 @@ try {
     // B8: a tap on a mark says what it is
     { const s1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`), mk = Object.values(s1.results).flatMap(r => (r.marks || []).map(m => ({ ...m, q: r.q }))).find(m => m.page === 1 && m.box && m.kind === 'deduct');
       if (mk) { const cb = await p.locator('canvas.sheet').boundingBox(), dims = await p.evaluate(() => { const c = document.querySelector('canvas.sheet'); return [c.width, c.height]; });
-        const sc = Math.min(cb.width / dims[0], cb.height / dims[1]), ox = (cb.width - dims[0] * sc) / 2, oy = (cb.height - dims[1] * sc) / 2, kk = dims[0] / 1000;
-        await p.mouse.click(cb.x + ox + (mk.box[0] + mk.box[2]) / 2 * kk * sc, cb.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
-        await p.waitForSelector('dialog.dlg'); is('a tap on a mark says what it is', (await p.textContent('dialog.dlg h2')).includes(`−${mk.amount}%`));
-        await p.click('dialog.dlg .go button'); await p.waitForSelector('dialog.dlg', { state: 'detached' }); } }
+        const sc = Math.min(cb.width / dims[0], cb.height / dims[1]), ox = (cb.width - dims[0] * sc) / 2, oy = (cb.height - dims[1] * sc) / 2, kk = dims[0] / 1470;   // the artifact's page: 470 units of margin on the left
+        await p.mouse.click(cb.x + ox + (470 + (mk.box[0] + mk.box[2]) / 2) * kk * sc, cb.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
+        await p.waitForSelector('dialog.dlg'); is('a tap on a mark opens it to edit: the amount, the reason', (await p.textContent('dialog.dlg h2')).includes(`שאלה ${mk.q}`) && +(await p.inputValue('dialog.dlg .em-amt')) === +mk.amount && !!(await p.$('dialog.dlg .em-why')));
+        if (w > 700) await p.screenshot({ path: path.join(OUT, `bys-editmark-${w}.png`) });
+        await p.fill('dialog.dlg .em-amt', String(+mk.amount + 1)); await p.fill('dialog.dlg .em-why', 'חסר שלב בדרך.'); await p.click('dialog.dlg .go button:has-text("שמירה")');
+        await p.waitForSelector('dialog.dlg', { state: 'detached' });
+        const s2 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`), m2 = s2.results[mk.q].marks.find(m => m.kind === 'deduct' && m.part === mk.part && (m.step ?? 0) === (mk.step ?? 0));
+        is('her amount and reason are saved, and the grade follows', +m2?.amount === +mk.amount + 1 && m2.why === 'חסר שלב בדרך.' && s2.grade.round <= s1.grade.round, JSON.stringify([m2?.amount, s1.grade.round, s2.grade.round]));
+        await p.waitForSelector('canvas.sheet'); await p.waitForTimeout(400);
+        const cb2 = await p.locator('canvas.sheet').boundingBox(); await p.mouse.click(cb2.x + ox + (470 + (mk.box[0] + mk.box[2]) / 2) * kk * sc, cb2.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
+        await p.waitForSelector('dialog.dlg'); await p.click('dialog.dlg .go button:has-text("ביטול")'); await p.waitForSelector('dialog.dlg', { state: 'detached' }); } }
     // "בכתב ברור" (C10): the scan by default; "שניהם" reads the page (once), an unsure word opens a choice; the page in clear type
     is('the scan by default, with the switch', (await p.textContent('.card .seg button.on')) === 'הסריקה' && !(await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}/pages/1/reading`)).reading);
     await p.click('.card .seg >> text=שניהם');
@@ -105,7 +112,7 @@ try {
     await (w < 700 ? p.goto(`${base}/v2/#/e/${eid}/s/${sids[0]}/grade`) : p.click('.card .decide .ghost'));      // to the grade (on the phone: page by page, or straight there)
     await p.waitForSelector('.sumt table');
     is('the grade, and how each question was decided', (await p.textContent('.sumt')).includes('טעות שחוזרת, החלטה לכל הכיתה'));
-    is('approved already: no approve button', (await p.textContent('.decide')).includes('✓ אושר'));
+    is('she changed a deduction after approving: the paper waits for her approval again', (await p.textContent('.decide')).includes('✓ אישור המבחן') && (await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).status === 'review');
     await p.goto(`${base}/v2/#/e/${eid}/s/${sids[1]}/grade`);
     await p.waitForSelector('.sumt table');
     await p.screenshot({ path: path.join(OUT, `bys-grade-${w}.png`), fullPage: w < 700 });
