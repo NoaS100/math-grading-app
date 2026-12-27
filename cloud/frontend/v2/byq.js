@@ -7,6 +7,7 @@ import { h, pc, toast, errText, pageBitmap, count } from './dom.js';
 import { toolsMenu, recheck } from './tools.js';
 import { originalQuestion } from './original.js';
 import { byStudent } from './bys.js';
+import { policyPage, topNav } from './policy.js';
 
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -32,9 +33,10 @@ function crop(eid, m, { ink = false, around = 70, width = 900 } = {}) {
 
 /* ------------------------------------------------------------ routing */
 async function route() {
-  const [, eid, kind, q, item, n] = (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent);
+  const [first, eid, kind, q, item, n] = (location.hash.replace(/^#\/?/, '').split('#')[0] || '').split('/').map(decodeURIComponent);
   if (!auth.get()) return signIn();
   try {
+    if (first === 'rules') return await policyPage(root, eid || null, kind || null);
     if (!eid) return await exams();
     if (kind === 's') return await byStudent(root, eid, q || null, item || null, n || null);
     if (q == null || q === '') return await questions(eid);
@@ -56,7 +58,7 @@ const bar = (crumb, qs) => h('header', { class: 'bar' }, h('span', { class: 'log
 
 async function exams() {
   const list = (await api.exams()).filter(x => x.status === 'ready');
-  root.replaceChildren(h('div', { class: 'app', style: 'display:block' }, bar('המבחנים שלי'),
+  root.replaceChildren(h('div', { class: 'app', style: 'display:block' }, bar('המבחנים שלי', topNav('exams')),
     h('main', { style: 'overflow:visible' }, h('div', { class: 'what' }, h('h1', {}, 'איזה מבחן בודקים?')),
       list.length ? h('nav', { class: 'qpick' }, list.map(x => h('a', { href: `#/e/${encodeURIComponent(x.id)}` }, x.title, h('span', {}, x.cls || ''))))
         : h('p', { class: 'empty-note' }, 'עוד אין מבחן מוכן לבדיקה.'))));

@@ -61,7 +61,9 @@ export function suggestions(exams, flows, dismissed = []) {
 /** the page: topics in a steady order, each with its rules */
 export function policy({ rules, skill, exams, suggested, gradedAfter = () => 0, names = {} }) {
   const topics = [...new Set(exams.flatMap(e => (e.understanding?.questions || []).map(q => q.topic).filter(Boolean)))];
-  const groups = new Map(), add = (t, x) => { if (!groups.has(t)) groups.set(t, []); groups.get(t).push(x); };
+  // one topic however its quotes are typed (חדו"א in her exam, חדו״א in the skill): the name her exam uses wins
+  const named = new Map(topics.map(t => [norm(t), t]));
+  const groups = new Map(), add = (t, x) => { t = named.get(norm(t)) || t; named.set(norm(t), t); if (!groups.has(t)) groups.set(t, []); groups.get(t).push(x); };
   for (const r of rules.sort((a, b) => (a.created || 0) - (b.created || 0))) add(topicOf(r, topics), { kind: 'mine', id: r.id, text: r.text, on: r.on !== false, scope: r.scope || 'all',
     scopeName: r.scope && r.scope !== 'all' ? names[r.scope] || exams.find(e => e.id === r.scope)?.title || 'מבחן שנמחק' : null, from: r.from || '', created: r.created || null,
     since: r.created ? gradedAfter(r.created, r.scope) : 0 });

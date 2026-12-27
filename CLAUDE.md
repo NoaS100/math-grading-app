@@ -47,6 +47,7 @@ node --test cloud/backend/test/*_test.mjs                                   # ba
 node cloud/frontend/test/ui_test.mjs                                        # skeleton screens (Playwright)
 LIBS=<same> node cloud/frontend/test/v2_test.mjs                            # the new screens at /v2/ (Playwright; without LIBS the PDF step is skipped)
 LIBS=<same> node cloud/frontend/test/bys_test.mjs                           # the new by-student screen (Playwright; without LIBS the download step is skipped)
+node cloud/frontend/test/policy_ui_test.mjs                                 # "איך אני בודקת" at /v2/#/rules (Playwright)
 LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
 LIBS=<same> node cloud/frontend/test/batch_bridge_test.mjs   # the batch button: the same grades as the regular run
 ```
