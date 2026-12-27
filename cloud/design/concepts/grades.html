@@ -12,7 +12,10 @@
    corrected papers to the class. The table is the evidence, read from the right: the student, each question, the grade;
    the export is the decision, last. When papers still wait, the one next step is to approve them, and the export waits
    beside it. Beside the table, the class at a glance: how the grades spread, and the question that was hardest.
-   Charts: one series each, in ink (no colour to decode), labels on the bars, the numbers also in the table. */
+   Colour (round 2, "קצת נראה שחור לבן מידי"): each colour has one job, as in the design system. Blue is the grade: the
+   grade column and the average. Each question's cell is tinted blue by its score (one hue, light to dark: magnitude),
+   the number always written in it. Red only where something needs her: a question under 55, the hardest question, the
+   grades under 55 in the chart. Green is approved. */
 .app.gr{grid-template-columns:minmax(0,1fr) var(--side-w)}
 .gr main{padding:28px 48px 24px;gap:16px}
 .tbl{background:var(--surface);border-radius:var(--r-card);overflow:auto}
@@ -40,11 +43,27 @@ th.hard .qavg i{background:var(--red)}
 .side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:6px}
 .side .card b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2);line-height:1.5}.side .card a{color:var(--ink);font-weight:700}
 .big{font:900 34px var(--f-head)}
+td.g{color:var(--blue)}
+td.g span{display:inline-block;min-width:52px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--blue) 12%,var(--surface))}
+tr.wait td.g span{background:var(--sunk);color:var(--ink-3)}
+td.q{border-inline:2px solid var(--surface)}
+td.q.low{background:color-mix(in srgb,var(--red) 16%,var(--surface))}
+td.stt span{display:inline-block;padding:2px 12px;border-radius:999px;background:var(--green-tint)}
+td.stt.w span{background:var(--yellow-tint)}
+tfoot td.g{color:var(--blue)}
+.what h1 em{font-style:normal;color:var(--blue)}
+.qavg i{background:var(--blue)}
+.hist div{background:var(--blue)}
+.hist div.lo{background:var(--red)}
+.hist-x span.lo{color:var(--red);font-weight:800}
+.side .card.hard{border-inline-start:4px solid var(--red)}
+.legend2{display:flex;gap:6px;align-items:center;font:600 13px var(--f-body);color:var(--ink-3);margin:0}
+.legend2 i{display:inline-block;width:22px;height:14px;border-radius:3px}
 .bar .qs a{padding:0 14px;white-space:nowrap}
 @media(max-width:700px){
   .gr main{padding:16px 14px 20px}
   .gr .side{display:grid;padding:4px 14px 30px;background:none}
-  th.q,td.q{display:none}
+  th.q,td.q,.legend2{display:none}
   .go .ghost.keep{display:block;flex:1}
 }
 </style>
@@ -63,18 +82,18 @@ th.hard .qavg i{background:var(--red)}
 <template id="side"><h2>הכיתה במבט אחד</h2>
   <div class="card"><b>איך הציונים התפזרו</b>
     <div class="hist" role="img" aria-label="מספר התלמידים בכל טווח ציונים: עד 54: 1, 55–64: 2, 65–74: 5, 75–84: 9, 85–94: 6, 95–100: 3">
-      <div style="height:11%" title="עד 54: תלמיד/ה אחד/ת"><b>1</b></div><div style="height:22%" title="55–64: 2"><b>2</b></div><div style="height:56%" title="65–74: 5"><b>5</b></div>
+      <div class="lo" style="height:11%" title="עד 54: תלמיד/ה אחד/ת"><b>1</b></div><div style="height:22%" title="55–64: 2"><b>2</b></div><div style="height:56%" title="65–74: 5"><b>5</b></div>
       <div style="height:100%" title="75–84: 9"><b>9</b></div><div style="height:67%" title="85–94: 6"><b>6</b></div><div style="height:33%" title="95–100: 3"><b>3</b></div></div>
-    <div class="hist-x" aria-hidden="true"><span>−54</span><span>55</span><span>65</span><span>75</span><span>85</span><span>95+</span></div></div>
-  <div class="card"><b>הכי קשה לכיתה: שאלה 4</b><p>ממוצע 54% בשאלה. הטעות שחזרה הכי הרבה: משפט הסינוסים בלי נימוק, אצל 11 תלמידים.</p><a href="#">לשאלה 4</a></div></template>
+    <div class="hist-x" aria-hidden="true"><span class="lo">−54</span><span>55</span><span>65</span><span>75</span><span>85</span><span>95+</span></div></div>
+  <div class="card hard"><b>הכי קשה לכיתה: שאלה 4</b><p>ממוצע 54% בשאלה. הטעות שחזרה הכי הרבה: משפט הסינוסים בלי נימוק, אצל 11 תלמידים.</p><a href="#">לשאלה 4</a></div></template>
 
 <!-- 1 · all approved: the table is the evidence, giving the grades back is the decision -->
-<section class="stt" id="g1"><div class="app gr">
+<section class="st" id="g1"><div class="app gr">
   <div data-tpl="bar"></div>
   <main>
     <div class="where"><span class="phase"><span class="dn">✓ 26 מבחנים אושרו</span><span class="on">טבלת ציונים</span></span></div>
-    <div class="what"><h1>ממוצע 78</h1><p>כל 26 המבחנים אושרו. נשאר להחזיר את הציונים ואת המבחנים המתוקנים.</p></div>
-    <div class="tbl"><table><template data-tpl="head"></template>
+    <div class="what"><h1>ממוצע <em>78</em></h1><p>כל 26 המבחנים אושרו. נשאר להחזיר את הציונים ואת המבחנים המתוקנים.</p></div>
+    <p class="legend2" aria-hidden="true">כל משבצת: האחוז בשאלה <i style="background:color-mix(in srgb,var(--blue) 6%,var(--surface))"></i><i style="background:color-mix(in srgb,var(--blue) 18%,var(--surface))"></i><i style="background:color-mix(in srgb,var(--blue) 30%,var(--surface))"></i> גבוה יותר, כהה יותר · <i style="background:color-mix(in srgb,var(--red) 16%,var(--surface))"></i> מתחת ל־55</p><div class="tbl"><table><template data-tpl="head"></template>
       <tbody>
         <tr><td class="nm"><b>אדם רוזן</b></td><td class="q">92</td><td class="q">80</td><td class="q">88</td><td class="q">60</td><td class="g">80</td><td class="stt">✓ אושר</td></tr>
         <tr><td class="nm"><b>איתי לוי</b></td><td class="q">100</td><td class="q">96</td><td class="q">90</td><td class="q">84</td><td class="g">93</td><td class="stt">✓ אושר</td></tr>
@@ -93,12 +112,12 @@ th.hard .qavg i{background:var(--red)}
 </div></section>
 
 <!-- 2 · some still wait: approving them is the one next step; the export waits beside it -->
-<section class="stt" id="g2"><div class="app gr">
+<section class="st" id="g2"><div class="app gr">
   <div data-tpl="bar"></div>
   <main>
     <div class="where"><span class="phase"><span class="on">טבלת ציונים</span><span>24 מתוך 26 אושרו</span></span></div>
     <div class="what"><h1>עוד 2 מבחנים מחכים לך</h1><p>הציונים שלהם עוד יכולים להשתנות. ממוצע 24 המבחנים שאושרו: 78.</p></div>
-    <div class="tbl"><table><template data-tpl="head"></template>
+    <p class="legend2" aria-hidden="true">כל משבצת: האחוז בשאלה <i style="background:color-mix(in srgb,var(--blue) 6%,var(--surface))"></i><i style="background:color-mix(in srgb,var(--blue) 18%,var(--surface))"></i><i style="background:color-mix(in srgb,var(--blue) 30%,var(--surface))"></i> גבוה יותר, כהה יותר · <i style="background:color-mix(in srgb,var(--red) 16%,var(--surface))"></i> מתחת ל־55</p><div class="tbl"><table><template data-tpl="head"></template>
       <tbody>
         <tr class="wait"><td class="nm"><b>מאיה כהן-שלום</b></td><td class="q">88</td><td class="q">64</td><td class="q">78</td><td class="q">52</td><td class="g">71</td><td class="stt w">מחכה לך</td></tr>
         <tr class="wait"><td class="nm"><b>עומר פרץ</b></td><td class="q">68</td><td class="q">60</td><td class="q">74</td><td class="q low">28</td><td class="g">58</td><td class="stt w">מחכה לך</td></tr>
@@ -114,6 +133,11 @@ th.hard .qavg i{background:var(--red)}
 
 <script>
 document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
+// each question's cell, tinted by its score: one hue, light to dark (the number stays written in it); under 55 is red
+document.querySelectorAll('td.q').forEach(c => { const n = +c.textContent; if (!(n >= 55)) { c.classList.add('low'); return; }
+  c.style.background = `color-mix(in srgb, var(--blue) ${Math.round(4 + (n - 55) / 45 * 28)}%, var(--surface))`; });
+document.querySelectorAll('td.g').forEach(c => { if (!c.querySelector('span')) c.innerHTML = `<span>${c.textContent}</span>`; });
+document.querySelectorAll('td.stt').forEach(c => { if (c.textContent.trim()) c.innerHTML = `<span>${c.textContent}</span>`; });
 const show = () => { const id = location.hash.slice(1) || 'g1';
   document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
   document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
