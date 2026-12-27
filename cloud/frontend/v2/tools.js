@@ -2,7 +2,7 @@
 // folded to a strip, two levels at most. Every tool of the app is listed. The ones the server does not offer yet say
 // "בקרוב" (coming soon) rather than pretend; "חדש" marks the tools the app does not have at all.
 import { api } from './api.js';
-import { h, pc, toast, dialog, pageBitmap } from './dom.js';
+import { h, pc, toast, dialog, pageBitmap, forget, count } from './dom.js';
 
 const KEY = 'bodeket.tools';
 const isOpen = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -20,7 +20,9 @@ export function toolsMenu(ctx) {
   if (!open) { box.append(h('button', { 'aria-expanded': 'false', onclick: () => toggle(true) }, 'כלים')); return box; }
 
   const { eid, q, item, sel } = ctx;
-  const it = (ic, label, run, { sub, soon, isNew } = {}) => h('button', { class: 'it', disabled: !!soon, title: soon ? 'בקרוב' : null, onclick: run },
+  const phone = () => matchMedia('(max-width: 700px)').matches;           // on the phone the sheet folds away before the tool opens
+  const it = (ic, label, run, { sub, soon, isNew } = {}) => h('button', { class: 'it', disabled: !!soon, title: soon ? 'בקרוב' : null,
+    onclick: run ? ev => { if (phone()) { setOpen(false); app()?.classList.remove('tools-open'); if (ctx.rerender) ctx.rerender(); } return run(ev); } : null },
     ic ? icon(ic) : null, label, isNew ? h('span', { class: 'new' }, 'חדש') : null, soon || sub ? h('small', {}, soon ? 'בקרוב' + (typeof soon === 'string' ? ': ' + soon : '') : sub) : null);
   const group = (label, small, kids, opts = {}) => h('details', { open: opts.open ?? true, class: opts.cls || null }, h('summary', {}, label, small ? h('small', {}, small) : null), kids);
 
@@ -41,10 +43,10 @@ export function toolsMenu(ctx) {
   const who = sel ? sel.name : null, need = 'צריך לבחור תלמיד/ה (לחיצה על החיתוך)';
   kids.push(h('span', { class: 'sec' }, 'טופס הבחינה'));
   kids.push(group('עריכת טופס הבחינה', 'הדפים עצמם', [
-    it('i-addpage', 'הוספת דפים שחסרו', null, { soon: true }),
-    it('i-rotate', 'לסובב את הדף', null, { soon: true, isNew: true }),
-    it('i-reorder', 'לשנות את סדר הדפים', null, { soon: true, isNew: true }),
-    it('i-move', 'זה מבחן אחר? להעביר', null, { soon: true, sub: 'הדף של תלמיד אחר' }),
+    it('i-addpage', 'הוספת דפים שחסרו', sel ? () => addDialog(ctx) : null, sel ? { sub: `למבחן של ${who}` } : { sub: need }),
+    it('i-rotate', 'לסובב את הדף', sel?.page ? () => rotateDialog(ctx) : null, { isNew: true, sub: sel?.page ? `${who}, דף ${sel.page}` : need }),
+    it('i-reorder', 'לשנות את סדר הדפים', sel ? () => orderDialog(ctx) : null, { isNew: true, sub: sel ? `במבחן של ${who}` : need }),
+    it('i-move', 'זה מבחן אחר? להעביר', sel?.page ? () => moveDialog(ctx) : null, { sub: sel?.page ? `דף ${sel.page} שייך לתלמיד/ה אחר/ת` : need }),
     it('i-zoom', 'להגדיל את הדף', sel?.page ? () => zoomDialog(ctx) : null, sel?.page ? { sub: `${who}, דף ${sel.page}` } : { sub: need }),
   ]));
   kids.push(group('עריכת הבדיקה של הטופס', 'מה Claude בודק', [
@@ -52,7 +54,7 @@ export function toolsMenu(ctx) {
     it('i-area-remove', 'להוריד מקום מהבדיקה', null, { soon: true }),
     it('i-pageoff', 'כל הדף לא לבדיקה', null, { soon: true }),
     it('i-cross', `שאלה ${q} מחוקה או לא הגיעה?`, null, { soon: true }),
-    it('i-recheck', 'לבדוק מחדש את הדף לפי האזורים', null, { soon: true }),
+    it('i-recheck', 'לבדוק מחדש', sel ? () => recheck(eid, sel, ctx.refresh, true) : null, { sub: sel ? (sel.pagesChanged ? `הדפים של ${who} השתנו` : `את כל המבחן של ${who}`) : need }),
   ]));
   kids.push(h('span', { class: 'sec' }, 'הציון וההערות'));
   kids.push(group('להוסיף על הדף', null, [it('i-pen', '+ הוספת הורדה', null, { soon: true }), it(null, 'הערה בשוליים', null, { soon: 'בלי הורדה' })], { open: false }));
@@ -96,7 +98,7 @@ async function textDialog({ eid, q, sel, refresh }) {
 }
 function zoomDialog({ eid, sel }) {
   const c = h('canvas', { class: 'zoomed', role: 'img', 'aria-label': `${sel.name}, דף ${sel.page}` });
-  pageBitmap(eid, sel.sid, sel.page).then(bm => {
+  pageBitmap(eid, sel.sid, sel.page, sel.rotate).then(bm => {
     c.width = bm.width; c.height = bm.height; const g = c.getContext('2d'); g.drawImage(bm, 0, 0);
     if (sel.box) { const k = bm.width / 1000, [x0, y0, x1, y1] = sel.box; g.lineWidth = 4; g.strokeStyle = '#cf2328'; g.strokeRect(x0 * k - 6, y0 * k - 6, (x1 - x0) * k + 12, (y1 - y0) * k + 12); }
   }).catch(() => toast('הדף לא נטען.'));
@@ -150,4 +152,64 @@ function reportDialog() {
 async function waitJob(id) {
   for (let i = 0; i < 600; i++) { const j = await api.job(id).catch(() => null); if (j && ['done', 'failed', 'cancelled'].includes(j.status)) return j; await new Promise(r => setTimeout(r, 1000)); }
   return { status: 'failed' };
+}
+
+/* ------------------------------------------------------------ the pages */
+const changedNote = 'כדי ש־Claude יבדוק את השינוי: „לבדוק מחדש”.';
+async function thumbs(eid, s, { onPick, picked } = {}) {
+  return h('div', { class: 'thumbs-row' }, s.pages.map((pg, i) => {
+    const c = h('canvas', { width: 120, height: 160 });
+    pageBitmap(eid, s.id, i + 1, pg.rotate || 0).then(bm => { const k = Math.min(120 / bm.width, 160 / bm.height); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); }).catch(() => {});
+    return h('figure', { class: picked === i + 1 ? 'on' : null, onclick: onPick ? () => onPick(i + 1) : null }, c, h('figcaption', {}, `דף ${i + 1}`));
+  }));
+}
+function addDialog({ eid, sel, refresh }) {
+  const f = h('input', { type: 'file', accept: 'image/jpeg,image/png', multiple: true, 'aria-label': 'הדפים' });
+  dialog(`דפים שחסרו במבחן של ${sel.name}`, [h('p', {}, 'תמונות של הדפים (JPEG או PNG). הם נוספים בסוף המבחן. PDF: בקרוב.'), f], [
+    { label: 'להוסיף', primary: true, run: async () => {
+      if (!f.files.length) { toast('צריך לבחור דף אחד לפחות.'); return false; }
+      for (const file of f.files) await api.addPage(eid, sel.sid, file);
+      forget(sel.sid); toast(`${f.files.length === 1 ? 'נוסף דף אחד' : `נוספו ${f.files.length} דפים`}. ${changedNote}`); refresh();
+    } }, { label: 'ביטול' }]);
+}
+function rotateDialog({ eid, sel, refresh }) {
+  const turn = by => async () => { await api.rotatePage(eid, sel.sid, sel.page, by); forget(sel.sid); toast(`הדף סובב. ${changedNote}`); refresh(); };
+  dialog(`לסובב את דף ${sel.page} של ${sel.name}`, h('p', {}, 'לאיזה כיוון?'), [
+    { label: 'רבע סיבוב ימינה', primary: true, run: turn(90) }, { label: 'רבע סיבוב שמאלה', run: turn(270) }, { label: 'חצי סיבוב', run: turn(180) }, { label: 'ביטול' }]);
+}
+async function orderDialog({ eid, sel, refresh }) {
+  const s = await api.paper(eid, sel.sid);
+  let order = s.pages.map((_, i) => i + 1), at = sel.page || 1;
+  const list = h('div', { class: 'order' });
+  const draw = async () => {
+    const t = await thumbs(eid, { id: s.id, pages: order.map(k => s.pages[k - 1]) }, { picked: order.indexOf(at) + 1, onPick: k => { at = order[k - 1]; draw(); } });
+    t.querySelectorAll('figcaption').forEach((c, i) => { c.textContent = `דף ${i + 1}${order[i] !== i + 1 ? ` (היה ${order[i]})` : ''}`; });
+    list.replaceChildren(t, h('div', { class: 'go' },
+      h('button', { class: 'ghost', onclick: () => { const i = order.indexOf(at); if (i > 0) { [order[i - 1], order[i]] = [order[i], order[i - 1]]; draw(); } } }, '→ מוקדם יותר'),
+      h('button', { class: 'ghost', onclick: () => { const i = order.indexOf(at); if (i < order.length - 1) { [order[i + 1], order[i]] = [order[i], order[i + 1]]; draw(); } } }, 'מאוחר יותר ←')));
+  };
+  await draw();
+  dialog(`סדר הדפים של ${s.name}`, [h('p', {}, 'בוחרים דף, ומזיזים אותו.'), list], [
+    { label: 'לשמור את הסדר', primary: true, run: async () => { if (order.every((k, i) => k === i + 1)) return; await api.orderPages(eid, s.id, order); forget(s.id); toast(`הסדר נשמר. ${changedNote}`); refresh(); } }, { label: 'ביטול' }]);
+}
+async function moveDialog({ eid, sel, refresh }) {
+  const papers = (await api.papers(eid)).filter(p => p.id !== sel.sid);
+  const pick = h('select', { 'aria-label': 'של מי הדף' }, h('option', { value: '' }, 'לבחור תלמיד/ה'), papers.map(p => h('option', { value: p.id }, p.name)));
+  dialog(`דף ${sel.page} של ${sel.name} שייך למבחן אחר?`, [h('p', {}, 'הדף יעבור לסוף המבחן שבוחרים. מה ש־Claude סימן עליו יימחק מהמבחן הזה.'), pick], [
+    { label: 'להעביר', primary: true, run: async () => { if (!pick.value) { toast('צריך לבחור של מי הדף.'); return false; }
+      await api.movePage(eid, sel.sid, sel.page, pick.value); forget(sel.sid); forget(pick.value);
+      toast(`הדף הועבר. ${changedNote}`); refresh(); } }, { label: 'ביטול' }]);
+}
+/** "לבדוק מחדש": Claude checks the paper again (her press: it costs Claude calls) */
+export function recheck(eid, sel, refresh, ask = false) {
+  const go = async () => {
+    const j = await api.recheck(eid, sel.sid, !sel.pagesChanged);
+    toast('Claude בודק שוב, ואפשר להמשיך בינתיים.');
+    waitJob(j.id).then(r => { const x = r.result || {};
+      toast(r.status !== 'done' ? 'הבדיקה החוזרת לא הצליחה. אפשר לנסות שוב.' : x.proposals ? `Claude סיים. ${count(x.proposals, 'שינוי אחד מחכה', 'שינויים מחכים')} לך כהצעה.` : x.replaced ? `Claude סיים. ${count(x.replaced, 'שאלה אחת עודכנה', 'שאלות עודכנו')}.` : 'Claude סיים: לא השתנה כלום.');
+      refresh(); });
+  };
+  if (!ask) return go().catch(e => toast(String(e.message || e)));
+  dialog(`לבדוק מחדש את המבחן של ${sel.name}?`, h('p', {}, sel.pagesChanged ? 'Claude יבדוק שוב את השאלות שהדפים שלהן השתנו. מה שכבר פתחת או אישרת יחכה לך כהצעה.' : 'Claude יבדוק שוב את כל המבחן. מה שכבר פתחת או אישרת יחכה לך כהצעה.'),
+    [{ label: 'לבדוק מחדש', primary: true, run: go }, { label: 'ביטול' }]);
 }

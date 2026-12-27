@@ -25,6 +25,7 @@ export function flow(papers, q, done = {}) {
   for (const s of graded) for (const p of partOrder(s.results[q])) if (!order.includes(p)) order.push(p);
   const pos = (part, step) => (order.indexOf(part) + 1) * 100 + (+step || 0);
   const member = (s, m, extra = {}) => ({ sid: s.id, name: s.name, state: stateOf(s, q), page: m.page ?? null, box: m.box || null,
+    rotate: s.pages?.[(m.page ?? 0) - 1]?.rotate || 0, pagesChanged: !!s.pagesChanged,
     amount: m.amount ?? null, why: m.why || m.text || '', read: s.results[q].parts?.find(p => p.part === m.part)?.steps?.[m.step ?? 0]?.read || '', ...extra });
   const byStep = new Map(), single = [];
   for (const s of graded) {

@@ -47,3 +47,14 @@ button:disabled{cursor:default}
 .dlg .zoombox canvas{display:block;width:100%;height:auto}
 .dlg:has(.zoombox){max-width:min(1100px,96vw)}
 .tools .it[disabled]{opacity:.5;cursor:default}.tools .it[disabled]:hover{background:none}
+.was.changed{background:var(--yellow-tint);color:var(--yellow-ink)}
+.linkish{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;font-weight:800;min-height:28px}
+.dlg select{min-height:var(--h-control);border-radius:var(--r-control);border:2px solid var(--line-strong);padding:0 12px;font:inherit;background:var(--surface);color:var(--ink)}
+.thumbs-row{display:flex;gap:10px;flex-wrap:wrap}
+.thumbs-row figure{margin:0;display:grid;gap:4px;justify-items:center;cursor:pointer;padding:4px;border-radius:var(--r-small);outline:3px solid transparent}
+.thumbs-row figure.on{outline-color:var(--ink)}
+.thumbs-row canvas{background:var(--paper);box-shadow:var(--sh-thumb);border-radius:3px}
+.thumbs-row figcaption{font:700 13px var(--f-body);color:var(--ink-2)}
+/* the decision bar hides its second button on the phone (grade.css); a dialog keeps all of them */
+.dlg .go .ghost{display:inline-block}
+.dlg .go{flex-wrap:wrap}

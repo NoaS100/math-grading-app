@@ -3,8 +3,8 @@
 // Plain modules, no build step (B6). Text always goes in as text, never as markup. The data: GET …/questions/{q}/flow.
 import { api, auth, ApiError } from './api.js';   // /v2/api.js is cloud/frontend/api.js (server.js)
 
-import { h, pc, toast, errText, pageBitmap } from './dom.js';
-import { toolsMenu } from './tools.js';
+import { h, pc, toast, errText, pageBitmap, count } from './dom.js';
+import { toolsMenu, recheck } from './tools.js';
 
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -15,7 +15,7 @@ const REASON = { big: 'הורדה גדולה', auto: 'סימון שנוסף לב
 function crop(eid, m, { ink = false, around = 70, width = 900 } = {}) {
   const c = h('canvas', { role: 'img', 'aria-label': `השורות של ${m.name}, דף ${m.page}` });
   if (!m.page || !m.box) return h('div', { class: 'wait' }, 'אין מיקום על הדף.');
-  pageBitmap(eid, m.sid, m.page).then(bm => {
+  pageBitmap(eid, m.sid, m.page, m.rotate).then(bm => {
     const k = bm.width / 1000, [x0, y0, x1, y1] = m.box;
     const sx = Math.max(0, (x0 - 120) * k), sy = Math.max(0, (y0 - around) * k);
     const sw = Math.min(bm.width - sx, (x1 - x0 + 240) * k), sh = Math.min(bm.height - sy, (y1 - y0 + 2 * around) * k);
@@ -128,7 +128,8 @@ function itemView(eid, q, it, f, next) {
   const selSid = selected.get(it.id) || it.members[0].sid;
   const evid = h('div', { class: 'evid' }, it.members.map(m => h('div', { class: `crop${m.sid === selSid ? ' sel' : ''}`, 'data-sid': m.sid, tabindex: '0', 'aria-label': `לבחור את ${m.name} (הכלים יפעלו על המבחן הזה)`, onclick: () => onSelect(m.sid), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(m.sid); } } },
     h('div', { class: 'ch' }, h('b', {}, m.name), h('span', {}, m.page ? `דף ${m.page}` : ''), m.amount != null && it.kind === 'deduct' ? h('span', { class: 'tag-p' }, `−${m.amount}% ?`) : null),
-    crop(eid, m), m.state === 'approved' ? h('span', { class: 'was' }, 'המבחן הזה כבר אושר: שינוי יחכה לך כהצעה') : null)));
+    crop(eid, m), m.state === 'approved' ? h('span', { class: 'was' }, 'המבחן הזה כבר אושר: שינוי יחכה לך כהצעה') : null,
+    m.pagesChanged ? h('span', { class: 'was changed' }, 'הדפים של המבחן השתנו. ', h('button', { class: 'linkish', onclick: ev => { ev.stopPropagation(); recheck(eid, m, route, true); } }, 'לבדוק מחדש')) : null)));
   if (many === 1) evid.style.gridTemplateColumns = 'minmax(0,1fr)';
   const decide = h('div', { class: 'decide' });
   const send = async (body, msg) => {
@@ -145,7 +146,7 @@ function itemView(eid, q, it, f, next) {
       h('bdi', { dir: 'ltr' }, `${a}%`), a === it.amount ? h('small', {}, 'Claude') : null)),
       h('button', { onclick: () => { const v = parseFloat(prompt('כמה אחוזים להוריד?', String(pick)) || ''); if (Number.isFinite(v) && v >= 0 && v <= 100) { if (!opts.includes(v)) opts.push(v); opts.sort((a, b) => a - b); pick = v; draw(); label(); } } }, 'אחר'));
     draw(); label();
-    primary.onclick = () => send(pick === it.amount ? {} : { amount: pick }, r => pick === it.amount ? 'נשמר, כמו ש־Claude בדק.' : `נשמר. ${r.changed} מבחנים עודכנו${r.proposals.length ? `, ו־${r.proposals.length} מחכים לך כהצעה` : ''}.`);
+    primary.onclick = () => send(pick === it.amount ? {} : { amount: pick }, r => pick === it.amount ? 'נשמר, כמו ש־Claude בדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
     decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל ה־${many}?` : 'כמה להוריד?'), row,
       h('div', { class: 'go' }, primary, h('span', { class: 'note' }, approved.length ? `${approved.length} מהם כבר אושרו: אצלם זה יחכה כהצעה.` : nextNote(f, it))));
   } else if (it.kind === 'pending') {

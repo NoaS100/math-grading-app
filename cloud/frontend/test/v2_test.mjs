@@ -66,7 +66,7 @@ try {
     await p.click('.tools.closed button');
     await p.waitForSelector('.tools.open');
     is('the tools open on the right, the menu has the groups', (await p.locator('.tools.open details').count()) >= 7);
-    is('a tool the server does not offer yet says "בקרוב"', await p.locator('.tools .it:has-text("לסובב את הדף")').isDisabled() && (await p.textContent('.tools .it:has-text("לסובב את הדף")')).includes('בקרוב'));
+    is('a tool the server does not offer yet says "בקרוב"', await p.locator('.tools .it:has-text("להוסיף מקום לבדיקה")').isDisabled() && (await p.textContent('.tools .it:has-text("להוסיף מקום לבדיקה")')).includes('בקרוב'));
     is('selecting a student moves the tools to that paper', (await p.textContent('.tools details.ctx summary')).includes(NAMES[1]), await p.textContent('.tools details.ctx summary'));
     await p.click('.tools .it:has-text("לשנות את הטקסט בשוליים")');
     await p.waitForSelector('dialog.dlg textarea');
@@ -76,21 +76,43 @@ try {
     await p.waitForSelector('dialog.dlg', { state: 'detached' });
     const s1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`);
     is('the margin text is saved on that paper only', s1.results[6].marks.some(m => m.why === 'טעות בחישוב: 2 · 3 = 6'));
+    if (w < 700) await p.click('.tools.closed button');
     await p.waitForSelector('.tools.open .it:has-text("להגדיל את הדף")');
     await p.click('.tools .it:has-text("להגדיל את הדף")');
     await p.waitForSelector('dialog.dlg .zoombox canvas');
     is('the page opens large', true);
     await p.keyboard.press('Escape'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
-    await p.click('.tools .th button');
-    await p.waitForSelector('.tools.closed');
+    if (w < 700) await p.click('.tools.closed button');
+    // the page tools: turn the page, then check again (her press); put the pages in order; move a page to another student
+    await p.click('.tools .it:has-text("לסובב את הדף")');
+    await p.click('dialog.dlg .ink');   // a quarter turn to the right
+    await p.waitForSelector('.crop.sel .was.changed');
+    is('turning a page changes no grade, and says to check again', (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.some(pg => pg.rotate === 90));
+    await p.click('.crop.sel .was.changed button');
+    await p.click('dialog.dlg .ink');
+    await p.waitForFunction(() => /Claude סיים/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+    is('Claude checked again', !(await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pagesChanged);
+    if (w < 700) await p.click('.tools.closed button');
+    await p.waitForSelector('.tools.open .it:has-text("לשנות את סדר הדפים")');
+    await p.click('.tools .it:has-text("לשנות את סדר הדפים")');
+    await p.waitForSelector('dialog.dlg .thumbs-row figure >> nth=2');
+    await p.click('dialog.dlg .thumbs-row figure >> nth=2');
+    await p.click('dialog.dlg button:has-text("מוקדם יותר")', { timeout: 5000 }).catch(async e => { await p.screenshot({ path: path.join(OUT, 'fail.png') }); throw e; });
+    await p.screenshot({ path: path.join(OUT, `order-${w}.png`), fullPage: w < 700 });
+    const blobs0 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.map(pg => pg.blob);
+    await p.click('dialog.dlg .ink');
+    await p.waitForSelector('dialog.dlg', { state: 'detached' });
+    const blobs1 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.map(pg => pg.blob);
+    is('the pages are in the new order', JSON.stringify(blobs1) === JSON.stringify([blobs0[0], blobs0[2], blobs0[1]]), JSON.stringify([blobs0, blobs1]));
+    if (w >= 700) { await p.click('.tools .th button'); await p.waitForSelector('.tools.closed'); }
     await p.click('.amount button:has-text("10%")');
     is('the button says what happens', (await p.textContent('.decide .ink')) === 'בעט: להוריד 10% לכל ה־3', await p.textContent('.decide .ink'));
     await p.click('.decide .ink');
     await p.waitForSelector('text=סיימת את שאלה 6');
-    is('the toast says what changed', /2 מבחנים עודכנו, ו־1 מחכים לך כהצעה/.test(await p.textContent('#toast')), await p.textContent('#toast'));
+    is('the toast says what changed', /2 מבחנים עודכנו, ואחד מחכה לך כהצעה/.test(await p.textContent('#toast')), await p.textContent('#toast'));
     const after = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).grade.exact;
     is('her amount changed the grade of a paper she had not approved', after < before, `${before} → ${after}`);
-    is('the approved one has a proposal', (await call('GET', `/api/v1/exams/${eid}/proposals`)).length === 1);
+    is('the approved one has a proposal', (await call('GET', `/api/v1/exams/${eid}/proposals`)).filter(x => x.sid === sids[0]).length === 1);
     is('the end lists her decision', (await p.textContent('.endq')).includes('−10%'));
     await p.screenshot({ path: path.join(OUT, `end-${w}.png`), fullPage: w < 700 });
     is('nothing is wider than the window', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));

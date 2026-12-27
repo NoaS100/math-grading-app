@@ -21,11 +21,20 @@ export const errText = e => e instanceof ApiError
 
 /* the page images, each read once */
 const bitmaps = new Map();
-export async function pageBitmap(eid, sid, n) {
-  const k = `${sid}/${n}`;
-  if (!bitmaps.has(k)) bitmaps.set(k, api.page(eid, sid, n).then(b => createImageBitmap(b)).catch(e => { bitmaps.delete(k); throw e; }));
+export async function pageBitmap(eid, sid, n, rotate = 0) {
+  const k = `${sid}/${n}/${rotate}`;
+  if (!bitmaps.has(k)) bitmaps.set(k, api.page(eid, sid, n).then(b => createImageBitmap(b)).then(bm => turned(bm, rotate)).catch(e => { bitmaps.delete(k); throw e; }));
   return bitmaps.get(k);
 }
+/** the page as she sees it: turned by its rotate (the boxes are in the turned page's units) */
+function turned(bm, r) {
+  r = ((r % 360) + 360) % 360; if (!r) return bm;
+  const c = document.createElement('canvas'), side = r === 90 || r === 270;
+  c.width = side ? bm.height : bm.width; c.height = side ? bm.width : bm.height;
+  const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate(r * Math.PI / 180); g.drawImage(bm, -bm.width / 2, -bm.height / 2);
+  return c;
+}
+export const forget = sid => { for (const k of [...bitmaps.keys()]) if (k.startsWith(sid + '/')) bitmaps.delete(k); };
 
 /** a modal dialog: title, the body, and buttons [{ label, primary, run }] (run returns false to keep it open) */
 export function dialog(title, body, actions = [{ label: 'סגירה' }]) {
@@ -40,3 +49,6 @@ export function dialog(title, body, actions = [{ label: 'סגירה' }]) {
   document.body.append(d); d.showModal();
   return d;
 }
+
+/** a count in words her way: 1 → the singular form, else the number and the plural */
+export const count = (n, one, many) => n === 1 ? one : `${n} ${many}`;

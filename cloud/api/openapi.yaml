@@ -1036,7 +1036,7 @@ components:
               amount: { type: [number, 'null'] }
               options: { type: array, items: { type: object, properties: { label: { type: string }, score: { type: number } } } }
               done: { type: [object, 'null'] }
-              members: { type: array, items: { type: object, properties: { sid: { type: string }, name: { type: string }, k: { type: integer, description: the mark's index in results[q].marks }, state: { enum: [graded, opened, approved] }, page: { type: [integer, 'null'] }, box: { type: [array, 'null'], items: { type: number } }, amount: { type: [number, 'null'] }, why: { type: string }, read: { type: string }, i: { type: integer } } } }
+              members: { type: array, items: { type: object, properties: { sid: { type: string }, name: { type: string }, k: { type: integer, description: the mark's index in results[q].marks }, rotate: { type: integer, description: the page's turn, to draw it }, pagesChanged: { type: boolean, description: the paper's pages changed since grading }, state: { enum: [graded, opened, approved] }, page: { type: [integer, 'null'] }, box: { type: [array, 'null'], items: { type: number } }, amount: { type: [number, 'null'] }, why: { type: string }, read: { type: string }, i: { type: integer } } } }
     QuestionAnswer:
       type: object
       properties:
