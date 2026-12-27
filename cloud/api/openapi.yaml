@@ -823,8 +823,8 @@ paths:
     post:
       tags: [rules]
       x-skeleton: true
-      summary: A new rule (from a comment, a suggestion, or typed)
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, from: { type: string } } } } } }
+      summary: A new rule (from a comment, a suggestion, or typed). topic is where "איך אני בודקת" shows it; scope an exam id keeps it to that exam; apply makes the graded papers follow (unopened updated, opened or approved: proposals)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, from: { type: string }, topic: { type: string }, scope: { type: string }, apply: { type: boolean } } } } } }
       responses: { '200': { description: The rule } }
   /rules/{id}:
     parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
@@ -853,6 +853,39 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { eids: { type: array, items: { type: string } } } } } } }
       responses: { '202': { $ref: '#/components/responses/Job' } }
 
+  /policy:
+    get:
+      tags: [rules]
+      x-skeleton: true
+      summary: |
+        "איך אני בודקת" (policy.js): her grading policy by topic: her rules (with where each came from and how many papers were
+        graded since), what an exam keeps for itself, the standing rules of her skill as short Hebrew titles, and suggestions
+        (pencil): the same change of Claude's amount, for the same reason, on two students or more, from her class decisions
+      responses: { '200': { description: '{ topics: [{ topic, rules: [{ kind: mine | exam | skill | suggestion, … }] }], counts }' } }
+  /policy/suggestions/{id}/accept:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [rules]
+      x-skeleton: true
+      summary: '"כן, ככה אני בודקת": the suggestion becomes her rule (optionally in her words, or for one exam), and the graded papers follow (unopened: updated; opened or approved: proposals)'
+      requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string }, scope: { type: string } } } } } }
+      responses: { '200': { description: The rule, with what it changed }, '404': { $ref: '#/components/responses/Error' } }
+  /policy/suggestions/{id}/dismiss:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [rules]
+      x-skeleton: true
+      summary: '"לא, זה היה רק כאן": the suggestion does not come back'
+      responses: { '200': { description: Dismissed } }
+  /policy/draft:
+    post:
+      tags: [rules]
+      x-skeleton: true
+      summary: |
+        A rule in her words → how Claude understood it (job rulephrase, the everyday model, text only): one clear rule, its topic, at most one
+        question to her, and what saving it would change (papers updated, proposals, untouched). Nothing is saved.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 2000 } } } } } }
+      responses: { '200': { description: '{ words, text, topic, question, options, impact }' } }
   /exams/{eid}/grades:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
     get:

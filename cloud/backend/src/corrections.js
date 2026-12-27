@@ -177,7 +177,7 @@ export async function refreshPaper(sp, ex, s0, ctx, { onlyQ = null } = {}) {
         await ctx.progress({ now: `${s0.name}: מתקן את שאלה ${k} לפי התיקון` });
         const pgs = (s0.map?.questions?.find(x => x.q === k)?.pages || [...new Set(cur.parts.map(p => p.page).filter(Boolean))]).filter(p => s0.pages[p - 1]);
         const { used, imgs } = await viewsFor(sp, s0, pgs);
-        const o = await sp.ask('refix', refixPrompt({ q: k, rules: G.rulesFor(await sp.rules(), topicOf(ex, k)), sessionRules: await sp.sessionRules(), examNotes: examNotes(ex),
+        const o = await sp.ask('refix', refixPrompt({ q: k, rules: G.rulesFor(await sp.rules(), topicOf(ex, k)), sessionRules: await sp.sessionRules(ex), examNotes: examNotes(ex),
           rubric: G.rubricSection(rubric, k), statement: statementOf(ex, k), corrections: texts, views: used, previous: G.toPixels(cur, used),
           points: G.grade(s0.results, s0, ex).points(k) }), imgs, ctx.signal, ex.id);
         if (o?.changed && Array.isArray(o.result?.parts)) {

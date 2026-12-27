@@ -21,6 +21,8 @@ import { rotate as rotatePage, reorder as reorderPages, movePage, recheckJob } f
 import { setSkip, drop as dropQ, undrop as undropQ, addMark } from './areas.js';
 import { locateJob, original } from './questionnaire.js';
 import { students } from './students.js';
+import { policy, skillRules, suggestions, impact, topicOf as ruleTopic, cleanText, GENERAL, NOTES } from './policy.js';
+import { rulePhrasePrompt } from './prompts.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -462,7 +464,9 @@ export function createApp({ env = process.env, store, claude, images = new PassT
       const a = +b.amount; if (!Number.isFinite(a) || a < 0 || a > 100) throw bad('amount is a percent of the question, 0 to 100');
       out = await flowDecide(store, (...s) => T(who.tid, ...s), ex, p.q, item, { amount: a, sids: Array.isArray(b.sids) ? b.sids.map(String) : null });
     }
-    const rec = { at: Date.now(), amount: b.amount ?? null, ...out };
+    const rec = { at: Date.now(), amount: b.amount ?? null, ...out,      // what Claude had, for "איך אני בודקת" (policy.js suggestions)
+      from: item.amount ?? null, why: item.why || '', part: item.part, n: (Array.isArray(b.sids) && b.sids.length) || item.members.length,
+      members: item.members.slice(0, 3).map(m => ({ sid: m.sid, name: m.name, page: m.page, box: m.box, rotate: m.rotate || 0 })) };
     const FP = T(who.tid, 'exams', p.eid, 'flow', String(+p.q));
     if (!await store.patch(FP, x => ({ done: { ...(x.done || {}), [item.id]: rec } }))) await store.put(FP, { done: { [item.id]: rec } });
     return { item: item.id, ...rec };
@@ -500,8 +504,55 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   /* her rules */
   r.get('/api/v1/rules', async ({ who }) => (await store.list(T(who.tid, 'rules'))).map(clean));
   r.post('/api/v1/rules', async ({ who, req }) => { const b = await json(req); if (!String(b.text || '').trim()) throw bad('text is required');
-    const id = newId(); return clean(await store.put(T(who.tid, 'rules', id), { text: String(b.text).slice(0, 2000), from: String(b.from || ''), on: true, created: Date.now() })); });
-  r.patch('/api/v1/rules/{id}', async ({ who, p, req }) => { const x = await store.patch(T(who.tid, 'rules', p.id), pick(await json(req), ['text', 'on']), ifMatch(req)); if (!x) throw notFound(); return clean(x); });
+    const id = newId(), rule = await store.put(T(who.tid, 'rules', id), { text: cleanText(b.text), from: String(b.from || '').slice(0, 120), on: true, created: Date.now(),
+      ...(b.topic ? { topic: String(b.topic).slice(0, 60) } : {}), ...(b.scope && b.scope !== 'all' ? { scope: String(b.scope) } : {}) });
+    const applied = b.apply ? await applyRule(who, rule) : null;       // "איך אני בודקת": the graded papers follow (unopened: updated; opened: a proposal)
+    return { ...clean(rule), ...(applied ? { applied } : {}) }; });
+  r.patch('/api/v1/rules/{id}', async ({ who, p, req }) => { const x = await store.patch(T(who.tid, 'rules', p.id), pick(await json(req), ['text', 'on', 'topic', 'scope']), ifMatch(req)); if (!x) throw notFound(); return clean(x); });
+  /* "איך אני בודקת" (policy.js): the page, the suggestions, a rule phrased by Claude, what a rule would change */
+  const myExams = async who => (await store.list(T(who.tid, 'exams'))).filter(e => !e.deleted && e.understanding);
+  const papersOf = async (who, exs) => Object.fromEntries(await Promise.all(exs.map(async e => [e.id, await store.list(T(who.tid, 'exams', e.id, 'papers'))])));
+  const flowsOf = async (who, exs) => Object.fromEntries(await Promise.all(exs.map(async e => [e.id, Object.fromEntries(await Promise.all((e.understanding?.questions || []).map(async q => [q.q, await store.get(T(who.tid, 'exams', e.id, 'flow', String(q.q)))])))])));
+  const dismissedOf = async who => (await store.get(T(who.tid, 'settings', 'suggest')))?.dismissed || [];
+  async function applyRule(who, rule) {
+    const exs = (await myExams(who)).filter(e => e.status === 'ready' && (!rule.scope || rule.scope === 'all' || rule.scope === e.id)), ps = await papersOf(who, exs);
+    const topics = [...new Set(exs.flatMap(e => (e.understanding?.questions || []).map(q => q.topic).filter(Boolean)))];
+    const im = impact(exs, id => ps[id] || [], ruleTopic(rule, topics));
+    for (const x of im.exams) {
+      await addCorrection(store, (...s2) => T(who.tid, ...s2), x.eid, { kind: 'text', text: rule.text, ...(x.qs.length === 1 ? { q: x.qs[0] } : {}) });
+      await keepAhead(who.tid, x.eid); await checkOpened(who.tid, x.eid);
+    }
+    return im;
+  }
+  r.get('/api/v1/policy', async ({ who }) => {
+    const exs = await myExams(who), [ps, fl, rules, skill, dismissed] = await Promise.all([papersOf(who, exs), flowsOf(who, exs), store.list(T(who.tid, 'rules')),
+      store.get(T(who.tid, 'settings', 'skill')), dismissedOf(who)]);
+    const gradedAfter = (ts, scope) => exs.filter(e => !scope || scope === 'all' || scope === e.id).reduce((a, e) => a + (ps[e.id] || []).filter(s => (s.gradedAt || 0) > ts).length, 0);
+    const names = Object.fromEntries((await store.list(T(who.tid, 'exams'))).map(e => [e.id, e.title]));
+    return policy({ rules, skill: skillRules(skill?.text || await space(who.tid).rules()), exams: exs, suggested: suggestions(exs, fl, dismissed), gradedAfter, names });
+  });
+  r.post('/api/v1/policy/suggestions/{id}/accept', async ({ who, p, req }) => {
+    const b = await json(req), exs = await myExams(who), s0 = suggestions(exs, await flowsOf(who, exs), await dismissedOf(who)).find(x => x.id === p.id);
+    if (!s0) throw notFound('no such suggestion');
+    const id = newId(), rule = await store.put(T(who.tid, 'rules', id), { text: cleanText(b.text || s0.text), from: 'הצעה מההחלטות שלך: ' + s0.where.join('; ').slice(0, 100), on: true, created: Date.now(),
+      topic: s0.topic, ...(b.scope && b.scope !== 'all' ? { scope: String(b.scope) } : {}) });
+    const applied = await applyRule(who, rule);
+    await store.put(T(who.tid, 'settings', 'suggest'), { ...((await store.get(T(who.tid, 'settings', 'suggest'))) || {}), dismissed: [...await dismissedOf(who), p.id].slice(-200) });
+    return { ...clean(rule), applied };
+  });
+  r.post('/api/v1/policy/suggestions/{id}/dismiss', async ({ who, p }) => {
+    await store.put(T(who.tid, 'settings', 'suggest'), { ...((await store.get(T(who.tid, 'settings', 'suggest'))) || {}), dismissed: [...await dismissedOf(who), p.id].slice(-200) });
+    return { dismissed: p.id };
+  });
+  r.post('/api/v1/policy/draft', async ({ who, req }) => {
+    const b = await json(req); if (!String(b.text || '').trim()) throw bad('text is required');
+    const exs = await myExams(who), topics = [...new Set(exs.flatMap(e => (e.understanding?.questions || []).map(q => q.topic).filter(Boolean)))];
+    const out = await space(who.tid).ask('rulephrase', rulePhrasePrompt({ text: String(b.text).slice(0, 2000), topics }), [], undefined, null);
+    const topic = [...topics, GENERAL, NOTES].includes(out?.topic) ? out.topic : GENERAL;
+    const ps = await papersOf(who, exs.filter(e => e.status === 'ready'));
+    return { words: String(b.text), text: cleanText(out?.text || b.text), topic, question: String(out?.question || ''), options: Array.isArray(out?.options) ? out.options.slice(0, 3).map(String) : [],
+      impact: impact(exs.filter(e => e.status === 'ready'), id => ps[id] || [], topic) };
+  });
   r.del('/api/v1/rules/{id}', async ({ who, p }) => { await store.del(T(who.tid, 'rules', p.id)); return { deleted: true }; });
   const SETTINGS = ['ui', 'units', 'table', 'suggest', 'skill'];
   const setting = k => { if (!SETTINGS.includes(k)) throw notFound('no such setting'); return k; };

@@ -27,8 +27,8 @@ export function teacherSpace({ store, claude, images }, tid) {
       const skill = await store.get(T('settings', 'skill'));
       return skill?.text || BUILT_IN_RULES;
     },
-    async sessionRules() {                                       // the rules she added in the app, oldest first
-      return (await store.list(T('rules'))).filter(r => r.on !== false).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text);
+    async sessionRules(ex) {                                     // the rules she added, oldest first; one kept for one exam only there
+      return (await store.list(T('rules'))).filter(r => r.on !== false && (!r.scope || r.scope === 'all' || r.scope === ex?.id)).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text);
     },
     async ask(job, prompt, imgs, signal, eid, tier) {          // tier: only when the screens choose it (compat.js)
       const t0 = Date.now();
@@ -164,7 +164,7 @@ export async function saveGrade(sp, ex, sid, q, res, { pgs, used, version }, { k
   G.tidy(res, n => pageH(stu.pages[n - 1]));
   return sp.store.patch(sp.T('exams', ex.id, 'papers', sid), x => keep && x.results?.[q] ? {} : ({ results: { ...(x.results || {}), [q]: res }, qv: { ...(x.qv || {}), [q]: version } }));
 }
-export const gradingData = async (sp, ex) => ({ rubric: (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '', rules: await sp.rules(), sessionRules: await sp.sessionRules() });
+export const gradingData = async (sp, ex) => ({ rubric: (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '', rules: await sp.rules(), sessionRules: await sp.sessionRules(ex) });
 /** a paper is graded when every question found on it is */
 export const allGraded = s => !!s.map && (s.map.questions || []).filter(q => q.pages?.length).every(q => s.results?.[q.q] || (s.skipped || []).includes(q.q) || (s.dropped || []).some(d => +d.q === q.q));
 
@@ -220,7 +220,7 @@ export async function feedback(sp, job, ctx) {
   const rubric = (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '';
   const previous = G.toPixels(res, used);
   const out = await sp.ask('feedback', G.feedbackPrompt({ q, points: G.grade(stu.results, stu, ex).points(q), rules: G.rulesFor(await sp.rules(), topicOf(ex, q)),
-    rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה', sessionRules: await sp.sessionRules(), examNotes: examNotes(ex),
+    rubric: G.rubricSection(rubric, q), views: used, studentLabel: 'תלמיד/ה', sessionRules: await sp.sessionRules(ex), examNotes: examNotes(ex),
     statement: statementOf(ex, q), previous, comment, mark: mark != null ? { index: mark, mark: previous.marks?.[mark] } : null, decision: null }), imgs, ctx.signal, ex.id);
   if (!Array.isArray(out.result?.parts)) throw new ClaudeError('invalid_json', 'no result in the answer');
   const nr = G.toPage(out.result, used, pgs);

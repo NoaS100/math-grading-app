@@ -50,5 +50,5 @@ test('which model does which job: the same as the artifact (app/core.js TIER), p
   const src = fs.readFileSync(new URL('../../../app/core.js', import.meta.url), 'utf8').match(/const TIER = (\{[\s\S]*?\});/)[1];
   const app = Function(`return (${src})`)();
   for (const [job, tier] of Object.entries(app)) assert.equal(TIER[job], tier, `job ${job}: app/core.js says ${tier}`);
-  assert.deepEqual(Object.keys(TIER).filter(k => !(k in app)).sort(), ['analyze', 'filter', 'locate', 'refix'], 'cloud-only jobs');
+  assert.deepEqual(Object.keys(TIER).filter(k => !(k in app)).sort(), ['analyze', 'filter', 'locate', 'refix', 'rulephrase'], 'cloud-only jobs');
 });

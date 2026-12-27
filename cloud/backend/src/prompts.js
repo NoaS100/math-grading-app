@@ -164,3 +164,19 @@ parts and any drawing), in the pixels of that image. A question that goes on to 
 down to the bottom. A question you cannot find: leave it out.
 Answer with JSON only: {"questions":[{"q":2,"img":1,"box":[x0,y0,x1,y1]}]}`, rest: '' };
 }
+
+/** "איך אני בודקת": her rule in her words → one clear rule, its topic, and at most one question to her. Text only. */
+export function rulePhrasePrompt({ text, topics }) {
+  return { fixed: `TASK: phrase the teacher's grading rule.
+A high-school math teacher in Israel wrote a grading rule in her own words. Write it as ONE clear rule in Hebrew, short, in the
+form "<when>: <what to do>" (for a deduction, the percent of the question, as she said it; never a number she did not give).
+Keep her meaning exactly: do not add cases, do not make it stricter or softer.
+Topics of her exams: ${topics.join(', ') || 'none yet'}. Choose the one the rule is about, or "בכל השאלות" for every question,
+or "ההערות לתלמיד" for how the notes to the student are written.
+If one thing is truly unclear (for example: once per part, or for every step), ask ONE short question with two or three answers;
+else question is "".
+Answer with JSON only: {"text":"…","topic":"…","question":"…","options":["…","…"]}`, rest: `
+<her_words>
+${text}
+</her_words>` };
+}

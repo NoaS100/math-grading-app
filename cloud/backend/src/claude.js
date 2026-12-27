@@ -13,7 +13,8 @@ export const TIER = { grade: 'complex', map: 'complex', cross: 'complex', fix: '
   path: 'default', rules: 'default', summary: 'default', student: 'default',                                  // = app/core.js
   filter: 'default', refix: 'complex',   // cloud only: rolling rubric corrections (filter: text only; refix: with the pages)
   analyze: 'complex',                     // cloud only: the class survey of one question, text only
-  locate: 'default' };                    // cloud only: where each question is printed on the questionnaire (its pages)
+  locate: 'default',                      // cloud only: where each question is printed on the questionnaire (its pages)
+  rulephrase: 'default' };                // cloud only: her rule in her words → one clear rule and its topic (text only)
 /* a prompt is a string, or { fixed, rest }: the fixed part (same for many papers) first, so it can be cached */
 export const promptText = p => typeof p === 'string' ? p : p.fixed + p.rest;
 // The model ids are configuration, not code: BODEKET_MODEL_COMPLEX and BODEKET_MODEL_DEFAULT (set on the host, chosen by
@@ -181,6 +182,12 @@ export class FakeClaude {
   }
   async cancelBatch(id) { const b = this.batches?.get(id); if (b) b.cancelled = true; }
   answer(prompt) {
+    if (/TASK: phrase the teacher's grading rule/.test(prompt)) {     // cloud only: her words, tidied; a question when she says "כל"
+      const w = ((prompt.split('<her_words>\n')[1] || '').split('\n</her_words>')[0] || '').trim();
+      const topics = ((prompt.match(/Topics of her exams: (.*)\./) || [])[1] || '').split(', ');
+      const topic = topics.find(t => t && w.replace(/[״"]/g, '').includes(t.replace(/[״"]/g, ''))) || 'בכל השאלות';
+      return { text: w.replace(/\s+/g, ' ').replace(/ מורידים (\d+)$/, ': מורידים $1%'), topic, question: /שלב/.test(w) ? 'על כל שלב כזה, או פעם אחת בסעיף?' : '', options: /שלב/.test(w) ? ['על כל שלב', 'פעם אחת בסעיף'] : [] };
+    }
     if (/TASK: find each question in the printed exam paper/.test(prompt)) {   // cloud only: each question one band of page 1
       const qs = ((prompt.match(/The questions of this exam: (.*)/) || [])[1] || '').split(',').map(x => parseInt(x, 10)).filter(Number.isFinite);
       const im = prompt.match(/image 1 = page 1, (\d+)×(\d+) px/), W = im ? +im[1] : 1000, H = im ? +im[2] : 1400;
