@@ -27,6 +27,7 @@ import { examSummary, home, ACTIVE } from './home.js';
 import { match as matchFiles, missing as missingOf, roster, person as personOf, norm as normName } from './people.js';
 import { summary as usageSummary } from './usage.js';
 import { readingOf, readPage, chooseWord } from './reading.js';
+import { daily as dailyBackup } from './backup.js';
 import { fields as groupFields, list as groupList, summary as groupSummary, fromExams as groupsFromExams } from './groups.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -879,7 +880,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     }
   }
   const server = http.createServer((req, res) => { handle(req, res).catch(e => { log(e); res.destroy(); }); });
-  let purgeTimer = null;
+  let purgeTimer = null, backupTimer = null;
   return {
     server, store, jobs, claude, purge,
     routes: r.routes.map(x => [x.method, x.pattern]),
@@ -892,10 +893,14 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       for (const c of await store.list(['sys', 'codes'])) if (c.hash && !c.revoked) auth.codes.set(c.hash, { tid: c.tid, role: c.role || 'teacher', cid: c.id });
       await jobs.recover(); jobs.start(); await purge().catch(log);
       purgeTimer = setInterval(() => purge().catch(log), 6 * 3600e3);
+      if (env.BODEKET_BACKUP_DIR) {                                    // one backup a day (backup.js), still sealed
+        const keep = Math.max(1, +env.BODEKET_BACKUP_KEEP || 14), go = () => dailyBackup(store.dir, path.resolve(env.BODEKET_BACKUP_DIR), keep).catch(log);
+        await go(); backupTimer = setInterval(go, 24 * 3600e3);
+      }
       await new Promise(ok => server.listen(port, host, ok));
       return server.address();
     },
-    async close() { clearInterval(purgeTimer); await jobs.stop(); await new Promise(ok => server.close(ok)); },
+    async close() { clearInterval(purgeTimer); clearInterval(backupTimer); await jobs.stop(); await new Promise(ok => server.close(ok)); },
   };
 }
 
