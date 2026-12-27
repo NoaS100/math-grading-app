@@ -76,6 +76,7 @@ export function flow(papers, q, done = {}) {
     const part = x.d.part ?? '', step = x.d.step ?? 0;
     items.push({ key: `${x.kind}:${x.s.id}:${x.i}`, tier: 'her', reason: x.kind, kind: x.kind, part, step, pos: pos(part, step),
       why: x.d.text || x.d.why || '', options: x.kind === 'pending' ? (x.d.options || []).map(o => ({ label: o.label, score: o.score })) : undefined,
+      ...(x.kind === 'unclear' ? { read: x.d.read || '', ifOther: x.d.ifOther || '', sure: x.d.sure || '' } : {}),   // how it was read, and what changes if it says something else
       members: [member(x.s, { ...placeOf(x.s, x.s.results[q], q, part, step, x.d), part, step, why: x.d.text || x.d.why }, { i: x.i })] });
   }
   const tierN = { shared: 0, her: 1, rubric: 2 };

@@ -954,3 +954,14 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .qctx-q .src{font:700 13px var(--f-body);color:var(--paper-ink-3)}
 @media(max-width:900px){.qctx-body{grid-template-columns:1fr}}
 .pc .pfix-edit[hidden]{display:none}
+/* "לפי המחוון": the ones she went over, in green (byq.js rubricView) */
+.lrow.dn{background:color-mix(in srgb,var(--surface) 90%,var(--green));box-shadow:inset 4px 0 0 var(--green)}
+[dir=rtl] .lrow.dn{box-shadow:inset -4px 0 0 var(--green)}
+.lrow .okd{display:grid;justify-items:center;gap:2px;min-width:90px}.lrow .okd b{color:var(--green);font-size:16px}.lrow .okd a{font-size:14px;color:var(--ink-2)}
+/* the student's work never taller than the room between the title and the decision: smaller, whole, readable */
+.crop .ctx{display:grid}
+.crop .ctx canvas{width:auto;max-width:100%;max-height:calc(100vh - 400px);min-height:120px;margin:0 auto;object-fit:contain}
+.evid:has(.crop:only-child) .crop .ctx canvas{max-height:calc(100vh - 360px)}
+@media(max-width:700px){.crop .ctx canvas{max-height:60vh;width:100%}}
+.decide .readas{flex-basis:100%;font-size:19px;background:var(--paper);color:var(--paper-ink);border-radius:10px;padding:10px 14px}
+.decide .readas .rd{font:20px var(--f-print)}.decide .readas .ifo{margin:6px 0 0;font-size:15px;color:var(--ink-2)}
