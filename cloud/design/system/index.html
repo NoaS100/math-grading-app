@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="../concepts/base.css">
 <link rel="stylesheet" href="../concepts/grade.css">
+<script src="icons.js"></script>
 <style>
 /* The component sheet (B5): every token and every component of the approved screens, in light and dark.
    It uses the same files as the screens (tokens.css, grade.css), so what is here is what they show. */
@@ -61,12 +62,9 @@ section.g>p.n{margin:0;color:var(--ink-2);max-width:80ch}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .thumbs span{display:grid;place-items:center;width:46px;height:60px;border-radius:4px;background:var(--paper);box-shadow:var(--sh-thumb);font:800 14px var(--f-body);color:var(--paper-ink-3)}
 .thumbs span.on{outline:3px solid var(--ink);color:var(--paper-ink)}.thumbs span.mk2{color:var(--page-red)}
-/* tools: emoji and line icons side by side */
-.tw{display:grid;grid-template-columns:repeat(2,minmax(0,360px));gap:var(--s4)}
+/* tools: the line icons (icons.js) */
+.tw{display:grid;grid-template-columns:minmax(0,360px);gap:var(--s4)}
 .tw .tools{border-radius:var(--r-card);padding:14px 12px}
-.tools .it{display:flex;gap:10px;align-items:center}
-.tools .it svg{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tools .it .e{width:22px;text-align:center;flex:none}
 /* states: working, empty, error, undo */
 .work{display:grid;gap:8px}.work .tr{height:8px;border-radius:var(--r-pill);background:var(--sunk);overflow:hidden}.work .tr i{display:block;height:100%;width:62%;background:var(--ink)}
 .err{display:grid;gap:10px;border-inline-start:0;background:var(--red-tint);border-radius:var(--r-small);padding:14px 16px;color:var(--ink)}
@@ -94,23 +92,7 @@ section.g>p.n{margin:0;color:var(--ink-2);max-width:80ch}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-addpage" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></symbol>
-  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></symbol>
-  <symbol id="i-reorder" viewBox="0 0 24 24"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></symbol>
-  <symbol id="i-move" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.5 3-5.5 6-5.5s5.4 2 6 5.5M15 9h6M18 6l3 3-3 3"/></symbol>
-  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 8v5M8 10.5h5"/></symbol>
-  <symbol id="i-area-add" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M12 9v6M9 12h6"/></symbol>
-  <symbol id="i-area-remove" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M9 12h6"/></symbol>
-  <symbol id="i-pageoff" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 17l8-8"/></symbol>
-  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9M4 20 20 4"/></symbol>
-  <symbol id="i-recheck" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.6M20 4v4.6h-4.6M20 12a8 8 0 0 1-13.7 5.7L4 15.4M4 20v-4.6h4.6"/></symbol>
-  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
-  <symbol id="i-score" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></symbol>
-  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
-  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
-  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
-</svg>
+
 
 <div class="top"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">מערכת העיצוב · <b>הרכיבים של לפי שאלה ולפי תלמיד</b></span>
   <div class="theme" role="group" aria-label="מצב תצוגה"><button data-t="light">בהיר</button><button data-t="dark">כהה</button><button data-t="auto">כמו במחשב</button></div></header></div>
@@ -210,6 +192,19 @@ section.g>p.n{margin:0;color:var(--ink-2);max-width:80ch}
       </div>
     </div></section>
 
+
+  <section class="g"><h2>מה Claude קרא</h2>
+    <p class="n">כשהכתב קשה לקריאה: מתג של שלושה מצבים. "שניהם" שם מתחת לכל שורה מהסריקה את מה ש־Claude קרא, בכתב ברור, ברצועה כחלחלה. מילה ש־Claude לא בטוח בה מסומנת בקו מנוקד, ולוחצים עליה כדי לבחור. הקריאה היא רק בשבילה: לא נכנסת למבחן המתוקן, והבדיקה תמיד לפי הסריקה.</p>
+    <div class="box" style="max-width:820px">
+      <div class="seg" role="group" aria-label="איך להציג"><button>הסריקה</button><button class="on">שניהם</button><button>מה Claude קרא</button></div>
+      <div class="pairs">
+        <div class="pair"><div class="ln">[x⁴/4 − 3x²/2]₀¹</div><div class="rd">[x⁴/4 − 3x²/2] (0 → 1)</div></div>
+        <div class="pair wrong"><div class="ln">= 1/4 − 3/2 = −5/4</div><div class="rd">= 1/4 − 3/2 = −5/4</div></div>
+        <div class="pair"><div class="ln">S = 5/4</div><div class="rd"><span class="he">לכן השטח <u class="unc">S = 5/4</u> (אולי 5/9)</span></div></div>
+      </div>
+      <div class="go"><button class="ghost">Claude קרא לא נכון</button></div>
+    </div></section>
+
   <section class="g"><h2>העמודה הצרה</h2>
     <div class="row">
       <div class="side" style="width:var(--side-w)"><h2>בשאלה 6, לפי סדר הפתרון</h2><ol class="map">
@@ -228,35 +223,26 @@ section.g>p.n{margin:0;color:var(--ink-2);max-width:80ch}
     </div></section>
 
   <section class="g"><h2>תפריט הכלים</h2>
-    <p class="n">שתי רמות לכל היותר, נסגר לפס דק מימין. משמאל: אותם כלים עם אייקונים בקו אחד, בסגנון אחד. כך מבקש מסמך הדרישות ("בלי אימוג'י במקום אייקונים"). מימין: האימוג'י שביקשת. צריך לבחור אחד.</p>
+    <p class="n">שתי רמות לכל היותר, נסגר לפס דק מימין. אייקונים בקו אחד ובסגנון אחד (בחרת אותם במקום אימוג'י). אייקון רק ליד כלי, לא בכותרות הקבוצות.</p>
     <div class="tw">
-      <aside class="tools open"><span class="sec">טופס הבחינה · אימוג'י</span>
-        <details open><summary>📄 עריכת טופס הבחינה <small>הדפים עצמם</small></summary>
-          <button class="it"><span class="e">📑</span>הוספת דפים שחסרו</button><button class="it"><span class="e">🔄</span>לסובב את הדף</button><button class="it"><span class="e">↕️</span>לשנות את סדר הדפים</button>
-          <button class="it"><span class="e">👤</span>זה מבחן אחר? להעביר</button><button class="it"><span class="e">🔍</span>להגדיל את הדף</button></details>
-        <details open><summary>🎯 עריכת הבדיקה של הטופס</summary>
-          <button class="it"><span class="e">➕</span>להוסיף מקום לבדיקה</button><button class="it"><span class="e">➖</span>להוריד מקום מהבדיקה</button><button class="it"><span class="e">⛔</span>כל הדף לא לבדיקה</button>
-          <button class="it"><span class="e">✂️</span>שאלה מחוקה או לא הגיעה?</button><button class="it"><span class="e">🔁</span>לבדוק מחדש את הדף</button></details>
-        <details open><summary>✍️ להוסיף · 🧮 הציון · 💬 Claude · 📤 להוריד</summary>
-          <button class="it"><span class="e">✍️</span>+ הוספת הורדה</button><button class="it"><span class="e">🧮</span>איך מחושב הציון</button><button class="it"><span class="e">💬</span>לכתוב ל־Claude</button>
-          <button class="it"><span class="e">⬇️</span>המבחן המתוקן</button><button class="it"><span class="e">🐞</span>דיווח על תקלה</button></details></aside>
-      <aside class="tools open"><span class="sec">טופס הבחינה · אייקונים</span>
+      
+      <aside class="tools open"><span class="sec">טופס הבחינה</span>
         <details open><summary>עריכת טופס הבחינה <small>הדפים עצמם</small></summary>
-          <button class="it"><svg><use href="#i-addpage"/></svg>הוספת דפים שחסרו</button><button class="it"><svg><use href="#i-rotate"/></svg>לסובב את הדף</button><button class="it"><svg><use href="#i-reorder"/></svg>לשנות את סדר הדפים</button>
-          <button class="it"><svg><use href="#i-move"/></svg>זה מבחן אחר? להעביר</button><button class="it"><svg><use href="#i-zoom"/></svg>להגדיל את הדף</button></details>
+          <button class="it"><svg class="ic"><use href="#i-addpage"/></svg>הוספת דפים שחסרו</button><button class="it"><svg class="ic"><use href="#i-rotate"/></svg>לסובב את הדף</button><button class="it"><svg class="ic"><use href="#i-reorder"/></svg>לשנות את סדר הדפים</button>
+          <button class="it"><svg class="ic"><use href="#i-move"/></svg>זה מבחן אחר? להעביר</button><button class="it"><svg class="ic"><use href="#i-zoom"/></svg>להגדיל את הדף</button></details>
         <details open><summary>עריכת הבדיקה של הטופס</summary>
-          <button class="it"><svg><use href="#i-area-add"/></svg>להוסיף מקום לבדיקה</button><button class="it"><svg><use href="#i-area-remove"/></svg>להוריד מקום מהבדיקה</button><button class="it"><svg><use href="#i-pageoff"/></svg>כל הדף לא לבדיקה</button>
-          <button class="it"><svg><use href="#i-cross"/></svg>שאלה מחוקה או לא הגיעה?</button><button class="it"><svg><use href="#i-recheck"/></svg>לבדוק מחדש את הדף</button></details>
+          <button class="it"><svg class="ic"><use href="#i-area-add"/></svg>להוסיף מקום לבדיקה</button><button class="it"><svg class="ic"><use href="#i-area-remove"/></svg>להוריד מקום מהבדיקה</button><button class="it"><svg class="ic"><use href="#i-pageoff"/></svg>כל הדף לא לבדיקה</button>
+          <button class="it"><svg class="ic"><use href="#i-cross"/></svg>שאלה מחוקה או לא הגיעה?</button><button class="it"><svg class="ic"><use href="#i-recheck"/></svg>לבדוק מחדש את הדף</button></details>
         <details open><summary>להוסיף · הציון · Claude · להוריד</summary>
-          <button class="it"><svg><use href="#i-pen"/></svg>+ הוספת הורדה</button><button class="it"><svg><use href="#i-score"/></svg>איך מחושב הציון</button><button class="it"><svg><use href="#i-chat"/></svg>לכתוב ל־Claude</button>
-          <button class="it"><svg><use href="#i-download"/></svg>המבחן המתוקן</button><button class="it"><svg><use href="#i-flag"/></svg>דיווח על תקלה</button></details></aside>
+          <button class="it"><svg class="ic"><use href="#i-pen"/></svg>+ הוספת הורדה</button><button class="it"><svg class="ic"><use href="#i-score"/></svg>איך מחושב הציון</button><button class="it"><svg class="ic"><use href="#i-chat"/></svg>לכתוב ל־Claude</button>
+          <button class="it"><svg class="ic"><use href="#i-download"/></svg>המבחן המתוקן</button><button class="it"><svg class="ic"><use href="#i-flag"/></svg>דיווח על תקלה</button></details></aside>
     </div></section>
 
   <section class="g"><h2>מצבים: עובד, ריק, תקלה, ביטול</h2>
     <div class="row">
       <div class="box work" style="min-width:340px"><h3>Claude עובד</h3><b>Claude בודק את שאלה 6</b><div class="tr"><i></i></div><span class="lab">5 מתוך 8 מבחנים · אפשר לעבור על מה שמוכן</span></div>
       <div class="box" style="min-width:300px"><h3>אין מה להחליט</h3><div class="empty"><span></span><b>אין</b><small class="lab">בשלושה מבחנים אף טעות לא חזרה פעמיים. עוברים הלאה.</small></div></div>
-      <div class="box" style="min-width:340px"><h3>תקלה</h3><div class="err"><b>לא הצלחנו לקרוא את דף 4</b><span>הדף אולי הפוך או מטושטש. הציון של השאלה לא השתנה.</span><div class="go"><button class="ghost">🔁 לנסות שוב</button></div></div></div>
+      <div class="box" style="min-width:340px"><h3>תקלה</h3><div class="err"><b>לא הצלחנו לקרוא את דף 4</b><span>הדף אולי הפוך או מטושטש. הציון של השאלה לא השתנה.</span><div class="go"><button class="ghost"><svg class="ic"><use href="#i-recheck"/></svg> לנסות שוב</button></div></div></div>
       <div class="box"><h3>אחרי פעולה</h3><span class="toast">הורדת 10% לכל ה־4.<button>↶ ביטול</button></span></div>
     </div></section>
 
@@ -283,7 +269,7 @@ function paint() {
   document.getElementById('sw').innerHTML = SW.map(([v, n, d]) => `<div><i style="background:var(${v})"></i><b>${n}</b><span><code>${v} ${c.getPropertyValue(v).trim()}</code>${d ? ' · ' + d : ''}</span></div>`).join('');
   const P = [['--ink','--desk',4.5],['--ink-2','--desk',4.5],['--ink-3','--desk',4.5],['--ink-3','--side',4.5],['--ink-3','--surface',4.5],['--ink-2','--surface',4.5],['--on-red','--red-fill',3],
     ['--red','--surface',4.5],['--red','--red-tint',4.5],['--green','--surface',4.5],['--green','--green-tint',4.5],['--yellow-ink','--yellow-tint',4.5],['--pencil-ink','--surface',4.5],['--pencil','--surface',3],
-    ['--on-ink','--ink',4.5],['--chrome-ink-2','--chrome',4.5],['--chrome-ink-3','--chrome',4.5],['--chrome-green','--chrome',4.5],['--hand','--paper',4.5],['--page-red','--paper',4.5],['--page-blue','--paper',4.5],['--paper-ink-3','--paper',4.5]];
+    ['--on-ink','--ink',4.5],['--chrome-ink-2','--chrome',4.5],['--chrome-ink-3','--chrome',4.5],['--chrome-green','--chrome',4.5],['--hand','--paper',4.5],['--page-red','--paper',4.5],['--page-blue','--paper',4.5],['--paper-ink-3','--paper',4.5],['--page-unsure','--paper',4.5],['--page-unsure','--page-read',4.5],['--paper-ink','--page-read',4.5]];
   const rgb = h => { h = h.replace('#',''); if (h.length === 3) h = [...h].map(x => x + x).join(''); return [0,2,4].map(i => parseInt(h.slice(i, i + 2), 16) / 255); };
   const lum = h => { const [r,g,b] = rgb(h).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };

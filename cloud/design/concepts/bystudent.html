@@ -141,29 +141,29 @@
   <aside class="tools open" aria-label="כלים">
     <div class="th"><b>כלים</b><button aria-label="לסגור">‹</button></div>
     <span class="sec">טופס הבחינה</span>
-    <details open><summary>📄 עריכת טופס הבחינה <small>הדפים עצמם</small></summary>
-      <button class="it">📑 הוספת דפים שחסרו</button>
-      <button class="it">🔄 לסובב את הדף <span class="new">חדש</span></button>
-      <button class="it">↕️ לשנות את סדר הדפים <span class="new">חדש</span></button>
-      <button class="it">👤 זה מבחן אחר? להעביר<small>הדף של תלמיד אחר</small></button>
-      <button class="it">🔍 להגדיל את הדף</button></details>
-    <details open><summary>🎯 עריכת הבדיקה של הטופס <small>מה Claude בודק</small></summary>
-      <button class="it">➕ להוסיף מקום לבדיקה<small>„לסמן רק מה לבדוק”</small></button>
-      <button class="it">➖ להוריד מקום מהבדיקה<small>„לסמן מה לא לבדוק”</small></button>
-      <button class="it">⛔ כל הדף לא לבדיקה</button>
-      <button class="it">✂️ שאלה 2 מחוקה או לא הגיעה?</button>
-      <button class="it">🔁 לבדוק מחדש את הדף לפי האזורים</button></details>
+    <details open><summary>עריכת טופס הבחינה <small>הדפים עצמם</small></summary>
+      <button class="it"><svg class="ic"><use href="#i-addpage"/></svg>הוספת דפים שחסרו</button>
+      <button class="it"><svg class="ic"><use href="#i-rotate"/></svg>לסובב את הדף <span class="new">חדש</span></button>
+      <button class="it"><svg class="ic"><use href="#i-reorder"/></svg>לשנות את סדר הדפים <span class="new">חדש</span></button>
+      <button class="it"><svg class="ic"><use href="#i-move"/></svg>זה מבחן אחר? להעביר<small>הדף של תלמיד אחר</small></button>
+      <button class="it"><svg class="ic"><use href="#i-zoom"/></svg>להגדיל את הדף</button></details>
+    <details open><summary>עריכת הבדיקה של הטופס <small>מה Claude בודק</small></summary>
+      <button class="it"><svg class="ic"><use href="#i-area-add"/></svg>להוסיף מקום לבדיקה<small>„לסמן רק מה לבדוק”</small></button>
+      <button class="it"><svg class="ic"><use href="#i-area-remove"/></svg>להוריד מקום מהבדיקה<small>„לסמן מה לא לבדוק”</small></button>
+      <button class="it"><svg class="ic"><use href="#i-pageoff"/></svg>כל הדף לא לבדיקה</button>
+      <button class="it"><svg class="ic"><use href="#i-cross"/></svg>שאלה 2 מחוקה או לא הגיעה?</button>
+      <button class="it"><svg class="ic"><use href="#i-recheck"/></svg>לבדוק מחדש את הדף לפי האזורים</button></details>
     <span class="sec">הציון וההערות</span>
-    <details open><summary>✍️ להוסיף על הדף</summary>
+    <details open><summary>להוסיף על הדף</summary>
       <button class="it">+ הוספת הורדה</button><button class="it">הערה בשוליים<small>בלי הורדה</small></button></details>
-    <details><summary>🧮 הציון</summary>
+    <details><summary>הציון</summary>
       <button class="it">איך מחושב הציון</button><button class="it">מה השתנה בציון</button>
       <button class="it">דרך הפתרון של התלמיד</button><button class="it">כל המבחנים של התלמיד</button></details>
-    <details><summary>💬 Claude והמחוון</summary>
+    <details><summary>Claude והמחוון</summary>
       <button class="it">משהו לא נכון בשאלה 4? לכתוב ל־Claude</button>
       <button class="it">הערה על הדרך ש־Claude בודק</button><button class="it">תיקון או הבהרה במחוון</button></details>
-    <details><summary>📤 להוריד ולדווח</summary>
-      <button class="it">⬇️ המבחן המתוקן (לתלמיד)</button><button class="it">⬇️ עותק לעצמי</button><button class="it">🐞 דיווח על תקלה</button></details>
+    <details><summary>להוריד ולדווח</summary>
+      <button class="it"><svg class="ic"><use href="#i-download"/></svg>המבחן המתוקן (לתלמיד)</button><button class="it"><svg class="ic"><use href="#i-download"/></svg>עותק לעצמי</button><button class="it"><svg class="ic"><use href="#i-flag"/></svg>דיווח על תקלה</button></details>
   </aside>
   <main>
     <div class="where"><span class="phase"><span class="dn">✓ מחכה לך</span><span class="on">הדפים · 4 מתוך 7</span><span>הציון והאישור</span></span><span>שירה דהן · שאלה 4</span></div>
@@ -208,7 +208,7 @@
       <tr class="out"><td>שאלה 5</td><td class="n">60</td><td>החלטה שלך: חצי מהניקוד · לא נספרת</td></tr>
       <tr><td>שאלה 6</td><td class="n">75</td><td>שתי טעויות שחוזרות, הורדה לפי המחוון, וההצעה שקיבלת עכשיו</td></tr>
     </table></div>
-    <div class="decide"><div class="go"><button class="ink">✓ אישור המבחן, ולתלמיד הבא</button><button class="ghost">⬇️ המבחן המתוקן</button><span class="note">האישור לא משנה את הציון. הבא: איתי לוי.</span></div></div>
+    <div class="decide"><div class="go"><button class="ink">✓ אישור המבחן, ולתלמיד הבא</button><button class="ghost"><svg class="ic"><use href="#i-download"/></svg> המבחן המתוקן</button><span class="note">האישור לא משנה את הציון. הבא: איתי לוי.</span></div></div>
   </main>
   <aside class="side"><div data-tpl="exam" data-now="none"></div></aside>
 </div></section>
@@ -229,6 +229,7 @@ const show = () => { const id = location.hash.slice(1) || 't1';
   document.querySelectorAll('.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
 addEventListener('hashchange', show); show();
 </script>
+<script src="../system/icons.js"></script>
 <script src="nav.js"></script>
 </body>
 </html>

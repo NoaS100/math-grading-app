@@ -41,6 +41,9 @@ colors:
   page-pencil: "#8a8a86"
   page-pencil-ink: "#55554f"
   page-grey: "#6f6f68"
+  page-read: "#eef1fb"
+  page-read-line: "#c9d2ee"
+  page-unsure: "#8a4b00"
 typography:
   h1:
     fontFamily: "Heebo, Assistant, sans-serif"
@@ -229,6 +232,12 @@ amounts and chips. No coloured side stripe on cards.
   tag for tools the app does not have yet.
 - **Page** (`.pg`): paper, the red margin line, Claude's notes in the margin, the blue circle, a page pill. **Page strip**
   (`.thumbs`): red number for a page with a deduction.
+- **Icons** (`system/icons.js`): line icons on a 24px grid, 1.8 stroke, round ends, one style; next to a tool, never in a
+  group heading. The owner chose them over emoji (27.12).
+- **Claude's reading** (`.seg`, `.pairs`): a three-way switch, הסריקה · שניהם · מה Claude קרא. "שניהם" puts under each
+  scan line what Claude read, typed, on a `--page-read` band; a word Claude is not sure of has a dotted `--page-unsure`
+  underline and opens a choice. "מה Claude קרא" lays the bands over the page; a tap shows the original line. It is for her
+  only: never in the corrected PDF, and grading always goes by the scan. "Claude קרא לא נכון" sends a correction.
 - **States**: working (a bar in ink, "אפשר לעבור על מה שמוכן"), nothing to decide ("אין", then move on), error (red tint,
   what happened, that the grade did not change, one way out), after an action (a chrome toast with "↶ ביטול").
 
@@ -245,4 +254,5 @@ amounts and chips. No coloured side stripe on cards.
 - **Don't** put text she must read under 15px.
 - **Don't** put a coloured stripe on the side of a card.
 - **Don't** show an empty screen when nothing waits: say "אין" and move on.
-- **Don't** use emoji in place of icons unless the owner decides to keep them (open: the tools menu shows both).
+- **Don't** use emoji in place of icons: the line icons of `icons.js` only.
+- **Don't** let Claude's typed reading replace the scan anywhere she grades or sends: it is a reading aid, shown as a band.

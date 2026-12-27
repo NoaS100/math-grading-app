@@ -48,6 +48,9 @@
   --page-red:#cf2328;
   --page-blue:#1f5fbf;
   --page-grey:#6f6f68;
+  --page-read:#eef1fb;      /* Claude's reading of a line, typed: a band, never ink */
+  --page-read-line:#c9d2ee;
+  --page-unsure:#8a4b00;    /* a word Claude is not sure of: dotted underline */
   --page-pencil:#8a8a86;  /* a proposal on the page: dashed */
   --page-pencil-ink:#55554f;
   --page-green:#11703d;

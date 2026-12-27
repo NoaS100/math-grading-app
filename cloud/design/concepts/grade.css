@@ -86,6 +86,8 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
 .tools summary::after{content:"▾";opacity:.6}.tools details[open] summary::after{content:"▴"}
 .tools summary small{font:600 13px Assistant;color:var(--chrome-ink-3);margin-inline-start:auto;margin-inline-end:8px}
 .tools .it{display:block;width:100%;text-align:start;background:none;border:0;color:var(--chrome-ink);border-radius:8px;padding:9px 10px;min-height:44px;font:600 16px Assistant}
+.tools .it:has(.ic){display:flex;flex-wrap:wrap;column-gap:10px;align-items:center}.tools .it:has(.ic) small{flex-basis:100%;padding-inline-start:32px}
+.ic{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-5px}
 .tools .it small{display:block;font-size:13px;color:var(--chrome-ink-3);font-weight:400}
 .tools .it:hover{background:var(--chrome-hover)}
 .tools .sec{display:block;font:700 13px Assistant;color:var(--chrome-ink-3);margin:14px 6px 2px;letter-spacing:.02em}
@@ -121,6 +123,17 @@ main{overflow:auto;padding:20px 40px 20px;display:flex;flex-direction:column;gap
 .endq{background:var(--surface);border-radius:14px;padding:22px 24px;display:grid;gap:14px}
 .endq table{border-collapse:collapse;width:100%}.endq td{padding:10px 8px;border-bottom:1px solid var(--line)}.endq td:last-child{text-align:end}
 .endq .avg{display:flex;gap:28px;font-size:17px}.endq .avg b{font:900 28px Heebo}
+/* the reading switch and Claude's reading of the lines (B5): the scan, both (line under line), or the reading only */
+.seg{display:inline-flex;background:var(--sunk);border-radius:var(--r-pill);padding:3px;justify-self:start}
+.seg button{border:0;background:none;min-height:40px;padding:0 14px;border-radius:var(--r-pill);font:700 15px Assistant;color:var(--ink-2)}
+.seg button.on{background:var(--ink);color:var(--on-ink)}
+.pairs{background:var(--paper);border-radius:var(--r-small);overflow:hidden;color:var(--paper-ink)}
+.pair{padding:6px 14px 8px;border-bottom:1px solid var(--paper-rule);display:grid;gap:4px}
+.pair .ln{direction:ltr;text-align:end;font:500 30px/1.2 Caveat,cursive;color:var(--hand)}
+.pair .rd{background:var(--page-read);box-shadow:inset 0 0 0 1px var(--page-read-line);border-radius:var(--r-tag);padding:4px 10px;direction:ltr;text-align:end;font:500 26px/1.2 Caveat,cursive;color:var(--paper-ink)}
+.pair .rd .he{display:block;direction:rtl;text-align:start;font:600 17px/1.4 Assistant}
+.pair.wrong .rd{box-shadow:inset 0 0 0 2px var(--page-red)}
+.unc{text-decoration:2px dotted var(--page-unsure) underline;text-underline-offset:4px;color:var(--page-unsure)}
 @media(max-width:700px){
   .app,.app.tools-open{display:block;height:auto}
   .bar{position:sticky;top:0;z-index:20;padding:0 14px;gap:10px;height:52px}.bar .qs{display:none}
