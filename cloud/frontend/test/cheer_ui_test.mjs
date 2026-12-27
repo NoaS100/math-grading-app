@@ -47,16 +47,20 @@ try {
     await approveIn(p, eid, sids[0]);
     await p.waitForSelector('#toast.on');
     is('one paper: the message', /אושר\/ה עם/.test(await p.textContent('#toast')));
-    is(still ? 'less motion: no drawing' : 'and a ✓ that draws itself, no confetti', still ? !(await p.$('#toast .cheer-tick')) : !!(await p.$('#toast .cheer-tick')) && !(await p.$('.cheer-sky')));
+    is(still ? 'less motion: no drawing, no confetti' : 'a ✓ that draws itself, and confetti for the paper', still ? !(await p.$('#toast .cheer-tick')) && !(await p.$('.cheer-sky')) : !!(await p.$('#toast .cheer-tick')) && !!(await p.$('.cheer-sky:not(.big)')) && !(await p.$('.cheer-moment')));
+    if (!still) await p.waitForFunction(() => !document.querySelector('.cheer-sky'), null, { timeout: 6000 });
     await approveIn(p, eid, sids[1]);
     await p.waitForFunction(() => /כל 2 המבחנים של הכיתה אושרו/.test(document.getElementById('toast').textContent));
     is('the whole class: its own message', true);
-    if (still) is('less motion: no confetti', !(await p.$('.cheer-sky')));
+    await p.waitForSelector('.cheer-moment');
+    is('and a moment on the whole screen: a big ✓, the words', /כל הכיתה אושרה/.test(await p.textContent('.cheer-moment')) && (await p.$eval('.cheer-moment', e => e.getAttribute('aria-hidden'))) === 'true');
+    if (still) { is('less motion: a still card, no confetti', !(await p.$('.cheer-sky')) && await p.$eval('.cheer-moment', e => e.classList.contains('still')));
+      await p.screenshot({ path: path.join(OUT, `cheer-still-${w}.png`) }); }
     else {
-      await p.waitForSelector('.cheer-sky'); await p.waitForTimeout(700);
+      await p.waitForSelector('.cheer-sky.big'); await p.waitForTimeout(1300);
       await p.screenshot({ path: path.join(OUT, `cheer-class-${w}.png`) });
       is('confetti, that takes no clicks and is not read aloud', await p.$eval('.cheer-sky', c => getComputedStyle(c).pointerEvents === 'none' && c.getAttribute('aria-hidden') === 'true'));
-      await p.waitForFunction(() => !document.querySelector('.cheer-sky'), null, { timeout: 5000 });
+      await p.waitForFunction(() => !document.querySelector('.cheer-sky') && !document.querySelector('.cheer-moment'), null, { timeout: 9000 });
       is('and it is gone after a moment', true);
     }
     is('no errors in the page', !errors.length, errors.join(' | '));

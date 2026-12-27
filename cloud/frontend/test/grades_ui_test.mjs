@@ -57,6 +57,9 @@ try {
     for (const sid of sids.slice(2)) await call('POST', `/api/v1/exams/${eid}/papers/${sid}/approve`, {});
     await p.reload(); await p.waitForSelector('#copy');
     is('all approved: the average, and giving the grades back', /ממוצע/.test(await p.textContent('.what h1')) && (await p.locator('tbody tr.wait').count()) === 0);
+    await p.waitForFunction(() => document.querySelectorAll('.insights .ins').length >= 3 && !document.querySelector('.insights .wait'));
+    is('under the table, what the class shows: where points were lost, repeated mistakes, who to look at', /איפה ירדו/.test(await p.textContent('.insights')) && /טעויות שחוזרות/.test(await p.textContent('.insights')) && /כדאי לשים לב/.test(await p.textContent('.insights')) && (await p.$$('.insights .lostl li')).length > 0);
+    is('every row of the table shows (the table is not squeezed)', (await p.$$eval('.tbl tbody tr', rs => rs.filter(r => r.getBoundingClientRect().height > 20).length)) === (await p.$$('.tbl tbody tr')).length);
     await p.screenshot({ path: path.join(OUT, `grades-${w}.png`), fullPage: w < 700 });
     await p.click('#copy');
     const clip = await p.evaluate(() => navigator.clipboard.readText());
