@@ -174,7 +174,10 @@ Only ink goes into the corrected exam. Every screen is read in one order, from t
 
 ## Colors
 ### The two inks
-- **Red** (`--red` #cf2328 / #ff6b6f; filled `--red-fill` #cf2328 / #d7333a): taken off, and the one next step.
+- **Red** (`--red` #cf2328 / #ff6b6f): taken off (deductions), and the ✓ of the name. Nothing else (the owner, 28.12).
+- **Petrol, the accent** (`--acc` #0e5c63 / #5fb8bf, filled `--acc-fill` #0e5c63 / #1b7880, white on it 7.7:1; chosen by the owner,
+  28.12, over plum and earth): the bar (`--chrome` #0b3f44), the tools column a shade lighter (`--tools-bg` #17656c), the one next
+  step (the primary button), "you are here", what is chosen, what waits for her; the side column takes its light tint (`--side`).
 - **Blue** (`--blue` #1f5fbf / #7fb0ff): the grade, keyboard focus.
 ### Helpers
 - **Green** (#11703d / #5fd696): kept, done. **Yellow** (`--yellow-tint` with `--yellow-ink`): a proposal, something that

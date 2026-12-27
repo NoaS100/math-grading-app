@@ -5,7 +5,7 @@
   color-scheme:light;
   /* the desk and what lies on it */
   --desk:#d9d5cc;        /* the working area behind everything */
-  --side:#efebe3;        /* the question column / the student's exam column */
+  --side:#e9efed;        /* the question column / the student's exam column (a light petrol) */
   --surface:#fffefb;     /* cards she acts in: the decision, lists, tables */
   --sunk:#ece8e0;        /* tracks: the phase line, inactive pills */
   --line:#eee9de;        /* dividers inside a surface */
@@ -28,13 +28,17 @@
   --pencil:#8a8a86;      /* Claude's proposal: dashed, not yet ink (borders only) */
   --pencil-ink:#55554f;  /* the text of a proposal tag */
   /* the chrome: the top line and the tools, dark in both modes */
-  --chrome:#1d1d1b;
+  /* the accent (petrol, the owner 28.12): the bar, the tools a shade lighter, the one next step, "you are here", what is
+     chosen. Red stays for what was taken off and the ✓; blue for grades. White on --acc-fill: 7.7:1. */
+  --acc:#0e5c63;--acc-fill:#0e5c63;--on-acc:#ffffff;--acc-dark:#0b3f44;--acc-tint:#e6efee;--acc-soft:#d3e6e4;
+  --tools-bg:#17656c;
+  --chrome:#0b3f44;
   --chrome-ink:#ffffff;
   --chrome-ink-2:#e8e4da;
-  --chrome-ink-3:#b9b4a9;
+  --chrome-ink-3:#c3d6d6;
   --chrome-hover:#ffffff14;
   --chrome-line:#ffffff1f;
-  --chrome-raised:#2c2b28;
+  --chrome-raised:#13535a;
   --chrome-red:#ff5a5f;
   --chrome-green:#8fd6a8;
   --new:#8fb4ff;
@@ -88,7 +92,8 @@
   --red:#ff6b6f;--red-fill:#d7333a;--red-tint:#3a1a1b;--on-red:#ffffff;
   --blue:#7fb0ff;--green:#5fd696;--green-tint:#15301f;--yellow-tint:#3b3212;--yellow-ink:#f3dc8f;
   --pencil:#8f8b82;--pencil-ink:#c9c4b8;
-  --chrome:#0c0c0b;--chrome-raised:#22211e;
+  --chrome:#0a2c30;--chrome-raised:#123b3f;--tools-bg:#10393d;--side:#1a2122;
+  --acc:#5fb8bf;--acc-fill:#1b7880;--on-acc:#ffffff;--acc-dark:#0a2c30;--acc-tint:#1a2324;--acc-soft:#173235;
   --sh-page:0 16px 40px -18px #000c;--sh-decide:0 -6px 24px -10px #000a;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
@@ -98,7 +103,8 @@
   --red:#ff6b6f;--red-fill:#d7333a;--red-tint:#3a1a1b;--on-red:#ffffff;
   --blue:#7fb0ff;--green:#5fd696;--green-tint:#15301f;--yellow-tint:#3b3212;--yellow-ink:#f3dc8f;
   --pencil:#8f8b82;--pencil-ink:#c9c4b8;
-  --chrome:#0c0c0b;--chrome-raised:#22211e;
+  --chrome:#0a2c30;--chrome-raised:#123b3f;--tools-bg:#10393d;--side:#1a2122;
+  --acc:#5fb8bf;--acc-fill:#1b7880;--on-acc:#ffffff;--acc-dark:#0a2c30;--acc-tint:#1a2324;--acc-soft:#173235;
   --sh-page:0 16px 40px -18px #000c;--sh-decide:0 -6px 24px -10px #000a;
 }}
 :focus-visible{outline:none;box-shadow:var(--focus);border-radius:inherit}
