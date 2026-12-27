@@ -98,7 +98,7 @@ function context(eid, m, item) {
   const own = m.why && m.why !== item.why ? m.why : '';
   const view = h('div', { class: 'ctxview' }, c);
   let zoom = 1, full = null;
-  const zoomTo = z => { zoom = Math.max(1, Math.min(3, z)); const cv = full?.querySelector('canvas'); if (cv) cv.style.width = `${zoom * 100}%`; };
+  const zoomTo = z => { zoom = Math.max(1, Math.min(3, z)); const cv = full?.querySelector('canvas'); if (cv) { cv.style.width = `${zoom * 100}%`; cv.style.maxWidth = 'none'; } };   // max-width too, or the page never grows (the Chrome pass)
   const tools = h('div', { class: 'ztools', hidden: true },
     h('button', { type: 'button', class: 'zb', 'aria-label': 'להקטין', onclick: ev => { ev.stopPropagation(); zoomTo(zoom - 0.5); } }, '−'),
     h('button', { type: 'button', class: 'zb', 'aria-label': 'להגדיל', onclick: ev => { ev.stopPropagation(); zoomTo(zoom + 0.5); } }, '+'),

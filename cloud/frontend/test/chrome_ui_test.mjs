@@ -75,6 +75,13 @@ try {
     const mainHrefs = await p.$$eval('main a', as => as.map(a => a.getAttribute('href')));
     is('nothing else: no settings, no legal pages, no costs', !mainHrefs.some(x => /#\/(settings|privacy|terms|access|usage|admin)/.test(x)), mainHrefs.join(' '));
     await p.screenshot({ path: path.join(OUT, `map-${w}.png`), fullPage: true });
+    // an exam with no rubric yet: "להמשיך להכין" is the same exam; a name typed in a new exam stays when she steps away
+    await p.goto(`${base}/v2/#/e/${prep}/setup`); await p.reload(); await p.waitForSelector('.what h1');
+    is('"להמשיך להכין": the same exam, by its name, not a new one', /להמשיך להכין: מבחן בהכנה/.test(await p.textContent('.what h1')));
+    await p.goto(`${base}/v2/#/new`); await p.waitForSelector('#exName', { state: 'attached' }); await p.evaluate(() => { document.querySelector('details.details').open = true; });
+    await p.fill('#exName', `שם שנשמר ${w}`); await p.goto(`${base}/v2/#/`); await p.waitForSelector('.map .hello'); await p.goto(`${base}/v2/#/new`); await p.waitForSelector('#exName', { state: 'attached' });
+    is('a name typed in a new exam stays after a step away', (await p.inputValue('#exName')) === `שם שנשמר ${w}` && await p.$eval('details.details', d => d.open));
+    await p.evaluate(() => sessionStorage.removeItem('bodeket.newExam')); await p.goto(`${base}/v2/#/`); await p.waitForSelector('.map .hello');
     // deleting an exam from דף הבית: "בטוח?" first, then gone from here and back from the deleted exams
     { const gone = (await call('POST', '/api/v1/exams', { title: `למחיקה ${w}`, cls: 'ט 1' })).id;
       await p.reload(); await p.waitForSelector(`.hrow button.del[aria-label$="למחיקה ${w}"]`);

@@ -163,7 +163,7 @@ function upCard(up) {
 }
 /* ------------------------------------------------------------ 3 · the class arriving and Claude grading */
 async function progress(root, ex, papers, miss) {
-  const [jobs, hm, pref] = await Promise.all([api.jobs(ex.id), api.home().catch(() => null), api.setting('grading').catch(() => ({}))]);
+  const [jobs, hm, pref, use] = await Promise.all([api.jobs(ex.id), api.home().catch(() => null), api.setting('grading').catch(() => ({})), api.usageSummary(30).catch(() => null)]);
   const active = jobs.filter(j => ['grade', 'batch'].includes(j.kind) && ['queued', 'running', 'waiting'].includes(j.status));
   const up = sending.get(ex.id) || new Map(), upping = [...up.values()].filter(u => !u.done && !u.failed);
   papers = [...papers].sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -195,8 +195,12 @@ async function progress(root, ex, papers, miss) {
     const split = waiting.length > NOW_FIRST;             // a few papers: nothing to split, they are graded now
     if (!split && choose === 'tomorrow') choose = 'now';
     const opts = [['now', 'הכול עכשיו', `${waiting.length === 1 ? 'המבחן נבדק' : `כל ${waiting.length} המבחנים נבדקים`} עכשיו, בדרך כלל כמה דקות לכל מבחן.`, 'המחיר הרגיל'],
-      ...(split ? [['tomorrow', `${NOW_FIRST} עכשיו, השאר בחצי מחיר`, `${NOW_FIRST} מבחנים נבדקים עכשיו, כדי שתוכלי להתחיל. ${waiting.length - NOW_FIRST} האחרים נבדקים בקבוצה: בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.`, 'חצי מחיר על השאר']] : []),
+      ...(split ? [['tomorrow', `${NOW_FIRST} עכשיו, השאר בחצי מחיר`, `${NOW_FIRST} מבחנים נבדקים עכשיו, כדי שתוכלי להתחיל. ${waiting.length - NOW_FIRST === 1 ? 'האחד הנותר נבדק' : `${waiting.length - NOW_FIRST} האחרים נבדקים`} בקבוצה: בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.`, 'חצי מחיר על השאר']] : []),
       ['night', 'הכול עד מחר, בחצי מחיר', `${waiting.length === 1 ? 'המבחן נבדק' : `כל ${waiting.length} המבחנים נבדקים`} בקבוצה, ושום דבר לא נבדק במחיר המלא. בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.`, 'חצי מחיר על הכול']];
+    // about what it costs, from what a paper cost her this month (an estimate; a batch is half)
+    const per = use?.perPaper, ils = n => `₪${n < 10 ? Math.round(n * 10) / 10 : Math.round(n)}`;
+    const price = k => !per ? null : k === 'now' ? per * waiting.length : k === 'night' ? per * waiting.length / 2 : per * Math.min(NOW_FIRST, waiting.length) + per * Math.max(0, waiting.length - NOW_FIRST) / 2;
+    opts.forEach(o => { const v = price(o[0]); if (v != null) o[3] = `${o[3]} · בערך ${ils(v)}`; });
     const cards = opts.map(([k, t, s, p]) => h('div', { class: 'opt' + (k === choose ? ' on' : ''), role: 'radio', tabindex: 0, 'aria-checked': String(k === choose), 'data-k': k }, h('b', {}, t), h('span', {}, s), h('small', {}, p)));
     cards.forEach(c => { const sel = () => { choose = c.dataset.k; cards.forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)); }); };
       c.addEventListener('click', sel); c.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sel(); } }); });
@@ -209,7 +213,7 @@ async function progress(root, ex, papers, miss) {
         else { const first = ids.slice(0, ids.length > NOW_FIRST ? NOW_FIRST : 0), rest = ids.slice(first.length);
           if (first.length) await api.run(ex.id, { papers: first }); if (rest.length) await api.run(ex.id, { kind: 'batch', papers: rest }); }
         uploadPage(root, ex.id);
-      } catch (e) { goB.disabled = false; toast(errText(e)); } } }, `לבדוק ${count(waiting.length, 'את המבחן', `את ${waiting.length} המבחנים`)} ←`);
+      } catch (e) { goB.disabled = false; toast(errText(e)); } } }, `לבדוק ${waiting.length === 1 ? 'את המבחן' : `את ${waiting.length} המבחנים`} ←`);
     main.append(h('div', { class: 'what' }, h('h1', {}, ready ? 'עוד מבחנים מחכים לבדיקה' : 'המבחנים עלו. איך לבדוק?'),
       h('p', {}, count(waiting.length, 'מבחן אחד מחכה', 'מבחנים מחכים'), ' לבדיקה. הבדיקה עולה כסף, ולכן היא מתחילה רק כשתבחרי.')),
       h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'איך לבדוק' }, cards), list,

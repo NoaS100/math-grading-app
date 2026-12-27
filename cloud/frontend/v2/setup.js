@@ -34,7 +34,7 @@ const howSide = on => h('aside', { class: 'side' }, h('h2', {}, 'איך זה ה�
   h('p', { class: 'hint' }, 'כל מה שתאשרי נשמר עם המבחן. אפשר לעצור באמצע ולחזור.'));
 
 /* ------------------------------------------------------------ 1 · the rubric */
-export function newExam(root) {
+export function newExam(root, same = null) {   // same: an exam already started with no rubric yet ("להמשיך להכין"): the same exam, not a new one
   let rubric = null, qn = [];
   const rIn = h('input', { type: 'file', accept: '.docx,.pdf,.txt,application/pdf', hidden: true, onchange: e => { rubric = e.target.files[0] || null; draw(); } });
   const qIn = h('input', { type: 'file', accept: '.pdf,.docx,image/jpeg,image/png', multiple: true, hidden: true, onchange: e => { qn = [...e.target.files]; draw(); } });
@@ -45,6 +45,12 @@ export function newExam(root) {
   api.groups().then(d => { for (const g of d.groups) grp.append(h('option', { value: g.id, 'data-units': g.units || '', 'data-name': g.name }, g.name)); if (!d.groups.length) grpL.hidden = true; }).catch(() => { grpL.hidden = true; });
   grp.addEventListener('change', () => { const o = grp.selectedOptions[0]; if (!grp.value) return; if (o.dataset.units) units.value = o.dataset.units; if (!cls.value.trim()) cls.value = o.dataset.name.split(' · ')[0]; });
   const grpL = h('label', {}, 'הקבוצה', grp);
+  // what she typed stays while she has not started the exam yet (the Chrome pass: a name typed, a step away, gone)
+  const KEEP = 'bodeket.newExam', fields = { title, cls, units, date };
+  if (same) { title.value = same.title && same.title !== 'מבחן חדש' ? same.title : ''; cls.value = same.cls || ''; units.value = same.units || ''; if (same.date) date.value = same.date; }
+  let kept = !!same; if (!same) try { const was = JSON.parse(sessionStorage.getItem(KEEP) || '{}'); for (const [k, el] of Object.entries(fields)) if (was[k] && k !== 'date') { el.value = was[k]; kept = true; } } catch {}
+  for (const el of Object.values(fields)) el.addEventListener('input', () => sessionStorage.setItem(KEEP, JSON.stringify(Object.fromEntries(Object.entries(fields).map(([k, x]) => [k, x.value])))));
+  units.addEventListener('change', () => title.dispatchEvent(new Event('input')));
   const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); rubric = e.dataTransfer.files[0] || rubric; draw(); } });
   const small = h('label', { class: 'drop qn', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); if (e.dataTransfer.files.length) qn = [...e.dataTransfer.files]; draw(); } });   // like the rubric's, a little smaller: a click anywhere
   const go = h('button', { class: 'ink', id: 'read', onclick: () => start() }, 'לקרוא את המחוון ←');
@@ -66,7 +72,8 @@ export function newExam(root) {
     lock(true);
     try {
       say('מכין את הקבצים…');
-      const ex = await api.newExam({ title: title.value.trim(), cls: cls.value.trim(), units: units.value, date: date.value || today() });
+      const info = { title: title.value.trim(), cls: cls.value.trim(), units: units.value, date: date.value || today() };
+      const ex = same ? await api.patchExam(same.id, info) : await api.newExam(info); sessionStorage.removeItem('bodeket.newExam');
       if (grp.value) await api.groupExam(grp.value, ex.id).catch(() => {});
       if (isPdf(rubric)) await eachPage([rubric], (b, i) => api.rubricPage(ex.id, b, i === 1, rubric.name), (i, n) => say(`מכין את המחוון: עמוד ${i} מתוך ${n}`));
       else { const text = isDocx(rubric) ? await docxText(rubric) : await rubric.text();
@@ -80,9 +87,9 @@ export function newExam(root) {
     } catch (e) { go.disabled = false; lock(false); say(e?.mine || (e?.status ? errText(e) : 'הקובץ לא נפתח. אולי הוא פגום, או שזה לא PDF או Word.')); }
   }
   const main = h('main', {}, phase(0, 'המחוון', 'קריאת המחוון', 'לאשר', 'המבחנים'),
-    h('div', { class: 'what' }, h('h1', {}, 'מבחן חדש'), h('p', {}, 'מתחילים במחוון. הוא נקרא, ואת רואה מה הובן לפני שמשהו נבדק.')),
+    h('div', { class: 'what' }, h('h1', {}, same ? `להמשיך להכין: ${same.title || 'מבחן חדש'}` : 'מבחן חדש'), h('p', {}, same ? 'המבחן הזה עוד בלי מחוון. מעלים אותו כאן, והוא נקרא.' : 'מתחילים במחוון. הוא נקרא, ואת רואה מה הובן לפני שמשהו נבדק.')),
     drop, small,
-    h('details', { class: 'details' }, h('summary', {}, 'פרטי המבחן ', h('small', {}, 'השם יתמלא מהמחוון. אפשר לשנות.')),
+    h('details', { class: 'details', open: kept ? '' : null }, h('summary', {}, 'פרטי המבחן ', h('small', {}, 'השם יתמלא מהמחוון. אפשר לשנות.')),
       h('div', { class: 'fields' }, h('label', {}, 'שם המבחן', title), h('label', {}, 'כיתה', cls), h('label', {}, 'יח״ל', units), h('label', {}, 'תאריך', date), grpL)),
     h('div', { class: 'decide' }, h('div', { class: 'go' }, go, note)));
   shell(root, main, howSide(0));
@@ -147,7 +154,7 @@ export async function setupPage(root, eid, step) {
   if (ex.status === 'ready') { location.hash = `#/e/${enc(eid)}`; return; }
   if (!ex.understanding) {
     const j = (await api.jobs(eid)).find(x => x.kind === 'understand');
-    if (!j) { if (ex.rubricAt) await api.understand(eid); else { location.hash = '#/new'; return; } }
+    if (!j) { if (ex.rubricAt) await api.understand(eid); else return newExam(root, ex); }      // no rubric yet: this exam's first step, not a new exam
     return reading(root, ex, j);
   }
   const u = ex.understanding, qs = u.questions || [], asks = u.asks || [];

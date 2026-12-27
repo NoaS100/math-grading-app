@@ -18,7 +18,7 @@ function onward(e) {
   if (e.state === 'waits' || e.waiting) return [at, 'להמשיך'];
   return [`${at}/upload`, 'לראות איפה זה עומד'];
 }
-const what = e => e.state === 'setup' ? 'עוד לא מוכן: המחוון והשאלון' : e.state === 'empty' ? 'מוכן, עוד לא הועלו מבחנים'
+const what = e => e.state === 'setup' ? 'עוד לא מוכן: המחוון' : e.state === 'empty' ? 'מוכן, עוד לא הועלו מבחנים'
   : [e.waiting ? count(e.waiting, 'מבחן אחד מחכה לך', 'מבחנים מחכים לך') : '', running(e.running), !e.running && e.notGraded ? count(e.notGraded, 'מבחן אחד עוד לא נבדק', 'מבחנים עוד לא נבדקו') : ''].filter(Boolean).join(' · ');
 
 /** a small trash button on each exam: "בטוח?" first, then to the deleted exams, back within 30 days from "כל המבחנים" */

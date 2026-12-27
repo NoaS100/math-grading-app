@@ -61,7 +61,7 @@ export async function examPage(root, eid) {
       her.length ? h('span', {}, `${her.length} צריך אותך`) : null, rub.length ? h('span', {}, `${rub.length} לפי המחוון`) : null].filter(Boolean);
     return h('a', { class: 'qc' + (x.q === next ? ' now' : ''), href: `${at}/q/${x.q}` },
       h('div', { class: 'qh' }, h('b', {}, x.q), h('span', {}, x.topic || ''), s.open ? h('span', { class: 'tag' }, s.open === 1 ? 'דבר אחד' : `${s.open} מחכים`)
-        : x.graded ? h('span', { class: 'tag dn' }, '✓ הוחלט') : h('span', { class: 'tag cl' }, 'עוד לא נבדקה')),
+        : x.graded ? h('span', { class: 'tag dn' }, '✓ הוחלט') : x.answered ? h('span', { class: 'tag cl' }, 'עוד לא נבדקה') : h('span', { class: 'tag cl' }, 'אף אחד לא ענה')),
       chips.length ? h('div', { class: 'tiers' }, chips) : null,
       x.answered ? h('div', { class: 'mini', role: 'img', 'aria-label': `${x.graded} נבדקו מתוך ${x.answered}` }, h('i', { style: `flex:${x.graded}` }), x.answered > x.graded ? h('i', { class: 'cl', style: `flex:${x.answered - x.graded}` }) : null) : null);
   });

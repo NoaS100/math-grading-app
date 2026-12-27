@@ -848,9 +848,9 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .issues details summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(--ink-2)}
 
 /* the questionnaire's drop, under the rubric's: the same, a little smaller (setup.js) */
-.drop.qn{padding:26px 24px;gap:6px;margin-top:12px}.drop.qn .ic{width:36px;height:36px}.drop.qn b{font-size:20px}.drop.qn span{font-size:16px}
+.drop.qn{margin-top:12px}   /* the questionnaire's field as big as the rubric's (her wish; the Chrome pass found it lower) */
 .drop{cursor:pointer}
-@media(max-width:700px){.drop.qn{padding:20px 14px}}
+
 
 /* ------------------------------------------------------------ what is happening now (working.js) */
 .wbar{position:relative;height:10px;border-radius:999px;background:var(--sunk);overflow:hidden}
@@ -970,7 +970,7 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .decide .own-score{width:110px;min-height:var(--h-control);border-radius:var(--r-control);border:2px solid var(--acc);padding:0 12px;font:700 18px var(--f-body);background:var(--surface);color:var(--ink)}
 .decide .q .stepw{font-weight:600;color:var(--ink-3)}
 /* the whole page in the card (byq.js context): scroll and zoom there, the decision stays in reach */
-.crop .ctxview .wpwrap{max-height:calc(100vh - 360px);overflow:auto;background:#fffefb;border-radius:0}
+.crop .ctxview .wpwrap{max-height:calc(100vh - 440px);min-height:260px;overflow:auto;background:#fffefb;border-radius:0}
 .crop .ctxview .wpwrap canvas{display:block;width:100%;height:auto;max-height:none;margin:0}
 .crop .ztools{display:flex;gap:8px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
 .crop .ztools[hidden]{display:none}
