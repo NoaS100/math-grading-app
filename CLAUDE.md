@@ -43,7 +43,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 ## Before every commit
 ```bash
 node cloud/shared/build.mjs --check && node cloud/shared/run-tests.mjs     # the copy matches app/, its unit tests pass
-node --test cloud/backend/test/*_test.mjs                                   # backend, contract, corrections, survey
+node --test cloud/backend/test/*_test.mjs                                   # backend, contract, corrections, survey (images_test needs sharp: LIBS=<node_modules with sharp>)
 node cloud/frontend/test/ui_test.mjs                                        # skeleton screens (Playwright)
 LIBS=<same> node cloud/frontend/test/v2_test.mjs                            # the new screens at /v2/ (Playwright; without LIBS the PDF step is skipped)
 LIBS=<same> node cloud/frontend/test/bys_test.mjs                           # the new by-student screen (Playwright; without LIBS the download step is skipped)

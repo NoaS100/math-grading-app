@@ -25,7 +25,7 @@ BODEKET_DEV=1 node src/server.js          # → http://127.0.0.1:8787: the app s
                                           #   /skeleton/: the small screens of the new API
                                           #   /v2/: the new screens (המבחנים שלי, בניית מבחן, לפי שאלה…), on the new API
 ```
-On Windows, in PowerShell: `$env:BODEKET_DEV="1"; node src/server.js` (in cmd: `set BODEKET_DEV=1` and then `node src/server.js`).
+Or, the same on every system (Windows too): `npm start` (it runs `node src/server.js --dev`). Grading with the real Claude, step by step in Hebrew: `cloud/docs/RUN.md`.
 
 On Windows, in Command Prompt (cmd):
 ```

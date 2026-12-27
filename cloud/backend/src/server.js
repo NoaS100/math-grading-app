@@ -9,8 +9,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { FileStore, Conflict, keyFromEnv } from './store.js';
 import { Jobs, newId } from './jobs.js';
-import { makeClaude } from './claude.js';
-import { PassThroughImages, imageSize } from './images.js';
+import { makeClaude, AnthropicClaude } from './claude.js';
+import { PassThroughImages, SharpImages, loadSharp, imageSize } from './images.js';
 import { G, teacherSpace, understand, gradeRun, feedback } from './grading.js';
 import { batchRun, batchCancel } from './batch.js';
 import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary, aheadOf, qLine, qReady, qVersion, answered } from './corrections.js';
@@ -87,7 +87,8 @@ const allGradedS = s => (s.map?.questions || []).filter(x => x.pages?.length && 
 const clean = d => { if (!d) return d; const { _v, ...rest } = d; return { ...rest, version: _v }; };
 
 /* ------------------------------------------------------------ the app */
-export function createApp({ env = process.env, store, claude, images = new PassThroughImages(), log = console.error } = {}) {
+export function createApp({ env = process.env, store, claude, images, log = console.error } = {}) {
+  const imagesGiven = !!images; images ||= new PassThroughImages();
   store ||= new FileStore({ dir: env.BODEKET_DATA_DIR || path.resolve(here, '../.data'), key: keyFromEnv(env) });
   claude ||= makeClaude(env);
   const auth = makeAuth(env);
@@ -857,6 +858,9 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     server, store, jobs, claude, purge,
     routes: r.routes.map(x => [x.method, x.pattern]),
     async listen(port = +env.PORT || 8787, host = env.HOST || '127.0.0.1') {
+      if (!imagesGiven) { const sh = await loadSharp(env); if (sh) images = new SharpImages(sh); }   // the pages cut and turned as Claude must see them
+      if (claude instanceof AnthropicClaude && images instanceof PassThroughImages)
+        throw new Error('The real Claude needs the page images cut to size: run "npm install" in cloud/backend (it installs sharp), then start again.');
       for (const c of await store.list(['sys', 'codes'])) if (c.hash && !c.revoked) auth.codes.set(c.hash, { tid: c.tid, role: c.role || 'teacher', cid: c.id });
       await jobs.recover(); jobs.start(); await purge().catch(log);
       purgeTimer = setInterval(() => purge().catch(log), 6 * 3600e3);
@@ -915,6 +919,8 @@ async function importAll(store, tid, bundle) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  if (process.argv.includes('--dev')) process.env.BODEKET_DEV = '1';        // the same on Windows, macOS and Linux: npm start
   const app = createApp();
-  app.listen().then(a => console.log(`בודקת backend on http://${a.address}:${a.port} (Claude: ${app.claude.constructor.name})`));
+  app.listen().then(a => console.log(`בודקת backend on http://${a.address}:${a.port}/v2/ (Claude: ${app.claude.constructor.name === 'FakeClaude' ? 'fake, nothing is sent' : 'real'})`))
+    .catch(e => { console.error(String(e.message || e)); process.exit(1); });
 }

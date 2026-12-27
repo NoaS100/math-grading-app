@@ -4,9 +4,9 @@
 // the PDF itself is never stored. For each question the backend cuts every page into a top and a bottom band, at
 // exactly the size Claude looks at (G.fitClaude), so the pixel positions Claude answers in map back onto the page.
 //
-// Skeleton: the geometry is real (it is the artifact's G.views, without the canvas), but `render` hands over the
-// whole page unchanged: there is no image library here. Before the real Claude is connected, `render` must crop and
-// resize (sharp/libvips: extract → resize → jpeg), and the box-snapping to the ink (G.snap) gets the same port.
+// SharpImages does it (sharp/libvips: turn → extract → resize → jpeg) when sharp is installed; PassThroughImages hands
+// over the whole page unchanged, for tests with the fake Claude only: the server refuses the real Claude without sharp.
+// Still to port: the box-snapping to the ink (G.snap).
 
 /** the bands of one page, in page units (x 0..1000, y the same unit down) plus the pixel size Claude sees */
 export function bands(pg, fitClaude, n = 2, overlap = 0.06) {
@@ -19,6 +19,24 @@ export function bands(pg, fitClaude, n = 2, overlap = 0.06) {
   return out;
 }
 export const wholePage = (pg, fitClaude) => { const [w, h] = fitClaude(pg.width, pg.height); return { y0: 0, y1: 1000 * pg.height / pg.width, w, h }; };
+
+/** sharp (libvips), when it is installed (npm install sharp in cloud/backend); LIBS: another node_modules (tests) */
+export async function loadSharp(env = process.env) {
+  try { return (await import('sharp')).default; } catch {}
+  if (env.LIBS) { try { const { createRequire } = await import('node:module'); return createRequire(env.LIBS.replace(/[\\/]?$/, '/'))('sharp'); } catch {} }
+  return null;
+}
+/** the page as Claude sees it: turned as she turned it, the band cut out, resized to view.w × view.h, JPEG */
+export class SharpImages {
+  constructor(sharp) { this.sharp = sharp; }
+  async render(pg, view) {
+    const turned = await this.sharp(pg.buf).rotate(((pg.rotate || 0) % 360 + 360) % 360).toBuffer({ resolveWithObject: true });
+    const W = turned.info.width, H = turned.info.height, u = W / 1000;
+    const top = Math.max(0, Math.min(H - 1, Math.round((view.y0 || 0) * u))), height = Math.max(1, Math.min(H - top, Math.round(((view.y1 ?? H / u) - (view.y0 || 0)) * u)));
+    const data = await this.sharp(turned.data).extract({ left: 0, top, width: W, height }).resize(view.w, view.h, { fit: 'fill' }).jpeg({ quality: 85 }).toBuffer();
+    return { type: 'image/jpeg', data };
+  }
+}
 
 export class PassThroughImages {
   /** an image for Claude: the part of the page in view, at view.w × view.h. Here: the page as it is (see above). */

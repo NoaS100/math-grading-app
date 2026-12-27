@@ -40,8 +40,8 @@ export function teacherSpace({ store, claude, images }, tid) {
     },
     async page(stu, n) {                                         // page n (1-based) of a paper: { buf, width, height, type }
       const p = stu.pages?.[n - 1]; if (!p) return null;
-      const buf = await store.getBlob(T('pages', p.blob));
-      return buf && { ...p, buf };
+      const buf = await store.getBlob(T('pages', p.blob)), side = [90, 270].includes(((p.rotate || 0) % 360 + 360) % 360);
+      return buf && { ...p, buf, ...(side ? { width: p.height, height: p.width } : {}) };   // the page as she turned it: the bands are cut from that
     },
   };
 }
