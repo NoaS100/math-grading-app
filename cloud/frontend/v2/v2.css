@@ -749,3 +749,8 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .und .sub0{margin:0;color:var(--ink-3)}
 .rubtext{white-space:pre-wrap;font:15px/1.6 var(--f-body);max-height:60vh;overflow:auto;margin:0;direction:rtl}
 @media(max-width:700px){.und .side{display:grid;padding:4px 14px 30px;background:none}}
+/* the month's cap (usage.js, D5) */
+.capline{background:var(--surface);border-radius:var(--r-card);padding:14px 20px;display:grid;gap:6px;border-inline-start:6px solid var(--acc)}
+.capline.near{border-color:var(--yellow-ink, #8a6d00)}.capline.over{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,var(--surface))}
+.capline span{color:var(--ink-2);font-size:15px}.capbar{display:block;height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}.capbar i{display:block;height:100%;background:var(--acc)}
+.capline.over .capbar i{background:var(--red)}

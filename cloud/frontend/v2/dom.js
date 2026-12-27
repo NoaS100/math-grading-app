@@ -16,7 +16,9 @@ export const pc = n => h('bdi', { dir: 'ltr' }, `${Math.round(n * 10) / 10}%`);
 let tt;
 export const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4000); };
 export const errText = e => e instanceof ApiError
-  ? ({ 401: 'צריך להתחבר שוב.', 404: 'לא נמצא. אולי זה כבר השתנה: כדאי לרענן.', 409: 'המבחן השתנה בינתיים. כדאי לרענן.' }[e.status] || 'משהו השתבש. אפשר לנסות שוב.')
+  ? e.code === 'cost_cap' ? 'הגעת לתקרת העלות של החודש, ולכן שום דבר חדש לא נשלח לבדיקה. את התקרה קובעים בהגדרות השרת.'
+  : e.code === 'rate_limited' ? (e.status === 429 && /tries/.test(e.message) ? 'יותר מדי ניסיונות. אפשר לנסות שוב בעוד עשר דקות.' : 'רגע, יותר מדי בקשות בבת אחת. אפשר לנסות שוב בעוד דקה.')
+  : ({ 401: 'צריך להתחבר שוב.', 404: 'לא נמצא. אולי זה כבר השתנה: כדאי לרענן.', 409: 'המבחן השתנה בינתיים. כדאי לרענן.' }[e.status] || 'משהו השתבש. אפשר לנסות שוב.')
   : 'אין חיבור לשרת. כדאי לבדוק את האינטרנט.';
 
 /* the page images, each read once */

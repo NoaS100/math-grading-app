@@ -32,6 +32,10 @@ export async function usagePage(root, eid) {
     return shell(root, h('b', {}, 'כמה עלתה הבדיקה'), main, h('aside', { class: 'side' }, what));
   }
   const batchPapers = s.exams.reduce((a, e) => a + e.batchPapers, 0);
+  if (s.cap) main.append(h('div', { class: 'capline' + (s.cap.reached ? ' over' : s.cap.spentIls >= s.cap.ils * 0.8 ? ' near' : '') },
+    h('b', {}, s.cap.reached ? 'הגעת לתקרה של החודש' : `התקרה של החודש: ${s.cap.ils} ₪`),
+    h('span', {}, s.cap.reached ? 'עד החודש הבא שום דבר חדש לא נשלח לבדיקה. את התקרה קובעים בהגדרות השרת.' : `עד עכשיו בערך ${sh(s.cap.spentIls)}. כשמגיעים אליה, שום דבר חדש לא נשלח לבדיקה עד החודש הבא.`),
+    h('span', { class: 'capbar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.min(100, Math.round(s.cap.spentIls / Math.max(1, s.cap.ils) * 100))}%` }))));
   main.append(h('div', { class: 'what' }, h('h1', {}, `החודש: בערך ${sh(s.ils)}`),
       h('p', {}, `נבדקו בשבילך ${count(s.exams.filter(e => e.papers).length, 'מבחן אחד', 'מבחנים')}, ${count(s.papers, 'תלמיד/ה אחד/ת', 'תלמידים')}.`, s.perPaper != null ? ` בממוצע בערך ${sh(s.perPaper)} למבחן של תלמיד/ה.` : '')),
     h('div', { class: 'hero' }, tile(sh(s.ils), 'החודש', `בערך $${s.usd.toFixed(2)}`), s.perPaper != null ? tile(sh(s.perPaper), 'למבחן של תלמיד/ה', 'בממוצע, כל השאלות') : null,

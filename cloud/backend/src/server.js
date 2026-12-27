@@ -11,7 +11,7 @@ import { FileStore, Conflict, keyFromEnv } from './store.js';
 import { Jobs, newId } from './jobs.js';
 import { makeClaude, AnthropicClaude } from './claude.js';
 import { PassThroughImages, SharpImages, loadSharp, imageSize } from './images.js';
-import { G, teacherSpace, understand, gradeRun, feedback } from './grading.js';
+import { G, teacherSpace, understand, gradeRun, feedback, monthUsd } from './grading.js';
 import { batchRun, batchCancel } from './batch.js';
 import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary, aheadOf, qLine, qReady, qVersion, answered } from './corrections.js';
 import { surveyJob, card, answer as answerItem, cropFor } from './survey.js';
@@ -32,7 +32,7 @@ import { fields as groupFields, list as groupList, summary as groupSummary, from
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
 const APP = path.resolve(here, '../../../app');            // the artifact's screens, served as they are (phase 0, compat.js)
-const TRASH_DAYS = 30, MAX_PAGE = 8 * 1024 * 1024, MAX_JSON = 2 * 1024 * 1024;
+const TRASH_DAYS = 30, MAX_PAGE = 8 * 1024 * 1024, MAX_JSON = 2 * 1024 * 1024, MAX_PAGES = 80;
 
 class HttpError extends Error { constructor(status, code, message) { super(message || code); this.status = status; this.code = code; } }
 const bad = (m) => new HttpError(400, 'bad_request', m), notFound = (w = 'not found') => new HttpError(404, 'not_found', w);
@@ -66,6 +66,14 @@ const CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
 const newCode = () => Array.from({ length: 4 }, () => Array.from(crypto.randomBytes(4), b => CODE_ABC[b % CODE_ABC.length]).join('')).join('-');
 
 /* ------------------------------------------------------------ tiny router */
+/** a sliding window: at most n hits per key in ms; true when this hit is over the limit */
+function limiter(n, ms) {
+  const hits = new Map();
+  return key => { const now = Date.now(), xs = (hits.get(key) || []).filter(t => now - t < ms); xs.push(now); hits.set(key, xs);
+    if (hits.size > 5000) for (const [k, v] of hits) if (!v.some(t => now - t < ms)) hits.delete(k);
+    return xs.length > n; };
+}
+
 function router() {
   const routes = [];
   const add = (method, pattern, fn) => { const keys = []; const re = new RegExp('^' + pattern.replace(/\{(\w+)\}/g, (_, k) => { keys.push(k); return '([\\w.-]+)'; }) + '$'); routes.push({ method, pattern, re, keys, fn }); };
@@ -94,7 +102,10 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   const auth = makeAuth(env);
   const ahead = aheadOf(env);                          // papers (or answers) kept ready ahead of her: the owner's setting
   const batchPoll = Math.max(1, +env.BODEKET_BATCH_POLL_S || 60);     // how often a waiting batch is looked at, in seconds
-  const space = tid => ({ ...teacherSpace({ store, claude, images }, tid), ahead, batchPoll });
+  const signInTooMany = limiter(+env.BODEKET_SIGNIN_PER_10MIN || 10, 10 * 60e3);    // codes cannot be guessed by trying
+  const apiTooMany = limiter(+env.BODEKET_API_PER_MIN || 1500, 60e3);                // per teacher: a runaway screen, not her
+  const capUsd = Math.max(0, +env.BODEKET_MONTH_CAP_USD || 0);          // the owner's cap per teacher per month; 0: none
+  const space = tid => ({ ...teacherSpace({ store, claude, images, capUsd }, tid), ahead, batchPoll });
   const jobs = new Jobs({ store, log, concurrency: +env.BODEKET_WORKERS || 3, onCancel: j => j.kind === 'batch' ? batchCancel(space(j.tid), j) : null, handlers: {
     batch: (j, c) => batchRun(space(j.tid), j, c),
     understand: (j, c) => understand(space(j.tid), j, c),
@@ -294,8 +305,10 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   r.get('/api/v1/exams/{eid}/papers/{sid}', async ({ who, p }) => withGrade(await paper(who.tid, p.eid, p.sid), await exam(who.tid, p.eid)));
   r.post('/api/v1/exams/{eid}/papers/{sid}/pages', async ({ who, p, req }) => {
     await paper(who.tid, p.eid, p.sid);
+    if ((await paper(who.tid, p.eid, p.sid)).pages.length >= MAX_PAGES) throw new HttpError(413, 'too_many_pages', `a paper has at most ${MAX_PAGES} pages`);
     const buf = await body(req, MAX_PAGE), size = imageSize(buf);
     if (!size) throw new HttpError(415, 'not_an_image', 'send one page as image/jpeg or image/png');
+    if (size.width > 12000 || size.height > 12000) throw new HttpError(413, 'too_large', 'a page image is at most 12000 pixels on a side');
     const blob = newId(); await store.putBlob(T(who.tid, 'pages', blob), buf);
     return clean(await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), s => ({ pages: [...s.pages, { blob, ...size, rotate: 0 }],
       ...(s.map ? { pagesChanged: { at: Date.now(), what: { kind: 'add' }, pages: [...new Set([...(s.pagesChanged?.pages || []), s.pages.length + 1])] } } : {}) })));   // a missing page, after grading
@@ -736,7 +749,9 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const days = (await store.list(T(who.tid, 'usage'))).filter(d => d.day >= from), exs = await store.list(T(who.tid, 'exams'));
     const ids = [...new Set(days.flatMap(d => Object.keys(d.exams || {})))].filter(id => exs.some(e => e.id === id));
     const ps = Object.fromEntries(await Promise.all(ids.map(async id => [id, await store.list(T(who.tid, 'exams', id, 'papers'))])));
-    return usageSummary(days, exs, id => ps[id] || [], { rate: +env.BODEKET_ILS_PER_USD || 3.7, span });
+    const rate = +env.BODEKET_ILS_PER_USD || 3.7, spent = await monthUsd(store, (...x) => T(who.tid, ...x));
+    return { ...usageSummary(days, exs, id => ps[id] || [], { rate, span }),
+      cap: capUsd ? { ils: Math.round(capUsd * rate), spentIls: Math.round(spent * rate * 100) / 100, reached: spent >= capUsd } : null };   // the month's cap (BODEKET_MONTH_CAP_USD)
   });
   r.get('/api/v1/usage', async ({ who, query }) => {
     const days = Math.min(366, +query.get('days') || 30), from = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
@@ -774,6 +789,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ me }));
       }
       if (url.pathname === '/api/v1/session' && req.method === 'POST') {        // dev sign-in: a cookie, so <img src> works too
+        if (signInTooMany(req.socket.remoteAddress || '?')) throw new HttpError(429, 'rate_limited', 'too many tries: wait ten minutes');
         const b = await json(req), t = String(b.token || '').trim();
         if (!auth.check(t)) throw new HttpError(401, 'unauthorized', 'unknown code');
         const w = auth.whoOf(t); if (w?.cid) await store.patch(['sys', 'codes', w.cid], { last: Date.now() }).catch(() => {});
@@ -790,6 +806,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       const m = r.match(req.method, url.pathname);
       if (!m) throw notFound('no such endpoint');
       const who = auth(req);
+      if (apiTooMany(who.tid)) throw new HttpError(429, 'rate_limited', 'too many requests: wait a minute');
       let out = await m.fn({ who, p: m.params, req, res, query: url.searchParams });
       let code = 200;
       if (out && out[STATUS]) { code = out[STATUS]; out = out.body; }
@@ -798,7 +815,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', ...(out?.version ? { ETag: `"${out.version}"` } : {}) });
       res.end(JSON.stringify(out ?? null));
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : e instanceof Conflict ? 409 : e?.code === 'bad_path' ? 400 : e?.code === 'not_found' ? 404 : 500;
+      const status = e instanceof HttpError ? e.status : e instanceof Conflict ? 409 : e?.code === 'bad_path' ? 400 : e?.code === 'not_found' ? 404 : e?.code === 'cost_cap' ? 429 : e?.code === 'rate_limited' ? 429 : 500;
       if (status === 500) log('request failed', req.method, url.pathname, e);
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ error: { code: e?.code || 'error', message: status === 500 ? 'something went wrong' : e.message, ...(e instanceof Conflict ? { version: e.version } : {}) } }));

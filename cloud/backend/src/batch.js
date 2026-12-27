@@ -12,7 +12,7 @@
 // version it was graded against, so a correction made meanwhile reaches it like any other paper.
 // A paper whose request failed goes back to her line (status "new"), with what was graded kept: the regular run ends it.
 import { ClaudeError, BATCH_MAX } from './claude.js';
-import { mapAsks, mergeMap, saveMap, gradeAsk, saveGrade, gradingData, allGraded } from './grading.js';
+import { mapAsks, mergeMap, saveMap, gradeAsk, saveGrade, gradingData, allGraded, checkCap } from './grading.js';
 import { line } from './corrections.js';
 
 const P = (sp, eid, sid) => sp.T('exams', eid, 'papers', sid);
@@ -21,6 +21,7 @@ const pending = (sp, why) => new ClaudeError('batch_pending', why, { retryAfter:
 
 /** split the requests into batches that fit BATCH_MAX, send each */
 export async function send(sp, reqs) {
+  await checkCap(sp);                                            // the month's cap counts the batch too
   const out = [];
   let cur = [], bytes = 0;
   const flush = async () => { if (!cur.length) return; out.push({ id: await sp.claude.submitBatch(cur), reqs: cur.map(r => ({ id: r.id, job: r.job, ...(r.tier ? { tier: r.tier } : {}) })) }); cur = []; bytes = 0; };

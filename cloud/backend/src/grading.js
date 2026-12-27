@@ -19,10 +19,10 @@ export const statementOf = (ex, q) => (ex.understanding?.questions || []).find(x
 export const examNotes = ex => [...(ex.setupNotes || []), ...(ex.notes || [])];
 
 /** everything a job needs, for one teacher: her data, Claude, images, and usage counting */
-export function teacherSpace({ store, claude, images }, tid) {
+export function teacherSpace({ store, claude, images, capUsd = 0 }, tid) {
   const T = (...s) => ['t', tid, ...s];
   return {
-    T, store, images, claude,
+    T, store, images, claude, capUsd,
     count: u => countUse(store, T, u),                           // what a batch answer used (batch.js)
     async rules() {                                              // her skill text if she loaded one, else the built-in rules
       const skill = await store.get(T('settings', 'skill'));
@@ -32,6 +32,7 @@ export function teacherSpace({ store, claude, images }, tid) {
       return (await store.list(T('rules'))).filter(r => r.on !== false && (!r.scope || r.scope === 'all' || r.scope === ex?.id)).sort((a, b) => (a.created || 0) - (b.created || 0)).map(r => r.text);
     },
     async ask(job, prompt, imgs, signal, eid, tier) {          // tier: only when the screens choose it (compat.js)
+      await checkCap(this);
       const t0 = Date.now();
       let out, err = null;
       try { out = await claude.json({ job, prompt, images: imgs, signal, tier }); return out.value; }
@@ -61,6 +62,18 @@ async function countUse(store, T, { job, eid, usage, images, ms, err }) {
   const d = { day, jobs: now.jobs, exams: now.exams, models: now.models, examJobs: now.examJobs || {}, measured: now.measured && !!u.measured };
   add(d.jobs, job); add(d.models, u.model); if (eid) { add(d.exams, eid); add(d.examJobs[eid] = d.examJobs[eid] || {}, job); }
   await store.put(T('usage', day), d);
+}
+
+/** what this month cost so far, in dollars (the usage records of the days of this month) */
+export async function monthUsd(store, T, now = new Date()) {
+  const m = now.toISOString().slice(0, 7);
+  return (await store.list(T('usage'))).filter(d => String(d.day).startsWith(m)).reduce((a, d) => a + Object.values(d.jobs || {}).reduce((b, x) => b + (x.usd || 0), 0), 0);
+}
+/** the month's cap (BODEKET_MONTH_CAP_USD, the owner's host setting): no new request to Claude once it is reached */
+export async function checkCap(sp) {
+  if (!(sp.capUsd > 0)) return;
+  const spent = await monthUsd(sp.store, sp.T);
+  if (spent >= sp.capUsd) throw new ClaudeError('cost_cap', 'this month cap is reached', { spent, cap: sp.capUsd });
 }
 
 /* ------------------------------------------------------------ 1. read the rubric */
