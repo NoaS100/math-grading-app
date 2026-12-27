@@ -53,7 +53,7 @@ try {
     is('on the server: copied (a PDF), read, located', JSON.stringify(jobs) === JSON.stringify(LIBS ? ['transcribe', 'understand', 'locate'] : ['understand', 'locate']), JSON.stringify(jobs));
     const eid = decodeURIComponent(p.url().match(/#\/e\/([^/]+)\/setup/)[1]);
     is('Claude named the exam', (await call('GET', `/api/v1/exams/${eid}`)).title === 'מבחן לדוגמה');
-    is('Claude\'s question, with its suggestion marked', /סקיצה/.test(await p.textContent('.ask h1')) && /ההצעה של Claude/.test(await p.textContent('.amount.opts')));
+    is('Claude\'s question, with its suggestion marked', /סקיצה/.test(await p.textContent('.ask h1')) && /ההצעה/.test(await p.textContent('.amount.opts')));
     await p.screenshot({ path: path.join(OUT, `setup-ask-${w}.png`), fullPage: w < 700 });
     await p.click('.amount.opts button >> nth=0'); await p.click('.decide .ink');
     await p.waitForSelector('.qhead');

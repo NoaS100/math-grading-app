@@ -71,7 +71,7 @@ try {
     const ob = w < 700 ? '.orig-phone .origb' : '.side .origb', oc = w < 700 ? '.orig-phone .orig' : '.side .orig';
     await p.click(ob);
     await p.waitForSelector(`${oc} .upl`);
-    is('with no questionnaire: the question as Claude read it, and a way to add it', (await p.textContent(oc)).includes('כך Claude קרא את השאלה'));
+    is('with no questionnaire: the question as Claude read it, and a way to add it', (await p.textContent(oc)).includes('כך נקראה השאלה'));
     await p.setInputFiles(`${oc} input[type=file]`, [{ name: 'q1.png', mimeType: 'image/png', buffer: png(850, 1200) }]);
     await p.waitForSelector(`${oc} canvas.orig-img`, { timeout: 15000 });
     is('the questionnaire, cut to question 6', (await p.textContent(oc)).includes('מתוך השאלון שהעלית, עמוד 1'));
@@ -108,7 +108,7 @@ try {
     is('turning a page changes no grade, and says to check again', (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.some(pg => pg.rotate === 90));
     await p.click('.crop.sel .was.changed button');
     await p.click('dialog.dlg .ink');
-    await p.waitForFunction(() => /Claude סיים/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+    await p.waitForFunction(() => /הבדיקה הסתיימה/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
     is('Claude checked again', !(await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pagesChanged);
     if (w < 700) await p.click('.tools.closed button');
     await p.waitForSelector('.tools.open .it:has-text("לשנות את סדר הדפים")');

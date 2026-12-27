@@ -42,7 +42,7 @@ try {
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
 
     await p.goto(`${base}/v2/#/`); await p.waitForSelector('.side .quiet');
-    await p.click('.side .quiet a >> text=כמה עבד Claude');
+    await p.click('.side .quiet a >> text=כמה עלתה הבדיקה');
     await p.waitForSelector('.us .hero');
     is('the month in shekels, from the home screen', S.ils > 0 && /החודש: בערך .*₪/.test(await p.textContent('.what h1')), JSON.stringify(S).slice(0, 200));
     is('per student, and the exam in the table', /למבחן של תלמיד\/ה/.test(await p.textContent('.hero')) && /מבחן לדוגמה/.test(await p.textContent('.panel table')));

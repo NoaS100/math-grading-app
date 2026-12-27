@@ -56,7 +56,7 @@ test('a batch grades the class in two rounds and waits without holding a worker'
   assert.equal(j.status, 202); assert.equal(j.body.kind, 'batch');
   assert.equal((await call('POST', `/api/v1/exams/${eid}/runs`, { kind: 'batch' })).body.id, j.body.id, 'one batch per exam: pressing again shows it');
   const waiting = await waitJob(j.body.id, s => s === 'waiting');
-  assert.match(waiting.progress.now, /Claude/);
+  assert.match(waiting.progress.now, /בקבוצה|עד שעה/);       // waiting for the batch, and how long that takes
   assert.ok((await papers(eid)).every(s => s.status === 'running'), 'the papers are in the batch');
   const done = await waitJob(j.body.id);
   assert.equal(done.status, 'done', JSON.stringify(done.error));

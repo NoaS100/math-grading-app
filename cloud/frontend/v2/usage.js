@@ -17,23 +17,23 @@ function shell(root, crumb, main, side) {
 }
 const tile = (big, what, small, cls) => h('div', { class: 'tile' + (cls ? ' ' + cls : '') }, h('b', {}, big), h('span', {}, what), small ? h('small', {}, small) : null);
 const details = d => h('details', { class: 'more' }, h('summary', {}, 'הפרטים: בקשות, תמונות, טוקנים'),
-  h('p', {}, `${num(d.requests)} בקשות ל־Claude, ${num(d.images)} תמונות של דפים, ${num(d.inTok)} טוקנים שנשלחו ו־${num(d.outTok)} שחזרו.`));
+  h('p', {}, `${num(d.requests)} בקשות, ${num(d.images)} תמונות של דפים, ${num(d.inTok)} טוקנים שנשלחו ו־${num(d.outTok)} שחזרו.`));
 const kindsCard = (kinds, title = 'על מה הלך') => { const top = Math.max(0.01, ...kinds.map(k => k.ils));
   return h('div', { class: 'card' }, h('b', {}, title), h('div', { class: 'kinds' }, kinds.map(k => h('div', { class: 'wk' }, h('span', {}, k.kind), h('b', {}, sh(k.ils)),
     h('span', { class: 'bar2' }, h('i', { style: `width:${Math.max(2, Math.round(k.ils / top * 100))}%` })))))); };
 
 export async function usagePage(root, eid) {
   const [s, pref] = await Promise.all([api.usageSummary(30), api.setting('grading').catch(() => ({}))]);
-  const what = h('div', { class: 'card' }, h('b', {}, 'מה זה אומר'), h('p', {}, `הסכומים הם הערכה, לפי המחיר של Claude ושער של ${s.rate} ₪ לדולר. מה שנבדק „עד מחר” עולה חצי.`));
+  const what = h('div', { class: 'card' }, h('b', {}, 'מה זה אומר'), h('p', {}, `הסכומים הם הערכה, לפי המחיר של הבדיקה ושער של ${s.rate} ₪ לדולר. מה שנבדק „עד מחר” עולה חצי.`));
   if (eid) return oneExam(root, s, eid, what);
   const main = h('main', {}, h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'on' }, 'החודש'), h('span', {}, `${s.span} הימים האחרונים`))));
   if (!s.ils) {
-    main.append(h('div', { class: 'what' }, h('h1', {}, 'החודש Claude עוד לא עבד'), h('p', {}, 'כשמבחנים ייבדקו, יופיע כאן כמה זה עלה.')));
-    return shell(root, h('b', {}, 'כמה עבד Claude'), main, h('aside', { class: 'side' }, what));
+    main.append(h('div', { class: 'what' }, h('h1', {}, 'החודש עוד לא נבדק כלום'), h('p', {}, 'כשמבחנים ייבדקו, יופיע כאן כמה זה עלה.')));
+    return shell(root, h('b', {}, 'כמה עלתה הבדיקה'), main, h('aside', { class: 'side' }, what));
   }
   const batchPapers = s.exams.reduce((a, e) => a + e.batchPapers, 0);
   main.append(h('div', { class: 'what' }, h('h1', {}, `החודש: בערך ${sh(s.ils)}`),
-      h('p', {}, `Claude בדק בשבילך ${count(s.exams.filter(e => e.papers).length, 'מבחן אחד', 'מבחנים')}, ${count(s.papers, 'תלמיד/ה אחד/ת', 'תלמידים')}.`, s.perPaper != null ? ` בממוצע בערך ${sh(s.perPaper)} למבחן של תלמיד/ה.` : '')),
+      h('p', {}, `נבדקו בשבילך ${count(s.exams.filter(e => e.papers).length, 'מבחן אחד', 'מבחנים')}, ${count(s.papers, 'תלמיד/ה אחד/ת', 'תלמידים')}.`, s.perPaper != null ? ` בממוצע בערך ${sh(s.perPaper)} למבחן של תלמיד/ה.` : '')),
     h('div', { class: 'hero' }, tile(sh(s.ils), 'החודש', `בערך $${s.usd.toFixed(2)}`), s.perPaper != null ? tile(sh(s.perPaper), 'למבחן של תלמיד/ה', 'בממוצע, כל השאלות') : null,
       tile(sh(s.saved), 'חסכת ב„עד מחר, בחצי מחיר”', batchPapers ? `${count(batchPapers, 'מבחן אחד נבדק', 'מבחנים נבדקו')} בלילה` : 'עוד לא בדקת כך', 'save')));
   // by day: one series, the half-price part striped; the axis runs left to right in time, as dates do
@@ -57,7 +57,7 @@ export async function usagePage(root, eid) {
     o.addEventListener('click', pick); o.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); pick(); } }); });
   main.append(h('div', { class: 'decide' }, h('span', { class: 'q' }, 'במבחן הבא, כשהמבחנים עולים, לבחור מראש:'), h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'ברירת המחדל' }, opts),
     h('div', { class: 'go' }, h('span', { class: 'note' }, 'זו רק ברירת המחדל. בכל מבחן אפשר לבחור אחרת.'))));
-  shell(root, h('b', {}, 'כמה עבד Claude'), main, h('aside', { class: 'side' }, h('h2', {}, 'החודש, לפי סוג העבודה'), kindsCard(s.kinds), what));
+  shell(root, h('b', {}, 'כמה עלתה הבדיקה'), main, h('aside', { class: 'side' }, h('h2', {}, 'החודש, לפי סוג העבודה'), kindsCard(s.kinds), what));
 }
 
 function oneExam(root, s, eid, what) {
@@ -72,6 +72,6 @@ function oneExam(root, s, eid, what) {
     h('div', { class: 'panel' }, h('h2', {}, 'מה עלה יותר'), h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'מה'), h('th', { class: 'n' }, 'בערך'), h('th', {}))),
       h('tbody', {}, e.kinds.filter(k => k.ils > 0).map(k => h('tr', {}, h('td', {}, k.kind), h('td', { class: 'n c' }, sh(k.ils)), h('td', {})))))),
     h('div', { class: 'decide' }, h('div', { class: 'go' }, h('a', { class: 'ink', href: '#/usage' }, 'חזרה לחודש'), h('span', { class: 'note' }, '„בדיקה חוזרת” עולה רק כשלוחצים עליה.'))));
-  shell(root, [h('a', { href: '#/usage' }, 'כמה עבד Claude'), ' › ', h('b', {}, e.title)], main,
-    h('aside', { class: 'side' }, h('h2', {}, 'במבחן הזה'), h('div', { class: 'card' }, h('b', {}, 'מבחן ארוך עולה יותר'), h('p', {}, 'כל דף נשלח ל־Claude כתמונה, ולכן מבחן עם יותר דפים עולה יותר.')), what));
+  shell(root, [h('a', { href: '#/usage' }, 'כמה עלתה הבדיקה'), ' › ', h('b', {}, e.title)], main,
+    h('aside', { class: 'side' }, h('h2', {}, 'במבחן הזה'), h('div', { class: 'card' }, h('b', {}, 'מבחן ארוך עולה יותר'), h('p', {}, 'כל דף נשלח לבדיקה כתמונה, ולכן מבחן עם יותר דפים עולה יותר.')), what));
 }

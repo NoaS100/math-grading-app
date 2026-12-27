@@ -12,7 +12,7 @@ export async function locateJob(sp, job, ctx) {
   const ex = await sp.store.get(sp.T('exams', job.eid));
   const pages = ex?.questionnaire?.pages || [];
   if (!pages.length) throw new ClaudeError('not_ready', 'no questionnaire');
-  await ctx.progress({ now: 'Claude מוצא כל שאלה בשאלון', done: 0, total: 1 });
+  await ctx.progress({ now: 'מוצא כל שאלה בשאלון', done: 0, total: 1 });
   const views = [], imgs = [];
   for (const [i, p] of pages.slice(0, MAX).entries()) {
     const buf = await sp.store.getBlob(sp.T('pages', p.blob)), pg = { ...p, buf };

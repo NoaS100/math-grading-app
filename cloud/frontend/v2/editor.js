@@ -10,8 +10,8 @@ import { h, toast, dialog, pageBitmap, forget } from './dom.js';
 
 const TITLE = { skip: 'להוריד מקום מהבדיקה', only: 'להוסיף מקום לבדיקה', deduct: '+ הוספת הורדה', note: 'הערה בשוליים' };
 const HOW = {
-  skip: 'גוררים מלבן על מה ש־Claude לא צריך לבדוק: טיוטה, עבודה מחוקה. אפשר כמה.',
-  only: 'גוררים מלבן על מה ש־Claude צריך לבדוק בדף הזה. כל השאר בדף לא ייבדק.',
+  skip: 'גוררים מלבן על מה שלא צריך לבדוק: טיוטה, עבודה מחוקה. אפשר כמה.',
+  only: 'גוררים מלבן על מה שצריך לבדוק בדף הזה. כל השאר בדף לא ייבדק.',
   deduct: 'גוררים מלבן (או לוחצים) על המקום של הטעות.',
   note: 'לוחצים בגובה שבו ההערה צריכה להופיע.',
 };
@@ -75,7 +75,7 @@ export async function pageEditor({ eid, q, sel, refresh }, mode) {
     if (mode === 'skip' || mode === 'only') {
       if (drawn) { toast('יש מלבן שעוד לא סומן: „+ לסמן את המלבן”, או לגרור מחדש.'); return false; }
       await api.putSkip(eid, s.id, skip, s.version);
-      forget(s.id); toast('נשמר. כדי ש־Claude יבדוק לפי זה: „לבדוק מחדש”.'); refresh(); return;
+      forget(s.id); toast('נשמר. כדי שייבדק לפי זה: „לבדוק מחדש”.'); refresh(); return;
     }
     if (!drawn) { toast(mode === 'note' ? 'צריך ללחוץ על הדף בגובה של ההערה.' : 'צריך לסמן על הדף את המקום של הטעות.'); return false; }
     if (!why.value.trim()) { toast(mode === 'note' ? 'צריך לכתוב את ההערה.' : 'כדאי לכתוב לתלמיד/ה מה הטעות: לכל הורדה צריך הסבר.'); return false; }
@@ -89,10 +89,10 @@ export async function pageEditor({ eid, q, sel, refresh }, mode) {
 /** the whole page, not to grade */
 export async function wholePage({ eid, sel, refresh }) {
   const s = await api.paper(eid, sel.sid), n = sel.page;
-  dialog(`כל דף ${n} של ${s.name} לא לבדיקה?`, h('p', {}, 'Claude לא יבדוק שום דבר בדף הזה (למשל טיוטה). נכנס לתוקף אחרי „לבדוק מחדש”.'), [
+  dialog(`כל דף ${n} של ${s.name} לא לבדיקה?`, h('p', {}, 'שום דבר בדף הזה לא ייבדק (למשל טיוטה). נכנס לתוקף אחרי „לבדוק מחדש”.'), [
     { label: 'כל הדף לא לבדיקה', primary: true, run: async () => {
       const skip = [...(s.skip || []).filter(a => a.page !== n), { page: n, box: null, why: 'סימנת', by: 'her' }];
-      await api.putSkip(eid, s.id, skip, s.version); forget(s.id); toast('נשמר. כדי ש־Claude יבדוק לפי זה: „לבדוק מחדש”.'); refresh();
+      await api.putSkip(eid, s.id, skip, s.version); forget(s.id); toast('נשמר. כדי שייבדק לפי זה: „לבדוק מחדש”.'); refresh();
     } }, { label: 'ביטול' }]);
 }
 

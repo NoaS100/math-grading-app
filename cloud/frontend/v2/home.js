@@ -19,10 +19,10 @@ function prog(e, label = true) {
     e.notGraded ? h('i', { class: 'cl', style: `flex:${e.notGraded}` }) : null);
   if (!label) return p;
   return [p, h('div', { class: 'legend' }, e.approved ? h('span', { class: 'ok' }, `${e.approved} אושרו`) : null, e.waiting ? h('span', { class: 'w' }, `${e.waiting} מחכים לך`) : null,
-    e.notGraded ? h('span', { class: 'cl' }, e.running ? `${e.notGraded} Claude עוד בודק` : `${e.notGraded} עוד לא נבדקו`) : null)];
+    e.notGraded ? h('span', { class: 'cl' }, e.running ? `${e.notGraded} עוד בבדיקה` : `${e.notGraded} עוד לא נבדקו`) : null)];
 }
 const running = r => !r ? '' : r.kind === 'batch' ? (r.status === 'waiting' ? 'נבדק עד מחר, בחצי מחיר' : 'נשלח לבדיקה בחצי מחיר')
-  : `Claude בודק: ${r.done} מתוך ${r.total || '…'}`;
+  : `בבדיקה: ${r.done} מתוך ${r.total || '…'}`;
 
 /** one row: what it is, where it is, one button */
 function row(e) {
@@ -32,7 +32,7 @@ function row(e) {
     grading: [running(e.running) + (e.waiting ? '. אפשר כבר להתחיל' : ''), e.waiting ? 'להתחיל במה שמוכן' : 'לפתוח', at],
     batch: [running(e.running), 'לפתוח', at],
     notGraded: [count(e.notGraded, 'מבחן אחד עוד לא נבדק', 'מבחנים עוד לא נבדקו'), 'לפתוח', at],
-    setup: [e.understood === 'read' ? 'לאשר איך Claude הבין את המחוון' : 'Claude עוד לא קרא את המחוון', e.understood === 'read' ? 'לאשר את המחוון' : 'להעלות מחוון', `#/e/${enc(e.eid)}/setup`, 'need'],
+    setup: [e.understood === 'read' ? 'לאשר מה הובן מהמחוון' : 'המחוון עוד לא נקרא', e.understood === 'read' ? 'לאשר את המחוון' : 'להעלות מחוון', `#/e/${enc(e.eid)}/setup`, 'need'],
     empty: ['עוד לא הועלו מבחנים', 'להעלות מבחנים', `#/e/${enc(e.eid)}/upload`, 'need'],
     closed: [`✓ כולם אושרו${e.avg != null ? ` · ממוצע ${e.avg}` : ''}`, 'טבלת ציונים', `#/e/${enc(e.eid)}/grades`, 'done'],
   }[e.state];
@@ -71,10 +71,10 @@ function readyCard(e) {
 }
 function firstCard() {
   return h('section', { class: 'next', 'aria-label': 'מתחילים' }, h('span', { class: 'kicker' }, 'מתחילים'), h('h2', {}, 'מבחן ראשון בבודקת'),
-    h('p', {}, 'שלושה צעדים. אחרי השני Claude בודק לבד, ואת רק מחליטה במה שהוא לא בטוח בו.'),
+    h('p', {}, 'שלושה צעדים. אחרי השני הבדיקה רצה לבד, ואת מחליטה רק במה שלא בטוח.'),
     h('div', { class: 'steps3' }, h('div', {}, h('b', {}, 'המחוון'), h('span', {}, 'מעלים את המחוון ואת השאלון, PDF או תמונות.')),
-      h('div', {}, h('b', {}, 'כך Claude הבין'), h('span', {}, 'Claude מראה מה הבין, דבר אחד בכל פעם, ואת מאשרת.')),
-      h('div', {}, h('b', {}, 'המבחנים'), h('span', {}, 'מעלים את הסריקות של הכיתה. Claude מחלק לתלמידים ובודק.'))),
+      h('div', {}, h('b', {}, 'כך הובן המחוון'), h('span', {}, 'רואים מה הובן, דבר אחד בכל פעם, ואת מאשרת.')),
+      h('div', {}, h('b', {}, 'המבחנים'), h('span', {}, 'מעלים את הסריקות של הכיתה. הן מתחלקות לתלמידים ונבדקות.'))),
     h('div', { class: 'go' }, h('a', { class: 'ink', href: '#/new' }, '+ מבחן חדש'), h('span', { class: 'note' }, 'אפשר לעצור בכל שלב ולחזור.')));
 }
 
@@ -91,7 +91,7 @@ export async function homePage(root) {
   const by = id => d.exams.find(e => e.eid === id);
   const lead = d.next ? by(d.next) : d.ready ? by(d.ready) : null;
   const rest = d.exams.filter(e => e !== lead), open = rest.filter(e => e.state !== 'closed'), closed = rest.filter(e => e.state === 'closed');
-  const groups = [['מחכים לך', ['waits']], ['Claude עוד בודק', ['grading', 'batch']], ['עוד לא נבדקו', ['notGraded']], ['צריך אותך פעם אחת', ['setup', 'empty']]];
+  const groups = [['מחכים לך', ['waits']], ['עוד בבדיקה', ['grading', 'batch']], ['עוד לא נבדקו', ['notGraded']], ['צריך אותך פעם אחת', ['setup', 'empty']]];
   const waitAll = d.exams.reduce((a, e) => a + e.waiting, 0);
   const main = h('main', {},
     h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'on' }, 'המבחנים שלי'),
@@ -103,16 +103,16 @@ export async function homePage(root) {
     if (closed.length) main.append(h('details', { class: 'list closed-list', open: !open.length || null }, h('summary', {}, `מבחנים שסגרת (${closed.length})`), closed.map(row)));
   }
   const side = h('aside', { class: 'side' }, h('h2', {}, d.exams.length ? 'מה קורה' : 'כבר עכשיו'));
-  if (d.exams.length) side.append(h('div', { class: 'card' }, h('b', {}, 'Claude עכשיו'),
+  if (d.exams.length) side.append(h('div', { class: 'card' }, h('b', {}, 'בבדיקה עכשיו'),
     d.running.length ? d.running.map(r => h('div', { class: 'row' }, h('span', {}, r.title), h('span', {}, r.kind === 'batch' ? (r.status === 'waiting' ? 'מחר, בחצי מחיר' : 'בחצי מחיר') : `${r.done} מתוך ${r.total || '…'}`)))
-      : h('p', {}, 'לא בודק כלום עכשיו.')));
+      : h('p', {}, 'שום דבר לא בבדיקה עכשיו.')));
   if (d.suggestions || !d.exams.length) side.append(h('div', { class: 'card' + (d.suggestions ? ' pencil' : '') }, h('b', {}, 'איך אני בודקת'),
-    h('p', {}, d.suggestions ? `${count(d.suggestions, 'הצעה אחת מחכה', 'הצעות מחכות')}, ממה ששינית אצל כמה תלמידים.` : 'Claude כבר בודק לפי הכללים מהסקיל שלך. כל מה שתתקני יתווסף שם.'),
+    h('p', {}, d.suggestions ? `${count(d.suggestions, 'הצעה אחת מחכה', 'הצעות מחכות')}, ממה ששינית אצל כמה תלמידים.` : 'הבדיקה כבר לפי הכללים מהסקיל שלך. כל מה שתתקני יתווסף שם.'),
     h('a', { href: '#/rules' }, d.suggestions ? 'לראות' : 'לקרוא')));
   if (d.proposals) { const e = d.exams.find(x => x.proposals);
     side.append(h('div', { class: 'card' }, h('b', {}, 'מה השתנה'), h('p', {}, `${count(d.proposals, 'מבחן שכבר אישרת קיבל הצעה', 'מבחנים שכבר אישרת קיבלו הצעה')}. הציון לא משתנה בלעדייך.`),
       h('a', { href: `#/e/${enc(e.eid)}/s` }, 'לראות'))); }
-  if (d.exams.length) side.append(h('p', { class: 'quiet' }, h('a', { href: '#/usage' }, 'כמה עבד Claude'),
+  if (d.exams.length) side.append(h('p', { class: 'quiet' }, h('a', { href: '#/usage' }, 'כמה עלתה הבדיקה'),
     d.deleted ? [' · ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); restoreDialog(again).catch(e => toast(errText(e))); } }, `מבחנים שנמחקו (${d.deleted})`)] : null));
   root.replaceChildren(h('div', { class: 'app home' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('b', {}, 'המבחנים שלי')), topNav('exams')), main, side));
 }

@@ -26,10 +26,10 @@ export async function examPage(root, eid) {
       h('span', { class: i < step ? 'dn' : i === step ? 'on' : null }, i < step ? '✓ ' : '', t))));
 
   // the one thing: the next step, and why
-  const prog = h('div', { class: 'prog', role: 'img', 'aria-label': [`${e.approved} אושרו`, `${e.waiting} מחכים לך`, e.notGraded ? `${e.notGraded} ${e.running ? 'Claude עוד בודק' : 'עוד לא נבדקו'}` : ''].filter(Boolean).join(', ') },
+  const prog = h('div', { class: 'prog', role: 'img', 'aria-label': [`${e.approved} אושרו`, `${e.waiting} מחכים לך`, e.notGraded ? `${e.notGraded} ${e.running ? 'עוד בבדיקה' : 'עוד לא נבדקו'}` : ''].filter(Boolean).join(', ') },
     e.approved ? h('i', { class: 'ok', style: `flex:${e.approved}` }) : null, e.waiting ? h('i', { class: 'w', style: `flex:${e.waiting}` }) : null, e.notGraded ? h('i', { class: 'cl', style: `flex:${e.notGraded}` }) : null);
   const legend = h('div', { class: 'legend' }, e.approved ? h('span', { class: 'ok' }, `${e.approved} אושרו`) : null, e.waiting ? h('span', { class: 'w' }, `${e.waiting} מחכים לך`) : null,
-    e.notGraded ? h('span', { class: 'cl' }, `${e.notGraded} ${e.running ? 'Claude עוד בודק' : 'עוד לא נבדקו'}`) : null);
+    e.notGraded ? h('span', { class: 'cl' }, `${e.notGraded} ${e.running ? 'עוד בבדיקה' : 'עוד לא נבדקו'}`) : null);
   let card;
   const ready = !e.waiting && !e.notGraded;            // all approved: give it back, whatever is left open in the questions
   if (!ready && next != null && e.waiting) {
@@ -43,8 +43,8 @@ export async function examPage(root, eid) {
       h('p', {}, `${count(e.waiting, 'מבחן אחד מחכה', 'מבחנים מחכים')} לאישור שלך. בכל מבחן רואים את הדפים עם הסימונים ואת הציון. האישור לא משנה ציון.`), prog, legend,
       h('div', { class: 'go' }, h('a', { class: 'ink', href: `${at}/s` }, 'לפי תלמיד ←'), h('a', { class: 'ghost', href: `${at}/grades` }, 'טבלת ציונים')));
   } else if (!ready) {
-    card = h('section', { class: 'next', 'aria-label': 'הבא' }, h('span', { class: 'kicker' }, e.running ? 'Claude בודק' : 'מחכה לבדיקה'),
-      h('h2', {}, e.running ? 'Claude בודק את המבחנים' : count(e.notGraded, 'מבחן אחד עוד לא נבדק', 'מבחנים עוד לא נבדקו')),
+    card = h('section', { class: 'next', 'aria-label': 'הבא' }, h('span', { class: 'kicker' }, e.running ? 'בבדיקה' : 'מחכה לבדיקה'),
+      h('h2', {}, e.running ? 'המבחנים בבדיקה' : count(e.notGraded, 'מבחן אחד עוד לא נבדק', 'מבחנים עוד לא נבדקו')),
       h('p', {}, e.running ? 'כשהראשונים יהיו מוכנים, הם יופיעו כאן.' : 'הבדיקה מתחילה כשתבחרי איך לבדוק.'), prog, legend,
       h('div', { class: 'go' }, h('a', { class: 'ink', href: `${at}/upload` }, e.running ? 'לראות את הכיתה ←' : 'לבחור איך לבדוק ←')));
   } else {
@@ -74,10 +74,10 @@ export async function examPage(root, eid) {
     dialog('למחוק את המבחן?', h('p', {}, `„${ex.title}” יעבור למבחנים שנמחקו. אפשר להחזיר אותו עד 30 יום, מ„המבחנים שלי”.`), [
       { label: 'למחוק', primary: true, run: async () => { await api.delExam(eid); toast('המבחן נמחק. אפשר להחזיר אותו עד 30 יום.'); location.hash = '#/'; } }, { label: 'ביטול' }]); } },
     'למחוק את המבחן', h('small', {}, 'אפשר להחזיר עד 30 יום'));
-  const side = h('aside', { class: 'side' }, h('h2', {}, 'Claude במבחן הזה'),
-    h('div', { class: 'card' }, mine.length ? [h('b', {}, 'בודק עכשיו'), mine.map(r => h('div', { class: 'r' }, h('span', {}, r.kind === 'batch' ? 'עד מחר, בחצי מחיר' : 'בדיקה עכשיו'),
+  const side = h('aside', { class: 'side' }, h('h2', {}, 'הבדיקה במבחן הזה'),
+    h('div', { class: 'card' }, mine.length ? [h('b', {}, 'בבדיקה עכשיו'), mine.map(r => h('div', { class: 'r' }, h('span', {}, r.kind === 'batch' ? 'עד מחר, בחצי מחיר' : 'בדיקה עכשיו'),
       h('span', {}, r.kind === 'batch' ? (r.status === 'waiting' ? 'מחר בבוקר' : 'נשלח') : `${r.done} מתוך ${r.total || '…'}`)))]
-      : [h('b', {}, 'לא בודק כלום עכשיו'), h('p', {}, e.notGraded ? count(e.notGraded, 'מבחן אחד מחכה לבדיקה.', 'מבחנים מחכים לבדיקה.') : `${e.papers === 1 ? 'המבחן נבדק' : `כל ${e.papers} המבחנים נבדקו`}.`)]),
+      : [h('b', {}, 'שום דבר לא בבדיקה עכשיו'), h('p', {}, e.notGraded ? count(e.notGraded, 'מבחן אחד מחכה לבדיקה.', 'מבחנים מחכים לבדיקה.') : `${e.papers === 1 ? 'המבחן נבדק' : `כל ${e.papers} המבחנים נבדקו`}.`)]),
     h('h2', {}, 'המבחן'),
     h('ul', { class: 'links' }, h('li', {}, h('a', { href: `${at}/upload/more` }, 'עוד מבחנים', h('small', {}, 'להעלות'))),
       h('li', {}, h('a', { href: `${at}/grades` }, 'טבלת ציונים', h('small', {}, `${e.approved} אושרו`))),

@@ -48,7 +48,7 @@ export async function byStudent(root, eid, sid, step, n) {
 /* 1 · who waits */
 function queue(root, ex, eid, list) {
   const groups = [['waits', 'מחכה לך משהו'], ['ready', 'מוכן לאישור: כל ההחלטות התקבלו'], ['approved', 'אושרו'], ['notGraded', 'עוד לא נבדקו']];
-  const say = x => x.group === 'notGraded' ? 'Claude עוד לא בדק' : x.proposals.length ? `כבר אישרת. ${count(x.proposals.length, 'החלטה מחכה', 'החלטות מחכות')} לך כהצעה` :
+  const say = x => x.group === 'notGraded' ? 'עוד לא נבדק' : x.proposals.length ? `כבר אישרת. ${count(x.proposals.length, 'החלטה מחכה', 'החלטות מחכות')} לך כהצעה` :
     x.open.length ? `${x.open.map(o => `שאלה ${o.q}`).filter((v, i, a) => a.indexOf(v) === i).join(', ')}: ${count(x.open.length, 'פריט אחד', 'פריטים')} שעוד לא עברת עליו` :
     x.pending ? `${count(x.pending, 'החלטה צהובה אחת', 'החלטות צהובות')}` : x.group === 'approved' ? `אושר עם ${x.approvedGrade}` : 'כל ההחלטות התקבלו';
   const chip = x => x.group === 'waits' ? (x.proposals.length ? h('span', { class: 'chip p' }, count(x.proposals.length, 'הצעה אחת', 'הצעות')) : h('span', { class: 'chip w' }, `מחכה ${x.waits + x.pending}`))
@@ -108,7 +108,7 @@ function pagesView(eid, st, s, n) {
   const sel = { sid: s.id, name: s.name, page: n, rotate: s.pages[n - 1]?.rotate || 0, pagesChanged: !!s.pagesChanged, q: qOf(n) };
   return { sel, nodes: [h('div', { class: 'ind' }, h('div', { class: 'scanwrap' }, c),
     h('div', { class: 'card' }, h('span', { class: 'kind' }, ded.length ? `${count(ded.length, 'הורדה אחת', 'הורדות')} בדף` : 'מבט על הדף · אין כאן החלטה'),
-      h('div', { class: 'what' }, h('h1', {}, `דף ${n} מתוך ${s.pages.length}`), h('p', { class: 'sub' }, ded.length ? ded.map(m => `שאלה ${m.q} · סעיף ${m.part}: −${m.amount}% ${m.why ? '· ' + m.why : ''}`).join('\n') : 'Claude לא הוריד כלום בדף הזה. אם משהו לא נראה לך, הכלים מימין.')),
+      h('div', { class: 'what' }, h('h1', {}, `דף ${n} מתוך ${s.pages.length}`), h('p', { class: 'sub' }, ded.length ? ded.map(m => `שאלה ${m.q} · סעיף ${m.part}: −${m.amount}% ${m.why ? '· ' + m.why : ''}`).join('\n') : 'לא ירד כלום בדף הזה. אם משהו לא נראה לך, הכלים מימין.')),
       strip, s.pagesChanged ? h('span', { class: 'was changed' }, 'הדפים של המבחן השתנו: „לבדוק מחדש” בכלים.') : null,
       h('div', { class: 'decide', style: 'position:static' }, h('div', { class: 'go' },
         last ? h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/grade` }, 'לציון ולאישור ←') : h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/pages/${n + 1}` }, 'הדף הבא ←'),
@@ -119,7 +119,7 @@ function pagesView(eid, st, s, n) {
 function gradeView(eid, st, s, nextSt) {
   const counted = st.questions.filter(x => x.counted && x.pct != null);
   const waitsIn = q => st.open.filter(o => o.q === q).length;
-  const how = x => waitsIn(x.q) ? (waitsIn(x.q) === 1 ? 'פריט אחד עוד מחכה לך בשאלה' : `${waitsIn(x.q)} פריטים עוד מחכים לך בשאלה`) : x.dropped ? `לא נבדקת: ${x.why || ''}` : !x.how.length ? (x.pct >= 100 ? 'בלי הורדות' : 'כמו ש־Claude בדק') : x.how.map(d => `${TIER[d.tier]}${d.amount != null ? ` (−${d.amount}%)` : ''}`).join(' · ');
+  const how = x => waitsIn(x.q) ? (waitsIn(x.q) === 1 ? 'פריט אחד עוד מחכה לך בשאלה' : `${waitsIn(x.q)} פריטים עוד מחכים לך בשאלה`) : x.dropped ? `לא נבדקת: ${x.why || ''}` : !x.how.length ? (x.pct >= 100 ? 'בלי הורדות' : 'כמו שנבדק') : x.how.map(d => `${TIER[d.tier]}${d.amount != null ? ` (−${d.amount}%)` : ''}`).join(' · ');
   const approve = async () => {
     try { await api.approve(eid, st.sid); toast(`✓ ${st.name} אושר/ה עם ${st.grade}.`); if (nextSt && nextSt.sid !== st.sid) go(eid, nextSt.sid); else go(eid); }
     catch (e) { toast(e?.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור.' : errText(e)); }

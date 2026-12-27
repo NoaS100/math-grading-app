@@ -29,16 +29,16 @@ export function originalQuestion(eid, q, onChange) {
       }).catch(() => c.replaceWith(h('p', {}, 'העמוד לא נטען.')));
       card.append(c, h('span', { class: 'src' }, `מתוך השאלון שהעלית, עמוד ${o.page}`));
     } else {
-      if (o.statement) card.append(h('p', { class: 'stmt' }, o.statement), h('span', { class: 'src' }, 'כך Claude קרא את השאלה מהמחוון. זה לא השאלון עצמו.'));
-      if (o.pages && !o.located) card.append(h('p', {}, 'Claude עוד מחפש את השאלה בשאלון.'));
-      else if (o.pages) card.append(h('p', {}, 'Claude לא מצא את השאלה הזו בשאלון.'));
+      if (o.statement) card.append(h('p', { class: 'stmt' }, o.statement), h('span', { class: 'src' }, 'כך נקראה השאלה מהמחוון. זה לא השאלון עצמו.'));
+      if (o.pages && !o.located) card.append(h('p', {}, 'עוד מחפשים את השאלה בשאלון.'));
+      else if (o.pages) card.append(h('p', {}, 'השאלה הזו לא נמצאה בשאלון.'));
       else {
         const f = h('input', { type: 'file', accept: ACCEPT, multiple: true, 'aria-label': 'דפי השאלון', class: 'vh' });
         f.onchange = async () => {
           if (!f.files.length) return;
           try {
             await eachPage(f.files, async (b, i, n) => { toast(`שומר את השאלון: דף ${i} מתוך ${n}`); await api.qnAdd(eid, b); });
-            const j = await api.qnLocate(eid); toast('השאלון נשמר. Claude מוצא כל שאלה בשאלון (פעם אחת למבחן).');
+            const j = await api.qnLocate(eid); toast('השאלון נשמר. כל שאלה תימצא בו (פעם אחת למבחן).');
             for (let i = 0; i < 120; i++) { const x = await api.job(j.id); if (['done', 'failed', 'cancelled'].includes(x.status)) break; await new Promise(r => setTimeout(r, 1000)); }
             draw(); onChange?.();
           } catch { toast('לא הצלחתי לשמור את השאלון. אפשר לנסות שוב.'); }

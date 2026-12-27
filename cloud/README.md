@@ -23,6 +23,7 @@ is unchanged and stays what the teacher uses. Read [`PLAN.md`](PLAN.md) first.
 cd cloud/backend
 BODEKET_DEV=1 node src/server.js          # → http://127.0.0.1:8787: the app she knows (app/, unchanged); code: dev-teacher
                                           #   /skeleton/: the small screens of the new API
+                                          #   /v2/: the new screens (המבחנים שלי, בניית מבחן, לפי שאלה…), on the new API
 ```
 
 On Windows, in Command Prompt (cmd):

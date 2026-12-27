@@ -2,13 +2,14 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>מה Claude קרא</title>
+<title>בכתב ברור</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&display=swap">
 <link rel="stylesheet" href="../../frontend/ui/tokens.css">
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="../../frontend/ui/grade.css">
 <style>
-/* "מה Claude קרא" (C10) on the student's page, as decided: a three-way switch, הסריקה · שניהם · מה Claude קרא, the scan
+/* "בכתב ברור" (C10, first called "מה Claude קרא"; the owner asked, 28.12, that no screen name Claude) on the student's page:
+   a three-way switch, הסריקה · שניהם · בכתב ברור, the scan
    by default and again on every paper. What Claude read is a reading, not what the student wrote: always on a light blue
    band, never in ink; a word Claude is not sure of has a dotted underline and opens a choice. It is for her only: never in
    the corrected paper, and grading goes by the scan. A choice that changes how Claude reads a line is a recheck of that
@@ -50,7 +51,7 @@
 </style>
 </head>
 <body>
-<nav class="steps" aria-label="רגעים במוק"><a href="#c1">1 · הסריקה</a><a href="#c2">2 · שניהם</a><a href="#c3">3 · מילה לא בטוחה</a><a href="#c4">4 · מה Claude קרא</a></nav>
+<nav class="steps" aria-label="רגעים במוק"><a href="#c1">1 · הסריקה</a><a href="#c2">2 · שניהם</a><a href="#c3">3 · מילה לא בטוחה</a><a href="#c4">4 · בכתב ברור</a></nav>
 
 <template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">מתכונת חורף · יא 5 › לפי תלמיד › <b>עומר פרץ</b></span>
   <nav class="qs" aria-label="בודקת"><a class="on" href="#">המבחנים שלי</a><a href="#">התלמידים</a><a href="#">איך אני בודקת</a></nav></header></template>
@@ -79,9 +80,9 @@
     <div class="where"><span class="phase"><span class="dn">✓ מחכה לך</span><span class="on">הדפים · 7 מתוך 7</span><span>הציון והאישור</span></span><span>עומר פרץ · 3 מתוך 28</span></div>
     <div class="ind"><div class="pg"><div data-tpl="page"></div></div>
       <div class="card">
-        <div class="seg" role="group" aria-label="איך להציג"><button class="on">הסריקה</button><button>שניהם</button><button>מה Claude קרא</button></div>
-        <div class="what"><h1>דף 7: שאלה 6, סעיף ג</h1><p>הכתב קשה לקריאה? „שניהם” מראה מתחת לכל שורה מה Claude קרא, בכתב ברור.</p></div>
-        <p class="only">רק בשבילך. התלמיד/ה מקבל/ת את הסריקה עם הסימונים, ו־Claude בודק לפי הסריקה.</p>
+        <div class="seg" role="group" aria-label="איך להציג"><button class="on">הסריקה</button><button>שניהם</button><button>בכתב ברור</button></div>
+        <div class="what"><h1>דף 7: שאלה 6, סעיף ג</h1><p>הכתב קשה לקריאה? „שניהם” מראה מתחת לכל שורה את אותה שורה בכתב ברור.</p></div>
+        <p class="only">רק בשבילך. התלמיד/ה מקבל/ת את הסריקה עם הסימונים, והבדיקה היא לפי הסריקה.</p>
         <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost keep">הקודם</button></div></div>
       </div></div>
   </main>
@@ -103,11 +104,11 @@
         <div class="pair"><div class="ln" style="direction:rtl;text-align:start;font-size:28px">לכן השטח הוא 5/4</div><div class="rd"><span class="he">לכן השטח הוא <u class="unc">5/4</u></span></div></div>
       </div>
       <div class="card">
-        <div class="seg" role="group" aria-label="איך להציג"><button>הסריקה</button><button class="on">שניהם</button><button>מה Claude קרא</button></div>
-        <div class="what"><h1>מה Claude קרא בדף 7</h1><p>כל שורה מהסריקה, ומתחת מה ש־Claude קרא. מילה בקו מנוקד: Claude לא בטוח בה. אפשר ללחוץ עליה.</p></div>
-        <p class="only">הרצועה הכחלחלה היא הקריאה של Claude, לא מה שהתלמיד/ה כתב/ה.</p>
-        <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost keep">Claude קרא לא נכון</button></div>
-          <span class="note" style="font-size:15px">„Claude קרא לא נכון”: כותבים מה כתוב, ו־Claude בודק את השורה מחדש.</span></div>
+        <div class="seg" role="group" aria-label="איך להציג"><button>הסריקה</button><button class="on">שניהם</button><button>בכתב ברור</button></div>
+        <div class="what"><h1>דף 7 בכתב ברור</h1><p>כל שורה מהסריקה, ומתחת אותה שורה בכתב ברור. מילה בקו מנוקד: הקריאה שלה לא בטוחה. אפשר ללחוץ עליה.</p></div>
+        <p class="only">הרצועה הכחלחלה היא קריאה של הכתב, לא מה שהתלמיד/ה כתב/ה.</p>
+        <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost keep">הקריאה לא נכונה</button></div>
+          <span class="note" style="font-size:15px">„הקריאה לא נכונה”: כותבים מה כתוב, והשורה נבדקת מחדש.</span></div>
       </div></div>
   </main>
   <aside class="side"><div data-tpl="exam"></div></aside>
@@ -126,9 +127,9 @@
       </div>
       <div class="card">
         <div class="pop" role="dialog" aria-label="מה כתוב כאן"><b>מה כתוב כאן?</b>
-          <p>Claude קרא 5/4, ולא היה בטוח: אולי 5/9. השורה הגדולה היא מהסריקה.</p>
-          <div class="amount" role="group" aria-label="מה כתוב"><button class="on">5/4<small>כך Claude קרא</small></button><button>5/9</button><button>משהו אחר</button></div>
-          <p>Claude בדק לפי 5/4. אם תבחרי 5/9, Claude יבדוק את השורה הזו שוב, ומה שישתנה יחכה לך כהצעה: הציון לא משתנה בלעדייך.</p>
+          <p>נקרא 5/4, אבל לא בטוח: אולי 5/9. השורה הגדולה היא מהסריקה.</p>
+          <div class="amount" role="group" aria-label="מה כתוב"><button class="on">5/4<small>כך נקרא</small></button><button>5/9</button><button>משהו אחר</button></div>
+          <p>הבדיקה הייתה לפי 5/4. אם תבחרי 5/9, השורה הזו תיבדק שוב, ומה שישתנה יחכה לך כהצעה: הציון לא משתנה בלעדייך.</p>
           <div class="go"><button class="ink">כן, כתוב 5/4</button><button class="ghost keep">ביטול</button></div></div>
       </div></div>
   </main>
@@ -152,10 +153,10 @@
         <div class="margin"><p class="rd">שאלה 6: 70%</p><p class="rd">③ טעות בהצבה</p></div>
         <span class="no">דף 7 מתוך 7</span></div>
       <div class="card">
-        <div class="seg" role="group" aria-label="איך להציג"><button>הסריקה</button><button>שניהם</button><button class="on">מה Claude קרא</button></div>
-        <div class="what"><h1>הדף בכתב ברור</h1><p>כל שורה כמו ש־Claude קרא אותה, במקום שלה בדף. לחיצה על שורה מראה את השורה מהסריקה.</p></div>
+        <div class="seg" role="group" aria-label="איך להציג"><button>הסריקה</button><button>שניהם</button><button class="on">בכתב ברור</button></div>
+        <div class="what"><h1>הדף בכתב ברור</h1><p>כל שורה כמו שנקראה, במקום שלה בדף. לחיצה על שורה מראה את השורה מהסריקה.</p></div>
         <p class="only">רק בשבילך. במבחן המתוקן נשארת הסריקה.</p>
-        <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost keep">Claude קרא לא נכון</button></div></div>
+        <div class="decide" style="position:static"><div class="go"><button class="ink">הדף הבא ←</button><button class="ghost keep">הקריאה לא נכונה</button></div></div>
       </div></div>
   </main>
   <aside class="side"><div data-tpl="exam"></div></aside>

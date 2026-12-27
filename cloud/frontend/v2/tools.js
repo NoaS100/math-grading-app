@@ -38,7 +38,7 @@ export function toolsMenu(ctx) {
     it(null, 'לשנות את ההורדה', () => amountDialog(ctx), { sub: 'רק אצל ' + sel.name }),
     it(null, 'לשנות את הטקסט בשוליים', () => textDialog(ctx), { sub: 'מה שהתלמיד יקרא' }),
     it(null, 'להזיז או לשנות את המלבן', null, { soon: true }),
-    it(null, 'Claude, למה ירדו כאן?', null, { soon: true }),
+    it(null, 'למה ירדו כאן?', null, { soon: true }),
     it(null, 'מחיקת הסימון', () => dialog('למחוק את הסימון?', h('p', {}, `אצל ${sel.name} בסעיף ${item.part} לא ירדו נקודות כאן.`), [
       { label: 'כן, למחוק', primary: true, run: async () => { await api.flowDecide(eid, q, item.id, { amount: 0, sids: [sel.sid] }); toast('הסימון נמחק.'); ctx.refresh(); } }, { label: 'ביטול' }])),
   ], { cls: 'ctx' }));
@@ -52,7 +52,7 @@ export function toolsMenu(ctx) {
     it('i-move', 'זה מבחן אחר? להעביר', sel?.page ? () => moveDialog(ctx) : null, { sub: sel?.page ? `דף ${sel.page} שייך לתלמיד/ה אחר/ת` : need }),
     it('i-zoom', 'להגדיל את הדף', sel?.page ? () => zoomDialog(ctx) : null, sel?.page ? { sub: `${who}, דף ${sel.page}` } : { sub: need }),
   ]));
-  kids.push(group('עריכת הבדיקה של הטופס', 'מה Claude בודק', [
+  kids.push(group('עריכת הבדיקה של הטופס', 'מה נבדק', [
     it('i-area-add', 'להוסיף מקום לבדיקה', sel?.page ? () => pageEditor(ctx, 'only') : null, { sub: sel?.page ? '„לסמן רק מה לבדוק”' : need }),
     it('i-area-remove', 'להוריד מקום מהבדיקה', sel?.page ? () => pageEditor(ctx, 'skip') : null, { sub: sel?.page ? '„לסמן מה לא לבדוק”: טיוטה, עבודה מחוקה' : need }),
     it('i-pageoff', 'כל הדף לא לבדיקה', sel?.page ? () => wholePage(ctx) : null, sel?.page ? { sub: `${who}, דף ${sel.page}` } : { sub: need }),
@@ -68,9 +68,9 @@ export function toolsMenu(ctx) {
     it(null, 'דרך הפתרון של התלמיד', sel ? async () => pathDialog(await paperOf(), q) : null, sel ? {} : { sub: need }),
     it(null, 'כל המבחנים של התלמיד', null, { soon: true }),
   ], { open: false }));
-  kids.push(group('Claude והמחוון', null, [
-    it('i-chat', `משהו לא נכון בשאלה ${q}? לכתוב ל־Claude`, sel ? () => feedbackDialog(ctx) : null, sel ? { sub: `Claude יבדוק שוב אצל ${who}` } : { sub: need }),
-    it(null, 'הערה על הדרך ש־Claude בודק', sel ? () => feedbackDialog(ctx, true) : null, { sub: 'אפשר לשמור ככלל ב„הכללים שלי”' }),
+  kids.push(group('הבדיקה והמחוון', null, [
+    it('i-chat', `משהו לא נכון בשאלה ${q}? לכתוב הערה`, sel ? () => feedbackDialog(ctx) : null, sel ? { sub: `תיבדק שוב אצל ${who}` } : { sub: need }),
+    it(null, 'הערה על דרך הבדיקה', sel ? () => feedbackDialog(ctx, true) : null, { sub: 'אפשר לשמור ככלל ב„הכללים שלי”' }),
     it(null, 'תיקון או הבהרה במחוון', () => correctionDialog(ctx), { sub: 'לכל הכיתה, מכאן והלאה' }),
   ], { open: false }));
   kids.push(group('להוריד ולדווח', null, [
@@ -121,22 +121,22 @@ function logDialog(s) {
   const log = (s.log || []).slice(-12).reverse();
   dialog(`מה השתנה בציון של ${s.name}`, log.length ? h('table', { class: 'tbl' }, log.map(l => h('tr', {},
     h('td', {}, new Date(l.at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })), h('td', {}, l.src || ''),
-    h('td', { class: 'n' }, h('bdi', { dir: 'ltr' }, `${l.from ?? '—'} → ${l.to ?? '—'}`))))) : h('p', {}, 'הציון לא השתנה מאז הבדיקה של Claude.'));
+    h('td', { class: 'n' }, h('bdi', { dir: 'ltr' }, `${l.from ?? '—'} → ${l.to ?? '—'}`))))) : h('p', {}, 'הציון לא השתנה מאז הבדיקה.'));
 }
 function pathDialog(s, q) {
   const parts = s.results?.[q]?.parts || [];
   dialog(`הדרך של ${s.name} בשאלה ${q}`, parts.length ? parts.map(p => h('section', { class: 'path' }, h('h3', {}, `סעיף ${p.part}`), p.path ? h('p', {}, p.path) : null,
-    h('ul', {}, (p.steps || []).map(st => h('li', {}, h('b', {}, st.name || 'שלב'), ' · ', h('bdi', { dir: 'ltr' }, `${st.score ?? 0}/${st.weight ?? 0}`), st.read ? [' · Claude קרא: ', h('span', { class: 'math' }, st.read)] : null, st.why ? h('div', { class: 'why' }, st.why) : null)))))
+    h('ul', {}, (p.steps || []).map(st => h('li', {}, h('b', {}, st.name || 'שלב'), ' · ', h('bdi', { dir: 'ltr' }, `${st.score ?? 0}/${st.weight ?? 0}`), st.read ? [' · נקרא: ', h('span', { class: 'math' }, st.read)] : null, st.why ? h('div', { class: 'why' }, st.why) : null)))))
     : h('p', {}, 'אין עדיין דרך פתרון לשאלה הזו.'));
 }
 function feedbackDialog({ eid, q, sel, refresh }, general = false) {
   const ta = h('textarea', { rows: 4, maxlength: 4000, 'aria-label': 'מה לא נכון' });
-  dialog(general ? 'הערה על הדרך ש־Claude בודק' : `משהו לא נכון בשאלה ${q}?`, [h('p', {}, general ? 'במילים שלך. אם זה כלל כללי, אפשר יהיה לשמור אותו ב„הכללים שלי”.' : `במילים שלך. Claude יבדוק שוב את שאלה ${q} אצל ${sel.name}.`), ta], [
-    { label: 'לשלוח ל־Claude', primary: true, run: async () => {
+  dialog(general ? 'הערה על דרך הבדיקה' : `משהו לא נכון בשאלה ${q}?`, [h('p', {}, general ? 'במילים שלך. אם זה כלל כללי, אפשר יהיה לשמור אותו ב„הכללים שלי”.' : `במילים שלך. שאלה ${q} תיבדק שוב אצל ${sel.name}.`), ta], [
+    { label: 'לשלוח', primary: true, run: async () => {
       if (!ta.value.trim()) { toast('צריך לכתוב מה לא נכון.'); return false; }
       const job = await api.feedback(eid, sel.sid, q, { comment: (general ? 'הערה על הדרך שבה את/ה בודק/ת: ' : '') + ta.value, mark: sel.k ?? undefined });
-      toast('נשלח. Claude בודק שוב, ואפשר להמשיך בינתיים.');
-      waitJob(job.id).then(j => { toast(j.status === 'done' ? 'Claude סיים לבדוק שוב.' : 'הבדיקה החוזרת לא הצליחה. אפשר לנסות שוב.'); refresh(); });
+      toast('נשלח. השאלה נבדקת שוב, ואפשר להמשיך בינתיים.');
+      waitJob(job.id).then(j => { toast(j.status === 'done' ? 'הבדיקה החוזרת הסתיימה.' : 'הבדיקה החוזרת לא הצליחה. אפשר לנסות שוב.'); refresh(); });
     } }, { label: 'ביטול' }]);
 }
 function correctionDialog({ eid, q, refresh }) {
@@ -144,7 +144,7 @@ function correctionDialog({ eid, q, refresh }) {
   dialog('תיקון או הבהרה במחוון', [h('p', {}, `לשאלה ${q}, לכל הכיתה. מבחנים שעוד לא פתחת יתעדכנו, ומה שכבר אישרת יחכה לך כהצעה.`), ta], [
     { label: 'לשמור במחוון', primary: true, run: async () => {
       if (!ta.value.trim()) { toast('צריך לכתוב את התיקון.'); return false; }
-      await api.correct(eid, { kind: 'text', text: ta.value, q }); toast('נשמר במחוון. Claude מעדכן את המבחנים ברקע.'); refresh();
+      await api.correct(eid, { kind: 'text', text: ta.value, q }); toast('נשמר במחוון. המבחנים מתעדכנים ברקע.'); refresh();
     } }, { label: 'ביטול' }]);
 }
 function reportDialog() {
@@ -159,7 +159,7 @@ async function waitJob(id) {
 }
 
 /* ------------------------------------------------------------ the pages */
-const changedNote = 'כדי ש־Claude יבדוק את השינוי: „לבדוק מחדש”.';
+const changedNote = 'כדי שהשינוי ייבדק: „לבדוק מחדש”.';
 async function thumbs(eid, s, { onPick, picked } = {}) {
   return h('div', { class: 'thumbs-row' }, s.pages.map((pg, i) => {
     const c = h('canvas', { width: 120, height: 160 });
@@ -200,7 +200,7 @@ async function orderDialog({ eid, sel, refresh }) {
 async function moveDialog({ eid, sel, refresh }) {
   const papers = (await api.papers(eid)).filter(p => p.id !== sel.sid);
   const pick = h('select', { 'aria-label': 'של מי הדף' }, h('option', { value: '' }, 'לבחור תלמיד/ה'), papers.map(p => h('option', { value: p.id }, p.name)));
-  dialog(`דף ${sel.page} של ${sel.name} שייך למבחן אחר?`, [h('p', {}, 'הדף יעבור לסוף המבחן שבוחרים. מה ש־Claude סימן עליו יימחק מהמבחן הזה.'), pick], [
+  dialog(`דף ${sel.page} של ${sel.name} שייך למבחן אחר?`, [h('p', {}, 'הדף יעבור לסוף המבחן שבוחרים. מה שסומן עליו יימחק מהמבחן הזה.'), pick], [
     { label: 'להעביר', primary: true, run: async () => { if (!pick.value) { toast('צריך לבחור של מי הדף.'); return false; }
       await api.movePage(eid, sel.sid, sel.page, pick.value); forget(sel.sid); forget(pick.value);
       toast(`הדף הועבר. ${changedNote}`); refresh(); } }, { label: 'ביטול' }]);
@@ -209,13 +209,13 @@ async function moveDialog({ eid, sel, refresh }) {
 export function recheck(eid, sel, refresh, ask = false) {
   const go = async () => {
     const j = await api.recheck(eid, sel.sid, !sel.pagesChanged);
-    toast('Claude בודק שוב, ואפשר להמשיך בינתיים.');
+    toast('נבדק שוב, ואפשר להמשיך בינתיים.');
     waitJob(j.id).then(r => { const x = r.result || {};
-      toast(r.status !== 'done' ? 'הבדיקה החוזרת לא הצליחה. אפשר לנסות שוב.' : x.proposals ? `Claude סיים. ${count(x.proposals, 'שינוי אחד מחכה', 'שינויים מחכים')} לך כהצעה.` : x.replaced ? `Claude סיים. ${count(x.replaced, 'שאלה אחת עודכנה', 'שאלות עודכנו')}.` : 'Claude סיים: לא השתנה כלום.');
+      toast(r.status !== 'done' ? 'הבדיקה החוזרת לא הצליחה. אפשר לנסות שוב.' : x.proposals ? `הבדיקה הסתיימה. ${count(x.proposals, 'שינוי אחד מחכה', 'שינויים מחכים')} לך כהצעה.` : x.replaced ? `הבדיקה הסתיימה. ${count(x.replaced, 'שאלה אחת עודכנה', 'שאלות עודכנו')}.` : 'הבדיקה הסתיימה: לא השתנה כלום.');
       refresh(); });
   };
   if (!ask) return go().catch(e => toast(String(e.message || e)));
-  dialog(`לבדוק מחדש את המבחן של ${sel.name}?`, h('p', {}, sel.pagesChanged ? 'Claude יבדוק שוב את השאלות שהדפים שלהן השתנו. מה שכבר פתחת או אישרת יחכה לך כהצעה.' : 'Claude יבדוק שוב את כל המבחן. מה שכבר פתחת או אישרת יחכה לך כהצעה.'),
+  dialog(`לבדוק מחדש את המבחן של ${sel.name}?`, h('p', {}, sel.pagesChanged ? 'השאלות שהדפים שלהן השתנו ייבדקו שוב. מה שכבר פתחת או אישרת יחכה לך כהצעה.' : 'כל המבחן ייבדק שוב. מה שכבר פתחת או אישרת יחכה לך כהצעה.'),
     [{ label: 'לבדוק מחדש', primary: true, run: go }, { label: 'ביטול' }]);
 }
 

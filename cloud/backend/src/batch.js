@@ -81,13 +81,13 @@ export async function batchRun(sp, job, ctx) {
         meta[id] = { sid, k, views: a.views };
       });
     }
-    await ctx.progress({ now: `שולח ל־Claude ${st.papers.length} מבחנים לבדיקה בקבוצה`, total: st.papers.length, done: 0 });
+    await ctx.progress({ now: `שולח ${st.papers.length} מבחנים לבדיקה בקבוצה`, total: st.papers.length, done: 0 });
     if (reqs.length) { await save({ batches: await send(sp, reqs), meta }); throw pending(sp, 'map'); }
     await save({ round: 'grade', batches: null, meta: null });
   }
   if (st.round === 'map' && st.batches) {
     const got = await collect(sp, st.batches, eid);
-    if (!got) { await ctx.progress({ now: `Claude מזהה איזו שאלה בכל דף, ב־${st.papers.length} מבחנים. זה לוקח בדרך כלל עד שעה` }); throw pending(sp, 'map'); }
+    if (!got) { await ctx.progress({ now: `מזהה איזו שאלה בכל דף, ב־${st.papers.length} מבחנים. זה לוקח בדרך כלל עד שעה` }); throw pending(sp, 'map'); }
     const ex = await sp.store.get(sp.T('exams', eid)), bySid = {};
     for (const [id, m] of Object.entries(st.meta)) (bySid[m.sid] ||= []).push({ id, ...m });
     const failed = [...st.failed];
@@ -118,13 +118,13 @@ export async function batchRun(sp, job, ctx) {
       if (skipped.length) await sp.store.patch(P(sp, eid, sid), { skipped });
     }
     reqs.sort((a, b) => meta[a.id].q - meta[b.id].q);         // one question after another: the same fixed part in a row, for the cache
-    await ctx.progress({ now: `שולח ל־Claude ${reqs.length} שאלות לבדיקה בקבוצה` });
+    await ctx.progress({ now: `שולח ${reqs.length} שאלות לבדיקה בקבוצה` });
     if (reqs.length) { await save({ batches: await send(sp, reqs), meta }); throw pending(sp, 'grade'); }
     await save({ round: 'end', batches: null, meta: {} });
   }
   if (st.round === 'grade' && st.batches) {
     const got = await collect(sp, st.batches, eid);
-    if (!got) { await ctx.progress({ now: `Claude בודק ${Object.keys(st.meta).length} שאלות בקבוצה. זה לוקח בדרך כלל עד שעה, לכל היותר יום` }); throw pending(sp, 'grade'); }
+    if (!got) { await ctx.progress({ now: `${Object.keys(st.meta).length} שאלות בבדיקה בקבוצה. זה לוקח בדרך כלל עד שעה, לכל היותר יום` }); throw pending(sp, 'grade'); }
     const ex = await sp.store.get(sp.T('exams', eid));
     for (const [id, m] of Object.entries(st.meta)) {
       if (got[id].error) continue;

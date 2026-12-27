@@ -47,7 +47,7 @@ try {
     await p.screenshot({ path: path.join(OUT, `policy-${w}.png`), fullPage: w < 700 });
     await p.click('.decide .ink');
     await p.waitForSelector('.ev .crop');
-    is('one suggestion, with the papers it comes from', (await p.locator('.ev .crop').count()) >= 2 && /Claude הוריד 5%/.test(await p.textContent('.what')));
+    is('one suggestion, with the papers it comes from', (await p.locator('.ev .crop').count()) >= 2 && /ירדו 5%/.test(await p.textContent('.what')));
     await p.screenshot({ path: path.join(OUT, `policy-sug-${w}.png`), fullPage: w < 700 });
     await p.click('.decide .ink');
     await p.waitForSelector('.pol .topic');

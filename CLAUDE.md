@@ -72,7 +72,8 @@ does not touch the DOM or a canvas, add it to `KEEP`; otherwise the server needs
 
 ## Writing for the teacher
 Hebrew, short sentences, feminine second person, the button names exactly as in the app and the teacher's guide. No technical
-words on screen. Never show a student's name to Claude; prompts say "תלמיד/ה".
+words on screen. No screen names Claude (the owner, 28.12): the work is said impersonally, "נבדק", "בבדיקה", "הובן מהמחוון",
+"נקרא" (the one exception: pointing her to a chat with Claude to build a rubric). Never show a student's name to Claude; prompts say "תלמיד/ה".
 
 ## Rules that come from `main` (for `app/` and `eval/`)
 `main` has its own `CLAUDE.md`; these parts of it hold here too, because `app/` and `eval/` come from `main` unchanged:

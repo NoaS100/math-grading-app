@@ -24,9 +24,9 @@ function shell(root, ex, main, side) {
 }
 const phase = (on, papers) => h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'dn' }, '✓ המחוון'),
   h('span', { class: on === 1 ? 'on' : on > 1 ? 'dn' : null }, on > 1 ? '✓ ' : '', papers ? `המבחנים · ${papers}` : 'המבחנים'),
-  h('span', { class: on === 2 ? 'on' : null }, 'Claude בודק')));
+  h('span', { class: on === 2 ? 'on' : null }, 'הבדיקה')));
 function side(on, miss) {
-  const steps = [['המחוון', 'אושר'], ['הסריקות', 'PDF לכל תלמיד/ה'], ['Claude בודק', 'אפשר להתחיל באמצע'], ['עוברים לפי שאלה', 'ומאשרים']];
+  const steps = [['המחוון', 'אושר'], ['הסריקות', 'PDF לכל תלמיד/ה'], ['הבדיקה', 'אפשר להתחיל באמצע'], ['עוברים לפי שאלה', 'ומאשרים']];
   return h('aside', { class: 'side' }, h('h2', {}, 'איך זה הולך'),
     h('ol', { class: 'smap' }, steps.map(([t, s], i) => h('li', { class: i < on ? 'dn' : i === on ? 'now' : null }, h('i', {}, i < on ? '✓' : i + 1), t, h('small', {}, s)))),
     miss?.length ? h('div', { class: 'card warn' }, h('b', {}, miss.length === 1 ? 'חסר מבחן אחד מהקבוצה' : `חסרים ${miss.length} מבחנים מהקבוצה`),
@@ -140,7 +140,7 @@ async function progress(root, ex, papers, miss) {
     if (s.status === 'approved') return h('span', { class: 'st-ok' }, '✓ אושר');
     if (s.status === 'error') return h('span', { class: 'st-q' }, 'לא הצליח');
     if (s.batch) return h('span', { class: 'st-q' }, 'נבדק עד מחר, בחצי מחיר');
-    if (s.status === 'running') return h('span', { class: 'st-run' }, 'Claude בודק');
+    if (s.status === 'running') return h('span', { class: 'st-run' }, 'הבדיקה');
     return h('span', { class: 'st-q' }, active.length ? 'בתור' : 'מחכה לבדיקה');
   };
   const list = h('div', { class: 'class' }, papers.map(s => h('div', { class: 'crow' }, h('b', {}, s.name), h('span', { class: 'np' }, s.pages?.length ? count(s.pages.length, 'דף אחד', 'דפים') : ''), status(s))),
@@ -150,7 +150,7 @@ async function progress(root, ex, papers, miss) {
   let choose = pref.default === 'tomorrow' ? 'tomorrow' : 'now';     // what she chose in "כמה עבד Claude"
   if (waiting.length && !upping.length && !active.length) {                // the one decision: how to grade what waits
     const opts = [['now', 'עכשיו', `${waiting.length === 1 ? 'המבחן מוכן' : 'כל המבחנים מוכנים'} בדרך כלל תוך כמה דקות לכל מבחן.`, 'המחיר הרגיל'],
-      ['tomorrow', 'השאר עד מחר בבוקר', waiting.length > NOW_FIRST ? `Claude בודק עכשיו את ${NOW_FIRST} הראשונים, כדי שתוכלי להתחיל, ואת השאר בלילה.` : 'Claude בודק את כולם בלילה.', 'חצי מחיר']];
+      ['tomorrow', 'השאר עד מחר בבוקר', waiting.length > NOW_FIRST ? `${NOW_FIRST} הראשונים נבדקים עכשיו, כדי שתוכלי להתחיל, והשאר בלילה.` : 'כולם נבדקים בלילה.', 'חצי מחיר']];
     const cards = opts.map(([k, t, s, p]) => h('div', { class: 'opt' + (k === choose ? ' on' : ''), role: 'radio', tabindex: 0, 'aria-checked': String(k === choose), 'data-k': k }, h('b', {}, t), h('span', {}, s), h('small', {}, p)));
     cards.forEach(c => { const sel = () => { choose = c.dataset.k; cards.forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)); }); };
       c.addEventListener('click', sel); c.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sel(); } }); });
@@ -162,18 +162,18 @@ async function progress(root, ex, papers, miss) {
         else { const first = ids.slice(0, ids.length > NOW_FIRST ? NOW_FIRST : 0), rest = ids.slice(first.length);
           if (first.length) await api.run(ex.id, { papers: first }); if (rest.length) await api.run(ex.id, { kind: 'batch', papers: rest }); }
         uploadPage(root, ex.id);
-      } catch (e) { goB.disabled = false; toast(errText(e)); } } }, `Claude, לבדוק ${count(waiting.length, 'את המבחן', `את ${waiting.length} המבחנים`)} ←`);
+      } catch (e) { goB.disabled = false; toast(errText(e)); } } }, `לבדוק ${count(waiting.length, 'את המבחן', `את ${waiting.length} המבחנים`)} ←`);
     main.append(h('div', { class: 'what' }, h('h1', {}, ready ? 'עוד מבחנים מחכים לבדיקה' : 'המבחנים עלו. איך לבדוק?'),
-      h('p', {}, count(waiting.length, 'מבחן אחד מחכה', 'מבחנים מחכים'), ' לבדיקה של Claude. הבדיקה עולה כסף, ולכן היא מתחילה רק כשתבחרי.')),
+      h('p', {}, count(waiting.length, 'מבחן אחד מחכה', 'מבחנים מחכים'), ' לבדיקה. הבדיקה עולה כסף, ולכן היא מתחילה רק כשתבחרי.')),
       h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'איך לבדוק' }, cards), list,
       h('div', { class: 'decide' }, h('div', { class: 'go' }, goB, h('a', { class: 'ghost keep', href: `#/e/${enc(ex.id)}/upload/more` }, 'עוד מבחנים'))));
   } else {
     const next = summary?.next?.q, start = summary?.waiting ? (next ? h('a', { class: 'ink', href: `#/e/${enc(ex.id)}/q/${next}` }, `להתחיל משאלה ${next} ←`)
       : h('a', { class: 'ink', href: `#/e/${enc(ex.id)}/s` }, 'לעבור על המבחנים ←')) : null;
-    main.append(h('div', { class: 'what' }, h('h1', {}, upping.length ? 'המבחנים עולים' : graded ? (ready ? 'Claude בדק את הכיתה' : 'הכיתה') : 'Claude בודק את הכיתה'),
+    main.append(h('div', { class: 'what' }, h('h1', {}, upping.length ? 'המבחנים עולים' : graded ? (ready ? 'הכיתה נבדקה' : 'הכיתה') : 'הכיתה בבדיקה'),
       h('p', {}, upping.length ? `עולים עוד ${count(upping.length, 'מבחן אחד', 'מבחנים')}. אחרי זה תבחרי איך לבדוק.`
         : graded ? (ready ? `${count(ready, 'מבחן אחד מוכן', 'מבחנים מוכנים')} לך.` : '')
-        : ready ? `אפשר כבר להתחיל: ${count(ready, 'מבחן אחד מוכן', 'מבחנים מוכנים')}. Claude ממשיך בזמן שאת עוברת עליהם.` : 'המבחנים הראשונים יהיו מוכנים בעוד כמה דקות.',
+        : ready ? `אפשר כבר להתחיל: ${count(ready, 'מבחן אחד מוכן', 'מבחנים מוכנים')}. הבדיקה ממשיכה בזמן שאת עוברת עליהם.` : 'המבחנים הראשונים יהיו מוכנים בעוד כמה דקות.',
         batch ? ' השאר נבדקים עד מחר בבוקר, בחצי מחיר.' : '')),
       h('div', { class: 'prog', role: 'img', 'aria-label': `${ready} מוכנים מתוך ${papers.length}` }, ready ? h('i', { class: 'ok', style: `flex:${ready}` }) : null,
         papers.length - ready ? h('i', { class: 'cl', style: `flex:${papers.length - ready}` }) : null),

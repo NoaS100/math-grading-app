@@ -25,7 +25,7 @@ function shell(root, main, side, crumb = 'מבחן חדש') {
 }
 const phase = (on, ...names) => h('div', { class: 'where' }, h('span', { class: 'phase' }, names.map((n, i) => h('span', { class: i < on ? 'dn' : i === on ? 'on' : null }, i < on ? '✓ ' : '', n))));
 const howSide = on => h('aside', { class: 'side' }, h('h2', {}, 'איך זה הולך'),
-  h('ol', { class: 'smap' }, [['המחוון', 'עכשיו'], ['Claude קורא', 'דקה או שתיים'], ['את מאשרת מה הבין', 'דבר אחד בכל פעם'], ['מעלים את המבחנים', 'ו־Claude בודק']].map(([t, s], i) =>
+  h('ol', { class: 'smap' }, [['המחוון', 'עכשיו'], ['קריאת המחוון', 'דקה או שתיים'], ['את מאשרת מה הבין', 'דבר אחד בכל פעם'], ['מעלים את המבחנים', 'ונבדקים']].map(([t, s], i) =>
     h('li', { class: i < on ? 'dn' : i === on ? 'now' : null }, h('i', {}, i < on ? '✓' : i + 1), t, h('small', {}, i === on ? 'עכשיו' : s)))),
   h('p', { class: 'hint' }, 'כל מה שתאשרי נשמר עם המבחן. אפשר לעצור באמצע ולחזור.'));
 
@@ -34,19 +34,19 @@ export function newExam(root) {
   let rubric = null, qn = [];
   const rIn = h('input', { type: 'file', accept: '.docx,.pdf,.txt,application/pdf', hidden: true, onchange: e => { rubric = e.target.files[0] || null; draw(); } });
   const qIn = h('input', { type: 'file', accept: '.pdf,.docx,image/jpeg,image/png', multiple: true, hidden: true, onchange: e => { qn = [...e.target.files]; draw(); } });
-  const title = h('input', { id: 'exName', placeholder: 'Claude ימלא מהמחוון' }), cls = h('input', { id: 'exClass', placeholder: 'למשל: יא 5' });
+  const title = h('input', { id: 'exName', placeholder: 'יתמלא מהמחוון' }), cls = h('input', { id: 'exClass', placeholder: 'למשל: יא 5' });
   const units = h('select', { id: 'exUnits' }, h('option', { value: '' }, 'לבחור…'), ['5', '4', '3'].map(u => h('option', { value: u }, `${u} יח״ל`)));
   const date = h('input', { id: 'exDate', type: 'date', value: today() });
   const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); rubric = e.dataTransfer.files[0] || rubric; draw(); } });
   const small = h('div', { class: 'small-drop' });
-  const go = h('button', { class: 'ink', id: 'read', onclick: () => start() }, 'Claude, תקרא את המחוון ←');
+  const go = h('button', { class: 'ink', id: 'read', onclick: () => start() }, 'לקרוא את המחוון ←');
   const note = h('span', { class: 'note' }, 'אין מחוון? בשיחה עם Claude מצרפים את השאלון וכותבים „תבנה מחוון לשאלון הזה”.');
   function draw() {
     drop.classList.toggle('has', !!rubric);
     drop.replaceChildren(icon('i-addpage'), rubric ? h('b', {}, '✓ ', h('bdi', {}, rubric.name)) : h('b', {}, 'המחוון'),
       h('span', {}, rubric ? 'אפשר להחליף: לגרור לכאן קובץ אחר, או ללחוץ.' : 'קובץ Word או PDF, עם הפתרון, החלוקה לסעיפים וההורדות. לגרור לכאן או ללחוץ.'), rIn);
     small.replaceChildren(h('div', {}, h('b', {}, 'השאלון'), ' ', h('span', {}, qn.length ? `· ✓ ${qn.length === 1 ? qn[0].name : count(qn.length, 'קובץ אחד', 'קבצים')}`
-      : '· לא חובה. כמו שהתלמידים קיבלו: PDF, Word או תמונות. ככה Claude יראה לך את השאלה המקורית.')),
+      : '· לא חובה. כמו שהתלמידים קיבלו: PDF, Word או תמונות. ככה תראי גם את השאלה המקורית.')),
       h('button', { class: 'ghost keep', onclick: () => qIn.click() }, qn.length ? 'להחליף' : 'לבחור קובץ'), qIn);
     go.disabled = !rubric;
   }
@@ -68,25 +68,25 @@ export function newExam(root) {
       location.hash = `#/e/${enc(ex.id)}/setup`;
     } catch (e) { go.disabled = false; say(e?.mine || (e?.status ? errText(e) : 'הקובץ לא נפתח. אולי הוא פגום, או שזה לא PDF או Word.')); }
   }
-  const main = h('main', {}, phase(0, 'המחוון', 'Claude קורא', 'לאשר', 'המבחנים'),
-    h('div', { class: 'what' }, h('h1', {}, 'מבחן חדש'), h('p', {}, 'מתחילים במחוון. Claude קורא אותו, ומראה לך מה הבין לפני שהוא בודק משהו.')),
+  const main = h('main', {}, phase(0, 'המחוון', 'קריאת המחוון', 'לאשר', 'המבחנים'),
+    h('div', { class: 'what' }, h('h1', {}, 'מבחן חדש'), h('p', {}, 'מתחילים במחוון. הוא נקרא, ואת רואה מה הובן לפני שמשהו נבדק.')),
     drop, small,
-    h('details', { class: 'details' }, h('summary', {}, 'פרטי המבחן ', h('small', {}, 'Claude ימלא את השם מהמחוון. אפשר לשנות.')),
+    h('details', { class: 'details' }, h('summary', {}, 'פרטי המבחן ', h('small', {}, 'השם יתמלא מהמחוון. אפשר לשנות.')),
       h('div', { class: 'fields' }, h('label', {}, 'שם המבחן', title), h('label', {}, 'כיתה', cls), h('label', {}, 'יח״ל', units), h('label', {}, 'תאריך', date))),
     h('div', { class: 'decide' }, h('div', { class: 'go' }, go, note)));
   shell(root, main, howSide(0));
 }
 
 /* ------------------------------------------------------------ 2 · Claude reads */
-const STEPS = [['transcribe', 'קורא את העמודים של המחוון'], ['understand', 'קורא את המחוון: השאלות, הסעיפים והמשקל'], ['locate', 'מוצא כל שאלה בשאלון']];
+const STEPS = [['transcribe', 'קריאת העמודים של המחוון'], ['understand', 'קריאת המחוון: השאלות, הסעיפים והמשקל'], ['locate', 'מציאת כל שאלה בשאלון']];
 let poll = null;
 async function reading(root, ex, j) {
   clearTimeout(poll);
   const steps = STEPS.filter(([k]) => k !== 'transcribe' || ex.rubricPages?.length).filter(([k]) => k !== 'locate' || ex.questionnaire?.pages?.length);
   const at = Math.max(0, steps.findIndex(([k]) => k === (j?.progress?.step || steps[0][0])));
   const failed = j && ['failed', 'cancelled'].includes(j.status);
-  const main = h('main', {}, phase(1, 'המחוון', 'Claude קורא', 'לאשר', 'המבחנים'),
-    h('div', { class: 'what' }, h('h1', {}, failed ? 'Claude לא הצליח לקרוא את המחוון' : 'Claude קורא את המחוון'),
+  const main = h('main', {}, phase(1, 'המחוון', 'קריאת המחוון', 'לאשר', 'המבחנים'),
+    h('div', { class: 'what' }, h('h1', {}, failed ? 'המחוון לא נקרא' : 'קוראים את המחוון'),
       h('p', {}, failed ? 'זה קורה לפעמים. אפשר לנסות שוב, ואם זה חוזר, להעלות את המחוון כקובץ Word.' : 'זה לוקח דקה או שתיים. אפשר לסגור את החלון: כשתחזרי, זה יחכה לך ב„המבחנים שלי”.')),
     h('div', { class: 'reading' }, h('div', { class: 'bar2' }, h('i', { style: `width:${Math.round((at + 0.5) / steps.length * 100)}%` })),
       h('ol', {}, steps.map(([, t], i) => h('li', { class: i < at ? 'dn' : i === at && !failed ? 'on' : null }, h('i', {}, i < at ? '✓' : i + 1), t)))),
@@ -100,13 +100,13 @@ async function reading(root, ex, j) {
 const mineOpt = o => /^ההצעה שלי:\s*/.test(o);
 const optText = o => String(o).replace(/^ההצעה שלי:\s*/, '');
 const sumOf = q => (q.parts || []).reduce((a, p) => a + (+p.weight || 0), 0);
-const warnOf = q => q.ok === false ? (q.note || 'Claude לא בטוח שהבין את השאלה הזו.') : (q.parts?.length && Math.abs((q.sum ?? sumOf(q)) - 100) > 0.5) ? `הסעיפים מסתכמים ל־${Math.round((q.sum ?? sumOf(q)) * 10) / 10}%, לא ל־100%.` : '';
+const warnOf = q => q.ok === false ? (q.note || 'לא בטוח שהשאלה הזו הובנה נכון.') : (q.parts?.length && Math.abs((q.sum ?? sumOf(q)) - 100) > 0.5) ? `הסעיפים מסתכמים ל־${Math.round((q.sum ?? sumOf(q)) * 10) / 10}%, לא ל־100%.` : '';
 
 /** the printed question: its crop from the questionnaire, else the question as Claude read it */
 function printed(eid, q, statement) {
   const box = h('div', { class: 'printed' }, h('span', { class: 'src' }, 'השאלה'), statement || '');
   api.original(eid, q).then(async o => {
-    if (!o.page) { if (o.statement) box.replaceChildren(h('span', { class: 'src' }, 'השאלה, כמו ש־Claude קרא אותה מהמחוון'), o.statement); return; }
+    if (!o.page) { if (o.statement) box.replaceChildren(h('span', { class: 'src' }, 'השאלה, כמו שנקראה מהמחוון'), o.statement); return; }
     const bm = await createImageBitmap(await api.qnPage(eid, o.page)), k = bm.width / 1000, [x0, y0, x1, y1] = o.box, pad = 14;
     const sx = Math.max(0, (x0 - pad) * k), sy = Math.max(0, (y0 - pad) * k), sw = Math.min(bm.width - sx, (x1 - x0 + 2 * pad) * k), sh = Math.min(bm.height - sy, (y1 - y0 + 2 * pad) * k);
     const c = h('canvas', { class: 'orig-img', role: 'img', 'aria-label': `שאלה ${q} מתוך השאלון, עמוד ${o.page}` }); c.width = Math.round(sw); c.height = Math.round(sh);
@@ -140,21 +140,21 @@ export async function setupPage(root, eid, step) {
   const li = (k, num, text, small, warn) => h('li', { class: [k === cur ? 'now' : isDone(k) ? 'dn' : warn ? 'warn' : null].filter(Boolean).join(' ') || null, onclick: () => to(k), role: 'link', tabindex: 0 },
     h('i', {}, isDone(k) && k !== cur ? '✓' : warn ? '!' : num), text, h('small', {}, small));
   const side = h('aside', { class: 'side' }, h('h2', {}, 'מה צריך לאשר'), h('ol', { class: 'smap' },
-    asks.length ? [h('li', { class: 'pt' }, 'Claude שואל'), asks.map((a, i) => li('a' + i, i + 1, a.text.length > 34 ? a.text.slice(0, 32) + '…' : a.text, ''))] : null,
+    asks.length ? [h('li', { class: 'pt' }, 'שאלות על המחוון'), asks.map((a, i) => li('a' + i, i + 1, a.text.length > 34 ? a.text.slice(0, 32) + '…' : a.text, ''))] : null,
     h('li', { class: 'pt' }, 'המחוון, שאלה אחרי שאלה'),
     qs.map(q => li('q' + q.q, q.q, `שאלה ${q.q}${q.topic ? ' · ' + q.topic : ''}`, d.fix[q.q] ? 'תיקנת' : warnOf(q) ? 'לבדוק' : count((q.parts || []).length, 'סעיף אחד', 'סעיפים'), !!warnOf(q))),
     h('li', { class: 'pt' }, 'בסוף'), li('g', '%', 'איך מחושב הציון', '')));
-  const aPh = asks.length ? [`Claude שואל${cur[0] === 'a' ? ` · ${+cur.slice(1) + 1} מתוך ${asks.length}` : ''}`] : [];
+  const aPh = asks.length ? [`שאלות${cur[0] === 'a' ? ` · ${+cur.slice(1) + 1} מתוך ${asks.length}` : ''}`] : [];
   const where = phase(cur[0] === 'a' ? 0 : cur[0] === 'q' ? aPh.length : aPh.length + 1, ...aPh, `המחוון${cur[0] === 'q' ? ` · ${qs.findIndex(q => 'q' + q.q === cur) + 1} מתוך ${qs.length}` : ` · ${count(qs.length, 'שאלה אחת', 'שאלות')}`}`, 'הציון');
   const main = h('main', {}, where);
 
   if (cur[0] === 'a') {                                   // one of Claude's questions, the answer last
     const i = +cur.slice(1), a = asks[i], opts = a.options || [];
     let pick = d.asks[i]?.pick ?? null; const other = h('input', { class: 'other', placeholder: 'במילים שלך', value: d.asks[i]?.other || '', hidden: pick !== -1 });
-    const btns = [...opts.map((o, k) => h('button', { 'data-k': k, class: pick === k ? 'on' : null }, optText(o), mineOpt(o) ? h('small', {}, 'ההצעה של Claude') : null)),
+    const btns = [...opts.map((o, k) => h('button', { 'data-k': k, class: pick === k ? 'on' : null }, optText(o), mineOpt(o) ? h('small', {}, 'ההצעה') : null)),
       h('button', { 'data-k': -1, class: pick === -1 ? 'on' : null }, 'תשובה אחרת')];
     btns.forEach(b => b.addEventListener('click', () => { pick = +b.dataset.k; btns.forEach(x => x.classList.toggle('on', x === b)); other.hidden = pick !== -1; if (pick === -1) other.focus(); }));
-    main.append(h('div', { class: 'ask' }, h('h1', {}, a.text), h('p', {}, 'Claude שואל רק על מה שלא ברור לו במחוון. התשובה שלך נשמרת עם המבחן, ו־Claude יבדוק לפיה.')),
+    main.append(h('div', { class: 'ask' }, h('h1', {}, a.text), h('p', {}, 'שאלות רק על מה שלא ברור במחוון. התשובה שלך נשמרת עם המבחן, והבדיקה תהיה לפיה.')),
       h('div', { class: 'decide' }, h('span', { class: 'q' }, 'מה התשובה?'), h('div', { class: 'amount opts', role: 'group', 'aria-label': 'התשובה' }, btns), other,
         h('div', { class: 'go' }, h('button', { class: 'ink', onclick: async () => {
           if (pick == null) return toast('צריך לבחור תשובה.'); if (pick === -1 && !other.value.trim()) { other.focus(); return; }
@@ -163,7 +163,7 @@ export async function setupPage(root, eid, step) {
     const q = qs.find(x => 'q' + x.q === cur), w = warnOf(q);
     const fixBox = h('textarea', { rows: 2, placeholder: 'למשל: בסעיף ב חסר שלב: תשובה סופית עם יחידות, 5%' }); fixBox.value = d.fix[q.q] || '';
     const fixWrap = h('div', { class: 'fix', hidden: !d.fix[q.q] }, h('b', {}, 'מה לא נכון? במילים שלך'), fixBox,
-      h('span', { class: 'hint' }, 'Claude יבדוק את השאלה הזו לפי התיקון שלך.'));
+      h('span', { class: 'hint' }, 'השאלה הזו תיבדק לפי התיקון שלך.'));
     const parts = h('div', { class: 'parts' }, (q.parts || []).map(p => h('div', { class: 'part' }, h('div', { class: 'ph' }, h('b', {}, `סעיף ${p.part}`), h('span', { class: 'w' }, pct(+p.weight || 0))),
       h('div', { class: 'weights', 'aria-hidden': 'true' }, h('i', { style: `flex:${+p.weight || 0}` }), h('i', { style: `flex:${Math.max(0, 100 - (+p.weight || 0))};background:var(--sunk)` })))),
       q.answers ? h('div', { class: 'part' }, h('div', { class: 'ans' }, 'תשובות סופיות: ', h('bdi', { class: 'math', dir: 'ltr' }, q.answers))) : null);
@@ -184,7 +184,7 @@ export async function setupPage(root, eid, step) {
   } else {                                                // how the grade is computed, then "הכל נכון, אפשר להתחיל"
     const tr = (u.tracks || []).map((t, i) => ({ id: 't' + (i + 1), name: t.name || '', n: +t.questions || qs.length, pts: t.points || null }));
     const all = qs.length, choices = [];
-    tr.forEach((t, i) => choices.push({ key: t.id, title: t.n < all ? `${t.n} מתוך ${all}, כל שאלה ${Math.round(100 / t.n * 10) / 10} נקודות` : `כל ${all} השאלות נספרות`, sub: [i === 0 ? 'ההצעה של Claude, מהמחוון' : '', t.name].filter(Boolean).join(' · '), scheme: { tracks: tr, def: t.id } }));
+    tr.forEach((t, i) => choices.push({ key: t.id, title: t.n < all ? `${t.n} מתוך ${all}, כל שאלה ${Math.round(100 / t.n * 10) / 10} נקודות` : `כל ${all} השאלות נספרות`, sub: [i === 0 ? 'ההצעה, מהמחוון' : '', t.name].filter(Boolean).join(' · '), scheme: { tracks: tr, def: t.id } }));
     if (!tr.some(t => t.n === all)) choices.push({ key: 'all', title: `כל ${all} השאלות נספרות`, sub: `כל שאלה ${Math.round(100 / all * 10) / 10} נקודות`, scheme: { tracks: [{ id: 't1', name: '', n: all, pts: null }], def: 't1' } });
     const nIn = h('input', { type: 'number', min: 1, max: all, value: d.scheme?.custom || Math.max(1, all - 1), class: 'nin', 'aria-label': 'כמה שאלות נספרות' });
     choices.push({ key: 'other', title: 'אחרת', sub: 'כמה שאלות נספרות', custom: true });
@@ -208,10 +208,10 @@ export async function setupPage(root, eid, step) {
       try { await save(); await api.confirm(eid, { scheme, setupNotes: notes }); location.hash = `#/e/${enc(eid)}/upload`; }
       catch (e) { goB.disabled = false; toast(errText(e)); } } }, 'הכל נכון, אפשר להתחיל ←');
     main.append(h('div', { class: 'what' }, h('h1', {}, 'איך מחושב הציון במבחן הזה?'),
-      h('p', {}, tr.length ? `Claude הבין מהמחוון: ${tr[0].n < all ? `עונים על ${tr[0].n} שאלות מתוך ${all}` : `כל ${all} השאלות נספרות`}.` : 'Claude לא מצא במחוון כמה שאלות נספרות.')),
+      h('p', {}, tr.length ? `מהמחוון הובן: ${tr[0].n < all ? `עונים על ${tr[0].n} שאלות מתוך ${all}` : `כל ${all} השאלות נספרות`}.` : 'במחוון לא נמצא כמה שאלות נספרות.')),
       h('div', { class: 'tracks', role: 'radiogroup', 'aria-label': 'איך מחושב הציון' }, rows), ex2,
       h('div', { class: 'decide' }, h('span', { class: 'q' }, left.length ? `${left.length === 1 ? 'נשאר דבר אחד' : `נשארו ${left.length} דברים`} לאשר. אפשר לחזור אליהם, או להתחיל כך.` : 'הכל נכון?'),
-        h('div', { class: 'go' }, goB, prev, h('span', { class: 'note' }, 'אחרי זה: מעלים את הסריקות של הכיתה, ו־Claude מתחיל לבדוק.'))));
+        h('div', { class: 'go' }, goB, prev, h('span', { class: 'note' }, 'אחרי זה: מעלים את הסריקות של הכיתה, והבדיקה מתחילה.'))));
   }
   shell(root, main, side, ex.title);
 }

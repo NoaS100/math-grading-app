@@ -103,7 +103,7 @@ async function onePage(root, pid) {
       try { await api.mergePerson(pid, into.value); toast('אוחד.'); location.hash = `#/students/${enc(into.value)}`; } catch (e) { toast(errText(e)); } } }, 'לאחד'));
   const side = h('aside', { class: 'side' }, h('h2', {}, 'הפרטים'),
     h('div', { class: 'card' }, h('label', { class: 'fld' }, 'שם', name), h('label', { class: 'fld' }, 'כיתת אם', hr), h('label', { class: 'fld' }, 'רמה', lv)),
-    h('div', { class: 'card notecard' }, h('b', {}, 'הערה'), h('p', {}, 'Claude לא רואה את ההערה. היא בשבילך, למשל הארכת זמן או הקראה.'), h('label', { class: 'fld' }, note)),
+    h('div', { class: 'card notecard' }, h('b', {}, 'הערה'), h('p', {}, 'ההערה לא נכנסת לבדיקה. היא בשבילך, למשל הארכת זמן או הקראה.'), h('label', { class: 'fld' }, note)),
     merge, h('p', { class: 'quiet' }, h('a', { href: '#', onclick: async ev => { ev.preventDefault();
       try { await api.patchPerson(pid, { active: !p.active }); toast(p.active ? 'עבר/ה ל„יצאו מהקבוצה”.' : 'חזר/ה לקבוצה.'); onePage(root, pid); } catch (e) { toast(errText(e)); } } },
       p.active ? 'יצא/ה מהקבוצה' : 'להחזיר לקבוצה')));

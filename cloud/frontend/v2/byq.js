@@ -124,11 +124,11 @@ async function byQuestion(eid, q, itemId) {
 /* one item: a shared mistake, or one student's */
 function itemView(eid, q, it, f, next) {
   const many = it.members.length, approved = it.members.filter(m => m.state === 'approved');
-  const title = it.kind === 'pending' ? 'החלטה צהובה' : it.kind === 'unclear' ? 'Claude לא בטוח שקרא נכון' : (it.why || it.stepName || 'הורדה');
+  const title = it.kind === 'pending' ? 'החלטה צהובה' : it.kind === 'unclear' ? 'הכתב לא ברור' : (it.why || it.stepName || 'הורדה');
   const sub = it.kind !== 'deduct' ? (it.why || '')
-    : many > 1 ? [`${many} תלמידים איבדו נקודות באותו מקום בסעיף ${it.part}${it.stepName ? ' (' + it.stepName + ')' : ''}. Claude הוריד `, pc(it.amount), ' לרובם.']
-    : [`Claude הוריד `, pc(it.amount), ` בסעיף ${it.part}.`, it.reason ? ` ${REASON[it.reason]}: לכן זה מחכה לך.` : ''];
-  const what = h('div', { class: 'what' }, h('h1', {}, title), h('p', { class: 'sub' }, sub), it.done ? h('span', { class: 'rule' }, 'כבר החלטת: ', it.done.amount != null ? pc(it.done.amount) : 'כמו ש־Claude בדק') : null);
+    : many > 1 ? [`${many} תלמידים איבדו נקודות באותו מקום בסעיף ${it.part}${it.stepName ? ' (' + it.stepName + ')' : ''}. ירדו `, pc(it.amount), ' לרובם.']
+    : [`ירדו `, pc(it.amount), ` בסעיף ${it.part}.`, it.reason ? ` ${REASON[it.reason]}: לכן זה מחכה לך.` : ''];
+  const what = h('div', { class: 'what' }, h('h1', {}, title), h('p', { class: 'sub' }, sub), it.done ? h('span', { class: 'rule' }, 'כבר החלטת: ', it.done.amount != null ? pc(it.done.amount) : 'כמו שנבדק') : null);
   const selSid = selected.get(it.id) || it.members[0].sid;
   const evid = h('div', { class: 'evid' }, it.members.map(m => h('div', { class: `crop${m.sid === selSid ? ' sel' : ''}`, 'data-sid': m.sid, tabindex: '0', 'aria-label': `לבחור את ${m.name} (הכלים יפעלו על המבחן הזה)`, onclick: () => onSelect(m.sid), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(m.sid); } } },
     h('div', { class: 'ch' }, h('b', {}, m.name), h('span', {}, m.page ? `דף ${m.page}` : ''), m.amount != null && it.kind === 'deduct' ? h('span', { class: 'tag-p' }, `−${m.amount}% ?`) : null),
@@ -150,7 +150,7 @@ function itemView(eid, q, it, f, next) {
       h('bdi', { dir: 'ltr' }, `${a}%`), a === it.amount ? h('small', {}, 'Claude') : null)),
       h('button', { onclick: () => { const v = parseFloat(prompt('כמה אחוזים להוריד?', String(pick)) || ''); if (Number.isFinite(v) && v >= 0 && v <= 100) { if (!opts.includes(v)) opts.push(v); opts.sort((a, b) => a - b); pick = v; draw(); label(); } } }, 'אחר'));
     draw(); label();
-    primary.onclick = () => send(pick === it.amount ? {} : { amount: pick }, r => pick === it.amount ? 'נשמר, כמו ש־Claude בדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
+    primary.onclick = () => send(pick === it.amount ? {} : { amount: pick }, r => pick === it.amount ? 'נשמר, כמו שנבדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
     decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל ה־${many}?` : 'כמה להוריד?'), row,
       h('div', { class: 'go' }, primary, h('span', { class: 'note' }, approved.length ? `${approved.length} מהם כבר אושרו: אצלם זה יחכה כהצעה.` : nextNote(f, it))));
   } else if (it.kind === 'pending') {
@@ -159,7 +159,7 @@ function itemView(eid, q, it, f, next) {
       try { const s = await api.paper(eid, m.sid); await api.decide(eid, m.sid, q, m.i, k, s.version); await send({}, () => `נשמר: ${o.label}.`); } catch (e) { toast(errText(e)); }
     } }, o.label))));
   } else {
-    decide.append(h('span', { class: 'q' }, 'Claude קרא נכון?'), h('div', { class: 'go' }, h('button', { class: 'ink', onclick: () => send({}, () => 'נשמר.') }, 'כן, Claude קרא נכון'),
+    decide.append(h('span', { class: 'q' }, 'נקרא נכון?'), h('div', { class: 'go' }, h('button', { class: 'ink', onclick: () => send({}, () => 'נשמר.') }, 'כן, נקרא נכון'),
       h('a', { class: 'ghost', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `/skeleton/#paper/${encodeURIComponent(eid)}/${encodeURIComponent(it.members[0].sid)}` }, 'לפתוח את המבחן')));
   }
   return [what, evid, decide];
@@ -170,7 +170,7 @@ const nextNote = (f, it) => { const i = f.items.filter(x => !x.done && x !== it 
 function rubricView(eid, q, items, next) {
   const open = items.filter(i => !i.done);
   const what = h('div', { class: 'what' }, h('h1', {}, `${items.length} הורדות קטנות`),
-    h('p', { class: 'sub' }, 'כל אחת אצל תלמיד אחד, עד 10% מהשאלה, ו־Claude בטוח. מה שצריך לבדוק: שהטעות באמת שם. הורדה גדולה לא מגיעה לכאן.'));
+    h('p', { class: 'sub' }, 'כל אחת אצל תלמיד אחד, עד 10% מהשאלה, והבדיקה בטוחה. מה שצריך לבדוק: שהטעות באמת שם. הורדה גדולה לא מגיעה לכאן.'));
   const list = h('div', { class: 'list' }, items.map(i => { const m = i.members[0];
     return h('div', { class: 'lrow' }, crop(eid, m, { width: 360, around: 40 }), h('div', {}, h('b', {}, m.name), h('div', { class: 'meta' }, `סעיף ${i.part} · ${i.why}`)),
       h('span', { class: 'amt' }, `−${i.amount}%`), h('a', { class: 'ghost', style: 'display:inline-grid;place-items:center;text-decoration:none;min-height:44px', href: `#/e/${encodeURIComponent(eid)}/q/${q}/${i.id}` }, 'לפתוח')); }));
@@ -178,7 +178,7 @@ function rubricView(eid, q, items, next) {
     primary.disabled = true;
     try { for (const i of open) await api.flowDecide(eid, q, i.id, {}); toast(`נשמרו ${open.length}, כמו במחוון.`); next(); }
     catch (e) { primary.disabled = false; toast(errText(e)); }
-  } }, open.length ? `בעט: כל ה־${open.length}, כמו ש־Claude בדק` : '✓ כבר עברת עליהן');
+  } }, open.length ? `בעט: כל ה־${open.length}, כמו שנבדק` : '✓ כבר עברת עליהן');
   return [what, list, h('div', { class: 'decide' }, h('div', { class: 'go' }, primary, h('span', { class: 'note' }, 'אחת לא נכונה? „לפתוח”, ומשם לשנות.')))];
 }
 
@@ -186,11 +186,11 @@ function rubricView(eid, q, items, next) {
 function endView(eid, q, f, qs, go) {
   const nq = qs[qs.findIndex(x => x.q === q) + 1];
   const what = h('div', { class: 'what' }, h('h1', {}, `סיימת את שאלה ${q}`),
-    h('p', { class: 'sub' }, f.items.length ? `${f.items.length === 1 ? 'פריט אחד, והוא קיבל החלטה' : `${f.items.length} פריטים, כולם קיבלו החלטה`}. אפשר לחזור לכל אחד מהמפה.` : `אין כאן מה להחליט: Claude לא הוריד נקודות באף מבחן בשאלה ${q}.`));
+    h('p', { class: 'sub' }, f.items.length ? `${f.items.length === 1 ? 'פריט אחד, והוא קיבל החלטה' : `${f.items.length} פריטים, כולם קיבלו החלטה`}. אפשר לחזור לכל אחד מהמפה.` : `אין כאן מה להחליט: לא ירדו נקודות באף מבחן בשאלה ${q}.`));
   const tbl = f.items.length ? h('section', { class: 'endq' }, h('table', {}, f.items.map(i => h('tr', {},
     h('td', {}, i.tier === 'shared' ? `טעות שחוזרת · סעיף ${i.part} · ${i.why}` : `${i.members[0].name} · סעיף ${i.part} · ${i.why || REASON[i.reason] || ''}`),
     h('td', {}, i.tier === 'shared' ? `${i.members.length} תלמידים` : '1'),
-    h('td', { class: 'n' }, i.done?.amount != null ? `−${i.done.amount}%` : 'כמו ש־Claude בדק'))))) : null;
+    h('td', { class: 'n' }, i.done?.amount != null ? `−${i.done.amount}%` : 'כמו שנבדק'))))) : null;
   return [what, tbl, h('div', { class: 'decide' }, h('div', { class: 'go' },
     nq ? h('a', { class: 'ink', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}/q/${nq.q}` }, `לשאלה ${nq.q} ←`) : h('a', { class: 'ink', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `/skeleton/#exam/${encodeURIComponent(eid)}` }, 'למבחן'),
     h('a', { class: 'ghost', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}/s` }, 'לעבור לפי תלמיד')))];

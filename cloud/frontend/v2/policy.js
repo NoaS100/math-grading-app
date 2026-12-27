@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 
 const enc = encodeURIComponent;
-const KIND = { mine: null, exam: 'רק במבחן', skill: 'מהסקיל', suggestion: 'הצעה של Claude' };
+const KIND = { mine: null, exam: 'רק במבחן', skill: 'מהסקיל', suggestion: 'הצעה' };
 const nav = on => h('nav', { class: 'qs mode', 'aria-label': 'בודקת' }, h('a', { href: '#/', class: on === 'exams' ? 'on' : null }, 'המבחנים שלי'), h('a', { href: '#/students', class: on === 'students' ? 'on' : null }, 'התלמידים'), h('a', { href: '#/rules', class: on === 'rules' ? 'on' : null }, 'איך אני בודקת'));
 export const topNav = nav;
 const bar = crumb => h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, crumb), nav('rules'));
@@ -18,7 +18,7 @@ const toc = (p, now) => h('aside', { class: 'side' }, h('h2', {}, 'הנושאי�
   h('ol', { class: 'toc' }, p.topics.map(t => { const n = t.rules.filter(r => r.kind !== 'suggestion').length, s = t.rules.filter(r => r.kind === 'suggestion').length;
     return h('li', { class: t.topic === now ? 'now' : null }, h('a', { href: `#/rules#t-${enc(t.topic)}`, onclick: ev => { ev.preventDefault(); document.getElementById('t-' + t.topic)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, t.topic),
       h('small', {}, count(n, 'כלל אחד', 'כללים'), s ? [' · ', h('span', { class: 'dot' }, '●'), ' הצעה'] : null)); })),
-  h('p', { class: 'outside' }, 'Claude בודק לפי הדף הזה בכל מבחן. הכללים הקבועים באים מהסקיל שלך.'));
+  h('p', { class: 'outside' }, 'כל מבחן נבדק לפי הדף הזה. הכללים הקבועים באים מהסקיל שלך.'));
 
 export async function policyPage(root, sub, id) {
   const p = await api.policy();
@@ -32,7 +32,7 @@ export async function policyPage(root, sub, id) {
     const acts = r.kind === 'suggestion' ? [h('a', { class: 'ink btnlink small', href: `#/rules/s/${enc(r.id)}` }, 'לראות')]
       : r.kind === 'mine' ? [h('button', { onclick: () => editRule(r) }, 'לשנות'), h('button', { onclick: async () => { try { await api.patchRule(r.id, { on: off }); toast(off ? 'הכלל פעיל שוב.' : 'הכלל הושבת.'); go(); } catch (e) { toast(errText(e)); } } }, off ? 'להפעיל' : 'להשבית')]
       : r.kind === 'exam' ? [h('a', { class: 'btnlink', href: `#/e/${enc(r.scope)}` }, 'למבחן')] : [];
-    const scope = r.kind === 'suggestion' ? h('span', { class: 'scope pen' }, 'הצעה של Claude') : r.scope && r.scope !== 'all' ? h('span', { class: 'scope one' }, `רק ב${r.scopeName || 'מבחן אחד'}`) : r.kind === 'skill' ? null : h('span', { class: 'scope' }, 'כל המבחנים');
+    const scope = r.kind === 'suggestion' ? h('span', { class: 'scope pen' }, 'הצעה') : r.scope && r.scope !== 'all' ? h('span', { class: 'scope one' }, `רק ב${r.scopeName || 'מבחן אחד'}`) : r.kind === 'skill' ? null : h('span', { class: 'scope' }, 'כל המבחנים');
     const src = r.kind === 'suggestion' ? `ממה שעשית אצל ${r.students} תלמידים: ${r.where.join('; ')}` : r.kind === 'skill' ? 'מהסקיל שלך' : r.kind === 'exam' ? 'החלטה במבחן'
       : [r.from || 'נכתב בבודקת', r.created ? `מ־${new Date(r.created).toLocaleDateString('he-IL')}` : '', r.since ? `${count(r.since, 'מבחן אחד נבדק', 'מבחנים נבדקו')} מאז` : ''].filter(Boolean).join(' · ');
     return h('div', { class: `rule${r.kind === 'suggestion' ? ' pencil' : ''}${off ? ' off' : ''}${r.kind === 'skill' ? ' std' : ''}` }, h('p', {}, r.text, scope), h('span', { class: 'src' }, off ? 'מושבת · ' + src : src), acts.length ? h('div', { class: 'acts' }, acts) : null);
@@ -43,12 +43,12 @@ export async function policyPage(root, sub, id) {
       std.length ? h('details', { class: 'std' }, h('summary', {}, `${count(std.length, 'כלל קבוע אחד', 'כללים קבועים')} מהסקיל`), std.map(row)) : null);
   });
   const ta = h('textarea', { rows: 2, id: 'myrule', placeholder: 'למשל: בגאומטריה, הוכחה בלי נימוק לשלב אחד: מורידים 3%', 'aria-label': 'כלל במילים שלך' });
-  const draft = h('button', { class: 'ink', onclick: () => { if (!ta.value.trim()) { ta.focus(); return; } sessionStorage.setItem('bodeket.draft', ta.value.trim()); go('new'); } }, 'Claude, לנסח ולמקם');
+  const draft = h('button', { class: 'ink', onclick: () => { if (!ta.value.trim()) { ta.focus(); return; } sessionStorage.setItem('bodeket.draft', ta.value.trim()); go('new'); } }, 'לנסח ולמקם');
   const main = h('main', {}, h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'on' }, `איך אני בודקת · ${count(p.counts.mine, 'כלל אחד שלך', 'כללים שלך')}`),
       h('span', { class: sug.length ? null : 'dn' }, sug.length ? count(sug.length, 'הצעה אחת מחכה', 'הצעות מחכות') : '✓ אין הצעות'))),
-    h('div', { class: 'what' }, h('h1', {}, 'איך אני בודקת'), h('p', { class: 'sub' }, 'ככה Claude בודק בשמך, בכל מבחן. הכללים באים ממה שעשית: תיקון, החלטה, הערה ל־Claude. מה שבעיפרון הוא הצעה, ונכנס רק כשתאשרי.')),
+    h('div', { class: 'what' }, h('h1', {}, 'איך אני בודקת'), h('p', { class: 'sub' }, 'ככה נבדק בשמך כל מבחן. הכללים באים ממה שעשית: תיקון, החלטה, הערה. מה שבעיפרון הוא הצעה, ונכנס רק כשתאשרי.')),
     sug.length ? h('div', { class: 'decide', style: 'position:static' }, h('div', { class: 'go' }, h('a', { class: 'ink btnlink', href: `#/rules/s/${enc(sug[0].id)}` }, `לעבור על ${count(sug.length, 'ההצעה', `${sug.length} ההצעות`)} ←`), h('span', { class: 'note' }, 'אחת בכל פעם, עם המבחנים שממנה באה.'))) : null,
-    h('div', { class: 'pol' }, topics, h('section', { class: 'mine' }, h('b', {}, 'להוסיף כלל במילים שלך'), ta, h('div', { class: 'go' }, draft, h('span', { class: 'note' }, 'Claude יראה לך איך הבין, ועל אילו מבחנים זה ישפיע, לפני שזה נשמר.')))));
+    h('div', { class: 'pol' }, topics, h('section', { class: 'mine' }, h('b', {}, 'להוסיף כלל במילים שלך'), ta, h('div', { class: 'go' }, draft, h('span', { class: 'note' }, 'לפני שזה נשמר: איך הכלל הובן, ועל אילו מבחנים הוא ישפיע.')))));
   shell(root, main, toc(p, null));
   if (sessionStorage.getItem('bodeket.draft')) ta.value = sessionStorage.getItem('bodeket.draft');
 }
@@ -70,7 +70,7 @@ function suggestionView(root, p, s, list) {
       c.width = 600; c.height = Math.max(40, Math.round(sh * 600 / sw)); c.getContext('2d').drawImage(bm, sx, sy, sw, sh, 0, 0, c.width, c.height); }).catch(() => {});
     return c; };
   const ev = h('div', { class: 'ev' }, s.evidence.map(m => h('div', { class: 'crop' }, h('div', { class: 'ch' }, h('b', {}, m.name), h('span', {}, `שאלה ${m.q}${m.page ? ` · דף ${m.page}` : ''}`)), crop(m),
-    h('div', { class: 'before' }, h('span', {}, 'Claude:'), h('s', {}, `−${s.from}%`), h('span', {}, 'את:'), h('b', {}, `−${s.amount}%`)))));
+    h('div', { class: 'before' }, h('span', {}, 'נבדק:'), h('s', {}, `−${s.from}%`), h('span', {}, 'את:'), h('b', {}, `−${s.amount}%`)))));
   const scopes = h('div', { class: 'amount', role: 'group', 'aria-label': 'על מה זה חל' });
   const exams = [...new Set(s.evidence.map(m => m.eid))];
   const drawScopes = () => scopes.replaceChildren(h('button', { class: scope === 'all' ? 'on' : null, onclick: () => { scope = 'all'; drawScopes(); } }, 'כל המבחנים'),
@@ -80,7 +80,7 @@ function suggestionView(root, p, s, list) {
   const accept = async () => { try { const r = await api.acceptSuggestion(s.id, { scope }); const a = r.applied || {};
     toast(`נשמר ב„איך אני בודקת”.${a.update ? ` ${count(a.update, 'מבחן אחד מתעדכן', 'מבחנים מתעדכנים')}.` : ''}${a.propose ? ` ${count(a.propose, 'הצעה אחת תחכה', 'הצעות יחכו')} לך.` : ''}`); next(); } catch (e) { toast(errText(e)); } };
   const main = h('main', {}, h('div', { class: 'where' }, h('span', { class: 'phase' }, h('a', { class: 'dn', href: '#/rules' }, '✓ איך אני בודקת'), h('span', { class: 'on' }, `הצעה ${k + 1} מתוך ${list.length}`)), h('span', {}, s.topic)),
-    h('div', { class: 'what' }, h('h1', {}, s.text), h('p', { class: 'sub' }, `אצל ${s.students} תלמידים Claude הוריד ${s.from}%, ואת שינית ל־${s.amount}%. אם תאשרי, Claude יבדוק כך מעכשיו.`)),
+    h('div', { class: 'what' }, h('h1', {}, s.text), h('p', { class: 'sub' }, `אצל ${s.students} תלמידים ירדו ${s.from}%, ואת שינית ל־${s.amount}%. אם תאשרי, מעכשיו ייבדק כך.`)),
     ev, h('div', { class: 'decide' }, h('span', { class: 'q' }, 'לשמור את זה ככלל?'), scopes,
       h('div', { class: 'go' }, h('button', { class: 'ink', onclick: accept }, 'כן, ככה אני בודקת'),
         h('button', { class: 'ghost keep', onclick: async () => { try { await api.dismissSuggestion(s.id); toast('בסדר, זה היה רק שם.'); next(); } catch (e) { toast(errText(e)); } } }, 'לא, זה היה רק כאן'),
@@ -92,8 +92,8 @@ function suggestionView(root, p, s, list) {
 async function draftView(root, p) {
   const words = sessionStorage.getItem('bodeket.draft') || '';
   if (!words) return go();
-  const main = h('main', {}, h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'dn' }, '✓ כתבת'), h('span', { class: 'on' }, 'כך Claude הבין'), h('span', {}, 'נשמר'))),
-    h('div', { class: 'what' }, h('h1', {}, 'Claude קורא את הכלל שלך…')));
+  const main = h('main', {}, h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'dn' }, '✓ כתבת'), h('span', { class: 'on' }, 'כך הובן'), h('span', {}, 'נשמר'))),
+    h('div', { class: 'what' }, h('h1', {}, 'קוראים את הכלל שלך…')));
   shell(root, main, toc(p, null));
   let d; try { d = await api.draftRule(words); } catch (e) { main.append(h('p', { class: 'err' }, errText(e))); return; }
   let answer = d.options?.[0] || null, scope = 'all';
@@ -108,8 +108,8 @@ async function draftView(root, p) {
       const a = r.applied || {}; toast(`נשמר בנושא ${d.topic}.${a.update ? ` ${count(a.update, 'מבחן אחד מתעדכן', 'מבחנים מתעדכנים')}.` : ''}${a.propose ? ` ${count(a.propose, 'הצעה אחת תחכה', 'הצעות יחכו')} לך.` : ''}`); go(); }
     catch (e) { toast(errText(e)); }
   };
-  main.replaceChildren(main.firstChild, h('div', { class: 'what' }, h('h1', {}, 'כך Claude הבין את הכלל שלך'), h('p', { class: 'sub' }, 'לפני שזה נשמר: הנוסח, הנושא, ועל מה זה ישפיע.')),
-    h('div', { class: 'read' }, h('b', {}, 'כתבת'), h('span', {}, d.words), h('b', {}, `Claude יבדוק כך · נושא: ${d.topic}`), ta, d.question ? [h('b', {}, 'שאלה אחת אלייך'), h('span', {}, d.question)] : null),
+  main.replaceChildren(main.firstChild, h('div', { class: 'what' }, h('h1', {}, 'כך הובן הכלל שלך'), h('p', { class: 'sub' }, 'לפני שזה נשמר: הנוסח, הנושא, ועל מה זה ישפיע.')),
+    h('div', { class: 'read' }, h('b', {}, 'כתבת'), h('span', {}, d.words), h('b', {}, `ייבדק כך · נושא: ${d.topic}`), ta, d.question ? [h('b', {}, 'שאלה אחת אלייך'), h('span', {}, d.question)] : null),
     opts, h('div', { class: 'impact' }, h('div', {}, h('b', {}, String(im.update)), h('span', {}, 'מבחנים שעוד לא פתחת יתעדכנו')), h('div', {}, h('b', {}, String(im.propose)), h('span', {}, 'מבחנים שפתחת או אישרת: הצעה תחכה לך')), h('div', {}, h('b', {}, String(im.none)), h('span', {}, 'מבחנים שזה לא נוגע בהם'))),
     h('div', { class: 'decide' }, h('div', { class: 'go' }, h('button', { class: 'ink', onclick: save }, 'לשמור את הכלל'),
       h('button', { class: 'ghost keep', onclick: () => go() }, 'חזרה, בלי לשמור'), h('span', { class: 'note' }, `הכלל נכנס לנושא ${d.topic}, לכל המבחנים.`))));
