@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>עמוד המבחן מחדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* The exam page, in the line of the new screens: the hub between the upload and the grades. One central thing: the next
+   step in this exam, with why it comes first (one decision there grades many papers). Below it, the exam in the order she
+   works: the questions (each says what waits in it, in the three tiers), then "לפי תלמיד" to approve, then the grades.
+   Beside it: what Claude is doing in this exam, and the exam's own things (more papers, the rubric, what it cost, delete). */
+.app.ex2{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.ex2 main{padding:28px 48px 28px;gap:18px}
+.next{background:var(--surface);border-radius:var(--r-sheet);padding:22px 26px;display:grid;gap:12px;box-shadow:var(--sh-thumb)}
+.next .kicker{font:var(--t-label);color:var(--red)}.next .kicker.calm{color:var(--green)}
+.next h2{margin:0;font:var(--t-h1)}.next p{margin:0;font:var(--t-lead);color:var(--ink-2)}
+.prog{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--sunk);gap:2px}
+.prog .ok{background:var(--green)}.prog .w{background:var(--red)}.prog .cl{background:repeating-linear-gradient(-45deg,var(--pencil) 0 4px,transparent 4px 8px)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font:var(--t-label);color:var(--ink-2)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+.legend .ok::before{background:var(--green)}.legend .w::before{background:var(--red)}.legend .cl::before{background:repeating-linear-gradient(-45deg,var(--pencil) 0 2px,transparent 2px 4px);outline:1px solid var(--pencil)}
+.sec{margin:6px 0 0;font:800 16px var(--f-body);color:var(--ink-2)}
+.qs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.qc{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:8px;text-decoration:none;color:var(--ink);border:2px solid transparent}
+.qc.now{border-color:var(--ink)}
+.qc .qh{display:flex;align-items:baseline;gap:10px}.qc .qh b{font:900 22px var(--f-head)}.qc .qh span{color:var(--ink-2)}
+.qc .qh .tag{margin-inline-start:auto;font:700 13px var(--f-body);border-radius:999px;padding:2px 10px;background:var(--red-tint);color:var(--red)}
+.qc .qh .tag.dn{background:var(--green-tint);color:var(--green)}.qc .qh .tag.cl{background:var(--sunk);color:var(--ink-3)}
+.tiers{display:flex;gap:6px;flex-wrap:wrap}
+.tiers span{font:700 13px var(--f-body);border-radius:8px;padding:3px 8px;background:var(--sunk);color:var(--ink-2)}
+.tiers span.on{background:var(--ink);color:var(--on-ink)}
+.mini{height:6px;border-radius:3px;background:var(--sunk);overflow:hidden;display:flex}.mini i{background:var(--green)}.mini i.cl{background:repeating-linear-gradient(-45deg,var(--pencil) 0 3px,transparent 3px 6px)}
+.row2{background:var(--surface);border-radius:var(--r-card);padding:14px 18px;display:flex;align-items:center;gap:14px;text-decoration:none;color:var(--ink)}
+.row2 b{font:800 18px var(--f-body)}.row2 span{color:var(--ink-2)}.row2 .go2{margin-inline-start:auto;font:700 16px var(--f-body);border:2px solid var(--line-strong);border-radius:999px;padding:8px 16px;white-space:nowrap}
+.side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:6px}
+.side .card b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2)}
+.side .card .r{display:flex;justify-content:space-between;font-size:15px}.side .card .r span:last-child{color:var(--ink-3)}
+.links{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.links a{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:700}
+.links a:hover{background:var(--surface)}.links a small{margin-inline-start:auto;font-weight:400;color:var(--ink-3)}
+.links a.del{color:var(--red);font-weight:600}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){
+  .ex2 main{padding:16px 14px 20px}.next{padding:18px 16px}.next h2{font:var(--t-h2)}
+  .next .go{flex-direction:column;align-items:stretch}.next .go .ink,.next .go .ghost{display:grid;place-items:center;width:100%}
+  .ex2 .side{display:grid;padding:4px 14px 30px;background:none}
+  .row2{flex-wrap:wrap}.row2 .go2{margin-inline-start:0}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#e1">1 · באמצע</a><a href="#e2">2 · השאלות הוחלטו</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb">המבחנים שלי › <b>מתכונת חורף · יא 5</b></span>
+  <nav class="qs" aria-label="בודקת"><a class="on" href="#">המבחנים שלי</a><a href="#">איך אני בודקת</a></nav></header></template>
+<template id="links"><h2>המבחן</h2>
+  <ul class="links"><li><a href="#">עוד מבחנים<small>להעלות</small></a></li><li><a href="#">טבלת ציונים<small>16 אושרו</small></a></li>
+    <li><a href="#">כך Claude הבין את המחוון<small>6 שאלות</small></a></li><li><a href="#">כמה עלה<small>בערך 18 ₪</small></a></li>
+    <li><a class="del" href="#">למחוק את המבחן<small>אפשר להחזיר עד 30 יום</small></a></li></ul></template>
+
+<!-- 1 · in the middle: the next step, and why; the questions, each with what waits in it -->
+<section class="st" id="e1"><div class="app ex2">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ המחוון</span><span class="dn">✓ 28 מבחנים</span><span class="on">עוברים לפי שאלה</span><span>מאשרים</span><span>ציונים</span></span></div>
+    <section class="next" aria-label="הבא"><span class="kicker">הבא</span><h2>שאלה 3 · גאומטריה</h2>
+      <p>טעות אחת חוזרת אצל 9 תלמידים: החלטה אחת שם בודקת את כולם. אחריה עוד 2 דברים בשאלה הזו.</p>
+      <div class="prog" role="img" aria-label="16 אושרו, 9 מחכים לך, 3 Claude עוד בודק"><i class="ok" style="flex:16"></i><i class="w" style="flex:9"></i><i class="cl" style="flex:3"></i></div>
+      <div class="legend"><span class="ok">16 אושרו</span><span class="w">9 מחכים לך</span><span class="cl">3 Claude עוד בודק</span></div>
+      <div class="go"><button class="ink">להמשיך משאלה 3 ←</button><button class="ghost">לפי תלמיד</button><span class="note">בערך 15 דקות לכל מה שמחכה.</span></div></section>
+    <p class="sec">השאלות, לפי הסדר</p>
+    <div class="qs2">
+      <a class="qc" href="#"><div class="qh"><b>1</b><span>בעיית תנועה</span><span class="tag dn">✓ הוחלט</span></div><div class="tiers"><span>2 טעויות שחוזרות</span><span>3 צריך אותך</span></div><div class="mini"><i style="flex:25"></i><i class="cl" style="flex:3"></i></div></a>
+      <a class="qc" href="#"><div class="qh"><b>2</b><span>סדרות</span><span class="tag dn">✓ הוחלט</span></div><div class="tiers"><span>1 טעות שחוזרת</span><span>5 לפי המחוון</span></div><div class="mini"><i style="flex:25"></i><i class="cl" style="flex:3"></i></div></a>
+      <a class="qc now" href="#"><div class="qh"><b>3</b><span>גאומטריה</span><span class="tag">3 מחכים</span></div><div class="tiers"><span class="on">טעות אצל 9</span><span>2 צריך אותך</span></div><div class="mini"><i style="flex:25"></i><i class="cl" style="flex:3"></i></div></a>
+      <a class="qc" href="#"><div class="qh"><b>4</b><span>טריגונומטריה</span><span class="tag">4 מחכים</span></div><div class="tiers"><span>2 טעויות שחוזרות</span><span>2 צריך אותך</span></div><div class="mini"><i style="flex:25"></i><i class="cl" style="flex:3"></i></div></a>
+      <a class="qc" href="#"><div class="qh"><b>5</b><span>חדו״א</span><span class="tag dn">✓ הוחלט</span></div><div class="tiers"><span>8 לפי המחוון</span></div><div class="mini"><i style="flex:25"></i><i class="cl" style="flex:3"></i></div></a>
+      <a class="qc" href="#"><div class="qh"><b>6</b><span>חדו״א</span><span class="tag">דבר אחד</span></div><div class="tiers"><span>1 צריך אותך</span></div><div class="mini"><i style="flex:25"></i><i class="cl" style="flex:3"></i></div></a>
+    </div>
+    <p class="sec">אחרי השאלות</p>
+    <a class="row2" href="#"><b>לפי תלמיד</b><span>לעבור על כל מבחן ולאשר · 16 מתוך 28 אושרו</span><span class="go2">לפי תלמיד</span></a>
+  </main>
+  <aside class="side"><h2>Claude במבחן הזה</h2>
+    <div class="card"><b>בודק עכשיו</b><div class="r"><span>3 מבחנים שעלו אחרונים</span><span>עוד כמה דקות</span></div></div>
+    <div data-tpl="links"></div></aside>
+</div></section>
+
+<!-- 2 · every question decided: the next step is to approve, by student -->
+<section class="st" id="e2"><div class="app ex2">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="dn">✓ המחוון</span><span class="dn">✓ 28 מבחנים</span><span class="dn">✓ כל השאלות</span><span class="on">מאשרים</span><span>ציונים</span></span></div>
+    <section class="next" aria-label="הבא"><span class="kicker calm">✓ כל השאלות הוחלטו</span><h2>לעבור על כל מבחן ולאשר</h2>
+      <p>12 מבחנים מחכים לאישור שלך. בכל מבחן רואים את הדפים עם הסימונים ואת הציון. האישור לא משנה ציון.</p>
+      <div class="prog" role="img" aria-label="16 אושרו, 12 מחכים לאישור"><i class="ok" style="flex:16"></i><i class="w" style="flex:12"></i></div>
+      <div class="legend"><span class="ok">16 אושרו</span><span class="w">12 מחכים לאישור</span></div>
+      <div class="go"><button class="ink">לפי תלמיד ←</button><button class="ghost">טבלת ציונים</button></div></section>
+    <p class="sec">השאלות, לפי הסדר</p>
+    <div class="qs2">
+      <a class="qc" href="#"><div class="qh"><b>1</b><span>בעיית תנועה</span><span class="tag dn">✓ הוחלט</span></div></a>
+      <a class="qc" href="#"><div class="qh"><b>2</b><span>סדרות</span><span class="tag dn">✓ הוחלט</span></div></a>
+      <a class="qc" href="#"><div class="qh"><b>3</b><span>גאומטריה</span><span class="tag dn">✓ הוחלט</span></div></a>
+      <a class="qc" href="#"><div class="qh"><b>4</b><span>טריגונומטריה</span><span class="tag dn">✓ הוחלט</span></div></a>
+      <a class="qc" href="#"><div class="qh"><b>5</b><span>חדו״א</span><span class="tag dn">✓ הוחלט</span></div></a>
+      <a class="qc" href="#"><div class="qh"><b>6</b><span>חדו״א</span><span class="tag dn">✓ הוחלט</span></div></a>
+    </div>
+  </main>
+  <aside class="side"><h2>Claude במבחן הזה</h2>
+    <div class="card"><b>לא בודק כלום עכשיו</b><p>כל 28 המבחנים נבדקו.</p></div>
+    <div data-tpl="links"></div></aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
+const show = () => { const id = location.hash.slice(1) || 'e1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
