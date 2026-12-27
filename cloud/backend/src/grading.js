@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ClaudeError, PRICES } from './claude.js';
 import { bands, wholePage } from './images.js';
-import { surveyMapPrompt, transcribePrompt } from './prompts.js';
+import { surveyMapPrompt, transcribePrompt, withAskDetail } from './prompts.js';
 import { locateJob } from './questionnaire.js';
 import { snapMarks } from './snap.js';
 
@@ -91,7 +91,7 @@ export async function understand(sp, job, ctx) {
   if (!rubric) throw new ClaudeError('no_rubric', 'the exam has no rubric yet');
   await ctx.progress({ now: 'המחוון נקרא', step: 'understand' });
   const qn = ex.questionnaire?.pages || [], qImgs = qn.length ? await pageImgs(qn) : [];
-  const u = await sp.ask('understand', G.understandPrompt({ rubricText: rubric, rules: await sp.rules(), examText: ex.examText || '', examImages: qImgs.length }), qImgs, ctx.signal, ex.id);
+  const u = await sp.ask('understand', withAskDetail(G.understandPrompt({ rubricText: rubric, rules: await sp.rules(), examText: ex.examText || '', examImages: qImgs.length })), qImgs, ctx.signal, ex.id);
   if (!Array.isArray(u.questions)) throw new ClaudeError('invalid_json', 'no questions in the answer');
   await sp.store.patch(sp.T('exams', ex.id), x => ({ understanding: u, status: 'setup', ...(x.titleAuto && u.title ? { title: String(u.title).slice(0, 200) } : {}) }));
   if (qn.length) {                                  // where each question is in the questionnaire, so setup can show it beside the rubric

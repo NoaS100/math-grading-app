@@ -7,10 +7,12 @@
 // and Claude copies it into text on the server; the PDF and the Word file never leave her computer.
 import { api } from './api.js';
 import { logo } from './chrome.js';
-import { h, toast, errText, count } from './dom.js';
+import { h, toast, errText, count, dialog } from './dom.js';
 import { topNav } from './policy.js';
 import { eachPage } from './pdf.js';
 import { working } from './working.js';
+import { partCards, statementLines } from './rubricview.js';
+import { richText } from './mathtext.js';
 import { engineOnly as engine, lib } from './download.js';
 
 const enc = encodeURIComponent;
@@ -60,6 +62,8 @@ export function newExam(root) {
   async function start() {
     if (!rubric) return;
     go.disabled = true; const say = t => { note.textContent = t; };
+    const lock = on => { for (const x of [drop, small]) { x.classList.toggle('busy', on); x.querySelector('input').disabled = on; } note.classList.toggle('busy-note', on); };
+    lock(true);
     try {
       say('מכין את הקבצים…');
       const ex = await api.newExam({ title: title.value.trim(), cls: cls.value.trim(), units: units.value, date: date.value || today() });
@@ -73,7 +77,7 @@ export function newExam(root) {
       if (imgs.length) await eachPage(imgs, b => api.qnAdd(ex.id, b), (i, n) => say(`מכין את השאלון: עמוד ${i} מתוך ${n}`));
       await api.understand(ex.id);
       location.hash = `#/e/${enc(ex.id)}/setup`;
-    } catch (e) { go.disabled = false; say(e?.mine || (e?.status ? errText(e) : 'הקובץ לא נפתח. אולי הוא פגום, או שזה לא PDF או Word.')); }
+    } catch (e) { go.disabled = false; lock(false); say(e?.mine || (e?.status ? errText(e) : 'הקובץ לא נפתח. אולי הוא פגום, או שזה לא PDF או Word.')); }
   }
   const main = h('main', {}, phase(0, 'המחוון', 'קריאת המחוון', 'לאשר', 'המבחנים'),
     h('div', { class: 'what' }, h('h1', {}, 'מבחן חדש'), h('p', {}, 'מתחילים במחוון. הוא נקרא, ואת רואה מה הובן לפני שמשהו נבדק.')),
@@ -107,6 +111,17 @@ async function reading(root, ex, j) {
 }
 
 /* ------------------------------------------------------------ 3–5 · what Claude understood, one thing at a time */
+/** which question a question about the rubric is about: its "q", else the first number in its text ("ד1(2): …" → 1) */
+const askQ = (a, qs) => { const n = Number.isInteger(+a.q) && a.q != null ? +a.q : +(String(a.text).match(/\d+/) || [])[0]; return qs.some(x => x.q === n) ? n : null; };
+/** the rubric's own words for question q (G.rubricSection), its part in bold when it can be found */
+function rubricOf(eid, q, part) {
+  const box = h('div', { class: 'pcs' });
+  Promise.all([api.rubric(eid).catch(() => ({})), engine().catch(() => null)]).then(([r, G]) => {
+    const sec = (G?.rubricSection ? G.rubricSection(r?.text || '', q.q).section : '').split(/\n(?=שאלה \d+\s*[–-])/)[0];
+    box.replaceChildren(h('span', { class: 'src' }, sec ? 'מהמחוון' : 'כך הובן מהמחוון'), ...partCards({ G, q, sec, only: part }));   // without its section: the parts as understood
+  }).catch(e => { console.warn(e); });
+  return box;
+}
 const mineOpt = o => /^ההצעה שלי:\s*/.test(o);
 const optText = o => String(o).replace(/^ההצעה שלי:\s*/, '');
 const sumOf = q => (q.parts || []).reduce((a, p) => a + (+p.weight || 0), 0);
@@ -148,9 +163,9 @@ export async function setupPage(root, eid, step) {
 
   // the map of the setup, beside the work
   const li = (k, num, text, small, warn) => h('li', { class: [k === cur ? 'now' : isDone(k) ? 'dn' : warn ? 'warn' : null].filter(Boolean).join(' ') || null, onclick: () => to(k), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); to(k); } }, tabindex: 0, 'aria-current': k === cur ? 'step' : null },
-    h('i', {}, isDone(k) && k !== cur ? '✓' : warn ? '!' : num), text, h('small', {}, small));
+    h('i', {}, isDone(k) && k !== cur ? '✓' : warn ? '!' : num), h('span', { class: 't', title: text }, text), small ? h('small', {}, small) : null);
   const side = h('aside', { class: 'side' }, h('h2', {}, 'מה צריך לאשר'), h('ol', { class: 'smap' },
-    asks.length ? [h('li', { class: 'pt' }, 'שאלות על המחוון'), asks.map((a, i) => li('a' + i, i + 1, a.text.length > 34 ? a.text.slice(0, 32) + '…' : a.text, ''))] : null,
+    asks.length ? [h('li', { class: 'pt' }, 'שאלות על המחוון'), asks.map((a, i) => li('a' + i, i + 1, a.text, ''))] : null,
     h('li', { class: 'pt' }, 'המחוון, שאלה אחרי שאלה'),
     qs.map(q => li('q' + q.q, q.q, `שאלה ${q.q}${q.topic ? ' · ' + q.topic : ''}`, d.fix[q.q] ? 'תיקנת' : warnOf(q) ? 'לבדוק' : count((q.parts || []).length, 'סעיף אחד', 'סעיפים'), !!warnOf(q))),
     h('li', { class: 'pt' }, 'בסוף'), li('g', '%', 'איך מחושב הציון', '')));
@@ -164,33 +179,51 @@ export async function setupPage(root, eid, step) {
     const btns = [...opts.map((o, k) => h('button', { 'data-k': k, class: pick === k ? 'on' : null }, optText(o), mineOpt(o) ? h('small', {}, 'ההצעה') : null)),
       h('button', { 'data-k': -1, class: pick === -1 ? 'on' : null }, 'תשובה אחרת')];
     btns.forEach(b => b.addEventListener('click', () => { pick = +b.dataset.k; btns.forEach(x => x.classList.toggle('on', x === b)); other.hidden = pick !== -1; if (pick === -1) other.focus(); }));
-    main.append(h('div', { class: 'ask' }, h('h1', {}, a.text), h('p', {}, 'שאלות רק על מה שלא ברור במחוון. התשובה שלך נשמרת עם המבחן, והבדיקה תהיה לפיה.')),
+    const qn = askQ(a, qs), q = qs.find(x => x.q === qn);
+    main.append(...[h('div', { class: 'ask' }, h('h1', {}, a.text), h('p', {}, 'שאלות רק על מה שלא ברור במחוון. התשובה שלך נשמרת עם המבחן, והבדיקה תהיה לפיה.')),
+      a.why || a.example ? h('div', { class: 'askwhy' }, a.why ? h('div', {}, h('b', {}, 'מה לא ברור'), h('p', {}, a.why)) : null,
+        a.example ? h('div', { class: 'ex' }, h('b', {}, 'למשל'), h('p', {}, a.example)) : null) : null,
+      q ? h('div', { class: 'two askref' }, h('div', { class: 'col' }, h('div', { class: 'qhead small' }, h('h2', {}, `שאלה ${q.q}${q.topic ? ' · ' + q.topic : ''}`, a.part ? h('span', { class: 'chip' }, `סעיף ${a.part}`) : null)),
+        rubricOf(eid, q, a.part)), printed(eid, q.q, q.statement)) : null,
       h('div', { class: 'decide' }, h('span', { class: 'q' }, 'מה התשובה?'), h('div', { class: 'amount opts', role: 'group', 'aria-label': 'התשובה' }, btns), other,
         h('div', { class: 'go' }, h('button', { class: 'ink', onclick: async () => {
           if (pick == null) return toast('צריך לבחור תשובה.'); if (pick === -1 && !other.value.trim()) { other.focus(); return; }
-          d.asks[i] = { pick, other: other.value.trim() }; try { await next(); } catch (e) { toast(errText(e)); } } }, 'להמשיך ←'), prev)));
-  } else if (cur[0] === 'q') {                            // one question of the rubric, beside the printed question
+          d.asks[i] = { pick, other: other.value.trim() }; try { await next(); } catch (e) { toast(errText(e)); } } }, 'להמשיך ←'), prev))].filter(Boolean));
+  } else if (cur[0] === 'q') {                            // one question of the rubric: the question as given, the rubric part by part
     const q = qs.find(x => 'q' + x.q === cur), w = warnOf(q);
-    const fixBox = h('textarea', { rows: 2, placeholder: 'למשל: בסעיף ב חסר שלב: תשובה סופית עם יחידות, 5%' }); fixBox.value = d.fix[q.q] || '';
-    const fixWrap = h('div', { class: 'fix', hidden: !d.fix[q.q] }, h('b', {}, 'מה לא נכון? במילים שלך'), fixBox,
-      h('span', { class: 'hint' }, 'השאלה הזו תיבדק לפי התיקון שלך.'));
-    const parts = h('div', { class: 'parts' }, (q.parts || []).map(p => h('div', { class: 'part' }, h('div', { class: 'ph' }, h('b', {}, `סעיף ${p.part}`), h('span', { class: 'w' }, pct(+p.weight || 0))),
-      h('div', { class: 'weights', 'aria-hidden': 'true' }, h('i', { style: `flex:${+p.weight || 0}` }), h('i', { style: `flex:${Math.max(0, 100 - (+p.weight || 0))};background:var(--sunk)` })))),
-      q.answers ? h('div', { class: 'part' }, h('div', { class: 'ans' }, 'תשובות סופיות: ', h('bdi', { class: 'math', dir: 'ltr' }, q.answers))) : null);
-    const rub = h('div', { class: 'rub', hidden: true });
-    Promise.all([api.rubric(eid), engine().catch(() => null)]).then(([r, G]) => {
-      const sec = (G?.rubricSection ? G.rubricSection(r.text || '', q.q).section : '').split(/\n(?=שאלה \d+\s*[–-])/)[0];   // up to the next question, whatever its number
-      if (sec) { rub.replaceChildren(h('span', { class: 'src' }, 'מהמחוון'), h('div', { class: 'rubtext' }, sec)); rub.hidden = false; }
-    }).catch(() => {});
-    const fixB = h('button', { class: 'ghost keep', onclick: () => { fixWrap.hidden = false; fixBox.focus(); fixB.replaceWith(saveFix); } }, 'משהו לא נכון');
-    const saveFix = h('button', { class: 'ghost keep', onclick: async () => { if (!fixBox.value.trim()) { fixBox.focus(); return; } d.fix[q.q] = fixBox.value.trim(); delete d.ok[q.q];
-      try { await next(); toast('התיקון נשמר.'); } catch (e) { toast(errText(e)); } } }, 'לשמור את התיקון');
+    d.fixParts ||= {};
+    const fixesOf = () => d.fixParts[q.q] || (d.fix[q.q] ? { '': d.fix[q.q] } : {});
+    const joinFix = fx => Object.entries(fx).filter(([, t]) => t).map(([p, t]) => p ? `סעיף ${p}: ${t}` : t).join(' · ');
+    const setFix = async (part, text) => {                  // one part's fix, in her words; the question's fix is all of them
+      const fx = { ...fixesOf() }; if (text) fx[part] = text; else delete fx[part];
+      d.fixParts[q.q] = fx; const all = joinFix(fx); if (all) { d.fix[q.q] = all; delete d.ok[q.q]; } else delete d.fix[q.q];
+      try { await save(); toast(text ? 'התיקון נשמר.' : 'התיקון בוטל.'); setupPage(root, eid, cur); } catch (e) { toast(errText(e)); }
+    };
+    const cardsBox = h('div', { class: 'pcs' }, h('p', { class: 'wait' }, 'המחוון נטען…'));
+    const qBox = h('section', { class: 'qcard' }, h('span', { class: 'src' }, 'השאלה'), h('div', { class: 'qtext' }, q.statement || ''));
+    Promise.all([api.rubric(eid).catch(() => ({})), engine().catch(() => null), api.original(eid, q.q).catch(() => ({}))]).then(async ([r, G, o]) => {
+      const sec = (G?.rubricSection ? G.rubricSection(r.text || '', q.q).section : '').split(/\n(?=שאלה \d+\s*[–-])/)[0];
+      cardsBox.replaceChildren(...partCards({ G, q, sec, fixes: fixesOf(), onFix: setFix }),
+        h('button', { class: 'linkish other-fix', type: 'button', onclick: () => {
+          const ta = h('textarea', { id: 'qfix', rows: 3, 'aria-label': 'מה לא נכון בשאלה הזו' }); ta.value = fixesOf()[''] || '';
+          dialog('משהו אחר בשאלה הזו', [h('p', {}, 'מה לא נכון, מעבר לסעיפים? למשל: עונים רק על שניים מהסעיפים.'), ta],
+            [{ label: 'לשמור', primary: true, run: () => setFix('', ta.value.trim() || null) }, { label: 'ביטול' }]); setTimeout(() => ta.focus(), 0); } }, 'משהו אחר בשאלה הזו לא נכון?'));
+      if (o?.page) {                                      // the question cut from the questionnaire she uploaded: as the students saw it
+        const bm = await createImageBitmap(await api.qnPage(eid, o.page)), k = bm.width / 1000, [x0, y0, x1, y1] = o.box, pad = 14;
+        const sx = Math.max(0, (x0 - pad) * k), sy = Math.max(0, (y0 - pad) * k), sw = Math.min(bm.width - sx, (x1 - x0 + 2 * pad) * k), sh = Math.min(bm.height - sy, (y1 - y0 + 2 * pad) * k);
+        const c = h('canvas', { class: 'orig-img', role: 'img', 'aria-label': `שאלה ${q.q} מתוך השאלון, עמוד ${o.page}` }); c.width = Math.round(sw); c.height = Math.round(sh);
+        c.getContext('2d').drawImage(bm, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        qBox.replaceChildren(h('span', { class: 'src' }, `מהשאלון · עמוד ${o.page}`), c,
+          q.statement ? h('details', { class: 'astext' }, h('summary', {}, 'כמו שנקראה'), h('div', { class: 'qtext' }, ...statementLines(G, q.statement))) : null);
+      } else qBox.replaceChildren(h('span', { class: 'src' }, o?.statement || q.statement ? 'השאלה, כמו שנקראה' : 'השאלה'), h('div', { class: 'qtext' }, ...statementLines(G, o?.statement || q.statement || '')));
+      if (q.answers) qBox.append(h('p', { class: 'answers' }, h('span', { class: 'k' }, 'תשובות סופיות'), h('span', {}, ...richText(G, q.answers))));
+    }).catch(() => { cardsBox.replaceChildren(h('p', { class: 'wait' }, 'המחוון לא נטען. אפשר לרענן.')); });
+    const fixed = Object.keys(fixesOf()).length;
     main.append(h('div', { class: 'qhead' }, h('h1', {}, `שאלה ${q.q}${q.topic ? ' · ' + q.topic : ''}`), h('span', {}, count((q.parts || []).length, 'סעיף אחד', 'סעיפים'))),
-      ...[w ? h('p', { class: 'warnline' }, '⚠ ', w) : null, d.fix[q.q] ? h('p', { class: 'mine-fix' }, h('b', {}, 'התיקון שלך: '), d.fix[q.q]) : null].filter(Boolean),
-      h('div', { class: 'two' }, h('div', { class: 'col' }, parts, rub), printed(eid, q.q, q.statement)), fixWrap,
-      h('div', { class: 'decide' }, h('span', { class: 'q' }, 'כך במחוון?'), h('div', { class: 'go' },
-        h('button', { class: 'ink', onclick: async () => { d.ok[q.q] = true; if (fixWrap.hidden) delete d.fix[q.q]; else if (fixBox.value.trim()) d.fix[q.q] = fixBox.value.trim();
-          try { await next(); } catch (e) { toast(errText(e)); } } }, 'נכון, להמשיך ←'), d.fix[q.q] ? saveFix : fixB, prev)));
+      ...[w ? h('p', { class: 'warnline' }, '⚠ ', w) : null].filter(Boolean),
+      h('div', { class: 'qrev' }, qBox, cardsBox),
+      h('div', { class: 'decide' }, h('span', { class: 'q' }, fixed ? count(fixed, 'תיקון אחד בשאלה הזו', 'תיקונים בשאלה הזו') : 'כך במחוון?'), h('div', { class: 'go' },
+        h('button', { class: 'ink', onclick: async () => { if (!fixed) d.ok[q.q] = true; try { await next(); } catch (e) { toast(errText(e)); } } }, fixed ? 'להמשיך עם התיקונים ←' : 'נכון, להמשיך ←'), prev)));
   } else {                                                // how the grade is computed, then "הכל נכון, אפשר להתחיל"
     const tr = (u.tracks || []).map((t, i) => ({ id: 't' + (i + 1), name: t.name || '', n: +t.questions || qs.length, pts: t.points || null }));
     const all = qs.length, choices = [];

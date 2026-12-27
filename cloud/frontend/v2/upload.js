@@ -53,13 +53,22 @@ function pick(root, ex, papers, miss) {
     icon('i-addpage'), h('b', {}, 'הסריקות'), h('span', {}, 'לגרור לכאן את הקבצים, או ללחוץ ולבחור.'), inp);
   async function chosen(files) {
     const fs = files.filter(ok); if (!fs.length) return toast('אפשר להעלות PDF או תמונות.');
+    if (drop.classList.contains('busy')) return;           // one batch of files at a time
+    busy(fs);                                              // at once, before anything is read: she sees it took them
     try {
       const m = await api.match(ex.id, fs.map(f => f.name));
       const rows = m.rows.map((r, i) => ({ ...r, f: fs[i], replace: false, skip: false }));
       if (rows.some(r => r.why)) return matchView(root, ex, rows, papers, miss);
       send(root, ex, rows);
-    } catch (e) { toast(errText(e)); }
+    } catch (e) { toast(errText(e)); idle(); }
   }
+  const face = [...drop.childNodes];
+  function busy(fs) {
+    drop.classList.add('busy'); inp.disabled = true; drop.setAttribute('aria-busy', 'true');
+    drop.replaceChildren(h('span', { class: 'spin', 'aria-hidden': 'true' }), h('b', {}, `מכין ${count(fs.length, 'קובץ אחד', 'קבצים')}…`),
+      h('span', {}, fs.slice(0, 4).map(f => f.name).join(' · ') + (fs.length > 4 ? ` ועוד ${fs.length - 4}` : '')), inp);
+  }
+  function idle() { drop.classList.remove('busy'); inp.disabled = false; drop.removeAttribute('aria-busy'); drop.replaceChildren(...face); }
   const main = h('main', {}, phase(1),
     h('div', { class: 'what' }, h('h1', {}, papers.length ? 'עוד מבחנים לכיתה' : 'מעלים את המבחנים של הכיתה'),
       h('p', {}, 'קובץ PDF אחד לכל תלמיד/ה, בשם שלו או שלה. אפשר לבחור את כולם ביחד.')),
@@ -74,7 +83,8 @@ function pick(root, ex, papers, miss) {
 /** while the class is graded: what is being done right now (the job's own line), and for how long (working.js) */
 const nowLine = j => !j?.progress?.now ? null : h('div', { class: 'working nowline' },
   h('p', { class: 'wnow' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('b', {}, 'עכשיו: '), j.progress.now),
-  j.progress.total ? h('p', { class: 'wtime' }, `${j.progress.done || 0} מתוך ${j.progress.total} מבחנים נבדקו`, j.started ? ` · עבר ${clock(Date.now() - j.started)}` : '') : null);
+  j.progress.total ? h('p', { class: 'wtime' }, `${j.progress.done || 0} מתוך ${j.progress.total} מבחנים נבדקו`, j.started ? ` · עבר ${clock(Date.now() - j.started)}` : '')
+    : j.kind === 'batch' && j.started ? h('p', { class: 'wtime' }, `נשלח לפני ${clock(Date.now() - j.started)} · הדף מתעדכן לבד`) : null);
 
 /* ------------------------------------------------------------ 2 · whose is each paper: the rows in doubt, the sure ones folded */
 async function matchView(root, ex, rows, papers, miss) {
@@ -152,7 +162,7 @@ async function progress(root, ex, papers, miss) {
     if (s.status === 'review') return h('span', { class: 'st-ok' }, '✓ מוכן לך');
     if (s.status === 'approved') return h('span', { class: 'st-ok' }, '✓ אושר');
     if (s.status === 'error') return h('span', { class: 'st-q' }, 'לא הצליח');
-    if (s.batch) return h('span', { class: 'st-q' }, 'נבדק עד מחר, בחצי מחיר');
+    if (s.batch) return h('span', { class: 'st-q' }, 'בבדיקה בקבוצה, בחצי מחיר');
     if (s.status === 'running') return h('span', { class: 'st-run' }, 'הבדיקה');
     return h('span', { class: 'st-q' }, active.length ? 'בתור' : 'מחכה לבדיקה');
   };
@@ -162,8 +172,10 @@ async function progress(root, ex, papers, miss) {
   const main = h('main', {}, phase(2, count(papers.length, 'מבחן אחד', 'מבחנים')));
   let choose = pref.default === 'tomorrow' ? 'tomorrow' : 'now';     // what she chose in "כמה עבד Claude"
   if (waiting.length && !upping.length && !active.length) {                // the one decision: how to grade what waits
-    const opts = [['now', 'עכשיו', `${waiting.length === 1 ? 'המבחן מוכן' : 'כל המבחנים מוכנים'} בדרך כלל תוך כמה דקות לכל מבחן.`, 'המחיר הרגיל'],
-      ['tomorrow', 'השאר עד מחר בבוקר', waiting.length > NOW_FIRST ? `${NOW_FIRST} הראשונים נבדקים עכשיו, כדי שתוכלי להתחיל, והשאר בלילה.` : 'כולם נבדקים בלילה.', 'חצי מחיר']];
+    const split = waiting.length > NOW_FIRST;             // a few papers: nothing to split, they are graded now
+    if (!split) choose = 'now';
+    const opts = [['now', 'הכול עכשיו', `${waiting.length === 1 ? 'המבחן נבדק' : `כל ${waiting.length} המבחנים נבדקים`} עכשיו, בדרך כלל כמה דקות לכל מבחן.`, 'המחיר הרגיל'],
+      ...(split ? [['tomorrow', `${NOW_FIRST} עכשיו, השאר בחצי מחיר`, `${NOW_FIRST} מבחנים נבדקים עכשיו, כדי שתוכלי להתחיל. ${waiting.length - NOW_FIRST} האחרים נבדקים בקבוצה: בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.`, 'חצי מחיר על השאר']] : [])];
     const cards = opts.map(([k, t, s, p]) => h('div', { class: 'opt' + (k === choose ? ' on' : ''), role: 'radio', tabindex: 0, 'aria-checked': String(k === choose), 'data-k': k }, h('b', {}, t), h('span', {}, s), h('small', {}, p)));
     cards.forEach(c => { const sel = () => { choose = c.dataset.k; cards.forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)); }); };
       c.addEventListener('click', sel); c.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sel(); } }); });
@@ -187,10 +199,10 @@ async function progress(root, ex, papers, miss) {
       h('p', {}, upping.length ? `עולים עוד ${count(upping.length, 'מבחן אחד', 'מבחנים')}. אחרי זה תבחרי איך לבדוק.`
         : graded ? (ready ? `${count(ready, 'מבחן אחד מוכן', 'מבחנים מוכנים')} לך.` : '')
         : ready ? `אפשר כבר להתחיל: ${count(ready, 'מבחן אחד מוכן', 'מבחנים מוכנים')}. הבדיקה ממשיכה בזמן שאת עוברת עליהם.` : 'המבחנים הראשונים יהיו מוכנים בעוד כמה דקות.',
-        batch ? ' השאר נבדקים עד מחר בבוקר, בחצי מחיר.' : '')),
+        batch ? ' חלק מהמבחנים נבדקים בקבוצה, בחצי מחיר: בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.' : '')),
       h('div', { class: 'prog', role: 'img', 'aria-label': `${ready} מוכנים מתוך ${papers.length}` }, ready ? h('i', { class: 'ok', style: `flex:${ready}` }) : null,
         papers.length - ready ? h('i', { class: 'cl', style: `flex:${papers.length - ready}` }) : null),
-      nowLine(active.find(j => j.kind === 'grade' && j.status === 'running')),
+      nowLine(active.find(j => j.kind === 'grade' && j.status === 'running')), batch ? nowLine(batch) : null,
       list, h('div', { class: 'decide' }, h('div', { class: 'go' }, start, h('a', { class: 'ghost keep', href: `#/e/${enc(ex.id)}/upload/more` }, 'עוד מבחנים'),
         start && summary?.next?.students >= 2 ? h('span', { class: 'note' }, `שאלה ${summary.next.q}: טעות אחת חוזרת אצל ${summary.next.students} תלמידים.`) : null)));
   }

@@ -653,9 +653,9 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .signin2 .ink{min-height:52px;font-size:18px}
 .linkish{background:none;border:0;padding:0;color:var(--ink-2);text-decoration:underline;font:600 14px var(--f-body);cursor:pointer}
 .codecard{display:grid;gap:8px}.codecard code{font:800 26px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;direction:ltr;text-align:left;background:var(--sunk);padding:10px 14px;border-radius:10px;user-select:all}
-.codes{display:grid;gap:2px}.crow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.crow .meta{grid-column:1;grid-row:2;font-size:14px;color:var(--ink-3)}.crow button{grid-row:1/3}
-@media(max-width:700px){.crow{grid-template-columns:1fr 1fr}.crow b,.crow .meta{grid-column:1/-1;grid-row:auto}.crow button{grid-row:auto}}
+.codes{display:grid;gap:2px}.codes .crow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.codes .crow .meta{grid-column:1;grid-row:2;font-size:14px;color:var(--ink-3)}.codes .crow button{grid-row:1/3}
+@media(max-width:700px){.codes .crow{grid-template-columns:1fr 1fr}.codes .crow b,.codes .crow .meta{grid-column:1/-1;grid-row:auto}.codes .crow button{grid-row:auto}}
 /* "הקבוצות", after the design round (cloud/design/concepts/new4.html #a2–a4) */
 .grps .ttl{display:flex;justify-content:space-between;align-items:end;gap:20px}
 .grps .sugg{background:var(--acc-soft);border-radius:var(--r-card);padding:16px 22px;display:grid;gap:10px}
@@ -869,3 +869,88 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .working .wtime{margin:0;font-size:15px;color:var(--ink-3)}.working .wtime .slow{color:var(--ink-2)}
 @media (prefers-reduced-motion: reduce){.wbar i.now b,.working .wnow .dot{animation:none}.wbar i.now b{display:none}}
 .nowline{display:grid;gap:4px}
+
+/* a question about the rubric: what is unclear, a case, and the question itself (setup.js) */
+.askwhy{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.askwhy > div{background:var(--surface);border-radius:var(--r-card);padding:14px 18px;border-inline-start:4px solid var(--yellow,#d9a400)}
+.askwhy > div.ex{border-inline-start-color:var(--acc)}
+.askwhy b{font:800 15px var(--f-body);color:var(--ink-2)}.askwhy p{margin:4px 0 0;font-size:18px;line-height:1.55}
+.askref{margin-top:4px}.askref .qhead h2{margin:0;font:800 20px var(--f-head);display:flex;gap:10px;align-items:center}
+.askref .chip{font:700 14px var(--f-body);background:var(--acc-tint);color:var(--acc);border-radius:999px;padding:2px 10px}
+.rubtext .hit{background:var(--yellow-tint,#fdf3c4);border-radius:4px;font-weight:700}
+/* the side list of the setup: one line each, the whole text on hover */
+.smap li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px}
+.smap li .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.smap li small{white-space:nowrap;margin:0}
+.smap li.pt{display:block}
+/* the next step at the bottom, on the left (the end of the line in Hebrew), the same on every screen */
+.decide .go{flex-direction:row-reverse;justify-content:flex-start}
+.decide .go .note{margin-inline-end:auto}
+
+/* ------------------------------------------------------------ the rubric, part by part (rubricview.js, setup.js) */
+.qrev{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;align-items:start}
+.qcard{position:sticky;top:12px;background:var(--paper);color:var(--paper-ink);border-radius:var(--r-small);box-shadow:var(--sh-page);padding:18px 22px;display:grid;gap:10px;max-height:calc(100vh - 220px);overflow:auto}
+.qcard .src{font:700 13px var(--f-body);color:var(--paper-ink-3)}
+.qcard .orig-img{max-width:100%;display:block}
+.qtext{font:19px/1.75 var(--f-print)}.qtext p{margin:0 0 6px}.qtext p.pl{margin-top:10px}
+.qcard .answers{margin:6px 0 0;padding-top:10px;border-top:1px dashed var(--paper-line,#d8d2c4);display:grid;gap:2px;font:17px/1.6 var(--f-print)}
+.qcard .answers .k,.pc .final .k{font:700 13px var(--f-body);color:var(--ink-3)}
+.qcard details.astext summary{cursor:pointer;font:700 14px var(--f-body);color:var(--paper-ink-3)}
+.pcs{display:grid;gap:12px}
+.pc{background:var(--surface);border-radius:var(--r-card);padding:16px 20px;display:grid;gap:10px;border-inline-start:4px solid var(--acc-soft)}
+.pc.fixed{border-inline-start-color:var(--yellow,#d9a400)}
+.pc header{display:flex;align-items:center;gap:10px}
+.pc header b{font:800 19px var(--f-head)}
+.pc header .w{font:800 14px var(--f-body);background:var(--acc-tint);color:var(--acc);border-radius:999px;padding:2px 10px}
+.pc .pfix{margin-inline-start:auto;background:none;border:1.5px solid var(--line-strong);border-radius:999px;padding:4px 12px;font:700 14px var(--f-body);color:var(--ink-2);cursor:pointer;min-height:34px}
+.pc .pfix:hover{border-color:var(--acc);color:var(--acc)}
+.pc .final{margin:0;display:grid;gap:2px;font-size:17px}
+.pc .psteps{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pc .psteps li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:baseline;font-size:16px;line-height:1.6;padding:6px 0;border-top:1px solid var(--line)}
+.pc .psteps li:first-child{border-top:0}
+.pc .sub{font:700 13px var(--f-body);color:var(--ink-3);background:var(--sunk);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.pc .pts{font:800 14px var(--f-body);color:var(--ink);white-space:nowrap}
+.pc details.cases summary{cursor:pointer;font:700 15px var(--f-body);color:var(--acc);padding:4px 0}
+.pc details.cases ul{margin:6px 0 0;padding-inline-start:18px;display:grid;gap:6px;font-size:15px;line-height:1.6;color:var(--ink-2)}
+.pc details.cases li .sub{margin-inline-end:6px}
+.pc .pfixed{margin:0;background:var(--yellow-tint,#fdf3c4);color:var(--ink);border-radius:8px;padding:8px 12px;font-size:16px}
+.pc .pfix-edit{display:grid;gap:8px}.pc .pfix-edit textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border-radius:var(--r-control);border:2px solid var(--line-strong);background:var(--surface);color:var(--ink)}
+.pc .pfix-edit .go{display:flex;gap:8px}.pc .pfix-edit .small{min-height:40px;padding:0 16px}
+.rawrub summary{cursor:pointer;font-weight:700;color:var(--acc)}
+.other-fix{justify-self:start;font-size:15px}
+#qfix{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border-radius:var(--r-control);border:2px solid var(--line-strong);background:var(--surface);color:var(--ink)}
+/* math in text (mathtext.js) */
+.mx{font-family:"Cambria Math","STIX Two Math","Latin Modern Math","Times New Roman",serif;font-size:1.08em;white-space:nowrap}
+.mx i{font-style:italic}
+.mf{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .12em;line-height:1.15}
+.mf .nu{border-bottom:1px solid currentColor;padding:0 .15em}.mf .de{padding:0 .15em}
+.mf .mf{font-size:.9em}
+.msq{display:inline-flex;align-items:flex-start}.msq .rd{border-top:1px solid currentColor;padding:0 .1em}
+.mss{display:inline-flex;flex-direction:column;vertical-align:middle;font-size:.75em;line-height:1}.mss sup,.mss sub{font-size:1em;vertical-align:baseline}
+@media(max-width:1100px){.qrev{grid-template-columns:1fr}.qcard{position:static;max-height:none}}
+@media(max-width:700px){.pc{padding:14px 14px}.pc .psteps li{grid-template-columns:minmax(0,1fr) auto}.pc .psteps li .sub{grid-column:1/-1;justify-self:start}}
+.smap li .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+/* files chosen: at once, before they are read (upload.js, setup.js) */
+.drop.busy{border-style:solid;border-color:var(--acc);background:var(--acc-tint);cursor:progress}
+.spin{width:34px;height:34px;border-radius:50%;border:4px solid color-mix(in srgb,var(--acc) 25%,transparent);border-top-color:var(--acc);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.spin{animation:none;border-top-color:color-mix(in srgb,var(--acc) 25%,transparent);border-inline-start-color:var(--acc)}}
+.note.busy-note{display:inline-flex;align-items:center;gap:8px;font-weight:700;color:var(--acc)}
+.note.busy-note::before{content:"";width:14px;height:14px;border-radius:50%;border:3px solid color-mix(in srgb,var(--acc) 25%,transparent);border-top-color:var(--acc);animation:spin .8s linear infinite;flex:none}
+@media(max-width:700px){.decide .go .note.busy-note{display:inline-flex}}
+
+/* the student's work in its context (byq.js context, contextOf) */
+.crop .ctx canvas{display:block;width:100%;height:auto}
+.crop .ctx .nobox{margin:0;padding:6px 14px;background:var(--sunk);font-size:14px;color:var(--ink-2)}
+.crop .ctxbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:8px 14px;border-top:1px solid var(--line);font-size:15px}
+.crop .ctxbar p{margin:0;grid-column:1}.crop .ctxbar b{color:var(--ink-2)}.crop .ctxbar .whole{grid-column:2;grid-row:1;font-size:15px}
+.crop .ctxbar .read bdi{font-family:var(--f-print)}
+.wpwrap{max-height:70vh;overflow:auto;border-radius:8px;background:#fffefb}.wpwrap .wp{display:block;width:100%;height:auto}
+.dlg:has(.wpwrap){width:min(1100px,94vw)}
+.qctx{margin-top:10px;background:var(--surface);border-radius:var(--r-card);padding:10px 16px}
+.qctx summary{cursor:pointer;font:700 16px var(--f-body);color:var(--acc)}
+.qctx-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;margin-top:10px;align-items:start}
+.qctx-q{background:var(--paper);color:var(--paper-ink);border-radius:var(--r-small);padding:14px 18px;display:grid;gap:6px}
+.qctx-q .src{font:700 13px var(--f-body);color:var(--paper-ink-3)}
+@media(max-width:900px){.qctx-body{grid-template-columns:1fr}}
+.pc .pfix-edit[hidden]{display:none}

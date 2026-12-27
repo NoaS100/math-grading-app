@@ -54,20 +54,26 @@ try {
     const eid = decodeURIComponent(p.url().match(/#\/e\/([^/]+)\/setup/)[1]);
     is('Claude named the exam', (await call('GET', `/api/v1/exams/${eid}`)).title === 'מבחן לדוגמה');
     is('Claude\'s question, with its suggestion marked', /סקיצה/.test(await p.textContent('.ask h1')) && /ההצעה/.test(await p.textContent('.amount.opts')));
+    await p.waitForSelector('.askwhy');
+    is('with what is unclear and a case', /מה לא ברור/.test(await p.textContent('.askwhy')) && /למשל/.test(await p.textContent('.askwhy')) && !/null/.test(await p.textContent('main')));
+    const at = await p.evaluate(() => { const b = document.querySelector('.decide .go .ink').getBoundingClientRect(), d = document.querySelector('.decide').getBoundingClientRect(); return { left: b.left - d.left, right: d.right - b.right }; });
+    is('"להמשיך" at the bottom, on the left', w < 700 || at.left < at.right, JSON.stringify(at));
     await p.screenshot({ path: path.join(OUT, `setup-ask-${w}.png`), fullPage: w < 700 });
     await p.click('.amount.opts button >> nth=0'); await p.click('.decide .ink');
     await p.waitForSelector('.qhead');
     const q1 = await p.textContent('.qhead h1');
-    is('then each question of the rubric, with the question beside it', /שאלה/.test(q1) && (await p.locator('.parts .part').count()) >= 2 && (await p.locator('.printed').count()) === 1);
-    await p.waitForSelector('.printed canvas', { timeout: 8000 }).catch(() => {});
-    is('the printed question, from the questionnaire', (await p.locator('.printed canvas').count()) === 1);
+    is('then each question of the rubric, with the question beside it', /שאלה/.test(q1) && (await p.locator('.pcs .pc').count()) >= 2 && (await p.locator('.qcard').count()) === 1);
+    await p.waitForSelector('.qcard canvas', { timeout: 8000 }).catch(() => {});
+    is('the printed question, from the questionnaire', (await p.locator('.qcard canvas').count()) === 1);
     await p.screenshot({ path: path.join(OUT, `setup-q-${w}.png`), fullPage: w < 700 });
     await p.click('.decide .ink');
     await p.waitForFunction(t => document.querySelector('.qhead h1')?.textContent !== t, q1);
     const q2 = await p.textContent('.qhead h1');
-    await p.click('.decide button >> text=משהו לא נכון');
-    await p.fill('.fix textarea', 'בסעיף ב חסר שלב: יחידות, 5%');
-    await p.click('.decide button >> text=לשמור את התיקון');
+    await p.click('.pc >> nth=1 >> .pfix');                 // "לא נכון?" beside one part, in her words
+    await p.fill('.pc >> nth=1 >> .pfix-edit textarea', 'חסר שלב: יחידות, 5%');
+    await p.click('.pc >> nth=1 >> .pfix-edit .ink'); await p.waitForSelector('.pc.fixed');
+    is('a part fixed beside it, and the way on says so', /התיקון שלך/.test(await p.textContent('.pc.fixed')) && /עם התיקונים/.test(await p.textContent('.decide .ink')));
+    await p.click('.decide .ink');
     await p.waitForFunction(t => document.querySelector('.qhead h1')?.textContent !== t, q2);
     while (await p.locator('.qhead').count()) { const t = await p.textContent('.qhead h1'); await p.click('.decide .ink'); await p.waitForFunction(t => document.querySelector('.qhead h1')?.textContent !== t, t); }
     await p.waitForSelector('.tracks');

@@ -17,6 +17,20 @@ const stateOf = (s, q) => approvedQ(s, q) ? 'approved' : s.qSeen?.[q] || s.seen 
 const partOrder = res => (res.parts || []).map(p => p.part);
 const common = xs => { const n = new Map(); for (const x of xs) n.set(x, (n.get(x) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; };
 
+/** where a decision is on the paper (the owner, 28.12: "always a place on the page"). Its own box when it has one (a hard-to-read
+ * line); a yellow decision has none (G's grading gives it a part and a step only), so: the mark on the same step, else the place
+ * where the part's work starts, else the top of the question's page. approx: said so on the screen. */
+export function placeOf(s, res, q, part, step, d = {}) {
+  if (d.page && d.box) return { page: d.page, box: d.box };
+  const marks = (res?.marks || []).filter(m => m.page && m.box && m.part === part);
+  const m = marks.find(x => (+x.step || 0) === (+step || 0)) || marks[0];
+  if (m) return { page: m.page, box: m.box, approx: 'mark' };
+  const p = (res?.parts || []).find(x => x.part === part && x.page);
+  if (p) { const y = Math.max(0, +p.y || 0); return { page: p.page, box: [40, Math.max(0, y - 15), 960, y + 120], approx: 'part' }; }
+  const qp = (s.map?.questions || []).find(x => +x.q === +q)?.pages?.[0];
+  return qp ? { page: qp, box: [40, 20, 960, 170], approx: 'page' } : { page: null, box: null };
+}
+
 /** the flow of question q over the papers (sorted by her order) and what she already decided (done: { key: {...} }) */
 export function flow(papers, q, done = {}) {
   q = +q;
@@ -24,8 +38,10 @@ export function flow(papers, q, done = {}) {
   const order = [];                                         // parts in the rubric's order, as the papers have them
   for (const s of graded) for (const p of partOrder(s.results[q])) if (!order.includes(p)) order.push(p);
   const pos = (part, step) => (order.indexOf(part) + 1) * 100 + (+step || 0);
-  const member = (s, m, extra = {}) => ({ sid: s.id, name: s.name, state: stateOf(s, q), page: m.page ?? null, box: m.box || null,
+  const member = (s, m, extra = {}) => ({ sid: s.id, name: s.name, state: stateOf(s, q), page: m.page ?? null, box: m.box || null, approx: m.approx || null,
     rotate: s.pages?.[(m.page ?? 0) - 1]?.rotate || 0, pagesChanged: !!s.pagesChanged,
+    qpage: (s.map?.questions || []).find(x => +x.q === q)?.pages?.[0] ?? null,          // where the question is, when the mark has no place of its own
+    qrotate: s.pages?.[((s.map?.questions || []).find(x => +x.q === q)?.pages?.[0] ?? 0) - 1]?.rotate || 0,
     amount: m.amount ?? null, why: m.why || m.text || '', read: s.results[q].parts?.find(p => p.part === m.part)?.steps?.[m.step ?? 0]?.read || '', ...extra });
   const byStep = new Map(), single = [];
   for (const s of graded) {
@@ -60,7 +76,7 @@ export function flow(papers, q, done = {}) {
     const part = x.d.part ?? '', step = x.d.step ?? 0;
     items.push({ key: `${x.kind}:${x.s.id}:${x.i}`, tier: 'her', reason: x.kind, kind: x.kind, part, step, pos: pos(part, step),
       why: x.d.text || x.d.why || '', options: x.kind === 'pending' ? (x.d.options || []).map(o => ({ label: o.label, score: o.score })) : undefined,
-      members: [member(x.s, { page: x.d.page, box: x.d.box, part, step, why: x.d.text || x.d.why }, { i: x.i })] });
+      members: [member(x.s, { ...placeOf(x.s, x.s.results[q], q, part, step, x.d), part, step, why: x.d.text || x.d.why }, { i: x.i })] });
   }
   const tierN = { shared: 0, her: 1, rubric: 2 };
   items.sort((a, b) => tierN[a.tier] - tierN[b.tier] || a.pos - b.pos || a.key.localeCompare(b.key));

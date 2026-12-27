@@ -4,7 +4,9 @@ import { logo, menuButton, reportButton } from './chrome.js';
 // Plain modules, no build step (B6). Text always goes in as text, never as markup. The data: GET …/questions/{q}/flow.
 import { api, auth, ApiError } from './api.js';   // /v2/api.js is cloud/frontend/api.js (server.js)
 
-import { h, pc, toast, errText, pageBitmap, count } from './dom.js';
+import { h, pc, toast, errText, pageBitmap, count, dialog } from './dom.js';
+import { partCards, statementLines } from './rubricview.js';
+import { engineOnly } from './download.js';
 import { toolsMenu, recheck } from './tools.js';
 import { originalQuestion } from './original.js';
 import { byStudent } from './bys.js';
@@ -48,6 +50,64 @@ function crop(eid, m, { ink = false, around = 70, width = 900 } = {}) {
     g.strokeRect((x0 * k - sx) * s - 6, (y0 * k - sy) * s - 6, (x1 - x0) * k * s + 12, (y1 - y0) * k * s + 12);
   }).catch(() => c.replaceWith(h('div', { class: 'wait' }, 'הדף לא נטען.')));
   return c;
+}
+
+/* the student's work in its context (the owner, 28.12: "hard to understand the question and the mistake"): the whole width of
+ * the page, a few lines above and below, at the size it was written; the mark outlined and the rest a little dimmed. "כל הדף"
+ * opens the whole page with the mark. Under it: what was read there, and why points came off (when it is this student's own). */
+const ANG = '#fffefb';
+function drawMark(g, box, k, ox, oy, s, ink) {
+  const [x0, y0, x1, y1] = box, rx = (x0 * k - ox) * s - 8, ry = (y0 * k - oy) * s - 8, rw = (x1 - x0) * k * s + 16, rh = (y1 - y0) * k * s + 16;
+  g.save(); g.fillStyle = 'rgba(255,254,251,.55)'; g.beginPath(); g.rect(0, 0, g.canvas.width, g.canvas.height); g.rect(rx, ry, rw, rh); g.fill('evenodd'); g.restore();
+  g.lineWidth = 3; g.strokeStyle = ink ? '#cf2328' : '#6f6f6b'; if (!ink) g.setLineDash([9, 6]); g.strokeRect(rx, ry, rw, rh); g.setLineDash([]);
+}
+function wholePage(eid, m, page, rotate, box) {
+  const c = h('canvas', { class: 'wp', role: 'img', 'aria-label': `דף ${page} של ${m.name}` });
+  pageBitmap(eid, m.sid, page, rotate).then(bm => {
+    const W = 1100, s = W / bm.width; c.width = W; c.height = Math.round(bm.height * s);
+    const g = c.getContext('2d'); g.fillStyle = ANG; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height);
+    if (box) { drawMark(g, box, bm.width / 1000, 0, 0, s, false); requestAnimationFrame(() => { const wrap = c.parentElement; if (wrap) wrap.scrollTop = Math.max(0, box[1] * bm.width / 1000 * s * (c.clientWidth / W) - 120); }); }
+  }).catch(() => c.replaceWith(h('p', { class: 'wait' }, 'הדף לא נטען.')));
+  return c;
+}
+function context(eid, m, item) {
+  const page = m.page || m.qpage, rotate = m.page ? m.rotate : m.qrotate, box = m.page && m.box ? m.box : null;
+  if (!page) return h('div', { class: 'wait' }, 'אין לזה דף במבחן.');
+  const c = h('canvas', { role: 'img', 'aria-label': `השורות של ${m.name}, דף ${page}` });
+  pageBitmap(eid, m.sid, page, rotate).then(bm => {
+    const k = bm.width / 1000, W = 900, s = W / bm.width;
+    const pageH = bm.height / k, y0 = box ? Math.max(0, box[1] - 170) : 0, y1 = box ? Math.min(pageH, box[3] + 170) : Math.min(pageH, 700);
+    c.width = W; c.height = Math.max(60, Math.round((y1 - y0) * k * s));
+    const g = c.getContext('2d'); g.fillStyle = ANG; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bm, 0, y0 * k, bm.width, (y1 - y0) * k, 0, 0, c.width, c.height);
+    if (box) drawMark(g, box, k, 0, y0 * k, s, false);
+  }).catch(() => c.replaceWith(h('div', { class: 'wait' }, 'הדף לא נטען.')));
+  const own = m.why && m.why !== item.why ? m.why : '';
+  return h('div', { class: 'ctx' }, c,
+    box && !m.approx ? null : h('p', { class: 'nobox' }, !box ? `אין סימון מדויק: זה הדף של השאלה (דף ${page}).` : m.approx === 'mark' ? 'המקום בקירוב: הסימון של אותו שלב.' : m.approx === 'part' ? `המקום בקירוב: איפה שסעיף ${item.part} מתחיל.` : 'המקום בקירוב: תחילת השאלה בדף.'),
+    h('div', { class: 'ctxbar' },
+      m.read ? h('p', { class: 'read' }, h('b', {}, 'מה נכתב: '), h('bdi', {}, m.read)) : null,
+      own ? h('p', { class: 'own' }, h('b', {}, 'למה: '), own) : null,
+      h('button', { class: 'linkish whole', type: 'button', onclick: ev => { ev.stopPropagation();
+        dialog(`${m.name} · דף ${page}`, h('div', { class: 'wpwrap' }, wholePage(eid, m, page, rotate, box)), [{ label: 'סגירה' }]); } }, 'כל הדף')));
+}
+/** "השאלה והמחוון לסעיף": the question as given and the rubric's part this is about, folded, loaded when opened */
+function contextOf(eid, q, part) {
+  const body = h('div', { class: 'qctx-body' }, h('p', { class: 'wait' }, 'נטען…'));
+  const d = h('details', { class: 'qctx' }, h('summary', {}, part ? `השאלה והמחוון לסעיף ${part}` : 'השאלה והמחוון'), body);
+  let done = false;
+  d.addEventListener('toggle', async () => {
+    if (!d.open || done) return; done = true;
+    try {
+      const [ex, r, G, o] = await Promise.all([api.exam(eid), api.rubric(eid).catch(() => ({})), engineOnly().catch(() => null), api.original(eid, q).catch(() => ({}))]);
+      const uq = (ex.understanding?.questions || []).find(x => +x.q === +q) || { q, parts: [] };
+      const sec = (G?.rubricSection ? G.rubricSection(r.text || '', +q).section : '').split(/\n(?=שאלה \d+\s*[–-])/)[0];
+      const st = o?.statement || uq.statement || '';
+      body.replaceChildren(h('div', { class: 'qctx-q' }, h('span', { class: 'src' }, 'השאלה'), h('div', { class: 'qtext' }, ...statementLines(G, st))),
+        h('div', { class: 'pcs' }, ...partCards({ G, q: uq, sec, only: part })));
+    } catch { body.replaceChildren(h('p', { class: 'wait' }, 'לא נטען. אפשר לנסות שוב.')); done = false; }
+  });
+  return d;
 }
 
 /* ------------------------------------------------------------ routing */
@@ -102,6 +162,10 @@ async function byQuestion(eid, q, itemId, root) {
   // what to show: the item asked for, else the first that waits (shared, then her), then the rubric list, then the end
   let cur = (itemId == null || itemId === 'before') && before.length && !skipped.has(`${eid}/${q}`) ? 'before' : itemId === 'rubric' ? 'rubric' : itemId === 'end' ? 'end' : f.items.find(i => i.id === itemId)
     || open.find(i => i.tier !== 'rubric') || (rubric.some(i => !i.done) ? 'rubric' : 'end');
+  if (!f.items.length && !before.length && itemId == null) {  // nothing at all in this question: on to the next that needs her
+    const nq = await nextWithWork(eid, qs, q);
+    location.replace(nq != null ? `#/e/${encodeURIComponent(eid)}/q/${nq}` : `#/e/${encodeURIComponent(eid)}/s`); return;
+  }
   const go = id => { location.hash = `#/e/${encodeURIComponent(eid)}/q/${q}${id ? '/' + id : ''}`; };
   const next = () => { const t = `#/e/${encodeURIComponent(eid)}/q/${q}`; if (location.hash === t) route(); else location.hash = t; };
   const phaseOf = c => c === 'before' ? 'before' : c === 'rubric' ? 'rubric' : c === 'end' ? 'end' : c.tier;
@@ -121,7 +185,7 @@ async function byQuestion(eid, q, itemId, root) {
   if (cur === 'before') main.append(...beforeView(eid, q, before, sv.card, next));
   else if (typeof cur === 'object') main.append(...itemView(eid, q, cur, f, next));
   else if (cur === 'rubric') main.append(...rubricView(eid, q, rubric, next));
-  else main.append(...endView(eid, q, f, qs, go));
+  else main.append(...endView(eid, q, f, qs, go, await nextWithWork(eid, qs, q)).filter(Boolean));   // the next question with something open
 
   // the question's map, in the order of the solution, in the three tiers
   const map = h('ol', { class: 'map' });
@@ -179,11 +243,11 @@ function itemView(eid, q, it, f, next) {
   const sub = it.kind !== 'deduct' ? (it.why || '')
     : many > 1 ? [`${many} תלמידים איבדו נקודות באותו מקום בסעיף ${it.part}${it.stepName ? ' (' + it.stepName + ')' : ''}. ירדו `, pc(it.amount), ' לרובם.']
     : [`ירדו `, pc(it.amount), ` בסעיף ${it.part}.`, it.reason ? ` ${REASON[it.reason]}: לכן זה מחכה לך.` : ''];
-  const what = h('div', { class: 'what' }, h('h1', {}, title), h('p', { class: 'sub' }, sub), it.done ? h('span', { class: 'rule' }, 'כבר החלטת: ', it.done.amount != null ? pc(it.done.amount) : 'כמו שנבדק') : null);
+  const what = h('div', { class: 'what' }, h('h1', {}, title), h('p', { class: 'sub' }, sub), it.done ? h('span', { class: 'rule' }, 'כבר החלטת: ', it.done.amount != null ? pc(it.done.amount) : 'כמו שנבדק') : null, contextOf(eid, q, it.part));
   const selSid = selected.get(it.id) || it.members[0].sid;
   const evid = h('div', { class: 'evid' }, it.members.map(m => h('div', { class: `crop${m.sid === selSid ? ' sel' : ''}`, 'data-sid': m.sid, tabindex: '0', 'aria-label': `לבחור את ${m.name} (הכלים יפעלו על המבחן הזה)`, onclick: () => onSelect(m.sid), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(m.sid); } } },
     h('div', { class: 'ch' }, h('b', {}, m.name), h('span', {}, m.page ? `דף ${m.page}` : ''), m.amount != null && it.kind === 'deduct' ? h('span', { class: 'tag-p' }, `−${m.amount}% ?`) : null),
-    crop(eid, m), m.state === 'approved' ? h('span', { class: 'was' }, 'המבחן הזה כבר אושר: שינוי יחכה לך כהצעה') : null,
+    context(eid, m, it), m.state === 'approved' ? h('span', { class: 'was' }, 'המבחן הזה כבר אושר: שינוי יחכה לך כהצעה') : null,
     m.pagesChanged ? h('span', { class: 'was changed' }, 'הדפים של המבחן השתנו. ', h('button', { class: 'linkish', onclick: ev => { ev.stopPropagation(); recheck(eid, m, route, true); } }, 'לבדוק מחדש')) : null)));
   if (many === 1) evid.style.gridTemplateColumns = 'minmax(0,1fr)';
   const decide = h('div', { class: 'decide' });
@@ -207,11 +271,11 @@ function itemView(eid, q, it, f, next) {
   } else if (it.kind === 'pending') {
     const m = it.members[0];
     decide.append(h('span', { class: 'q' }, it.why || 'מה מחליטים?'), h('div', { class: 'go' }, (it.options || []).map((o, k) => h('button', { class: k ? 'ghost' : 'ink', onclick: async () => {
-      try { const s = await api.paper(eid, m.sid); await api.decide(eid, m.sid, q, m.i, k, s.version); await send({}, () => `נשמר: ${o.label}.`); } catch (e) { toast(errText(e)); }
+      try { const s = await api.paper(eid, m.sid); await api.decide(eid, m.sid, q, m.i, k, s.version); toast(`נשמר: ${o.label}.`); next(); } catch (e) { toast(errText(e)); }   // decided on the paper: it leaves the flow by itself
     } }, o.label))));
   } else {
     decide.append(h('span', { class: 'q' }, 'נקרא נכון?'), h('div', { class: 'go' }, h('button', { class: 'ink', onclick: () => send({}, () => 'נשמר.') }, 'כן, נקרא נכון'),
-      h('a', { class: 'ghost', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `/skeleton/#paper/${encodeURIComponent(eid)}/${encodeURIComponent(it.members[0].sid)}` }, 'לפתוח את המבחן')));
+      h('a', { class: 'ghost', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}/s/${encodeURIComponent(it.members[0].sid)}/pages` }, 'לפתוח את המבחן')));
   }
   return [what, evid, decide];
 }
@@ -233,9 +297,14 @@ function rubricView(eid, q, items, next) {
   return [what, list, h('div', { class: 'decide' }, h('div', { class: 'go' }, primary, h('span', { class: 'note' }, 'אחת לא נכונה? „לפתוח”, ומשם לשנות.')))];
 }
 
+/** the next question after q that has something open for her (null: none left) */
+async function nextWithWork(eid, qs, q) {
+  for (const x of qs.slice(qs.findIndex(y => y.q === q) + 1)) { const f = await api.flow(eid, x.q).catch(() => null); if (f?.items?.some(i => !i.done)) return x.q; }
+  return null;
+}
 /* the end of the question */
-function endView(eid, q, f, qs, go) {
-  const nq = qs[qs.findIndex(x => x.q === q) + 1];
+function endView(eid, q, f, qs, go, nextQ) {
+  const nq = nextQ != null ? { q: nextQ } : null;
   const what = h('div', { class: 'what' }, h('h1', {}, `סיימת את שאלה ${q}`),
     h('p', { class: 'sub' }, f.items.length ? `${f.items.length === 1 ? 'פריט אחד, והוא קיבל החלטה' : `${f.items.length} פריטים, כולם קיבלו החלטה`}. אפשר לחזור לכל אחד מהמפה.` : `אין כאן מה להחליט: לא ירדו נקודות באף מבחן בשאלה ${q}.`));
   const tbl = f.items.length ? h('section', { class: 'endq' }, h('table', {}, f.items.map(i => h('tr', {},
@@ -243,6 +312,6 @@ function endView(eid, q, f, qs, go) {
     h('td', {}, i.tier === 'shared' ? `${i.members.length} תלמידים` : '1'),
     h('td', { class: 'n' }, i.done?.amount != null ? `−${i.done.amount}%` : 'כמו שנבדק'))))) : null;
   return [what, tbl, h('div', { class: 'decide' }, h('div', { class: 'go' },
-    nq ? h('a', { class: 'ink', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}/q/${nq.q}` }, `לשאלה ${nq.q} ←`) : h('a', { class: 'ink', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `/skeleton/#exam/${encodeURIComponent(eid)}` }, 'למבחן'),
+    nq ? h('a', { class: 'ink', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}/q/${nq.q}` }, `לשאלה ${nq.q} ←`) : h('a', { class: 'ink', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}` }, 'למבחן'),
     h('a', { class: 'ghost', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}/s` }, 'לעבור לפי תלמיד')))];
 }

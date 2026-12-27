@@ -206,3 +206,16 @@ you cannot read with certainty, each with "text" (exactly as it appears in "text
 Math in plain typed form: x², x⁴/4, √x, ∫₀¹, ≤, ≠, →. Crossed-out writing: give it, and add "crossed": true.
 Reply with only JSON: {"lines": [{"img": 1, "box": [0, 0, 0, 0], "text": "", "dir": "ltr", "unsure": [{"text": "", "alt": [""]}]}]}`;
 }
+
+/** cloud only: each question to the teacher about the rubric (G.understandPrompt's "asks") comes with what it is about, what is
+ * unclear, and a case where the options differ, so the screen can show the question in full beside it (the owner, 28.12) */
+export function withAskDetail(base) {
+  return base + `
+
+FOR EACH ITEM IN "asks", ALSO GIVE:
+ "q": the number of the question it is about (null when it is about the whole exam),
+ "part": the part, as the rubric writes it (e.g. "ב(2)"), or "",
+ "why": one short Hebrew sentence: what exactly the rubric does not decide,
+ "example": one short Hebrew example of a student's answer on which the options give different points, with numbers
+ (say "תלמיד/ה", never a name).`;
+}
