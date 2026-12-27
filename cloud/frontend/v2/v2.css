@@ -380,3 +380,58 @@ details.std{margin-top:8px}details.std summary{cursor:pointer;font:700 15px var(
 .opt{cursor:pointer}
 .grades{width:100%;border-collapse:collapse;background:var(--surface);border-radius:var(--r-card);overflow:hidden}.grades th,.grades td{text-align:start;padding:10px 18px;border-top:1px solid var(--line)}.grades th{font:800 15px var(--f-body);color:var(--ink-2);border-top:0}.grades td.g{font:900 20px var(--f-head)}.grades a{color:var(--ink);font-weight:700}
 @media(max-width:700px){.up .decide .go .ink{flex:1.5}}
+
+/* the grades table (cloud/design/concepts/grades.html) */
+.app.gr{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.gr main{padding:28px 48px 24px;gap:16px}
+.tbl{background:var(--surface);border-radius:var(--r-card);overflow:auto}
+.gr table{width:100%;border-collapse:collapse;font-size:16px}
+.gr th,.gr td{padding:10px 14px;border-top:1px solid var(--line);text-align:start;white-space:nowrap}
+.gr thead th{border-top:0;font:800 14px var(--f-body);color:var(--ink-2);vertical-align:bottom}
+thead th small{display:block;font:600 12px var(--f-body);color:var(--ink-3)}
+th.q,td.q{text-align:center;width:72px;direction:ltr}
+td.q.low{color:var(--red);font-weight:700}
+td.g{font:900 20px var(--f-head);text-align:center;width:80px}
+th.g{text-align:center}
+td.nm b{font-weight:700}td.nm small{color:var(--ink-3);margin-inline-start:8px}
+td.stt{color:var(--green);font-weight:700}td.stt.w{color:var(--yellow-ink)}
+tr.wait td{background:color-mix(in srgb,var(--surface) 92%,var(--yellow-tint))}
+tr.wait td.g{color:var(--ink-3)}
+.gr th:last-child,.gr td:last-child{width:100%}
+.gr tfoot td{font-weight:800;background:var(--sunk);border-top:2px solid var(--line-strong)}
+.qavg{display:block;height:6px;border-radius:3px;background:var(--sunk);margin-top:6px;overflow:hidden}
+.qavg i{display:block;height:100%;background:var(--ink-2);border-radius:3px}
+th.hard .qavg i{background:var(--red)}
+.hist{direction:ltr;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;align-items:end;height:130px;padding-top:18px}
+.hist div{position:relative;background:var(--ink-2);border-radius:4px 4px 0 0;min-height:2px}
+.hist div b{position:absolute;top:-20px;inset-inline:0;text-align:center;font:800 13px var(--f-body);color:var(--ink)}
+.hist-x{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;font:600 12px var(--f-body);color:var(--ink-3);text-align:center;direction:ltr;margin-top:4px}
+.side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:6px}
+.side .card b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2);line-height:1.5}.side .card a{color:var(--ink);font-weight:700}
+.big{font:900 34px var(--f-head)}
+td.g{color:var(--blue)}
+td.g span{display:inline-block;min-width:52px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--blue) 12%,var(--surface))}
+tr.wait td.g span{background:var(--sunk);color:var(--ink-3)}
+td.q{border-inline:2px solid var(--surface)}
+td.q.low{background:color-mix(in srgb,var(--red) 16%,var(--surface))}
+td.stt span{display:inline-block;padding:2px 12px;border-radius:999px;background:var(--green-tint)}
+td.stt.w span{background:var(--yellow-tint)}
+tfoot td.g{color:var(--blue)}
+.what h1 em{font-style:normal;color:var(--blue)}
+.qavg i{background:var(--blue)}
+.hist div{background:var(--blue)}
+.hist div.lo{background:var(--red)}
+.hist-x span.lo{color:var(--red);font-weight:800}
+.side .card.hard{border-inline-start:4px solid var(--red)}
+.legend2{display:flex;gap:6px;align-items:center;font:600 13px var(--f-body);color:var(--ink-3);margin:0}
+.legend2 i{display:inline-block;width:22px;height:14px;border-radius:3px}
+@media(max-width:700px){
+  .gr main{padding:16px 14px 20px}
+  .gr .side{display:grid;padding:4px 14px 30px;background:none}
+  th.q,td.q,.legend2{display:none}
+  .go .ghost.keep{display:block;flex:1}
+}
+.gr .bar .crumb a{color:inherit}
+.gr td.nm a{color:var(--ink);text-decoration:none}
+.gr .decide a.ink{display:inline-grid;place-items:center;text-decoration:none}
+@media(max-width:700px){.gr .decide .go{flex-wrap:wrap}.gr .decide .go .ink{flex-basis:100%}.gr .decide .go .ghost.keep{flex:1 1 100%}}

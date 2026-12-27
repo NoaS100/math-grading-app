@@ -525,8 +525,12 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   /* the grades table */
   r.get('/api/v1/exams/{eid}/grades', async ({ who, p }) => {
     const ex = await exam(who.tid, p.eid);
-    const rows = (await store.list(T(who.tid, 'exams', p.eid, 'papers'))).map(s => ({ sid: s.id, name: s.name, pid: s.pid, status: s.status,
-      grade: s.status === 'review' || s.status === 'approved' ? G.grade(s.results || {}, s, ex).round : null, approved: s.status === 'approved' }));
+    const rows = (await store.list(T(who.tid, 'exams', p.eid, 'papers'))).map(s => {
+      const done = s.status === 'review' || s.status === 'approved', g = done ? G.grade(s.results || {}, s, ex) : null;
+      // per question: the percent, its points in the grade, and whether it counts (the grades table shows each)
+      const qs = done ? Object.fromEntries(Object.values(s.results || {}).filter(r => r?.parts).map(r => [r.q, { pct: Math.round(G.score(r).pct * 10) / 10, pts: g.pts?.[r.q] ?? null, counted: !(g.extra || []).includes(r.q) }])) : {};
+      return { sid: s.id, name: s.name, pid: s.pid, status: s.status, grade: g?.round ?? null, approved: s.status === 'approved', qs, acc: s.track === 'acc' };
+    });
     return rows.sort((a, b) => a.name.localeCompare(b.name, 'he'));
   });
 

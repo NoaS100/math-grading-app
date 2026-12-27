@@ -1302,7 +1302,8 @@ components:
       properties: { id: { type: string }, text: { type: string }, from: { type: string }, on: { type: boolean }, created: { type: integer }, inSkill: { type: boolean } }
     GradeRow:
       type: object
-      properties: { sid: { type: string }, name: { type: string }, pid: { type: string }, status: { type: string }, grade: { type: [integer, 'null'] }, approved: { type: boolean } }
+      properties: { sid: { type: string }, name: { type: string }, pid: { type: string }, status: { type: string }, grade: { type: [integer, 'null'] }, approved: { type: boolean },
+        qs: { type: object, description: 'per question: { pct, pts (its points in the grade), counted }', additionalProperties: { type: object } }, acc: { type: boolean, description: an accommodation (הקלה) } }
     UsageDay:
       type: object
       properties:
