@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>המבחנים שלי מחדש</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Caveat:wght@500;700&family=Heebo:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* "המבחנים שלי" rethought, in the line of the new screens: one central thing, read from the top right.
+   The one thing on the home screen is what comes next for her: the exam that waits, and the shortest way into it
+   (the question with a shared mistake first, because one decision there grades many papers). Everything else is
+   quieter and below it, in the order she needs it: what waits, what Claude is still grading, what needs her once
+   (the rubric), and what is closed (folded). What Claude is doing now, the suggestions of "איך אני בודקת",
+   the usage and the deleted exams are in the column beside, not on top of the work.
+   Each exam row says one next step and has one button; the bar under the title is the class at a glance. */
+.app.home{grid-template-columns:minmax(0,1fr) var(--side-w)}
+.home main{padding:28px 48px 40px;gap:22px}
+.next{background:var(--surface);border-radius:var(--r-sheet);padding:24px 28px;display:grid;gap:16px;box-shadow:var(--sh-thumb)}
+.next .kicker{font:var(--t-label);color:var(--red)}
+.next h2{margin:0;font:var(--t-h1)}
+.next p{margin:0;font:var(--t-lead);color:var(--ink-2)}
+.prog{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--sunk);gap:2px}
+.prog i{display:block}.prog .ok{background:var(--green)}.prog .w{background:var(--red)}
+.prog .cl{background:repeating-linear-gradient(-45deg,var(--pencil) 0 4px,transparent 4px 8px)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font:var(--t-label);color:var(--ink-2)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:0}
+.legend .ok::before{background:var(--green)}.legend .w::before{background:var(--red)}
+.legend .cl::before{background:repeating-linear-gradient(-45deg,var(--pencil) 0 2px,transparent 2px 4px);outline:1px solid var(--pencil)}
+.qmap{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.qmap a{display:grid;justify-items:center;gap:2px;min-width:56px;padding:6px 8px;border-radius:var(--r-control);background:var(--sunk);color:var(--ink);text-decoration:none}
+.qmap a b{font:900 20px var(--f-head)}.qmap a small{font:600 12px var(--f-body);color:var(--ink-3)}
+.qmap a.w{background:var(--red-tint);box-shadow:inset 0 0 0 2px var(--red)}.qmap a.w small{color:var(--red)}
+.qmap a.d b{color:var(--green)}
+.qmap a.now{background:var(--ink);color:var(--on-ink);box-shadow:none}.qmap a.now small{color:var(--on-ink)}
+.list{background:var(--surface);border-radius:var(--r-card);display:grid}
+.list h2{margin:0;padding:14px 22px 6px;font:800 16px var(--f-body);color:var(--ink-2)}
+.ex{display:grid;grid-template-columns:minmax(0,1fr) 260px 190px;align-items:center;gap:6px 22px;padding:14px 22px;border-top:1px solid var(--line)}
+.list h2+.ex{border-top:0}
+.ex .t b{display:block;font:800 19px var(--f-body)}.ex .t span{font:var(--t-meta);color:var(--ink-3)}
+.ex .s{display:grid;gap:6px;font:var(--t-label);color:var(--ink-2)}.ex .s .prog{height:8px}
+.ex .s.need{color:var(--yellow-ink)}.ex .s.done{color:var(--green)}
+.ex .b{justify-self:end}
+.ex .b a{display:inline-grid;place-items:center;min-height:var(--h-control);padding:0 18px;border-radius:var(--r-pill);border:2px solid var(--line-strong);color:var(--ink);text-decoration:none;font:var(--t-btn-2)}
+.ex .b a.yel{border-color:var(--yellow-ink);color:var(--yellow-ink);background:var(--yellow-tint)}
+.closed-list summary{list-style:none;cursor:pointer;padding:14px 22px;font:800 16px var(--f-body);color:var(--ink-2)}
+.closed-list summary::-webkit-details-marker{display:none}
+.closed-list summary::after{content:" ▾";opacity:.6}
+.newex{display:flex;align-items:center;gap:14px;justify-content:space-between}
+.newex h1{margin:0;font:var(--t-h2)}
+.newex .ghost{min-height:var(--h-control)}
+.side .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;display:grid;gap:6px}
+.side .card b{font:800 16px var(--f-body)}.side .card p{margin:0;font-size:15px;color:var(--ink-2);line-height:1.5}
+.side .card a{color:var(--ink);font-weight:700}
+.side .card .row{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.side .card .row span:last-child{color:var(--ink-3)}
+.side .card.pencil{border:2px dashed var(--pencil);background:transparent}
+.side .quiet{font-size:14px;color:var(--ink-3);margin:0}.side .quiet a{color:inherit}
+.steps3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;counter-reset:s}
+.steps3 div{background:var(--sunk);border-radius:var(--r-card);padding:16px 18px;display:grid;gap:4px;counter-increment:s}
+.steps3 div::before{content:counter(s);font:900 28px var(--f-head);color:var(--red)}
+.steps3 b{font:800 18px var(--f-body)}.steps3 span{font-size:16px;color:var(--ink-2)}
+.next .kicker.calm{color:var(--green)}
+.bar .qs a{padding:0 14px;white-space:nowrap}
+@media(max-width:700px){
+  .home main{padding:16px 14px 20px}
+  .next{padding:18px 16px}.next h2{font:var(--t-h2)}
+  .ex{grid-template-columns:1fr;padding:14px 16px}.ex .b{justify-self:stretch}.ex .b a{width:100%}
+  .home .side{display:grid;padding:4px 14px 30px;background:none}
+  .steps3{grid-template-columns:1fr}
+  .next .go .ink{flex:1}
+}
+</style>
+</head>
+<body>
+<nav class="steps" aria-label="רגעים במוק"><a href="#h1">1 · יום רגיל</a><a href="#h2">2 · הכל אושר</a><a href="#h3">3 · בפעם הראשונה</a></nav>
+
+<template id="bar"><header class="bar"><span class="logo">בודקת <i>✓</i></span><span class="crumb"><b>המבחנים שלי</b></span>
+  <nav class="qs" aria-label="בודקת"><a class="on" href="#">המבחנים שלי</a><a href="#">איך אני בודקת</a></nav></header></template>
+
+<!-- 1 · a regular day: the exam that waits is the one thing; the rest is below, by what it needs from her -->
+<section class="st" id="h1"><div class="app home">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">המבחנים שלי</span><span>12 מבחנים מחכים לך</span></span></div>
+    <section class="next" aria-label="הבא בתור">
+      <span class="kicker">הבא בתור</span>
+      <h2>מתכונת חורף · יא 5</h2>
+      <p>12 מבחנים מחכים לך. הכי מהר להתחיל בשאלה 3: טעות אחת חוזרת אצל 9 תלמידים, והחלטה אחת בודקת את כולם.</p>
+      <div class="prog" role="img" aria-label="16 אושרו, 12 מחכים לך"><i class="ok" style="flex:16"></i><i class="w" style="flex:12"></i></div>
+      <div class="legend"><span class="ok">16 אושרו</span><span class="w">12 מחכים לך</span></div>
+      <div class="qmap" aria-label="השאלות">
+        <a class="d" href="#"><b>1</b><small>✓</small></a><a class="d" href="#"><b>2</b><small>✓</small></a>
+        <a class="now" href="#"><b>3</b><small>9 תלמידים</small></a><a class="w" href="#"><b>4</b><small>2 פריטים</small></a>
+        <a class="d" href="#"><b>5</b><small>✓</small></a><a class="w" href="#"><b>6</b><small>פריט אחד</small></a>
+        <a class="d" href="#"><b>7</b><small>✓</small></a><a class="d" href="#"><b>8</b><small>✓</small></a></div>
+      <div class="go"><button class="ink">להמשיך משאלה 3 ←</button><button class="ghost">לפי תלמיד</button><span class="note">בערך 20 דקות לכל מה שמחכה.</span></div>
+    </section>
+    <div class="newex"><h1>שאר המבחנים</h1><button class="ghost">+ מבחן חדש</button></div>
+    <div class="list">
+      <h2>מחכים לך</h2>
+      <div class="ex"><div class="t"><b>בוחן נגזרות</b><span>יב 3 · 5 יח״ל · 21.12 · 24 תלמידים</span></div>
+        <div class="s"><span>3 מבחנים מחכים לך</span><div class="prog"><i class="ok" style="flex:21"></i><i class="w" style="flex:3"></i></div></div>
+        <div class="b"><a href="#">לעבור על המבחנים</a></div></div>
+      <h2>Claude עוד בודק</h2>
+      <div class="ex"><div class="t"><b>מבחן במבוא להסתברות</b><span>י 2 · 4 יח״ל · 26.12 · 30 תלמידים</span></div>
+        <div class="s"><span>Claude בודק: 14 מתוך 30. אפשר כבר להתחיל</span><div class="prog"><i class="w" style="flex:14"></i><i class="cl" style="flex:16"></i></div></div>
+        <div class="b"><a href="#">להתחיל במה שמוכן</a></div></div>
+      <div class="ex"><div class="t"><b>מבחן בגאומטריה</b><span>יא 2 · 4 יח״ל · 26.12 · 27 תלמידים</span></div>
+        <div class="s"><span>נבדק עד מחר בבוקר, בחצי מחיר</span><div class="prog"><i class="cl" style="flex:1"></i></div></div>
+        <div class="b"><a href="#">לפתוח</a></div></div>
+      <h2>צריך אותך פעם אחת</h2>
+      <div class="ex"><div class="t"><b>מתכונת אביב</b><span>יב 1 · 5 יח״ל · עוד לא הועלו מבחנים</span></div>
+        <div class="s need"><span>לאשר איך Claude הבין את המחוון: 3 דברים</span></div>
+        <div class="b"><a class="yel" href="#">לאשר את המחוון</a></div></div>
+    </div>
+    <details class="list closed-list"><summary>מבחנים שסגרת (6)</summary></details>
+  </main>
+  <aside class="side">
+    <h2>מה קורה</h2>
+    <div class="card"><b>Claude עכשיו</b>
+      <div class="row"><span>מבוא להסתברות</span><span>14 מתוך 30</span></div>
+      <div class="row"><span>גאומטריה, בחצי מחיר</span><span>מחר, עד 8:00</span></div></div>
+    <div class="card pencil"><b>איך אני בודקת</b><p>הצעה אחת מחכה: „טבלת סימנים בלי בדיקה בנקודה: מורידים 3%”. ממה ששינית אצל 3 תלמידים.</p><a href="#">לראות את ההצעה</a></div>
+    <div class="card"><b>מה השתנה</b><p>2 מבחנים שכבר אישרת קיבלו הצעה, אחרי כלל חדש. הציון לא השתנה בלעדייך.</p><a href="#">לראות</a></div>
+    <p class="quiet"><a href="#">כמה עבד Claude</a> · <a href="#">מבחנים שנמחקו (1)</a></p>
+  </aside>
+</div></section>
+
+<!-- 2 · everything approved: nothing waits, so the one thing is what comes after (the grades, the papers back, a new exam) -->
+<section class="st" id="h2"><div class="app home">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">המבחנים שלי</span><span class="dn">✓ שום דבר לא מחכה</span></span></div>
+    <section class="next" aria-label="הבא בתור">
+      <span class="kicker calm">✓ הכל אושר</span>
+      <h2>מתכונת חורף · יא 5 מוכן להחזרה</h2>
+      <p>כל 28 המבחנים אושרו. נשאר להוריד את המבחנים המתוקנים ולהעתיק את הציונים.</p>
+      <div class="prog" role="img" aria-label="28 אושרו"><i class="ok" style="flex:1"></i></div>
+      <div class="go"><button class="ink">להוריד את כל המבחנים המתוקנים</button><button class="ghost">טבלת ציונים</button><span class="note">קובץ אחד לכל תלמיד/ה, בתיקייה אחת.</span></div>
+    </section>
+    <div class="newex"><h1>שאר המבחנים</h1><button class="ghost">+ מבחן חדש</button></div>
+    <details class="list closed-list" open><summary>מבחנים שסגרת (7)</summary>
+      <div class="ex"><div class="t"><b>בוחן נגזרות</b><span>יב 3 · 5 יח״ל · 21.12 · 24 תלמידים</span></div>
+        <div class="s done"><span>✓ כולם אושרו · ממוצע 81</span><div class="prog"><i class="ok" style="flex:1"></i></div></div>
+        <div class="b"><a href="#">טבלת ציונים</a></div></div>
+      <div class="ex"><div class="t"><b>מבחן בגאומטריה</b><span>יא 2 · 4 יח״ל · 14.12 · 27 תלמידים</span></div>
+        <div class="s done"><span>✓ כולם אושרו · ממוצע 76</span><div class="prog"><i class="ok" style="flex:1"></i></div></div>
+        <div class="b"><a href="#">טבלת ציונים</a></div></div>
+    </details>
+  </main>
+  <aside class="side">
+    <h2>מה קורה</h2>
+    <div class="card"><b>Claude עכשיו</b><p>לא בודק כלום. מבחן חדש מתחיל במחוון.</p></div>
+    <p class="quiet"><a href="#">כמה עבד Claude</a> · <a href="#">מבחנים שנמחקו (1)</a></p>
+  </aside>
+</div></section>
+
+<!-- 3 · the first time: one thing, a new exam, and the three steps it takes -->
+<section class="st" id="h3"><div class="app home">
+  <div data-tpl="bar"></div>
+  <main>
+    <div class="where"><span class="phase"><span class="on">המבחנים שלי</span><span>עוד אין מבחנים</span></span></div>
+    <section class="next" aria-label="מתחילים">
+      <span class="kicker">מתחילים</span>
+      <h2>מבחן ראשון בבודקת</h2>
+      <p>שלושה צעדים. אחרי השני Claude בודק לבד, ואת רק מחליטה במה שהוא לא בטוח בו.</p>
+      <div class="steps3"><div><b>המחוון</b><span>מעלים את המחוון ואת השאלון, PDF או תמונות.</span></div>
+        <div><b>כך Claude הבין</b><span>Claude מראה מה הבין, דבר אחד בכל פעם, ואת מאשרת.</span></div>
+        <div><b>המבחנים</b><span>מעלים את הסריקות של הכיתה. Claude מחלק לתלמידים ובודק.</span></div></div>
+      <div class="go"><button class="ink">+ מבחן חדש</button><span class="note">אפשר לעצור בכל שלב ולחזור.</span></div>
+    </section>
+  </main>
+  <aside class="side">
+    <h2>כבר עכשיו</h2>
+    <div class="card"><b>איך אני בודקת</b><p>Claude כבר בודק לפי 35 הכללים מהסקיל שלך. כל מה שתתקני יתווסף שם.</p><a href="#">לקרוא</a></div>
+  </aside>
+</div></section>
+
+<script>
+document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
+const show = () => { const id = location.hash.slice(1) || 'h1';
+  document.querySelectorAll('.st').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('.steps a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id)); scrollTo(0, 0); };
+addEventListener('hashchange', show); show();
+</script>
+<script src="../../frontend/ui/icons.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
