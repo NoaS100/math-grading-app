@@ -2,6 +2,7 @@
 // folded to a strip, two levels at most. Every tool of the app is listed. The ones the server does not offer yet say
 // "בקרוב" (coming soon) rather than pretend; "חדש" marks the tools the app does not have at all.
 import { api } from './api.js';
+import { pageEditor, wholePage, dropDialog } from './editor.js';
 import { h, pc, toast, dialog, pageBitmap, forget, count } from './dom.js';
 
 const KEY = 'bodeket.tools';
@@ -50,14 +51,15 @@ export function toolsMenu(ctx) {
     it('i-zoom', 'להגדיל את הדף', sel?.page ? () => zoomDialog(ctx) : null, sel?.page ? { sub: `${who}, דף ${sel.page}` } : { sub: need }),
   ]));
   kids.push(group('עריכת הבדיקה של הטופס', 'מה Claude בודק', [
-    it('i-area-add', 'להוסיף מקום לבדיקה', null, { soon: true }),
-    it('i-area-remove', 'להוריד מקום מהבדיקה', null, { soon: true }),
-    it('i-pageoff', 'כל הדף לא לבדיקה', null, { soon: true }),
-    it('i-cross', `שאלה ${q} מחוקה או לא הגיעה?`, null, { soon: true }),
+    it('i-area-add', 'להוסיף מקום לבדיקה', sel?.page ? () => pageEditor(ctx, 'only') : null, { sub: sel?.page ? '„לסמן רק מה לבדוק”' : need }),
+    it('i-area-remove', 'להוריד מקום מהבדיקה', sel?.page ? () => pageEditor(ctx, 'skip') : null, { sub: sel?.page ? '„לסמן מה לא לבדוק”: טיוטה, עבודה מחוקה' : need }),
+    it('i-pageoff', 'כל הדף לא לבדיקה', sel?.page ? () => wholePage(ctx) : null, sel?.page ? { sub: `${who}, דף ${sel.page}` } : { sub: need }),
+    it('i-cross', `שאלה ${q} מחוקה או לא להגשה?`, sel ? () => dropDialog(ctx) : null, { sub: sel ? `לא לבדוק אותה אצל ${who}` : need }),
     it('i-recheck', 'לבדוק מחדש', sel ? () => recheck(eid, sel, ctx.refresh, true) : null, { sub: sel ? (sel.pagesChanged ? `הדפים של ${who} השתנו` : `את כל המבחן של ${who}`) : need }),
   ]));
   kids.push(h('span', { class: 'sec' }, 'הציון וההערות'));
-  kids.push(group('להוסיף על הדף', null, [it('i-pen', '+ הוספת הורדה', null, { soon: true }), it(null, 'הערה בשוליים', null, { soon: 'בלי הורדה' })], { open: false }));
+  kids.push(group('להוסיף על הדף', who, [it('i-pen', '+ הוספת הורדה', sel?.page ? () => pageEditor(ctx, 'deduct') : null, { sub: sel?.page ? 'במקום שמסמנים על הדף' : need }),
+    it(null, 'הערה בשוליים', sel?.page ? () => pageEditor(ctx, 'note') : null, { sub: sel?.page ? 'בלי הורדה' : need })], { open: false }));
   kids.push(group('הציון', who, [
     it('i-score', 'איך מחושב הציון', sel ? async () => gradeDialog(await paperOf()) : null, sel ? {} : { sub: need }),
     it(null, 'מה השתנה בציון', sel ? async () => logDialog(await paperOf()) : null, sel ? {} : { sub: need }),

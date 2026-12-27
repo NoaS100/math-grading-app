@@ -66,7 +66,7 @@ try {
     await p.click('.tools.closed button');
     await p.waitForSelector('.tools.open');
     is('the tools open on the right, the menu has the groups', (await p.locator('.tools.open details').count()) >= 7);
-    is('a tool the server does not offer yet says "בקרוב"', await p.locator('.tools .it:has-text("להוסיף מקום לבדיקה")').isDisabled() && (await p.textContent('.tools .it:has-text("להוסיף מקום לבדיקה")')).includes('בקרוב'));
+    is('a tool the server does not offer yet says "בקרוב"', await p.locator('.tools .it:has-text("להזיז או לשנות את המלבן")').isDisabled() && (await p.textContent('.tools .it:has-text("להזיז או לשנות את המלבן")')).includes('בקרוב'));
     is('selecting a student moves the tools to that paper', (await p.textContent('.tools details.ctx summary')).includes(NAMES[1]), await p.textContent('.tools details.ctx summary'));
     await p.click('.tools .it:has-text("לשנות את הטקסט בשוליים")');
     await p.waitForSelector('dialog.dlg textarea');
@@ -104,6 +104,38 @@ try {
     await p.waitForSelector('dialog.dlg', { state: 'detached' });
     const blobs1 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.map(pg => pg.blob);
     is('the pages are in the new order', JSON.stringify(blobs1) === JSON.stringify([blobs0[0], blobs0[2], blobs0[1]]), JSON.stringify([blobs0, blobs1]));
+    // what Claude grades, and what she adds: an area not to grade, a deduction where she drew it, a question taken out and back
+    const drag = async (x0, y0, x1, y1) => { const b = await p.locator('dialog.dlg canvas.ed-page').boundingBox();
+      await p.mouse.move(b.x + b.width * x0, b.y + b.height * y0); await p.mouse.down(); await p.mouse.move(b.x + b.width * x1, b.y + b.height * y1, { steps: 4 }); await p.mouse.up(); };
+    const tool = async name => { if (w < 700 || !(await p.locator('.tools.open').count())) await p.click('.tools.closed button');
+      const it = p.locator(`.tools .it:has-text("${name}")`);
+      if (!(await it.isVisible())) await p.click(`.tools summary:has-text("להוסיף על הדף")`);
+      await it.click(); };
+    await tool('להוריד מקום מהבדיקה');
+    await p.waitForSelector('dialog.dlg canvas.ed-page');
+    await drag(0.2, 0.1, 0.8, 0.3);
+    await p.click('dialog.dlg button:has-text("+ לסמן את המלבן כלא לבדיקה")');
+    await p.screenshot({ path: path.join(OUT, `areas-${w}.png`), fullPage: w < 700 });
+    await p.click('dialog.dlg .ink'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
+    const sa = await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`);
+    is('the area is saved, and the paper waits for "check again"', sa.skip?.length === 1 && Array.isArray(sa.skip[0].box) && sa.pagesChanged?.pages?.length > 0, JSON.stringify(sa.skip));
+    await tool('+ הוספת הורדה');
+    await p.waitForSelector('dialog.dlg canvas.ed-page');
+    await drag(0.3, 0.5, 0.6, 0.55);
+    await p.click('dialog.dlg .amount button:has-text("10%")');
+    await p.fill('dialog.dlg textarea', 'חסרה בדיקה בהצבה');
+    await p.screenshot({ path: path.join(OUT, `deduct-${w}.png`), fullPage: w < 700 });
+    await p.click('dialog.dlg .ink'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
+    const sd = await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`);
+    is('her deduction is on the paper, with its reason', sd.results[6].marks.some(m => m.by === 'her' && m.kind === 'deduct' && m.amount === 10 && m.why === 'חסרה בדיקה בהצבה'));
+    await tool('מחוקה או לא להגשה');
+    await p.click('dialog.dlg .ink');
+    await p.waitForSelector('dialog.dlg:has-text("יצאה מהבדיקה")');
+    is('the question is out of the grade', !(await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).results[6]);
+    await p.click('dialog.dlg button:has-text("להחזיר אותה")');
+    await p.waitForSelector('dialog.dlg', { state: 'detached' });
+    is('and back, as it was', !!(await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).results[6]);
+    await p.waitForSelector('.decide .ink');
     if (w >= 700) { await p.click('.tools .th button'); await p.waitForSelector('.tools.closed'); }
     await p.click('.amount button:has-text("10%")');
     is('the button says what happens', (await p.textContent('.decide .ink')) === 'בעט: להוריד 10% לכל ה־3', await p.textContent('.decide .ink'));

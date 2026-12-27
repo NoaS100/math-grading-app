@@ -40,7 +40,9 @@ export function flow(papers, q, done = {}) {
     (res.unclear || []).forEach((u, i) => single.push({ s, kind: 'unclear', d: u, i }));
   }
   const items = [];
-  for (const [k, list] of byStep) {
+  for (const [k, all] of byStep) {
+    // one member per student: two marks on the same step of one paper are one deduction (the amounts add up)
+    const list = []; for (const x of all) { const have = list.find(y => y.s.id === x.s.id); if (have) have.m = { ...have.m, amount: (+have.m.amount || 0) + (+x.m.amount || 0) }; else list.push({ ...x }); }
     const [part, step] = [k.split('|')[0], +k.split('|')[1]];
     const stepName = list[0].s.results[q].parts?.find(p => p.part === part)?.steps?.[step]?.name || '';
     if (new Set(list.map(x => x.s.id)).size >= 2) {
