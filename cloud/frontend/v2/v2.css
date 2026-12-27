@@ -583,8 +583,8 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 /* on the phone the main menu (המבחנים שלי · התלמידים · איך אני בודקת) is a second line of the bar: grade.css hides .qs there */
 @media(max-width:700px){
   .bar:has(.qs.mode){flex-wrap:wrap;height:auto;row-gap:2px;padding-top:8px;padding-bottom:6px}
-  .bar .qs.mode{display:flex;order:3;flex-basis:100%;margin:0;justify-content:flex-start;gap:2px}
-  .bar .qs.mode a{height:32px;font-size:14px;padding:0 12px}
+  .bar .qs.mode{display:flex;order:3;flex-basis:100%;margin:0;justify-content:flex-start;gap:0;overflow-x:auto;scrollbar-width:none}
+  .bar .qs.mode a{height:32px;font-size:14px;padding:0 9px;flex:none}
 }
 @media(max-width:700px){
   .pp .prow{grid-template-columns:minmax(0,1fr) auto auto}.pp .prow .hr,.pp .prow .spark,.pp .prow .n{display:none}
@@ -613,3 +613,8 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .pop .amount button{font-size:19px}.pop input{font:600 19px var(--f-body);padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
 .scanwrap canvas[aria-label$="בכתב ברור"]{cursor:pointer}
 @media(max-width:700px){.pairswrap{width:auto;max-height:none}.pairs .rd{font-size:18px}.pop .go{flex-direction:column;align-items:stretch}.pop .go button{width:100%}}
+/* "הגדרות" (settings.js) */
+:root[data-size="large"] body{zoom:1.12}
+.panel.set{display:grid;gap:10px}.panel.set h2{margin:0}.panel.set .sub{margin:0;color:var(--ink-2)}
+.panel.set .choice{display:flex;flex-wrap:wrap;gap:10px}
+.panel.set .links{display:grid;gap:2px}

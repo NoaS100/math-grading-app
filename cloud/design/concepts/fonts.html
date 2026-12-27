@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>גופנים</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Heebo:wght@400;600;800;900&family=Rubik:wght@400;500;700;800&family=Noto+Sans+Hebrew:wght@400;600;700;800&family=Frank+Ruhl+Libre:wght@500;700;900&family=IBM+Plex+Sans+Hebrew:wght@400;500;700&family=Secular+One&family=Varela+Round&family=David+Libre:wght@500;700&family=Suez+One&display=swap">
+<link rel="stylesheet" href="../../frontend/ui/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="../../frontend/ui/grade.css">
+<style>
+/* Which fonts? (the owner, 28.12: "לא הכי אהבתי את הפונט"). The same piece of the exam page in each pairing: a title, the
+   next step, a row of the grades, a decision with its buttons. The pairing she picks goes into tokens.css (--f-head, --f-body). */
+body{background:var(--bg);color:var(--ink)}
+.wrap{max-width:1840px;margin:0 auto;padding:24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:20px}
+.top{max-width:1840px;margin:0 auto;padding:24px 24px 0}.top h1{margin:0;font:900 30px Heebo}.top p{margin:6px 0 0;font:400 17px Assistant;color:var(--ink-2)}
+.opt{background:var(--surface);border-radius:var(--r-card);box-shadow:var(--sh-card,0 1px 3px #0001);padding:20px 22px;display:grid;gap:12px;font-family:var(--b)}
+.opt .tag{font:700 13px Assistant;color:var(--ink-3);letter-spacing:.02em}
+.opt .num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--on-ink);font:800 15px Assistant;margin-inline-end:8px}
+.opt h2{margin:0;font:var(--hw) 30px/1.2 var(--h)}
+.opt .lead{margin:0;font:400 17px/1.55 var(--b);color:var(--ink-2)}
+.opt .step{font:var(--qw) 19px/1.4 var(--b)}
+.opt table{border-collapse:collapse;font:400 16px var(--b)}.opt td{padding:6px 10px;border-bottom:1px solid var(--line)}.opt td.n{font:var(--hw) 20px var(--h);text-align:end}
+.opt .go{display:flex;gap:10px;flex-wrap:wrap}.opt .go button{font-family:var(--b);font-weight:700;font-size:17px}
+.opt .grade{font:var(--hw) 54px/1 var(--h);direction:ltr;text-align:end}
+.opt .math{font:500 18px var(--b);direction:ltr;text-align:left;background:var(--page-read);border-radius:6px;padding:4px 10px;color:var(--paper-ink)}
+.opt.now{outline:3px solid var(--ink)}
+</style>
+</head>
+<body>
+<div class="top"><h1>איזה גופן?</h1><p>אותו קטע מעמוד המבחן בכל אחד מהזוגות. כותרת ומספרים בגופן אחד, טקסט וכפתורים בשני. אפשר לבחור מספר.</p></div>
+<div class="wrap" id="w"></div>
+<template id="t">
+  <span class="tag"></span>
+  <div style="display:flex;justify-content:space-between;align-items:start;gap:12px"><h2>מתכונת חורף · יא 5</h2><span class="grade">84</span></div>
+  <p class="lead">28 מבחנים נבדקו. נשארו 5 החלטות, רובן בשאלה 6.</p>
+  <div class="step">הצעד הבא: שאלה 6, טעות בהצבה שחוזרת אצל 9 תלמידים</div>
+  <table><tr><td>נועה ברק</td><td>שאלה 2 · סדרות</td><td class="n">95</td></tr><tr><td>עומר פרץ</td><td>שאלה 6 · חדו״א</td><td class="n">70</td></tr></table>
+  <div class="math" dir="ltr">a₈ / a₇ = (6m² + 9) / (2m² + 3) = 3</div>
+  <div class="go"><button class="ink">להתחיל בשאלה 6 ←</button><button class="ghost">טבלת ציונים</button></div>
+</template>
+<script>
+const OPTS = [
+  ['היום: Heebo לכותרות, Assistant לטקסט', 'Heebo', 'Assistant', 900, 800, true],
+  ['Rubik לשניהם: עגול ונעים, קריא מאוד', 'Rubik', 'Rubik', 700, 500],
+  ['Frank Ruhl Libre לכותרות (סריף, כמו ספר), Assistant לטקסט', '"Frank Ruhl Libre"', 'Assistant', 700, 700],
+  ['IBM Plex Sans Hebrew לשניהם: מקצועי ושקט', '"IBM Plex Sans Hebrew"', '"IBM Plex Sans Hebrew"', 700, 500],
+  ['Noto Sans Hebrew לשניהם: נקי ואחיד', '"Noto Sans Hebrew"', '"Noto Sans Hebrew"', 800, 600],
+  ['Secular One לכותרות, Rubik לטקסט: כותרות בולטות', '"Secular One"', 'Rubik', 400, 500],
+  ['David Libre לכותרות (סריף עדין), Noto Sans Hebrew לטקסט', '"David Libre"', '"Noto Sans Hebrew"', 700, 600],
+  ['Varela Round לשניהם: רך וידידותי', '"Varela Round"', '"Varela Round"', 400, 400],
+];
+OPTS.forEach(([name, h, b, hw, qw, now], i) => {
+  const d = document.createElement('section'); d.className = 'opt' + (now ? ' now' : ''); d.id = 'f' + (i + 1);
+  d.style.cssText = `--h:${h},sans-serif;--b:${b},sans-serif;--hw:${hw};--qw:${qw}`;
+  d.innerHTML = document.getElementById('t').innerHTML; d.querySelector('.tag').innerHTML = `<span class="num">${i + 1}</span>${name}`;
+  document.getElementById('w').append(d);
+});
+</script>
+</body>
+</html>

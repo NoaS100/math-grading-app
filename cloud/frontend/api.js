@@ -90,6 +90,7 @@ export const api = {
   home: () => get('/home'),
   deletedExams: () => get('/exams?deleted=1'),
   restoreExam: id => post(`/exams/${e(id)}/restore`),
+  signOut: () => fetch(BASE + '/session', { method: 'DELETE' }),
   signInCookie: t => fetch(BASE + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t }) }),
   patchRule: (rid, b) => call('PATCH', `/rules/${e(rid)}`, b),
   delRule: rid => call('DELETE', `/rules/${e(rid)}`),

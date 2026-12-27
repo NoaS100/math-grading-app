@@ -55,6 +55,7 @@ node cloud/frontend/test/usage_ui_test.mjs                                  # "�
 LIBS=<same> node cloud/frontend/test/grades_ui_test.mjs                     # the grades table at /v2/#/e/{eid}/grades (Playwright; without LIBS the ZIP step is skipped)
 node cloud/frontend/test/upload_ui_test.mjs                                 # uploading the papers at /v2/#/e/{eid}/upload (Playwright)
 node cloud/frontend/test/policy_ui_test.mjs                                 # "איך אני בודקת" at /v2/#/rules (Playwright)
+node cloud/frontend/test/settings_ui_test.mjs                               # "הגדרות" at /v2/#/settings (Playwright)
 LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
 LIBS=<same> node cloud/frontend/test/batch_bridge_test.mjs   # the batch button: the same grades as the regular run
 ```

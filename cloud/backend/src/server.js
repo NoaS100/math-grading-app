@@ -617,12 +617,15 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   });
   /* "המבחנים שלי" (cloud/design/concepts/home.html): all her exams at once, what comes next, and what is beside the work */
   r.get('/api/v1/home', async ({ who }) => {
-    const all = await store.list(T(who.tid, 'exams')), exs = all.filter(e => !e.deleted), ps = await papersOf(who, exs), fl = await flowsOf(who, exs);
+    const ui = (await store.get(T(who.tid, 'settings', 'ui'))) || {}, all = await store.list(T(who.tid, 'exams')), live = all.filter(e => !e.deleted);
+    const yearOf = e => { const d = new Date(e.date || e.created || Date.now()); return d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1; };   // 1 Sept – 31 Aug
+    const exs = ui.year == null ? live : live.filter(e => yearOf(e) === ui.year), ps = await papersOf(who, exs), fl = await flowsOf(who, exs);
     const active = await jobs.list(j => j.tid === who.tid && ['grade', 'batch'].includes(j.kind) && ACTIVE.includes(j.status));
     const sums = await Promise.all(exs.map(async e => examSummary(e, ps[e.id] || [], Object.fromEntries(Object.entries(fl[e.id] || {}).map(([q, d]) => [q, d?.done || {}])),
       active.filter(j => j.eid === e.id), (await store.list(T(who.tid, 'exams', e.id, 'proposals'))).filter(p => p.status === 'open'))));
     const withU = exs.filter(e => e.understanding);
-    return home(sums, { suggestions: suggestions(withU, await flowsOf(who, withU), await dismissedOf(who)).length, deleted: all.filter(e => e.deleted).length });
+    return { ...home(sums, { suggestions: suggestions(withU, await flowsOf(who, withU), await dismissedOf(who)).length, deleted: all.filter(e => e.deleted).length }),
+      year: ui.year ?? null, years: [...new Set(live.map(yearOf))].sort((a, b) => b - a), otherYears: live.length - exs.length };
   });
   r.post('/api/v1/policy/suggestions/{id}/accept', async ({ who, p, req }) => {
     const b = await json(req), exs = await myExams(who), s0 = suggestions(exs, await flowsOf(who, exs), await dismissedOf(who)).find(x => x.id === p.id);
@@ -703,6 +706,9 @@ export function createApp({ env = process.env, store, claude, images = new PassT
         const t = String((await json(req)).token || '').trim();
         if (!auth.check(t)) throw new HttpError(401, 'unauthorized', 'unknown code');
         res.writeHead(204, { 'Set-Cookie': `bdk=${encodeURIComponent(t)}; HttpOnly; SameSite=Strict; Path=/` }); return res.end();
+      }
+      if (url.pathname === '/api/v1/session' && req.method === 'DELETE') {      // sign out: the cookie goes
+        res.writeHead(204, { 'Set-Cookie': 'bdk=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' }); return res.end();
       }
       if (url.pathname.startsWith('/_blob/')) {
         const out = await blobOf(auth(req), decodeURIComponent(url.pathname.slice(7))); if (!out) throw notFound();
