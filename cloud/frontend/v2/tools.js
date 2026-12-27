@@ -38,7 +38,7 @@ export function toolsMenu(ctx) {
     it(null, 'לשנות את ההורדה', () => amountDialog(ctx), { sub: 'רק אצל ' + sel.name }),
     it(null, 'לשנות את הטקסט בשוליים', () => textDialog(ctx), { sub: 'מה שהתלמיד יקרא' }),
     it(null, 'להזיז או לשנות את המלבן', null, { soon: true }),
-    it(null, 'למה ירדו כאן?', null, { soon: true }),
+    it(null, 'למה ירדו כאן?', async () => whyDialog(await paperOf(), q, sel), { sub: 'הנימוק שנשמר בבדיקה' }),
     it(null, 'מחיקת הסימון', () => dialog('למחוק את הסימון?', h('p', {}, `אצל ${sel.name} בסעיף ${item.part} לא ירדו נקודות כאן.`), [
       { label: 'כן, למחוק', primary: true, run: async () => { await api.flowDecide(eid, q, item.id, { amount: 0, sids: [sel.sid] }); toast('הסימון נמחק.'); ctx.refresh(); } }, { label: 'ביטול' }])),
   ], { cls: 'ctx' }));
@@ -66,7 +66,7 @@ export function toolsMenu(ctx) {
     it('i-score', 'איך מחושב הציון', sel ? async () => gradeDialog(await paperOf()) : null, sel ? {} : { sub: need }),
     it(null, 'מה השתנה בציון', sel ? async () => logDialog(await paperOf()) : null, sel ? {} : { sub: need }),
     it(null, 'דרך הפתרון של התלמיד', sel ? async () => pathDialog(await paperOf(), q) : null, sel ? {} : { sub: need }),
-    it(null, 'כל המבחנים של התלמיד', null, { soon: true }),
+    it(null, 'כל המבחנים של התלמיד/ה', sel ? async () => { const p = await paperOf(); if (p.pid) location.hash = `#/students/${encodeURIComponent(p.pid)}`; else toast('המבחן הזה עוד לא משויך לתלמיד/ה ברשימה.'); } : null, sel ? { sub: `${who}, כל השנה` } : { sub: need }),
   ], { open: false }));
   kids.push(group('הבדיקה והמחוון', null, [
     it('i-chat', `משהו לא נכון בשאלה ${q}? לכתוב הערה`, sel ? () => feedbackDialog(ctx) : null, sel ? { sub: `תיבדק שוב אצל ${who}` } : { sub: need }),
@@ -223,4 +223,17 @@ async function dl({ eid, sel }, mine = false) {
   toast('מכין את ה־PDF…');
   try { const name = await downloadPaper(eid, sel.sid, { mine }); toast(`הורד: ${name}`); }
   catch { toast('לא הצלחתי להכין את ה־PDF. אפשר לנסות שוב.'); }
+}
+
+/** "למה ירדו כאן?": what was decided for this mark, as it was kept when the paper was graded (no new request) */
+function whyDialog(s, q, sel) {
+  const r = s.results?.[q], m = r?.marks?.[sel.k];
+  const part = (r?.parts || []).find(p => p.part === m?.part) || null;
+  const lost = (part?.steps || []).filter(st => (st.score ?? 0) < (st.weight ?? 0));
+  dialog(`למה ירדו כאן? ${s.name}, שאלה ${q}`, [
+    m ? h('p', {}, h('b', {}, `סעיף ${m.part || ''}: −${m.amount ?? sel.amount}%`), m.text ? [' · ', m.text] : null) : null,
+    m?.why ? h('p', {}, 'הנימוק: ', m.why) : null,
+    lost.length ? h('ul', {}, lost.map(st => h('li', {}, h('b', {}, st.name || 'שלב'), ' · ', h('bdi', { dir: 'ltr' }, `${st.score ?? 0}/${st.weight ?? 0}`), st.why ? h('div', { class: 'why' }, st.why) : null))) : null,
+    !m?.why && !lost.length ? h('p', {}, 'לא נשמר נימוק לסימון הזה.') : null,
+    h('p', { class: 'note' }, 'זה מה שנשמר כשהמבחן נבדק. אם משהו לא נכון: „משהו לא נכון בשאלה”, והשאלה תיבדק שוב.')]);
 }

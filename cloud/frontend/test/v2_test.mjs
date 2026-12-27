@@ -94,6 +94,11 @@ try {
     await p.waitForSelector('dialog.dlg', { state: 'detached' });
     const s1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`);
     is('the margin text is saved on that paper only', s1.results[6].marks.some(m => m.why === 'טעות בחישוב: 2 · 3 = 6'));
+    if (await p.isVisible('.tools.closed button')) await p.click('.tools.closed button');
+    if (!(await p.isVisible('.tools .it:has-text("למה ירדו כאן?")'))) await p.click('.tools details.ctx summary');
+    await p.click('.tools .it:has-text("למה ירדו כאן?")'); await p.waitForSelector('dialog.dlg');
+    is('"למה ירדו כאן?": what was kept for the mark', (await p.textContent('dialog.dlg')).includes('טעות בחישוב: 2 · 3 = 6'), await p.textContent('dialog.dlg'));
+    await p.click('dialog.dlg .go button'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
     if (w < 700) await p.click('.tools.closed button');
     await p.waitForSelector('.tools.open .it:has-text("להגדיל את הדף")');
     await p.click('.tools .it:has-text("להגדיל את הדף")');
