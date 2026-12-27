@@ -584,7 +584,8 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   const APP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
     "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
   const SKEL_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
-  const V2_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'";
+  const V2_CSP = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +   // cdnjs: pdf.js, as the artifact
+    "font-src 'self' https://fonts.gstatic.com; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
   async function serveStatic(p, res) {
     if (p === '/' || p === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
     if (p === '/skeleton') { res.writeHead(302, { Location: '/skeleton/' }); return res.end(); }

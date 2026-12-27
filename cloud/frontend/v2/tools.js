@@ -3,6 +3,7 @@
 // "בקרוב" (coming soon) rather than pretend; "חדש" marks the tools the app does not have at all.
 import { api } from './api.js';
 import { pageEditor, wholePage, dropDialog } from './editor.js';
+import { eachPage, ACCEPT } from './pdf.js';
 import { h, pc, toast, dialog, pageBitmap, forget, count } from './dom.js';
 
 const KEY = 'bodeket.tools';
@@ -166,12 +167,13 @@ async function thumbs(eid, s, { onPick, picked } = {}) {
   }));
 }
 function addDialog({ eid, sel, refresh }) {
-  const f = h('input', { type: 'file', accept: 'image/jpeg,image/png', multiple: true, 'aria-label': 'הדפים' });
-  dialog(`דפים שחסרו במבחן של ${sel.name}`, [h('p', {}, 'תמונות של הדפים (JPEG או PNG). הם נוספים בסוף המבחן. PDF: בקרוב.'), f], [
+  const f = h('input', { type: 'file', accept: ACCEPT, multiple: true, 'aria-label': 'הדפים' });
+  const say = h('p', { class: 'prog', role: 'status' });
+  dialog(`דפים שחסרו במבחן של ${sel.name}`, [h('p', {}, 'קובץ PDF של הסריקה, או תמונות של הדפים. הם נוספים בסוף המבחן. ה־PDF עצמו לא יוצא מהמחשב: רק הדפים.'), f, say], [
     { label: 'להוסיף', primary: true, run: async () => {
-      if (!f.files.length) { toast('צריך לבחור דף אחד לפחות.'); return false; }
-      for (const file of f.files) await api.addPage(eid, sel.sid, file);
-      forget(sel.sid); toast(`${f.files.length === 1 ? 'נוסף דף אחד' : `נוספו ${f.files.length} דפים`}. ${changedNote}`); refresh();
+      if (!f.files.length) { toast('צריך לבחור קובץ.'); return false; }
+      const n = await eachPage(f.files, async (b, i, all) => { say.textContent = `שולח דף ${i} מתוך ${all}…`; await api.addPage(eid, sel.sid, b); }, (i, all) => { say.textContent = `מכין דף ${i} מתוך ${all}…`; });
+      forget(sel.sid); toast(`${n === 1 ? 'נוסף דף אחד' : `נוספו ${n} דפים`}. ${changedNote}`); refresh();
     } }, { label: 'ביטול' }]);
 }
 function rotateDialog({ eid, sel, refresh }) {

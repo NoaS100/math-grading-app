@@ -3,6 +3,7 @@
 // the everyday model per exam finds where each question is).
 import { api } from './api.js';
 import { h, toast } from './dom.js';
+import { eachPage, ACCEPT } from './pdf.js';
 
 const KEY = 'bodeket.orig';
 const isOpen = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -32,17 +33,17 @@ export function originalQuestion(eid, q, onChange) {
       if (o.pages && !o.located) card.append(h('p', {}, 'Claude עוד מחפש את השאלה בשאלון.'));
       else if (o.pages) card.append(h('p', {}, 'Claude לא מצא את השאלה הזו בשאלון.'));
       else {
-        const f = h('input', { type: 'file', accept: 'image/jpeg,image/png', multiple: true, 'aria-label': 'דפי השאלון', class: 'vh' });
+        const f = h('input', { type: 'file', accept: ACCEPT, multiple: true, 'aria-label': 'דפי השאלון', class: 'vh' });
         f.onchange = async () => {
           if (!f.files.length) return;
           try {
-            for (const file of f.files) await api.qnAdd(eid, file);
+            await eachPage(f.files, async (b, i, n) => { toast(`שומר את השאלון: דף ${i} מתוך ${n}`); await api.qnAdd(eid, b); });
             const j = await api.qnLocate(eid); toast('השאלון נשמר. Claude מוצא כל שאלה בשאלון (פעם אחת למבחן).');
             for (let i = 0; i < 120; i++) { const x = await api.job(j.id); if (['done', 'failed', 'cancelled'].includes(x.status)) break; await new Promise(r => setTimeout(r, 1000)); }
             draw(); onChange?.();
           } catch { toast('לא הצלחתי לשמור את השאלון. אפשר לנסות שוב.'); }
         };
-        card.append(h('label', { class: 'ghost upl' }, 'להעלות את השאלון', f), h('span', { class: 'src' }, 'תמונות של דפי השאלון (JPEG או PNG). PDF: בקרוב.'));
+        card.append(h('label', { class: 'ghost upl' }, 'להעלות את השאלון', f), h('span', { class: 'src' }, 'קובץ PDF של השאלון, או תמונות של הדפים.'));
       }
     }
     box.replaceChildren(btn, card);

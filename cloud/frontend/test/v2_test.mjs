@@ -14,6 +14,13 @@ import { png, RUBRIC, NAMES } from '../../backend/test/fixtures.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(here, '../../../private/out/cloud/v2');
+// LIBS (optional): node_modules with pdfjs-dist@3.11.174 and pdf-lib@1.17.1, served in place of the CDN, for the PDF steps
+const LIBS = process.env.LIBS ? path.resolve(process.env.LIBS) : null;
+const CDN = { 'pdf.js/3.11.174/pdf.min.js': 'pdfjs-dist/build/pdf.min.js', 'pdf.js/3.11.174/pdf.worker.min.js': 'pdfjs-dist/build/pdf.worker.min.js' };
+async function twoPagePdf() {     // an invented scan: two blank pages
+  const { PDFDocument } = createRequire(import.meta.url)(path.join(LIBS, 'pdf-lib'));
+  const d = await PDFDocument.create(); d.addPage([595, 842]); d.addPage([595, 842]); return Buffer.from(await d.save());
+}
 let bad = 0;
 const is = (what, ok, more = '') => { if (!ok) bad++; console.log((ok ? '✓ ' : '✗ ') + what + (ok ? '' : ' ' + more)); };
 const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 40)); } };
@@ -47,6 +54,7 @@ try {
     const ctx = await browser.newContext(opts), p = await ctx.newPage();
     const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text()); });
     await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await ctx.route('https://cdnjs.cloudflare.com/**', r => { const k = LIBS && Object.keys(CDN).find(k => r.request().url().endsWith(k)); return k ? r.fulfill({ path: path.join(LIBS, CDN[k]), contentType: 'text/javascript' }) : r.abort(); });
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
     const w = opts.viewport.width;
     await p.goto(`${base}/v2/#/e/${eid}`);
@@ -114,6 +122,17 @@ try {
     await p.waitForSelector('dialog.dlg', { state: 'detached' });
     const blobs1 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.map(pg => pg.blob);
     is('the pages are in the new order', JSON.stringify(blobs1) === JSON.stringify([blobs0[0], blobs0[2], blobs0[1]]), JSON.stringify([blobs0, blobs1]));
+    // a missing page as a PDF: drawn into pages in the browser, only the pages are sent
+    if (LIBS) {
+      const n0 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.length;
+      if (w < 700 || !(await p.locator('.tools.open').count())) await p.click('.tools.closed button');
+      await p.click('.tools .it:has-text("הוספת דפים שחסרו")');
+      await p.setInputFiles('dialog.dlg input[type=file]', [{ name: 'missing.pdf', mimeType: 'application/pdf', buffer: await twoPagePdf() }]);
+      await p.click('dialog.dlg .ink');
+      await p.waitForSelector('dialog.dlg', { state: 'detached', timeout: 20000 });
+      const s2 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`);
+      is('a PDF of two pages adds two pages, as images', s2.pages.length === n0 + 2 && s2.pages.at(-1).type === 'image/jpeg', JSON.stringify(s2.pages.map(x => x.type)));
+    } else console.log('· the PDF step is skipped: set LIBS');
     // what Claude grades, and what she adds: an area not to grade, a deduction where she drew it, a question taken out and back
     const drag = async (x0, y0, x1, y1) => { const b = await p.locator('dialog.dlg canvas.ed-page').boundingBox();
       await p.mouse.move(b.x + b.width * x0, b.y + b.height * y0); await p.mouse.down(); await p.mouse.move(b.x + b.width * x1, b.y + b.height * y1, { steps: 4 }); await p.mouse.up(); };
