@@ -92,3 +92,10 @@ test('one paper alone: a small deduction is "by the rubric", a big one or an aut
   const w = withDeduction(res(5), 'א', 0, 0);
   assert.equal(w.parts[0].steps[0].score, 100); assert.ok(!w.marks.some(m => m.kind === 'deduct'), 'no points off: no deduction mark');
 });
+
+test('by student: what waits for each, and how each question was decided', async () => {
+  const list = (await call('GET', `/api/v1/exams/${eid}/students`)).body;
+  assert.equal(list.length, 3);
+  for (const s of list) { assert.ok(['waits', 'ready', 'approved'].includes(s.group), s.group); assert.ok(s.questions.length >= 3); }
+  assert.ok(list.every(s => s.questions.every(q => typeof q.pct === 'number' || q.dropped)), 'every question has its percent');
+});

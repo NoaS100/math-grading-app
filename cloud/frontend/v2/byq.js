@@ -6,6 +6,7 @@ import { api, auth, ApiError } from './api.js';   // /v2/api.js is cloud/fronten
 import { h, pc, toast, errText, pageBitmap, count } from './dom.js';
 import { toolsMenu, recheck } from './tools.js';
 import { originalQuestion } from './original.js';
+import { byStudent } from './bys.js';
 
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -31,10 +32,11 @@ function crop(eid, m, { ink = false, around = 70, width = 900 } = {}) {
 
 /* ------------------------------------------------------------ routing */
 async function route() {
-  const [, eid, , q, item] = (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent);
+  const [, eid, kind, q, item, n] = (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent);
   if (!auth.get()) return signIn();
   try {
     if (!eid) return await exams();
+    if (kind === 's') return await byStudent(root, eid, q || null, item || null, n || null);
     if (q == null || q === '') return await questions(eid);
     return await byQuestion(eid, +q, item || null);
   } catch (e) {
@@ -64,7 +66,7 @@ async function questions(eid) {
   root.replaceChildren(h('div', { class: 'app', style: 'display:block' }, bar([ex.title, ' · ', ex.cls || '']),
     h('main', { style: 'overflow:visible' }, h('div', { class: 'what' }, h('h1', {}, 'באיזו שאלה מתחילים?'), h('p', { class: 'sub' }, 'עוברים שאלה אחת אצל כל הכיתה.')),
       h('nav', { class: 'qpick' }, qs.map(x => h('a', { href: `#/e/${encodeURIComponent(eid)}/q/${x.q}` }, `שאלה ${x.q}${x.topic ? ' · ' + x.topic : ''}`,
-        h('span', {}, `${x.graded} נבדקו מתוך ${x.answered}`)))))));
+        h('span', {}, `${x.graded} נבדקו מתוך ${x.answered}`))), h('a', { href: `#/e/${encodeURIComponent(eid)}/s`, class: 'bys' }, 'לפי תלמיד: לעבור על כל מבחן ולאשר', h('span', {}, 'אחרי השאלות'))))));
 }
 
 /* ------------------------------------------------------------ by question */
@@ -190,5 +192,5 @@ function endView(eid, q, f, qs, go) {
     h('td', { class: 'n' }, i.done?.amount != null ? `−${i.done.amount}%` : 'כמו ש־Claude בדק'))))) : null;
   return [what, tbl, h('div', { class: 'decide' }, h('div', { class: 'go' },
     nq ? h('a', { class: 'ink', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}/q/${nq.q}` }, `לשאלה ${nq.q} ←`) : h('a', { class: 'ink', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `/skeleton/#exam/${encodeURIComponent(eid)}` }, 'למבחן'),
-    h('span', { class: 'note' }, 'אחר כך: לפי תלמיד, ואישור.')))];
+    h('a', { class: 'ghost', style: 'display:inline-grid;place-items:center;text-decoration:none', href: `#/e/${encodeURIComponent(eid)}/s` }, 'לעבור לפי תלמיד')))];
 }

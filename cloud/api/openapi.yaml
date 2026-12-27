@@ -327,6 +327,16 @@ paths:
       x-skeleton: true
       summary: 'Find where each question is printed on the questionnaire (job locate, the everyday model, once per exam)'
       responses: { '202': { $ref: '#/components/responses/Job' }, '409': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/students:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [by-student]
+      x-skeleton: true
+      summary: |
+        By student (students.js): each paper in her order, with what still waits for her (open proposals, yellow decisions, flow items
+        she has not decided), its grade, and per question its percent, whether it counts and how it was decided. group: waits, ready,
+        approved, notGraded.
+      responses: { '200': { description: The students, content: { application/json: { schema: { type: array, items: { type: object, properties: { sid: { type: string }, name: { type: string }, status: { type: string }, grade: { type: [integer, 'null'] }, approvedGrade: { type: [integer, 'null'] }, group: { enum: [waits, ready, approved, notGraded] }, waits: { type: integer }, pending: { type: integer }, proposals: { type: array, items: { type: object } }, open: { type: array, items: { type: object } }, questions: { type: array, items: { type: object } } } } } } } } }
   /exams/{eid}/questions/{q}/original:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/q' } ]
     get:

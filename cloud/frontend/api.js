@@ -69,6 +69,7 @@ export const api = {
   qnPage: (id, n) => get(`/exams/${e(id)}/questionnaire/pages/${n}`, { raw: true }),
   qnAdd: (id, blob) => post(`/exams/${e(id)}/questionnaire/pages`, blob),
   qnLocate: id => post(`/exams/${e(id)}/questionnaire/locate`),
+  students: id => get(`/exams/${e(id)}/students`),
   flowUndo: (id, q, item) => post(`/exams/${e(id)}/questions/${q}/flow/${e(item)}/undo`),
   openQ: (id, sid, q) => post(`/exams/${e(id)}/papers/${e(sid)}/questions/${q}/open`),
   approveQ: (id, sid, q) => post(`/exams/${e(id)}/papers/${e(sid)}/questions/${q}/approve`),

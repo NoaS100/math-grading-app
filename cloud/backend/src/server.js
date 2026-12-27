@@ -20,6 +20,7 @@ import { flow, decide as flowDecide } from './flow.js';
 import { rotate as rotatePage, reorder as reorderPages, movePage, recheckJob } from './pages.js';
 import { setSkip, drop as dropQ, undrop as undropQ, addMark } from './areas.js';
 import { locateJob, original } from './questionnaire.js';
+import { students } from './students.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -441,6 +442,8 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     if (!ex.understanding?.questions?.length) throw new HttpError(409, 'not_ready', 'Claude reads the rubric first');
     return status(202, jobOut(await jobs.ensure(who.tid, 'locate', { eid: p.eid })));
   });
+  r.get('/api/v1/exams/{eid}/students', async ({ who, p }) => { const ex = await exam(who.tid, p.eid);
+    return students(store, (...s) => T(who.tid, ...s), ex, await store.list(T(who.tid, 'exams', p.eid, 'papers'))); });
   r.get('/api/v1/exams/{eid}/questions/{q}/original', async ({ who, p }) => original(await exam(who.tid, p.eid), +p.q));
 
   /* the by-question flow (cloud/design/concepts/byq2.html): what waits for her in question q, in the order of the solution */
