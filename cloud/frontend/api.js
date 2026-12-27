@@ -59,6 +59,7 @@ export const api = {
   addPage: (id, sid, blob) => post(`/exams/${e(id)}/papers/${e(sid)}/pages`, blob),
   page: (id, sid, n) => get(`/exams/${e(id)}/papers/${e(sid)}/pages/${n}`, { raw: true }),
   decide: (id, sid, q, i, chosen, version) => post(`/exams/${e(id)}/papers/${e(sid)}/questions/${q}/decisions/${i}`, { chosen }, { version }),
+  decideScore: (id, sid, q, i, score, version) => post(`/exams/${e(id)}/papers/${e(sid)}/questions/${q}/decisions/${i}`, { score }, { version }),
   open: (id, sid) => post(`/exams/${e(id)}/papers/${e(sid)}/open`),
   revert: (id, sid, key) => post(`/exams/${e(id)}/papers/${e(sid)}/updates/${e(key)}/revert`),
   corrections: id => get(`/exams/${e(id)}/corrections`),

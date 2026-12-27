@@ -1,0 +1,71 @@
+// What waits for her by question, from her first real run (28.12), in a real browser on the real backend: a yellow decision
+// that grading gave no place on the page still shows the page (placed where its part is) and saves and goes on; she can give
+// any score for the step, not only the two options; a hard-to-read line says how it was read and takes her own reading.
+//   node cloud/frontend/test/decisions_ui_test.mjs
+import { createRequire } from 'node:module';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createApp } from '../../backend/src/server.js';
+import { FakeClaude } from '../../backend/src/claude.js';
+import { png, RUBRIC, NAMES } from '../../backend/test/fixtures.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.resolve(here, '../../../private/out/cloud/v2');
+let bad = 0;
+const is = (what, ok, more = '') => { if (!ok) bad++; console.log((ok ? '✓ ' : '✗ ') + what + (ok ? '' : ' ' + more)); };
+const until = async (fn, ms = 20000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 50)); } };
+const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-dec-'));
+await fs.mkdir(OUT, { recursive: true });
+const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'tok-a:ta:teacher' }, claude: new FakeClaude({ delayMs: 1 }), log: () => {} });
+const base = `http://127.0.0.1:${(await app.listen(0)).port}`;
+const call = async (m, p, b, hd = {}) => { const isBuf = Buffer.isBuffer(b); const r = await fetch(base + '/api/v1' + p, { method: m, headers: { Authorization: 'Bearer tok-a', ...(b && !isBuf ? { 'Content-Type': 'application/json' } : {}), ...hd }, body: b == null ? undefined : isBuf ? b : JSON.stringify(b) }); return r.json(); };
+const browser = await chromium.launch();
+try {
+  for (const [label, opts] of [['her Mac', { viewport: { width: 1920, height: 913 } }], ['a phone, dark', { viewport: { width: 390, height: 844 }, colorScheme: 'dark', isMobile: true, hasTouch: true }]]) {
+    console.log(`— ${label}`);
+    const eid = (await call('POST', '/exams', { title: `מבחן ${label}`, cls: 'יא 5' })).id; await call('PUT', `/exams/${eid}/rubric`, { text: RUBRIC });
+    const j = await call('POST', `/exams/${eid}/understanding`); await until(async () => (await call('GET', '/jobs/' + j.id)).status === 'done'); await call('POST', `/exams/${eid}/confirm`, {});
+    for (const n of NAMES.slice(0, 2)) { const s = await call('POST', `/exams/${eid}/papers`, { name: n }); for (let k = 0; k < 2; k++) await call('POST', `/exams/${eid}/papers/${s.id}/pages`, png(850, 1100), { 'Content-Type': 'image/png' }); }
+    const run = await call('POST', `/exams/${eid}/runs`, {}); await until(async () => (await call('GET', '/jobs/' + run.id)).status === 'done');
+    const [s0, s1] = await call('GET', `/exams/${eid}/papers`);
+    const part = s0.results[2].parts[0].part, w = +s0.results[2].parts[0].steps[0].weight;
+    const pend = sid => app.store.patch(['t', 'ta', 'exams', eid, 'papers', sid], x => { x.results[2].pending = [{ part, step: 0, text: 'ההוכחה מלאה, אבל המנה נרשמה כ־q. האם להוריד?', options: [{ label: 'ניקוד מלא עם הערה', score: w }, { label: 'בלי ניקוד', score: 0 }], chosen: null }];
+      x.results[2].unclear = []; return { results: x.results }; });
+    await pend(s0.id); await pend(s1.id);
+    await app.store.patch(['t', 'ta', 'exams', eid, 'papers', s0.id], x => { x.results[2].unclear = [{ page: 1, box: [300, 300, 600, 380], part, read: 'x = ∛(64)', sure: 'low', ifOther: 'אם זה ∛(54): הורדה של 5%' }]; return { results: x.results }; });
+    const flow = await call('GET', `/exams/${eid}/questions/2/flow`);
+    const items = flow.items.filter(i => i.kind === 'pending'), unc = flow.items.find(i => i.kind === 'unclear');
+    is('a yellow decision with no place of its own is placed on the page, as approximate', items.length === 2 && items.every(i => i.members[0].page && i.members[0].box && i.members[0].approx));
+
+    const ctx = await browser.newContext(opts), p = await ctx.newPage(), wd = opts.viewport.width;
+    const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
+    await p.goto(`${base}/v2/#/e/${eid}/q/2/${items[0].id}`); await p.waitForSelector('.crop .ctx canvas');
+    is('it shows the page, and says the place is approximate', /בקירוב/.test(await p.textContent('.crop .ctx')) && !/אין מיקום/.test(await p.textContent('main')));
+    await p.screenshot({ path: path.join(OUT, `decision-${wd}.png`), fullPage: wd < 700 });
+    await p.click(`.decide .go button:has-text("ניקוד מלא")`);
+    await p.waitForFunction(() => /נשמר/.test(document.getElementById('toast').textContent));
+    const after = await call('GET', `/exams/${eid}/questions/2/flow`);
+    is('one of the options: saved, gone from what waits, no error', !after.items.some(i => i.id === items[0].id) && !/לא נמצא/.test(await p.textContent('#toast')));
+    // her own score for the step
+    await p.goto(`${base}/v2/#/e/${eid}/q/2/${items[1].id}`); await p.reload(); await p.waitForSelector('.decide .go button:has-text("ניקוד אחר")');
+    await p.click('.decide .go button:has-text("ניקוד אחר")'); await p.fill('.decide .own-score', String(w / 2)); await p.click('.decide .go button:has-text("לשמור")');
+    await p.waitForFunction(() => /נשמר/.test(document.getElementById('toast').textContent));
+    const d1 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).results[2].pending[0];
+    is('any score she gives: saved as her own, the step counted by it', d1.options[d1.chosen]?.mine && +d1.options[d1.chosen].score === w / 2);
+    // a hard-to-read line
+    await p.goto(`${base}/v2/#/e/${eid}/q/2/${unc.id}`); await p.reload(); await p.waitForSelector('.decide .readas');
+    is('a hard-to-read line says how it was read, and what changes if it is otherwise', /נקרא כ:/.test(await p.textContent('.readas')) && /אם כתוב משהו אחר/.test(await p.textContent('.readas')));
+    await p.screenshot({ path: path.join(OUT, `unclear-${wd}.png`), fullPage: wd < 700 });
+    await p.click('.decide .go button:has-text("לא, כתוב")'); await p.fill('.decide input.other', 'x = ∛(54)'); await p.click('.decide .go button:has-text("לבדוק לפי זה")');
+    await p.waitForFunction(() => /בדיקה חוזרת/.test(document.getElementById('toast').textContent));
+    is('her reading goes to a re-check of the question', (await call('GET', `/jobs?eid=${eid}`)).some(x => x.kind === 'feedback'));
+    is('no errors in the page', !errors.length, errors.join(' | '));
+    await ctx.close();
+  }
+} finally { await browser.close(); await app.close(); }
+console.log(bad ? `${bad} failed` : 'all passed');
+process.exit(bad ? 1 : 0);

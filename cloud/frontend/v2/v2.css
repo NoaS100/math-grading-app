@@ -944,7 +944,8 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .crop .ctx .nobox{margin:0;padding:6px 14px;background:var(--sunk);font-size:14px;color:var(--ink-2)}
 .crop .ctxbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:8px 14px;border-top:1px solid var(--line);font-size:15px}
 .crop .ctxbar p{margin:0;grid-column:1}.crop .ctxbar b{color:var(--ink-2)}.crop .ctxbar .whole{grid-column:2;grid-row:1;font-size:15px}
-.crop .ctxbar .read bdi{font-family:var(--f-print)}
+.crop .ctxbar .rv-read{display:grid;gap:2px}.crop .ctxbar .rv-read b{font:700 13px var(--f-body);color:var(--ink-3)}
+.crop .ctxbar .rv-v{font:18px/1.6 var(--f-print);color:var(--ink)}
 .wpwrap{max-height:70vh;overflow:auto;border-radius:8px;background:#fffefb}.wpwrap .wp{display:block;width:100%;height:auto}
 .dlg:has(.wpwrap){width:min(1100px,94vw)}
 .qctx{margin-top:10px;background:var(--surface);border-radius:var(--r-card);padding:10px 16px}
@@ -965,3 +966,22 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 @media(max-width:700px){.crop .ctx canvas{max-height:60vh;width:100%}}
 .decide .readas{flex-basis:100%;font-size:19px;background:var(--paper);color:var(--paper-ink);border-radius:10px;padding:10px 14px}
 .decide .readas .rd{font:20px var(--f-print)}.decide .readas .ifo{margin:6px 0 0;font-size:15px;color:var(--ink-2)}
+.decide .go button small{display:block;font-weight:600;font-size:12px;opacity:.8}
+.decide .own-score{width:110px;min-height:var(--h-control);border-radius:var(--r-control);border:2px solid var(--acc);padding:0 12px;font:700 18px var(--f-body);background:var(--surface);color:var(--ink)}
+.decide .q .stepw{font-weight:600;color:var(--ink-3)}
+/* the whole page in the card (byq.js context): scroll and zoom there, the decision stays in reach */
+.crop .ctxview .wpwrap{max-height:calc(100vh - 360px);overflow:auto;background:#fffefb;border-radius:0}
+.crop .ctxview .wpwrap canvas{display:block;width:100%;height:auto;max-height:none;margin:0}
+.crop .ztools{display:flex;gap:8px;align-items:center;padding:6px 14px;border-top:1px solid var(--line)}
+.crop .ztools[hidden]{display:none}
+.crop .ztools .zb{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--surface);color:var(--ink);font:800 20px var(--f-body);cursor:pointer}
+@media(max-width:700px){.decide .go{flex-wrap:wrap}.decide .go .ghost.keep{flex:1 1 auto}.crop .ctxview .wpwrap{max-height:60vh}}
+@media(max-width:700px){.decide .go:has(.ghost.keep) .ink{flex:1 1 100%}}
+/* one student's item: the work wide, the question and its rubric part beside it (byq.js) */
+.ib{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:16px;align-items:start}
+.qctx.beside{margin:0;position:sticky;top:0;max-height:calc(100vh - 330px);overflow:auto;padding:12px 14px}
+.qctx.beside summary{font-size:15px}
+.qctx.beside .qctx-body{grid-template-columns:1fr;gap:10px}
+.qctx.beside .qtext{font-size:16px;line-height:1.6}
+.qctx.beside .pc{padding:12px 14px}.qctx.beside .pc header b{font-size:17px}.qctx.beside .pc .psteps li{font-size:15px}
+@media(max-width:1100px){.ib{grid-template-columns:1fr}.qctx.beside{position:static;max-height:none}}

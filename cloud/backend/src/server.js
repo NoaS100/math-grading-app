@@ -467,6 +467,12 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
       const res = x.results?.[p.q], d = res?.pending?.[+p.i];
       if (!d) throw notFound('no such decision');
+      if (b.score != null) {                              // her own score for the step, any from 0 to its weight: one more option, hers
+        const st = res.parts?.find(x => x.part === d.part)?.steps?.[d.step ?? 0], w = +st?.weight || 0, sc = +b.score;
+        if (!Number.isFinite(sc) || sc < 0 || sc > w) throw bad(`score is 0 to ${w}`);
+        d.options = [...(d.options || []).filter(o => !o.mine), { label: `ניקוד שלך: ${Math.round(sc * 2) / 2} מתוך ${w}`, score: Math.round(sc * 2) / 2, mine: true }];
+        b.chosen = d.options.length - 1;
+      }
       if (b.chosen != null && !d.options?.[+b.chosen]) throw bad('no such option');
       d.chosen = b.chosen == null ? null : +b.chosen; d.by = 'her';
       G.applyDecision(res, d);
