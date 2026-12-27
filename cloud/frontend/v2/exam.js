@@ -15,7 +15,7 @@ export async function examPage(root, eid) {
   if (ex.status !== 'ready') { location.hash = `#/e/${enc(eid)}/setup`; return; }
   const e = hm.exams.find(x => x.eid === eid);
   if (!e || !e.papers) { location.hash = `#/e/${enc(eid)}/upload`; return; }
-  const [flows, cost, grs] = await Promise.all([Promise.all(qs.map(x => api.flow(eid, x.q).catch(() => ({ items: [] })))), api.usageSummary(30).catch(() => null), api.groups().catch(() => ({ groups: [] }))]);
+  const [flows, cost, grs, sv] = await Promise.all([Promise.all(qs.map(x => api.flow(eid, x.q).catch(() => ({ items: [] })))), api.usageSummary(30).catch(() => null), api.groups().catch(() => ({ groups: [] })), api.surveyState(eid).catch(() => null)]);
   const at = `#/e/${enc(eid)}`, next = e.next?.q ?? null;
   const tierOf = (f, t) => f.items.filter(i => i.tier === t);
 
@@ -83,6 +83,7 @@ export async function examPage(root, eid) {
       h('li', {}, h('a', { href: `${at}/grades` }, 'טבלת ציונים', h('small', {}, `${e.approved} אושרו`))),
       groupLink(ex, grs.groups, () => examPage(root, eid)),
       h('li', {}, h('a', { href: `${at}/understood` }, 'כך הובן המחוון', h('small', {}, 'מה שאישרת, ותיקונים'))),
+      surveyLink(eid, sv, () => examPage(root, eid)),
       spent?.ils > 0 ? h('li', {}, h('a', { href: `#/usage/${enc(eid)}` }, 'כמה עלה', h('small', {}, `בערך ${sh(spent.ils)}`))) : null,
       h('li', {}, del)));
   root.replaceChildren(h('div', { class: 'app ex2' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
@@ -103,4 +104,15 @@ function groupLink(ex, groups, again) {
         toast('המבחן שויך לקבוצה.'); again(); } }, { label: 'ביטול' }]);
   };
   return h('li', {}, h('a', { href: '#', onclick: ev => { ev.preventDefault(); pick(); } }, 'לשייך לקבוצה', h('small', {}, 'לראות את כל המבחנים שלה יחד')));
+}
+
+/** "לפני שמתחילים": the class survey (PLAN.md §10), asked for once; its questions then open each question's work */
+function surveyLink(eid, sv, again) {
+  const running = sv?.job && ['queued', 'running', 'waiting'].includes(sv.job.status), open = (sv?.card?.main?.length || 0) + (sv?.card?.minor?.length || 0);
+  if (sv?.card?.questions?.length) return h('li', {}, h('a', { href: `#/e/${enc(eid)}/q/${sv.card.questions[0]}/before` }, 'לפני שמתחילים',
+    h('small', {}, open ? count(open, 'שאלה אחת על הכיתה מחכה', 'שאלות על הכיתה מחכות') : '✓ ענית על הכול')));
+  if (running) return h('li', {}, h('span', { class: 'lnk' }, 'לפני שמתחילים', h('small', {}, 'קורא את כל הכיתה…')));
+  return h('li', {}, h('a', { href: '#', onclick: async ev => { ev.preventDefault();
+    try { await api.survey(eid); toast('קורא את כל המבחנים. כשזה מוכן, השאלות על הכיתה יופיעו בתחילת כל שאלה.'); again(); } catch (e) { toast(errText(e)); } } },
+    'לפני שמתחילים', h('small', {}, 'מבט על כל הכיתה, לפני השאלות')));
 }

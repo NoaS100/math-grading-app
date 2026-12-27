@@ -80,15 +80,16 @@ const bar = (crumb, qs) => h('header', { class: 'bar' }, h('span', { class: 'log
 const selected = new Map();          // item → the student she clicked (the tools act on that student's paper)
 let onSelect = () => {};
 async function byQuestion(eid, q, itemId) {
-  const [ex, qs, f] = await Promise.all([api.exam(eid), api.questions(eid), api.flow(eid, q)]);
+  const [ex, qs, f, sv] = await Promise.all([api.exam(eid), api.questions(eid), api.flow(eid, q), api.surveyState(eid, q).catch(() => null)]);
+  const before = (sv?.card?.main || []).filter(i => i.q === q);       // "לפני שמתחילים": the class survey's open questions here
   const topic = qs.find(x => x.q === q)?.topic;
   const open = f.items.filter(i => !i.done), rubric = f.items.filter(i => i.tier === 'rubric');
   // what to show: the item asked for, else the first that waits (shared, then her), then the rubric list, then the end
-  let cur = itemId === 'rubric' ? 'rubric' : itemId === 'end' ? 'end' : f.items.find(i => i.id === itemId)
+  let cur = (itemId == null || itemId === 'before') && before.length && !skipped.has(`${eid}/${q}`) ? 'before' : itemId === 'rubric' ? 'rubric' : itemId === 'end' ? 'end' : f.items.find(i => i.id === itemId)
     || open.find(i => i.tier !== 'rubric') || (rubric.some(i => !i.done) ? 'rubric' : 'end');
   const go = id => { location.hash = `#/e/${encodeURIComponent(eid)}/q/${q}${id ? '/' + id : ''}`; };
   const next = () => { const t = `#/e/${encodeURIComponent(eid)}/q/${q}`; if (location.hash === t) route(); else location.hash = t; };
-  const phaseOf = c => c === 'rubric' ? 'rubric' : c === 'end' ? 'end' : c.tier;
+  const phaseOf = c => c === 'before' ? 'before' : c === 'rubric' ? 'rubric' : c === 'end' ? 'end' : c.tier;
   const ph = phaseOf(cur);
   const n = t => f.items.filter(i => i.tier === t), left = t => n(t).filter(i => !i.done).length;
   const phase = (t, label) => {
@@ -96,12 +97,14 @@ async function byQuestion(eid, q, itemId) {
     const on = ph === t, dn = !on && all > 0 && !left(t);
     return h('span', { class: on ? 'on' : dn ? 'dn' : null }, dn ? '✓ ' : '', label, all ? ` · ${on && t !== 'rubric' ? `${Math.min(d + 1, all)} מתוך ${all}` : all}` : ' · אין');
   };
-  const where = h('div', { class: 'where' }, h('span', { class: 'phase' }, phase('shared', TIER.shared), phase('her', 'צריך אותך'), phase('rubric', TIER.rubric),
+  const answeredHere = sv?.card?.questions?.includes(q) ? (sv.card.answered || 0) : 0;
+  const where = h('div', { class: 'where' }, h('span', { class: 'phase' }, before.length || answeredHere ? h('span', { class: ph === 'before' ? 'on' : 'dn' }, ph === 'before' ? `לפני שמתחילים · ${before.length}` : '✓ לפני שמתחילים') : null, phase('shared', TIER.shared), phase('her', 'צריך אותך'), phase('rubric', TIER.rubric),
     h('span', { class: ph === 'end' ? 'on' : null }, 'סוף השאלה')),
     typeof cur === 'object' ? h('span', {}, cur.tier === 'shared' ? `סעיף ${cur.part}` : `${cur.members[0].name} · סעיף ${cur.part}`) : null);
 
   const main = h('main', {}, where, h('div', { class: 'orig-phone' }, originalQuestion(eid, q)));   // on the phone the narrow column is hidden
-  if (typeof cur === 'object') main.append(...itemView(eid, q, cur, f, next));
+  if (cur === 'before') main.append(...beforeView(eid, q, before, sv.card, next));
+  else if (typeof cur === 'object') main.append(...itemView(eid, q, cur, f, next));
   else if (cur === 'rubric') main.append(...rubricView(eid, q, rubric, next));
   else main.append(...endView(eid, q, f, qs, go));
 
@@ -125,6 +128,33 @@ async function byQuestion(eid, q, itemId) {
   onSelect = sid => { if (!item) return; selected.set(item.id, sid); main.querySelectorAll('.crop').forEach(c => c.classList.toggle('sel', c.dataset.sid === sid)); ctx().rerender(); };
   const qsNav = h('nav', { class: 'qs', 'aria-label': 'שאלות' }, qs.map(x => h('a', { href: `#/e/${encodeURIComponent(eid)}/q/${x.q}`, class: x.q === q ? 'on' : x.approved && x.approved === x.answered ? 'dn' : null }, String(x.q))));
   root.replaceChildren(h('div', { class: 'app' }, bar([h('a', { href: `#/e/${encodeURIComponent(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, `שאלה ${q}${topic ? ' · ' + topic : ''}`)], qsNav), tools, main, side));
+}
+
+/* "לפני שמתחילים" (B11, PLAN.md §10): before the question is gone over, one question about the whole class at a time, with
+   the students' own lines as examples; her answer goes into the rubric (a correction: what she already approved gets a
+   proposal). "לא יודעת עכשיו" asks her on each paper it concerns; "לדלג" leaves the card for now. */
+const skipped = new Set();
+function beforeView(eid, q, items, card, next) {
+  const it = items[0], ask = h('div', { class: 'choice before-opts', role: 'radiogroup', 'aria-label': 'מה להחליט' });
+  let pick = 0;
+  const opts = it.options.map((o, i) => h('div', { class: 'opt' + (i === 0 ? ' on' : ''), role: 'radio', tabindex: 0, 'aria-checked': String(i === 0), 'data-i': i },
+    h('b', {}, o.label), i === 0 ? h('span', {}, 'ההמלצה') : null));
+  opts.forEach(o => { const sel = () => { pick = +o.dataset.i; opts.forEach(x => { x.classList.toggle('on', x === o); x.setAttribute('aria-checked', String(x === o)); }); };
+    o.addEventListener('click', sel); o.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sel(); } }); });
+  ask.append(...opts);
+  const ex = h('div', { class: 'evid before-ex' });
+  (it.examples || []).slice(0, 3).forEach((_, n) => { const c = h('canvas', { class: 'bx', role: 'img', 'aria-label': `דוגמה ${n + 1} מהכיתה` }); ex.append(h('div', { class: 'crop' }, c));
+    api.example(eid, it.id, n).then(async e => { const bm = await pageBitmap(eid, e.sid, e.page, 0), k = bm.width / 1000, [x0, y0, x1, y1] = e.crop;
+      c.width = Math.round((x1 - x0) * k); c.height = Math.round((y1 - y0) * k); c.getContext('2d').drawImage(bm, x0 * k, y0 * k, c.width, c.height, 0, 0, c.width, c.height); }).catch(() => c.parentElement.remove()); });
+  const send = async b => { try { const out = await api.answerItem(eid, it.id, b); toast(b.later ? 'נשמר: בכל מבחן שזה נוגע לו, זה יחכה לך.' : out.correction ? 'נשמר במחוון. מה שכבר אישרת יקבל הצעה.' : 'נשמר.'); next(); } catch (e) { toast(errText(e)); } };
+  return [h('span', { class: 'kind' }, `לפני שמתחילים · ${items.length === 1 ? 'שאלה אחת על כל הכיתה' : `${items.length} שאלות על כל הכיתה`}`),
+    h('div', { class: 'what' }, h('h1', {}, it.question), h('p', { class: 'sub' }, it.text, it.count ? ` ${it.count === 1 ? 'תלמיד/ה אחד/ת' : `${it.count} תלמידים`} בשאלה ${q}.` : '')),
+    ex.children.length ? ex : null,
+    h('div', { class: 'decide' }, h('span', { class: 'q' }, 'מה להחליט, לכל הכיתה?'), ask,
+      h('div', { class: 'go' }, h('button', { class: 'ink', onclick: () => send({ option: pick }) }, 'להחליט כך'),
+        h('button', { class: 'ghost keep', onclick: () => send({ later: true }) }, 'לא יודעת עכשיו'),
+        h('button', { class: 'linkish', onclick: () => { skipped.add(`${eid}/${q}`); next(); } }, 'לדלג בינתיים')),
+      h('span', { class: 'note' }, 'ההחלטה נכנסת למחוון לפני הבדיקה. מבחן שכבר אישרת לא משתנה לבד: הוא מקבל הצעה.'))];
 }
 
 /* one item: a shared mistake, or one student's */

@@ -58,6 +58,7 @@ node cloud/frontend/test/policy_ui_test.mjs                                 # "�
 node cloud/frontend/test/settings_ui_test.mjs                               # "הגדרות" at /v2/#/settings (Playwright)
 node cloud/frontend/test/groups_ui_test.mjs                                 # "הקבוצות" at /v2/#/groups (Playwright)
 node cloud/frontend/test/signin_ui_test.mjs                                 # signing in, and the owner's codes at /v2/#/admin (Playwright)
+node cloud/frontend/test/survey_ui_test.mjs                                 # "לפני שמתחילים": the class survey before each question (Playwright)
 node cloud/frontend/test/crawl.mjs <outdir>                                 # every /v2/ screen and link: errors, failed requests, overflow (a map, not a test)
 LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
 LIBS=<same> node cloud/frontend/test/batch_bridge_test.mjs   # the batch button: the same grades as the regular run
