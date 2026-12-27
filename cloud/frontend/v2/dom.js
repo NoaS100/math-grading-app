@@ -1,5 +1,11 @@
 // Small helpers shared by the new screens. Text always goes in as text (never as markup).
 import { api, ApiError } from './api.js';
+/* nothing empty is ever written on a screen: a value that is not there (null, undefined, false) is left out wherever
+ * elements are put in place, as h() does. Without this, a missing part of a screen showed as the word "null" (her report) */
+for (const proto of [Element.prototype, DocumentFragment.prototype]) for (const k of ['append', 'prepend', 'replaceChildren', 'replaceWith', 'before', 'after']) {
+  const was = proto[k]; if (!was || was.__keep) continue;
+  const f = function (...xs) { return was.apply(this, xs.flat(9).filter(x => x != null && x !== false)); }; f.__keep = true; proto[k] = f;
+}
 /* ------------------------------------------------------------ small helpers */
 export function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);

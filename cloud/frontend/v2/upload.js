@@ -42,7 +42,7 @@ export async function uploadPage(root, eid, again = false) {
   clearTimeout(poll);
   const [ex, papers, cls] = await Promise.all([api.exam(eid), api.papers(eid), api.match(eid, [])]);
   if (ex.status !== 'ready') { location.hash = `#/e/${enc(eid)}/setup`; return; }
-  if (papers.length && !again) return progress(root, ex, papers, cls.missing);
+  if ((papers.length || sending.has(eid)) && !again) return progress(root, ex, papers, cls.missing);   // while files go up, their progress (even before the first paper exists)
   pick(root, ex, papers, cls.missing);
 }
 
@@ -123,7 +123,9 @@ async function matchView(root, ex, rows, papers, miss) {
 
 /* send the papers: a student for each new name, then the pages, one at a time */
 async function send(root, ex, rows) {
-  const todo = rows.filter(r => !r.skip), up = new Map(todo.map(r => [r.f.name, { name: r.isNew || !r.pid ? r.name : '', page: 0, pages: 0, done: false, failed: false }]));
+  const people = await api.people().catch(() => []), nameOf = r => r.pid ? people.find(p => p.id === r.pid)?.name || r.name : r.name;
+  const todo = rows.filter(r => !r.skip), up = new Map(todo.map(r => [r.f.name, { file: r.f.name, name: nameOf(r), phase: 'wait', page: 0, pages: 0, done: false, failed: false }]));
+  const tell = () => live.get(ex.id)?.();                      // the upload card on the screen follows each page
   sending.set(ex.id, up);
   location.hash = `#/e/${enc(ex.id)}/upload`; uploadPage(root, ex.id);
   for (const r of todo) {
@@ -132,19 +134,33 @@ async function send(root, ex, rows) {
       let pid = r.pid;
       if (!pid) pid = (await api.newPerson({ name: r.name, units: ex.units || '' })).id;
       if (r.replace && r.had) await api.delPaper(ex.id, r.had);
-      const name = r.pid ? (await api.people()).find(p => p.id === r.pid)?.name || r.name : r.name;
+      const name = nameOf(r);
       u.name = name;
       const s = await api.newPaper(ex.id, name, pid); u.sid = s.id;
-      await eachPage([r.f], b => api.addPage(ex.id, s.id, b).then(() => { u.page++; }), (i, n) => { u.pages = n; });
-      u.done = true;
-    } catch (e) { u.failed = true; toast(`לא הצלחתי להעלות את ${r.f.name}. ${e?.status ? errText(e) : 'אולי הקובץ פגום?'}`); }
+      u.phase = 'prep'; tell();
+      await eachPage([r.f], async (b, i, n) => { u.phase = 'send'; u.at = i; u.pages = n || u.pages; tell(); await api.addPage(ex.id, s.id, b); u.page++; tell(); },
+        (i, n) => { u.phase = 'prep'; u.at = i; u.pages = n; tell(); });
+      u.done = true; u.phase = 'done'; tell();
+    } catch (e) { u.failed = true; u.phase = 'failed'; tell(); toast(`לא הצלחתי להעלות את ${r.f.name}. ${e?.status ? errText(e) : 'אולי הקובץ פגום?'}`); }
   }
-  const failed = [...up.values()].filter(u => u.failed).length;
-  sending.delete(ex.id);
-  toast(failed ? `${count(todo.length - failed, 'מבחן אחד עלה', 'מבחנים עלו')}, ${failed} לא.` : `${count(todo.length, 'מבחן אחד עלה', 'מבחנים עלו')}.`);
+  const failed = [...up.values()].filter(u => u.failed).length, pages = [...up.values()].reduce((a, u) => a + u.page, 0);
+  sending.delete(ex.id); live.delete(ex.id);
+  toast(failed ? `${count(todo.length - failed, 'מבחן אחד עלה', 'מבחנים עלו')}, ${failed} לא עלו.` : `${todo.length === 1 ? 'המבחן עלה' : `כל ${todo.length} המבחנים עלו`}: ${count(pages, 'דף אחד', 'דפים')}.`);
   if (location.hash.startsWith(`#/e/${enc(ex.id)}/upload`)) uploadPage(root, ex.id);
 }
 
+/* the upload, file by file and page by page, as the artifact shows it: "מכין דף 3 מתוך 6", then "שולח" */
+const live = new Map();
+const upLine = u => u.phase === 'wait' ? 'מחכה בתור' : u.phase === 'prep' ? `מכין דף ${u.at || 1}${u.pages ? ` מתוך ${u.pages}` : ''}`
+  : u.phase === 'send' ? `שולח דף ${u.at || u.page + 1}${u.pages ? ` מתוך ${u.pages}` : ''}` : u.phase === 'failed' ? 'לא עלה' : `✓ עלה${u.page ? `: ${count(u.page, 'דף אחד', 'דפים')}` : ''}`;
+function upCard(up) {
+  const all = [...up.values()], done = all.filter(u => u.done).length, sent = all.reduce((a, u) => a + u.page, 0), known = all.reduce((a, u) => a + (u.pages || 0), 0);
+  const nowU = all.find(u => u.phase === 'prep' || u.phase === 'send');
+  return h('section', { class: 'upcard', 'aria-live': 'polite' },
+    h('div', { class: 'uph' }, h('b', {}, `עלו ${done} מתוך ${all.length} קבצים`), h('span', {}, known ? `${sent} מתוך ${known} דפים${all.some(u => !u.pages) ? ' עד עכשיו' : ''}` : '')),
+    h('div', { class: 'upbar' }, h('i', { style: `width:${Math.round((done + (nowU && nowU.pages ? nowU.page / nowU.pages : 0)) / all.length * 100)}%` })),
+    h('ul', {}, all.map(u => h('li', { class: 'up-' + u.phase }, h('bdi', {}, u.name || u.file), h('span', {}, upLine(u))))));
+}
 /* ------------------------------------------------------------ 3 · the class arriving and Claude grading */
 async function progress(root, ex, papers, miss) {
   const [jobs, hm, pref] = await Promise.all([api.jobs(ex.id), api.home().catch(() => null), api.setting('grading').catch(() => ({}))]);
@@ -161,7 +177,7 @@ async function progress(root, ex, papers, miss) {
 
   const status = s => {
     const u = [...up.values()].find(x => x.sid === s.id);
-    if (u && !u.done) return h('span', { class: 'st-up' }, `עולה: דף ${u.page}${u.pages ? ` מתוך ${u.pages}` : ''}`);
+    if (u && !u.done) return h('span', { class: 'st-up' }, upLine(u));
     if (s.status === 'review') return h('span', { class: 'st-ok' }, '✓ מוכן לך');
     if (s.status === 'approved') return h('span', { class: 'st-ok' }, '✓ אושר');
     if (s.status === 'error') return h('span', { class: 'st-q' }, 'לא הצליח');
@@ -169,16 +185,18 @@ async function progress(root, ex, papers, miss) {
     if (s.status === 'running') return h('span', { class: 'st-run' }, 'הבדיקה');
     return h('span', { class: 'st-q' }, active.length ? 'בתור' : 'מחכה לבדיקה');
   };
-  const list = h('div', { class: 'class' }, papers.map(s => h('div', { class: 'crow' }, h('b', {}, s.name), h('span', { class: 'np' }, s.pages?.length ? count(s.pages.length, 'דף אחד', 'דפים') : ''), status(s))),
-    [...up.values()].filter(u => !u.sid).map(u => h('div', { class: 'crow' }, h('b', {}, u.name || '…'), h('span', { class: 'np' }), h('span', { class: 'st-up' }, u.failed ? 'לא עלה' : 'עולה…'))));
+  const inUp = new Set([...up.values()].map(u => u.sid).filter(Boolean));   // the files going up are in the upload card, page by page
+  const rest = papers.filter(s => !inUp.has(s.id) || !upping.length);
+  const list = rest.length ? h('div', { class: 'class' }, rest.map(s => h('div', { class: 'crow' }, h('b', {}, s.name), h('span', { class: 'np' }, s.pages?.length ? count(s.pages.length, 'דף אחד', 'דפים') : ''), status(s)))) : null;
 
   const main = h('main', {}, phase(2, count(papers.length, 'מבחן אחד', 'מבחנים')));
-  let choose = pref.default === 'tomorrow' ? 'tomorrow' : 'now';     // what she chose in "כמה עבד Claude"
+  let choose = ['tomorrow', 'night'].includes(pref.default) ? pref.default : 'now';     // what she chose in "כמה עבד Claude"
   if (waiting.length && !upping.length && !active.length) {                // the one decision: how to grade what waits
     const split = waiting.length > NOW_FIRST;             // a few papers: nothing to split, they are graded now
-    if (!split) choose = 'now';
+    if (!split && choose === 'tomorrow') choose = 'now';
     const opts = [['now', 'הכול עכשיו', `${waiting.length === 1 ? 'המבחן נבדק' : `כל ${waiting.length} המבחנים נבדקים`} עכשיו, בדרך כלל כמה דקות לכל מבחן.`, 'המחיר הרגיל'],
-      ...(split ? [['tomorrow', `${NOW_FIRST} עכשיו, השאר בחצי מחיר`, `${NOW_FIRST} מבחנים נבדקים עכשיו, כדי שתוכלי להתחיל. ${waiting.length - NOW_FIRST} האחרים נבדקים בקבוצה: בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.`, 'חצי מחיר על השאר']] : [])];
+      ...(split ? [['tomorrow', `${NOW_FIRST} עכשיו, השאר בחצי מחיר`, `${NOW_FIRST} מבחנים נבדקים עכשיו, כדי שתוכלי להתחיל. ${waiting.length - NOW_FIRST} האחרים נבדקים בקבוצה: בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.`, 'חצי מחיר על השאר']] : []),
+      ['night', 'הכול עד מחר, בחצי מחיר', `${waiting.length === 1 ? 'המבחן נבדק' : `כל ${waiting.length} המבחנים נבדקים`} בקבוצה, ושום דבר לא נבדק במחיר המלא. בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.`, 'חצי מחיר על הכול']];
     const cards = opts.map(([k, t, s, p]) => h('div', { class: 'opt' + (k === choose ? ' on' : ''), role: 'radio', tabindex: 0, 'aria-checked': String(k === choose), 'data-k': k }, h('b', {}, t), h('span', {}, s), h('small', {}, p)));
     cards.forEach(c => { const sel = () => { choose = c.dataset.k; cards.forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)); }); };
       c.addEventListener('click', sel); c.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sel(); } }); });
@@ -187,6 +205,7 @@ async function progress(root, ex, papers, miss) {
       try {
         const ids = waiting.map(s => s.id);
         if (choose === 'now') await api.run(ex.id, { papers: ids });
+        else if (choose === 'night') await api.run(ex.id, { kind: 'batch', papers: ids });     // all of it at half price, nothing now
         else { const first = ids.slice(0, ids.length > NOW_FIRST ? NOW_FIRST : 0), rest = ids.slice(first.length);
           if (first.length) await api.run(ex.id, { papers: first }); if (rest.length) await api.run(ex.id, { kind: 'batch', papers: rest }); }
         uploadPage(root, ex.id);
@@ -205,6 +224,7 @@ async function progress(root, ex, papers, miss) {
         batch ? ' חלק מהמבחנים נבדקים בקבוצה, בחצי מחיר: בדרך כלל תוך שעה, לכל היותר עד מחר בבוקר.' : '')),
       h('div', { class: 'prog', role: 'img', 'aria-label': `${ready} מוכנים מתוך ${papers.length}` }, ready ? h('i', { class: 'ok', style: `flex:${ready}` }) : null,
         papers.length - ready ? h('i', { class: 'cl', style: `flex:${papers.length - ready}` }) : null),
+      upping.length ? (() => { let c = upCard(up); live.set(ex.id, () => { const n = upCard(up); c.replaceWith(n); c = n; }); return c; })() : null,
       nowLine(active.find(j => j.kind === 'grade' && j.status === 'running')), batch ? nowLine(batch) : null,
       list, h('div', { class: 'decide' }, h('div', { class: 'go' }, start, h('a', { class: 'ghost keep', href: `#/e/${enc(ex.id)}/upload/more` }, 'עוד מבחנים'),
         start && summary?.next?.students >= 2 ? h('span', { class: 'note' }, `שאלה ${summary.next.q}: טעות אחת חוזרת אצל ${summary.next.students} תלמידים.`) : null)));

@@ -50,7 +50,14 @@ try {
     await p.click('#send');
     is('an unknown name must be chosen first', (await p.locator('.match').count()) === 1);
     await p.selectOption('select[aria-label="של מי הקובץ סריקה 0042.png"]', 'new');
+    await p.route('**/api/v1/exams/*/papers/*/pages', r => r.request().method() === 'POST' ? setTimeout(() => r.continue(), 500) : r.continue());   // a slow line, to see it
     await p.click('#send');
+    await p.waitForSelector('.upcard li');
+    is('while uploading: each file, page by page ("שולח דף 1 מתוך 1"), and how many are up', /עלו \d מתוך 5 קבצים/.test(await p.textContent('.upcard')) && /שולח דף 1|מחכה בתור/.test(await p.textContent('.upcard ul')) && !/null|undefined/.test(await p.textContent('main')));
+    await p.screenshot({ path: path.join(OUT, `upload-sending-${w}.png`), fullPage: w < 700 });
+    await p.waitForFunction(() => /כל 5 המבחנים עלו/.test(document.getElementById('toast').textContent), null, { timeout: 20000 });
+    is('the message comes only when every page of every file is up', true);
+    await p.unroute('**/api/v1/exams/*/papers/*/pages');
     await p.waitForSelector('#grade', { timeout: 12000 });
     const papers = await call('GET', `/api/v1/exams/${eid}/papers`);
     is('five papers up, new students for the unknown names, the near one is hers', papers.length === 5 && papers.some(s => s.name === 'עומר פרץ') && papers.some(s => s.name === 'איתי לוי') && papers.some(s => s.name === 'סריקה') && papers.every(s => s.pages.length === 1),
@@ -58,6 +65,7 @@ try {
     is('one missing from the group, beside it', /יונתן אבוטבול/.test(await p.textContent('.side .card.warn')) || w < 700 && /יונתן אבוטבול/.test(await p.textContent('.side')));
     is('grading waits for her: nothing sent to Claude yet', papers.every(s => s.status === 'new'));
     await p.screenshot({ path: path.join(OUT, `upload-ready-${w}.png`), fullPage: w < 700 });
+    is('three ways: all now, 3 now and the rest at half price, or all of it tomorrow at half price', (await p.locator('.choice .opt').count()) === 3 && /הכול עד מחר, בחצי מחיר/.test(await p.textContent('.opt[data-k="night"]')));
     await p.click('.opt[data-k="tomorrow"]');
     await p.click('#grade');
     await p.waitForTimeout(150); await p.close();                    // C1: she closes the window; the grading goes on in the server

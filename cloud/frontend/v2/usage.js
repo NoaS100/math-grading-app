@@ -54,8 +54,8 @@ export async function usagePage(root, eid) {
         h('td', { class: 'n h' }, e.papers || '—'), h('td', { class: 'n c' }, sh(e.ils)), h('td', { class: 'n h' }, e.perPaper != null ? sh(e.perPaper) : '—'), h('td', {})))))),
     details(s.details));
   // the decision: what the upload's choice starts on
-  let def = pref.default === 'tomorrow' ? 'tomorrow' : 'now';
-  const opts = [['now', 'עכשיו', 'מוכן תוך כמה דקות לכל מבחן, המחיר הרגיל'], ['tomorrow', '3 עכשיו, השאר עד מחר', 'חצי מחיר לרוב הכיתה']].map(([k, t, d]) =>
+  let def = ['tomorrow', 'night'].includes(pref.default) ? pref.default : 'now';
+  const opts = [['now', 'עכשיו', 'מוכן תוך כמה דקות לכל מבחן, המחיר הרגיל'], ['tomorrow', '3 עכשיו, השאר עד מחר', 'חצי מחיר לרוב הכיתה'], ['night', 'הכול עד מחר', 'חצי מחיר על הכול']].map(([k, t, d]) =>
     h('div', { class: 'opt' + (k === def ? ' on' : ''), role: 'radio', tabindex: 0, 'aria-checked': String(k === def), 'data-k': k }, h('b', {}, t), h('span', {}, d)));
   opts.forEach(o => { const pick = async () => { if (o.dataset.k === def) return; def = o.dataset.k;
     opts.forEach(x => { x.classList.toggle('on', x === o); x.setAttribute('aria-checked', String(x === o)); });

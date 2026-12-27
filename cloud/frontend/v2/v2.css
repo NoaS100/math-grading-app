@@ -1039,3 +1039,18 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .gr .ins a{color:var(--acc);text-underline-offset:3px}
 .gr .insights > .ins:nth-child(3):last-child{grid-column:1/-1}
 .gr .tbl,.gr .insights{flex:none}
+/* the upload, file by file and page by page */
+.upcard{background:var(--surface);border-radius:14px;padding:14px 20px;display:grid;gap:10px}
+.upcard .uph{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.upcard .uph span{color:var(--ink-3);font-size:.95rem}
+.upcard .upbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.upcard .upbar i{display:block;height:100%;background:var(--acc);transition:width .3s}
+.upcard ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:260px;overflow:auto}
+.upcard li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)}
+.upcard li span{color:var(--ink-3);white-space:nowrap}
+.upcard li.up-send span,.upcard li.up-prep span{color:var(--acc);font-weight:700}
+.upcard li.up-done span{color:var(--green)}
+.upcard li.up-failed span{color:var(--red)}
+@media (prefers-reduced-motion: reduce){.upcard .upbar i{transition:none}}
+.choice:has(> .opt:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:900px){.choice:has(> .opt:nth-child(3)){grid-template-columns:1fr}}
