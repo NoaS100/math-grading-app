@@ -29,7 +29,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 | Path | What |
 |---|---|
 | `cloud/shared/` | the pure grading logic, **generated** from `app/engine.js` by `build.mjs` (never edit `grader.cjs` or `test/`) |
-| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `home.js` (the home's summary), `people.js` (the class list, matching files to students), `groups.js` (study groups across their exams), `reading.js` ("בכתב ברור"), `backup.js` (sealed backups and restore), `usage.js` (what the work cost, in her words), `batch.js` (grading through the Message Batches API), `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
+| `cloud/backend/src/` | `server.js` (HTTP, static files), `store.js` (encrypted storage), `jobs.js` (queue), `grading.js`, `home.js` (the home's summary), `people.js` (the class list, matching files to students), `groups.js` (study groups across their exams), `reading.js` ("בכתב ברור"), `backup.js` (sealed backups and restore), `snap.js` (marks onto their line of ink, the artifact's G.snap), `usage.js` (what the work cost, in her words), `batch.js` (grading through the Message Batches API), `corrections.js` (§9), `survey.js` (§10), `compat.js` (phase-0 bridge, §12), `claude.js` (fake and real client), `prompts.js` (cloud-only prompts) |
 | `cloud/frontend/legacy/` | phase 0: `platform.js` gives the app's screens their platform over the backend; `byquestion.js` the cloud's by-question screens (off unless `BODEKET_CLOUD_BYQ=1`); `batch.js` "בדיקת כל השאר עד מחר, בחצי מחיר" (grades as `gradeStudent` does, step by step for the class, through the Message Batches API) |
 | `cloud/frontend/` (rest) | the skeleton's own screens at `/skeleton/` (tests the new API; not the teacher's UI) |
 | `cloud/api/openapi.yaml` | the API contract; `x-skeleton: true` marks what is served, and a test keeps them in step |
@@ -43,7 +43,7 @@ the `Co-Authored-By:` trailer the session gives. No model names anywhere else.
 ## Before every commit
 ```bash
 node cloud/shared/build.mjs --check && node cloud/shared/run-tests.mjs     # the copy matches app/, its unit tests pass
-node --test cloud/backend/test/*_test.mjs                                   # backend, contract, corrections, survey (images_test needs sharp: LIBS=<node_modules with sharp>)
+node --test cloud/backend/test/*_test.mjs                                   # backend, contract, corrections, survey (images_test and snap_test need sharp: LIBS=<node_modules with sharp>)
 node cloud/frontend/test/ui_test.mjs                                        # skeleton screens (Playwright)
 LIBS=<same> node cloud/frontend/test/v2_test.mjs                            # the new screens at /v2/ (Playwright; without LIBS the PDF step is skipped)
 LIBS=<same> node cloud/frontend/test/bys_test.mjs                           # the new by-student screen (Playwright; without LIBS the download step is skipped)

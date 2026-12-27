@@ -7,6 +7,7 @@ import { ClaudeError, PRICES } from './claude.js';
 import { bands, wholePage } from './images.js';
 import { surveyMapPrompt, transcribePrompt } from './prompts.js';
 import { locateJob } from './questionnaire.js';
+import { snapMarks } from './snap.js';
 
 const require = createRequire(import.meta.url);
 const G = require('../../shared/grader.cjs');
@@ -186,7 +187,7 @@ export async function saveGrade(sp, ex, sid, q, res, { pgs, used, version }, { k
   const stu = await sp.store.get(sp.T('exams', ex.id, 'papers', sid));
   if (keep && stu.results?.[q]) return stu;
   G.toPage(res, used, pgs);
-  // (the artifact also snaps each box to the line of ink here, G.snapAll: on the server that needs the image library)
+  await snapMarks(sp, stu, res);                                  // each box onto its line of ink, as the artifact's G.snapAll (snap.js)
   res.q = q; res.firstPage = pgs[0];
   res.pending = (res.pending || []).map(d => { const c = { ...d }; delete c.chosen; delete c.by; return c; });
   G.tidy(res, n => pageH(stu.pages[n - 1]));
@@ -252,6 +253,7 @@ export async function feedback(sp, job, ctx) {
     statement: statementOf(ex, q), previous, comment, mark: mark != null ? { index: mark, mark: previous.marks?.[mark] } : null, decision: null }), imgs, ctx.signal, ex.id);
   if (!Array.isArray(out.result?.parts)) throw new ClaudeError('invalid_json', 'no result in the answer');
   const nr = G.toPage(out.result, used, pgs);
+  await snapMarks(sp, stu, nr);
   G.keepHerDecisions(res, nr, null);
   nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
   G.keepHerMarks(res, nr, mark);
