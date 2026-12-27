@@ -95,6 +95,24 @@
   .code4 span{width:60px;height:48px;font-size:18px}.newcode code{font-size:24px;padding:10px 12px}
   .ttl{flex-direction:column;align-items:stretch}
 }
+
+/* a colour beside the ink (the owner, 28.12: "תוסיף צבע, זה נראה לא טוב שהכל שחור לבן"; red stays for deductions).
+   ?acc=petrol | plum | earth: the accent takes the bar, the one next step (the primary button), what is chosen, the
+   "you are here" and the central card's stripe; the side column takes its light tint. Red: only what was taken off and
+   the ✓. Blue: only grades. Contrast: white on each accent 5.9–8.2, the light accents on dark 6.8–7.1. */
+:root[data-acc=petrol]{--acc:#0e5c63;--acc-dark:#0b3f44;--acc-tint:#e4eeed;--acc-soft:#d3e6e4;--acc-light:#5fb8bf}
+:root[data-acc=plum]{--acc:#6a3d7a;--acc-dark:#3d2347;--acc-tint:#efe8f0;--acc-soft:#e3d6e7;--acc-light:#c79ad6}
+:root[data-acc=earth]{--acc:#8a5a2b;--acc-dark:#4a3119;--acc-tint:#f1e9df;--acc-soft:#e8dac8;--acc-light:#d9a46a}
+:root[data-acc]{--chrome:var(--acc-dark);--red-fill:var(--acc);--side:var(--acc-tint)}
+@media (prefers-color-scheme:dark){:root[data-acc]{--chrome:#151513;--red-fill:var(--acc);--side:#1c1b19}}
+:root[data-acc] .seg button.on,:root[data-acc] .where .phase .on,:root[data-acc] .bar .qs a.on,:root[data-acc] .chips label.on{background:var(--acc);color:#fff}
+:root[data-acc] .bar .qs a.on{background:#fff;color:var(--acc-dark)}
+:root[data-acc] .look button.on,:root[data-acc] .newcode{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+:root[data-acc] .insight{border-inline-start-color:var(--acc)}:root[data-acc] .insight .k,:root[data-acc] .newcode .k,:root[data-acc] .srow a.go2,:root[data-acc] .sgrp>h2{color:var(--acc)}
+:root[data-acc] .sugg{background:var(--acc-soft)}
+:root[data-acc] .gcard .avg{color:var(--acc)}
+:root[data-acc] .signin-page{background:linear-gradient(160deg,var(--acc-dark),var(--acc))}
+:root[data-acc] .logo.big i,:root[data-acc] .bar .logo i{color:#ff6b6f}
 </style>
 </head>
 <body>
@@ -225,6 +243,7 @@
 </div></section>
 
 <script>
+{ const a = new URLSearchParams(location.search).get('acc'); if (a) document.documentElement.dataset.acc = a; }
 for (let k = 0; k < 3; k++) document.querySelectorAll('[data-tpl]').forEach(d => { d.outerHTML = document.getElementById(d.dataset.tpl).innerHTML; });
 document.querySelectorAll('[data-nav]').forEach(app => app.querySelectorAll('.qs a').forEach(a => a.classList.toggle('on', a.dataset.on === app.dataset.nav)));
 const show = () => { const id = location.hash.slice(1) || 'a1';
