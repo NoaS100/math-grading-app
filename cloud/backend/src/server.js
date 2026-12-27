@@ -102,6 +102,9 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   const auth = makeAuth(env);
   const ahead = aheadOf(env);                          // papers (or answers) kept ready ahead of her: the owner's setting
   const batchPoll = Math.max(1, +env.BODEKET_BATCH_POLL_S || 60);     // how often a waiting batch is looked at, in seconds
+  // behind https (BODEKET_HTTPS=1, or a proxy that says so and is trusted, BODEKET_TRUST_PROXY=1): Secure cookie, HSTS
+  const trustProxy = String(env.BODEKET_TRUST_PROXY || '').trim() === '1', secure = String(env.BODEKET_HTTPS || '').trim() === '1';
+  const ipOf = req => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
   const signInTooMany = limiter(+env.BODEKET_SIGNIN_PER_10MIN || 10, 10 * 60e3);    // codes cannot be guessed by trying
   const apiTooMany = limiter(+env.BODEKET_API_PER_MIN || 1500, 60e3);                // per teacher: a runaway screen, not her
   const capUsd = Math.max(0, +env.BODEKET_MONTH_CAP_USD || 0);          // the owner's cap per teacher per month; 0: none
@@ -783,20 +786,24 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const url = new URL(req.url, 'http://x');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');                        // never inside another site's frame
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     try {
       if (url.pathname === '/api/v1/session' && req.method === 'GET') {          // who is signed in, or null: no 401 before sign-in
         let me = null; try { const w = auth(req); me = { id: w.tid, role: w.role }; } catch {}
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ me }));
       }
       if (url.pathname === '/api/v1/session' && req.method === 'POST') {        // dev sign-in: a cookie, so <img src> works too
-        if (signInTooMany(req.socket.remoteAddress || '?')) throw new HttpError(429, 'rate_limited', 'too many tries: wait ten minutes');
+        if (signInTooMany(ipOf(req))) throw new HttpError(429, 'rate_limited', 'too many tries: wait ten minutes');
         const b = await json(req), t = String(b.token || '').trim();
         if (!auth.check(t)) throw new HttpError(401, 'unauthorized', 'unknown code');
         const w = auth.whoOf(t); if (w?.cid) await store.patch(['sys', 'codes', w.cid], { last: Date.now() }).catch(() => {});
-        res.writeHead(204, { 'Set-Cookie': `bdk=${encodeURIComponent(t)}; HttpOnly; SameSite=Strict; Path=/${b.remember ? '; Max-Age=2592000' : ''}` }); return res.end();   // remember: 30 days on this computer
+        res.writeHead(204, { 'Set-Cookie': `bdk=${encodeURIComponent(t)}; HttpOnly; SameSite=Strict; Path=/${secure ? '; Secure' : ''}${b.remember ? '; Max-Age=2592000' : ''}` }); return res.end();   // remember: 30 days on this computer
       }
       if (url.pathname === '/api/v1/session' && req.method === 'DELETE') {      // sign out: the cookie goes
-        res.writeHead(204, { 'Set-Cookie': 'bdk=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' }); return res.end();
+        res.writeHead(204, { 'Set-Cookie': `bdk=; HttpOnly; SameSite=Strict; Path=/${secure ? '; Secure' : ''}; Max-Age=0` }); return res.end();
       }
       if (url.pathname.startsWith('/_blob/')) {
         const out = await blobOf(auth(req), decodeURIComponent(url.pathname.slice(7))); if (!out) throw notFound();
@@ -877,6 +884,8 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     server, store, jobs, claude, purge,
     routes: r.routes.map(x => [x.method, x.pattern]),
     async listen(port = +env.PORT || 8787, host = env.HOST || '127.0.0.1') {
+      if (claude instanceof AnthropicClaude && String(env.BODEKET_DEV || '').trim() === '1' && !env.BODEKET_ALLOW_DEV_REAL)
+        throw new Error('The real Claude means real student data: start without BODEKET_DEV (it uses a public key and public codes), with BODEKET_DATA_KEY and BODEKET_DEV_TOKENS set. See cloud/docs/RUN.md.');
       if (!imagesGiven) { const sh = await loadSharp(env); if (sh) images = new SharpImages(sh); }   // the pages cut and turned as Claude must see them
       if (claude instanceof AnthropicClaude && images instanceof PassThroughImages)
         throw new Error('The real Claude needs the page images cut to size: run "npm install" in cloud/backend (it installs sharp), then start again.');
