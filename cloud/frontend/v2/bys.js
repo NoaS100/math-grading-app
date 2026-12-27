@@ -45,7 +45,7 @@ export async function byStudent(root, eid, sid, step, n) {
   let sel = null;
   if (step === 'wait') main.append(...await waitView(eid, st, s));
   else if (step === 'pages') { const v = pagesView(eid, st, s, +n || 1, () => byStudent(root, eid, sid, step, n)); sel = v.sel; main.append(...v.nodes); }
-  else main.append(...gradeView(eid, st, s, nextSt, await reasonsCard(eid, s, () => byStudent(root, eid, sid, step, n))).filter(Boolean));
+  else main.append(...gradeView(eid, st, s, nextSt, await reasonsCard(eid, s, () => byStudent(root, eid, sid, step, n)), () => byStudent(root, eid, sid, step, n)).filter(Boolean));
   const ctx = () => ({ eid, q: sel?.q ?? st.questions[0]?.q, item: null, sel, refresh: () => byStudent(root, eid, sid, step, n), rerender: () => { const t = toolsMenu(ctx()); tools.replaceWith(t); tools = t; } });
   let tools = toolsMenu(ctx());
   root.replaceChildren(h('div', { class: 'app' }, bar(ex, eid, root), tools, main, examColumn(st, sel?.q)));
@@ -180,8 +180,25 @@ function openCard(eid, s) {
     h('p', { class: 'how' }, 'מבחן מאשרים רק כשאין בו החלטה צהובה שלא הוחלטה ואין מקום עם כתב לא ברור שלא עברת עליו.'),
     qs.map(x => h('div', { class: 'nwrow' }, h('b', {}, `שאלה ${x.q}: ${say(x)}`), h('a', { class: 'ghost keep btnlink', href: `#/e/${enc(eid)}/q/${x.q}` }, 'לעבור על זה ←'))));
 }
-function gradeView(eid, st, s, nextSt, reasons) {
-  const open = openCard(eid, s), stop = !!(open || reasons);
+/** how the grade is counted (G.grade, the artifact's rule): which way of counting (how many questions), and with more answers
+ * than it counts, the first ones or the best. Always shown when there is a choice, so a paper counted by 3 is never a surprise.
+ * While it waits for her ("ask"), approving waits. */
+function countCard(eid, s, refresh) {
+  const g = s.grade || {}, opts = g.options || [];
+  if (opts.length < 2 && !g.extraAsk && !g.byHow) return null;
+  const set = async b => { try { const was = s.status === 'approved', r = await api.grading(eid, s.id, b, s.version);
+    toast(was && r.status !== 'approved' ? 'נשמר. הציון השתנה, אז המבחן מחכה לאישור שלך שוב.' : `נשמר. הציון: ${r.grade?.round ?? '—'}.`); refresh(); } catch (e) { toast(errText(e)); } };
+  const label = o => `${o.name ? o.name + ': ' : ''}${o.n === 1 ? 'שאלה אחת נספרת' : `${o.n} שאלות נספרות`}`;
+  const ask = !!g.ask;
+  return h('section', { class: 'needwhy count' + (ask ? ' open' : '') }, h('h2', {}, ask ? 'לפני האישור: איך לחשב את הציון?' : 'איך מחושב הציון'),
+    h('p', { class: 'how' }, `נענו ${g.n === 1 ? 'שאלה אחת' : `${g.n} שאלות`}. ${ask ? 'בחרי איך לחשב:' : `עכשיו: ${label(opts.find(o => o.id === g.track) || { n: g.want, name: g.name })}${g.chosen ? ' (בחרת)' : ' (נבחר לפי מספר השאלות שנענו)'}. אפשר לשנות:`}`),
+    opts.length > 1 ? h('div', { class: 'cnt', role: 'radiogroup', 'aria-label': 'כמה שאלות נספרות' }, opts.map(o => h('button', { class: 'ghost keep' + (o.id === g.track && !ask ? ' on' : ''), role: 'radio', 'aria-checked': String(o.id === g.track && !ask),
+      onclick: () => set({ track: o.id }) }, label(o), h('b', {}, ` · ציון ${o.round}`)))) : null,
+    g.byHow ? h('div', { class: 'cnt', role: 'radiogroup', 'aria-label': 'אילו שאלות נספרות' }, h('span', {}, 'נענו יותר שאלות ממה שנספר:'),
+      [['first', 'הראשונות שנכתבו', g.byHow.first], ['best', 'הטובות ביותר', g.byHow.best]].map(([k, tx, r]) => h('button', { class: 'ghost keep' + (g.how === k && !g.extraAsk ? ' on' : ''), role: 'radio', 'aria-checked': String(g.how === k && !g.extraAsk), onclick: () => set({ extra: k }) }, tx, h('b', {}, ` · ציון ${r}`)))) : null);
+}
+function gradeView(eid, st, s, nextSt, reasons, refresh) {
+  const counting = countCard(eid, s, refresh), open = openCard(eid, s), stop = !!(open || reasons || s.grade?.ask);
   const counted = st.questions.filter(x => x.counted && x.pct != null);
   const waitsIn = q => st.open.filter(o => o.q === q).length;
   const how = x => waitsIn(x.q) ? (waitsIn(x.q) === 1 ? 'פריט אחד עוד מחכה לך בשאלה' : `${waitsIn(x.q)} פריטים עוד מחכים לך בשאלה`) : x.dropped ? `לא נבדקת: ${x.why || ''}` : !x.how.length ? (x.pct >= 100 ? 'בלי הורדות' : 'כמו שנבדק') : x.how.map(d => `${TIER[d.tier]}${d.amount != null ? ` (−${d.amount}%)` : ''}`).join(' · ');
@@ -194,15 +211,15 @@ function gradeView(eid, st, s, nextSt, reasons) {
       }
       cheer('paper', `${st.name} אושר/ה עם ${st.grade}.`);
       if (nextSt && nextSt.sid !== st.sid) go(eid, nextSt.sid); else go(eid); }
-    catch (e) { toast(e?.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור: אפשר לכתוב אותו כאן למעלה.' : e?.code === 'open_items' ? 'לפני האישור: עוד החלטות צהובות או כתב לא ברור. הן מופיעות כאן למעלה.' : errText(e)); }
+    catch (e) { toast(e?.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור: אפשר לכתוב אותו כאן למעלה.' : e?.code === 'open_items' ? 'לפני האישור: עוד החלטות צהובות או כתב לא ברור. הן מופיעות כאן למעלה.' : e?.code === 'choose_track' ? 'לפני האישור: לבחור איך לחשב את הציון, כאן למעלה.' : errText(e)); }
   };
   return [h('div', { class: 'what' }, h('h1', {}, `${st.name}: ${st.grade ?? '—'}`),
       h('p', { class: 'calc' }, `${counted.length} מתוך ${st.questions.filter(x => !x.dropped).length} שאלות נספרות.`, st.ask ? ' עוד לא ברור אילו שאלות נספרות: זה מחכה להחלטה שלך.' : '')),
     h('div', { class: 'sumt' }, h('table', {}, h('tr', {}, h('th', {}, 'שאלה'), h('th', { style: 'text-align:end' }, 'ציון'), h('th', {}, 'איך הוחלט')),
       st.questions.map(x => h('tr', { class: x.counted ? null : 'out' }, h('td', {}, `שאלה ${x.q}`), h('td', { class: 'n' }, x.pct == null ? '—' : String(Math.round(x.pct))), h('td', {}, how(x) + (x.counted ? '' : ' · לא נספרת')))))),
-    open, reasons,
+    counting, open, reasons,
     h('div', { class: 'decide' }, h('div', { class: 'go' },
-      st.status === 'approved' ? h('span', { class: 'q' }, `✓ אושר עם ${st.approvedGrade}`) : h('button', { class: 'ink', onclick: approve, disabled: stop ? '' : null, title: open ? 'קודם מה שעוד פתוח' : reasons ? 'קודם נימוק לכל הורדה' : null }, `✓ אישור המבחן${nextSt && nextSt.sid !== st.sid ? ', ולתלמיד הבא' : ''}`),
+      st.status === 'approved' ? h('span', { class: 'q' }, `✓ אושר עם ${st.approvedGrade}`) : h('button', { class: 'ink', onclick: approve, disabled: stop ? '' : null, title: s.grade?.ask ? 'קודם לבחור איך לחשב את הציון' : open ? 'קודם מה שעוד פתוח' : reasons ? 'קודם נימוק לכל הורדה' : null }, `✓ אישור המבחן${nextSt && nextSt.sid !== st.sid ? ', ולתלמיד הבא' : ''}`),
       h('button', { class: 'ghost keep', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; toast('מכין את ה־PDF…');
         try { toast(`הורד: ${await downloadPaper(eid, st.sid)}`); } catch { toast('לא הצלחתי להכין את ה־PDF. אפשר לנסות שוב.'); } finally { b.disabled = false; } } }, '⬇ המבחן המתוקן'),
       h('span', { class: 'note' }, stop ? 'אפשר לאשר אחרי מה שלמעלה.' : `האישור לא משנה את הציון.${st.open.length ? ' מה שעוד מחכה בשאלות יגיע אחר כך כהצעה.' : ''}${nextSt && nextSt.sid !== st.sid ? ` הבא: ${nextSt.name}.` : ''}`)))];

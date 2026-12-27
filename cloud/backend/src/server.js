@@ -145,7 +145,8 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   /** questions found on the paper, and whether each is approved: the paper is ready to return when all are */
   const mapped = s => (s.map?.questions || []).filter(x => x.pages?.length && !(s.dropped || []).some(d => +d.q === x.q)).map(x => x.q);
   const withGrade = (s, ex) => { const g = G.grade(s.results || {}, s, ex), qs = mapped(s);
-    return { ...clean(s), grade: { round: g.round, exact: g.exact, ask: g.ask, track: g.track, extra: g.extra },
+    return { ...clean(s), grade: { round: g.round, exact: g.exact, ask: g.ask, track: g.track, extra: g.extra, name: g.name, want: g.want, n: g.n, options: g.options,
+        how: g.how, extraAsk: g.extraAsk, byHow: g.byHow, chosen: s.track || null },
       questionsApproved: qs.filter(q => s.qApproved?.[q]).length, questionsTotal: qs.length,
       // ready to return: every question approved, and nothing about the whole paper waits for her (track, which questions count)
       readyToReturn: s.status === 'approved' || (qs.length > 0 && qs.every(q => s.qApproved?.[q]) && !g.ask), waitsForPaperChoice: !!g.ask }; };
@@ -506,11 +507,26 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const o = Object.values(results || {}).map(openIn).reduce((a, x) => ({ decide: a.decide + x.decide, unclear: a.unclear + x.unclear }), { decide: 0, unclear: 0 });
     if (o.decide || o.unclear) throw new HttpError(409, 'open_items', `before approving: ${o.decide} decisions and ${o.unclear} hard-to-read places`, o);
   };
+  /* how this paper's grade is counted (the artifact's choice, G.grade): the track (how many questions count) and, when she
+   * answered more than it counts, the first ones or the best ones. Her choice; an approved paper whose grade changes waits for her again */
+  r.patch('/api/v1/exams/{eid}/papers/{sid}/grading', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req), s0 = await paper(who.tid, p.eid, p.sid);
+    const ids = G.scheme(ex).tracks.map(t => t.id).concat(s0.acc?.n ? ['acc'] : []);
+    if (b.track !== undefined && b.track !== null && !ids.includes(String(b.track))) throw bad(`track is one of ${ids.join(', ')}`);
+    if (b.extra !== undefined && b.extra !== null && !['first', 'best'].includes(b.extra)) throw bad('extra is first or best');
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+      const next = { ...(b.track !== undefined ? { track: b.track == null ? null : String(b.track) } : {}), ...(b.extra !== undefined ? { extra: b.extra } : {}) };
+      const g1 = G.grade(x.results || {}, { ...x, ...next }, ex);
+      return { ...next, ...(x.status === 'approved' && g1.round !== x.approvedGrade ? { status: 'review' } : {}) };
+    }, ifMatch(req));
+    return withGrade(s, ex);
+  });
   r.post('/api/v1/exams/{eid}/papers/{sid}/approve', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid), s0 = await paper(who.tid, p.eid, p.sid);
     if (s0.status !== 'review' && s0.status !== 'approved') throw new HttpError(409, 'not_graded', 'the paper is not graded yet');
     const g = G.grade(s0.results || {}, s0, ex);
     mustBeClosed(s0.results);
+    if (g.ask) throw new HttpError(409, 'choose_track', 'how the grade is counted waits for her choice');
     if (Object.values(s0.results || {}).some(r => G.noReason(r).length)) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
     const qApproved = { ...(s0.qApproved || {}) }; for (const q of mapped(s0)) if (s0.results?.[q] && !qApproved[q]) qApproved[q] = { at: Date.now(), pct: G.score(s0.results[q]).pct };
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', approvedGrade: g.round, approvedAt: Date.now(), seen: s0.seen || Date.now(), qApproved }, ifMatch(req));

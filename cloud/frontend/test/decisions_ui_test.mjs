@@ -87,6 +87,18 @@ try {
     is('her reading goes to a re-check of the question', (await call('GET', `/jobs?eid=${eid}`)).some(x => x.kind === 'feedback'));
     const r0 = (await call('GET', `/exams/${eid}/papers/${s0.id}`)).results[2];
     is('gone over: the hard-to-read place leaves the paper (its frame too), the points stay', !(r0.unclear || []).length && !(r0.marks || []).some(m => m.kind === 'unclear'));
+    // how the grade is counted: two ways (2 questions or 3) and an answer of 2 questions - the card says which, and she can change it
+    await call('PATCH', `/exams/${eid}`, { scheme: { tracks: [{ id: 'a', name: 'מבחן', n: 2 }, { id: 'b', name: 'מתכונת', n: 3 }], def: 'b' } });
+    await p.goto(`${base}/v2/#/e/${eid}/s/${s1.id}/grade`); await p.reload(); await p.waitForSelector('.needwhy.count');
+    const g2 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).grade;
+    is('a choice of counting: shown, with what each gives, and which one counts now', /איך מחושב הציון/.test(await p.textContent('.needwhy.count')) && (await p.$$('.needwhy.count .cnt button')).length === 2 && /נבחר לפי מספר השאלות/.test(await p.textContent('.needwhy.count')) && g2.track === 'a');
+    if (wd > 700) await p.screenshot({ path: path.join(OUT, `count-${wd}.png`) });
+    await p.click('.needwhy.count .cnt button:has-text("מתכונת")'); await p.waitForFunction(() => /נשמר/.test(document.getElementById('toast').textContent));
+    const g3 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).grade;
+    is('her choice counts: 3 questions, the missing one is 0', g3.track === 'b' && g3.round < g2.round, JSON.stringify([g2.round, g3.round]));
+    await call('PATCH', `/exams/${eid}`, { scheme: { tracks: [{ id: 'a', name: 'מבחן', n: 1 }, { id: 'b', name: 'מתכונת', n: 3 }], def: 'b' } });
+    await call('PATCH', `/exams/${eid}/papers/${s1.id}/grading`, { track: null });
+    is('no way fits the answers: approving waits for her choice', (await call('POST', `/exams/${eid}/papers/${s1.id}/approve`)).error?.code === 'choose_track');
     is('no errors in the page', !errors.length, errors.join(' | '));
     await ctx.close();
   }

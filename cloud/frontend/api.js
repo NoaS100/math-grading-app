@@ -30,6 +30,7 @@ export const api = {
   exams: () => get('/exams'),
   exam: id => get(`/exams/${e(id)}`),
   delExam: id => call('DELETE', `/exams/${e(id)}`),
+  grading: (id, sid, b, version) => call('PATCH', `/exams/${e(id)}/papers/${e(sid)}/grading`, b, { version }),
   newExam: b => post('/exams', b),
   putRubric: (id, text, name) => put(`/exams/${e(id)}/rubric`, { text, name }),
   understand: id => post(`/exams/${e(id)}/understanding`),

@@ -7,35 +7,51 @@ import { api } from './api.js';
 import { logo } from './chrome.js';
 import { h, toast, errText, count, dialog } from './dom.js';
 import { topNav } from './policy.js';
+import { engine } from './download.js';
+import { partCards } from './rubricview.js';
+import { richText } from './mathtext.js';
 
 const enc = encodeURIComponent;
 const when = t => t ? new Date(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) : '';
 const r1 = n => Math.round(n * 10) / 10;
 
-function scheme(ex, qs) {
-  const t = ex.scheme?.tracks?.find(x => x.id === (ex.track || ex.scheme.def)) || ex.scheme?.tracks?.[0];
-  const all = qs.length, n = Math.min(all, +t?.n || all);
-  return n < all ? `${n} מתוך ${all} השאלות נספרות: אלה שהציון בהן הכי גבוה. כל שאלה ${r1(100 / n)} נקודות.`
-    : `כל ${count(all, 'השאלה נספרת', 'השאלות נספרות')}${all > 1 ? `, כל שאלה ${r1(100 / all)} נקודות` : ''}.`;
+/* how the grade is computed (G.grade, the artifact's rule): each way of counting the exam has, and her choice for the whole
+ * exam: every paper by how many questions it answered, or one way for everyone. The ways she removed stay in scheme.all */
+function schemePanel(ex, eid, again) {
+  const sc = ex.scheme && Array.isArray(ex.scheme.tracks) && ex.scheme.tracks.length ? ex.scheme : { tracks: [{ id: 'exam', name: 'מבחן', n: 3 }, { id: 'full', name: 'מתכונת', n: 5 }], def: ex.track === 'full' ? 'full' : 'exam' };
+  const all = sc.all || sc.tracks, one = sc.tracks.length === 1;
+  const say = t => `${t.name ? t.name + ': ' : ''}${t.n === 1 ? 'שאלה אחת נספרת' : `${t.n} שאלות נספרות`}${t.pts ? ', ניקוד שונה לכל שאלה' : `, כל שאלה ${r1(100 / t.n)} נקודות`}`;
+  const put = async scheme => { try { await api.patchExam(eid, { scheme, track: scheme.def }); toast('נשמר. הציונים מחושבים מחדש לפי זה.'); again(); } catch (e) { toast(errText(e)); } };
+  const rows = all.map(t => h('div', { class: 'srow' + (one && sc.tracks[0].id === t.id ? ' on' : '') }, h('span', {}, say(t)),
+    all.length > 1 ? (one && sc.tracks[0].id === t.id ? h('b', { class: 'ok' }, '✓ כך נספר לכולם')
+      : h('button', { class: 'ghost keep', onclick: () => put({ tracks: [t], def: t.id, all }) }, 'לספור כך לכולם')) : null));
+  return h('div', { class: 'panel uscheme' }, h('h2', {}, 'איך מחושב הציון'),
+    all.length > 1 ? h('p', {}, one ? 'כל המבחנים נספרים באותה דרך, גם מי שענה/תה על פחות שאלות (שאלה שלא נענתה: 0).'
+      : 'יש יותר מדרך אחת. כל מבחן נספר לפי מספר השאלות שנענו בו. כשזה לא ברור, המבחן מחכה שתבחרי, במסך הציון שלו.') : null,
+    rows, one && all.length > 1 ? h('button', { class: 'linkish', onclick: () => put({ tracks: all, def: sc.def && all.some(x => x.id === sc.def) ? sc.def : all[0].id }) }, 'להחזיר: כל מבחן לפי מספר השאלות שנענו') : null,
+    h('p', { class: 'sub0' }, 'יותר שאלות ממה שנספר: נספרות הראשונות שנכתבו, אלא אם תבחרי אחרת במסך הציון של המבחן.'));
 }
 
 export async function understoodPage(root, eid) {
-  const [ex, cs] = await Promise.all([api.exam(eid), api.corrections(eid).catch(() => [])]);
+  const [ex, cs, rub, G] = await Promise.all([api.exam(eid), api.corrections(eid).catch(() => []), api.rubric(eid).catch(() => ({})), engine().catch(() => null)]);
+  const secOf = q => (G?.rubricSection ? G.rubricSection(rub?.text || '', q).section : '').split(/\n(?=שאלה \d+\s*[–-])/)[0];
   const qs = ex.understanding?.questions || [], at = `#/e/${enc(eid)}`;
   const qcard = q => h('section', { class: 'uq' },
     h('div', { class: 'uqh' }, h('b', {}, `שאלה ${q.q}`), q.topic ? h('span', { class: 'tp' }, q.topic) : null,
       h('a', { class: 'linkish', href: `${at}/q/${q.q}` }, 'לשאלה במבחנים')),
-    q.statement ? h('p', { class: 'st' }, q.statement) : null,
-    (q.parts || []).length ? [h('div', { class: 'weights', 'aria-hidden': 'true' }, q.parts.map(p => h('i', { style: `flex:${Math.max(1, +p.weight || 0)}` }))),
-      h('p', { class: 'pw' }, q.parts.map(p => `סעיף ${p.part}: ${p.weight}%`).join(' · '))] : null,
-    q.answers ? h('p', { class: 'ans' }, 'התשובה במחוון: ', h('span', { class: 'math' }, q.answers)) : null,
+    q.statement ? h('p', { class: 'st' }, ...(G ? richText(G, q.statement) : [q.statement])) : null,
+    h('div', { class: 'pcs' }, ...(G ? partCards({ G, q, sec: secOf(q.q), onFix: (part, text) => fixPart(q, part, text) }) : [])),
     q.note ? h('p', { class: 'nt' }, q.note) : null);
+  // "לא נכון?" on a part: a correction to the rubric, as from the tools ("תיקון או הבהרה במחוון"): what she approved changes only as a proposal
+  const fixPart = async (q, part, text) => { if (!text) return;
+    try { await api.correct(eid, { kind: 'text', text: part ? `שאלה ${q.q}, סעיף ${part}: ${text}` : `שאלה ${q.q}: ${text}`, q: q.q }); toast('נשמר במחוון. המבחנים מתעדכנים ברקע, ומה שכבר אישרת יחכה לך כהצעה.'); understoodPage(root, eid); }
+    catch (e) { toast(errText(e)); } };
   const notes = ex.setupNotes || [];
   const fixes = cs.filter(c => c.kind !== 'weights' || c.changes?.length);
   const main = h('main', {},
     h('div', { class: 'where' }, h('span', { class: 'phase' }, h('a', { class: 'dn', href: at }, '✓ המבחן'), h('span', { class: 'on' }, 'כך הובן המחוון'))),
     h('div', { class: 'what' }, h('h1', {}, 'כך הובן המחוון'), h('p', { class: 'sub' }, `מה שאישרת לפני הבדיקה${fixes.length ? ', ומה שתיקנת מאז' : ''}. כל המבחנים נבדקים לפי זה.`)),
-    h('div', { class: 'panel uscheme' }, h('h2', {}, 'איך מחושב הציון'), h('p', {}, scheme(ex, qs))),
+    schemePanel(ex, eid, () => understoodPage(root, eid)),
     ...qs.map(qcard),
     notes.length ? h('div', { class: 'panel' }, h('h2', {}, 'מה החלטת בבניית המבחן'), h('ul', { class: 'unotes' }, notes.map(n => h('li', {}, n)))) : null,
     h('div', { class: 'panel' }, h('h2', {}, fixes.length ? `תיקונים במחוון מאז · ${fixes.length}` : 'תיקונים במחוון מאז'),

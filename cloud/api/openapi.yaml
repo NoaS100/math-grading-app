@@ -800,6 +800,15 @@ paths:
       parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [page], properties: { page: { type: integer }, box: { type: array, items: { type: number } }, amount: { type: number }, why: { type: string }, part: { type: string }, y: { type: number }, text: { type: string } } } } } }
       responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/grading:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    patch:
+      tags: [review]
+      x-skeleton: true
+      summary: How this paper's grade is counted (G.grade) - the track (how many questions count; null = by the answers) and, with more answers than it counts, the first or the best. An approved paper whose grade changes goes back to review
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { track: { type: [string, 'null'] }, extra: { type: [string, 'null'], enum: [first, best, null] } } } } } }
+      responses: { '200': { description: The paper with its grade } }
   /exams/{eid}/papers/{sid}/questions/{q}/marks/{k}:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' }, { name: k, in: path, required: true, schema: { type: integer, minimum: 0 } } ]
     patch:

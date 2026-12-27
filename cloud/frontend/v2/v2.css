@@ -1054,3 +1054,9 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 @media (prefers-reduced-motion: reduce){.upcard .upbar i{transition:none}}
 .choice:has(> .opt:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:900px){.choice:has(> .opt:nth-child(3)){grid-template-columns:1fr}}
+.needwhy.count .cnt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.needwhy.count .cnt button.on{background:var(--acc);color:var(--on-acc,#fff);border-color:var(--acc)}
+.uscheme .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.uscheme .srow.on span{font-weight:700}
+.uscheme .srow .ok{color:var(--green)}
+.und .uq .pcs{margin-top:8px}

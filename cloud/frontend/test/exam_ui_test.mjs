@@ -55,6 +55,8 @@ try {
     await p.goto(`${base}/v2/#/e/${eid}`); await p.waitForSelector('.ex2 .next');
     await p.click('.side a[href$="/understood"]'); await p.waitForSelector('.und .uq');
     is('"כך הובן המחוון": every question with its parts, and how the grade is computed', (await p.locator('.und .uq').count()) === 3 && (await p.textContent('.und .uscheme')).includes('נספרות') && (await p.textContent('.und .uq >> nth=0')).includes('סעיף א'));
+    await p.waitForSelector('.und .uq .pc');
+    is('each question: its parts as cards, each with "לא נכון?", and the counting panel with its ways', (await p.$$('.und .uq .pc')).length > 0 && /לא נכון/.test(await p.textContent('.und .uq')) && /איך מחושב הציון/.test(await p.textContent('.uscheme')));
     await p.screenshot({ path: path.join(OUT, `understood-${w}.png`), fullPage: w < 700 });
     await p.click('text=לקרוא את המחוון המקורי'); await p.waitForSelector('dialog pre.rubtext');
     is('the rubric itself, to read', (await p.textContent('dialog pre.rubtext')).length > 20);
