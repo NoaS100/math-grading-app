@@ -1,0 +1,113 @@
+// The by-question flow (the screen the owner approved, cloud/design/concepts/byq2.html): for one question, everything that
+// waits for the teacher across the class, in the order of the solution, in three tiers (cloud/docs/ux-research.md §4ד):
+//   1. shared  — a mistake two students or more made: the same part and step lost points (one decision for all of them)
+//   2. her     — one student's item she must look at: a big deduction, one Claude added by itself (auto), a yellow decision,
+//                unclear writing
+//   3. rubric  — one student, a small deduction (up to SMALL % of the question), Claude sure: one list, one press
+// Grouping is by code (same part and step), not by a model. A model that groups by meaning is task C5.
+// Her decision on an item sets the step's points on each paper (the scores are the truth; G.normalize makes the marks follow).
+// A paper whose question she approved, or the whole paper approved, is not changed: it gets a proposal (CLAUDE.md rule 2).
+import crypto from 'node:crypto';
+import { G } from './grading.js';
+
+export const SMALL = 10;                               // "a small deduction": up to 10% of the question (the owner, 27.12)
+const hash = v => crypto.createHash('sha256').update(JSON.stringify(v ?? null)).digest('hex').slice(0, 20);
+const approvedQ = (s, q) => !!s.qApproved?.[q] || s.status === 'approved';
+const stateOf = (s, q) => approvedQ(s, q) ? 'approved' : s.qSeen?.[q] || s.seen ? 'opened' : 'graded';
+const partOrder = res => (res.parts || []).map(p => p.part);
+const common = xs => { const n = new Map(); for (const x of xs) n.set(x, (n.get(x) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+
+/** the flow of question q over the papers (sorted by her order) and what she already decided (done: { key: {...} }) */
+export function flow(papers, q, done = {}) {
+  q = +q;
+  const graded = papers.filter(s => s.status !== 'error' && s.results?.[q]);
+  const order = [];                                         // parts in the rubric's order, as the papers have them
+  for (const s of graded) for (const p of partOrder(s.results[q])) if (!order.includes(p)) order.push(p);
+  const pos = (part, step) => (order.indexOf(part) + 1) * 100 + (+step || 0);
+  const member = (s, m, extra = {}) => ({ sid: s.id, name: s.name, state: stateOf(s, q), page: m.page ?? null, box: m.box || null,
+    amount: m.amount ?? null, why: m.why || m.text || '', read: s.results[q].parts?.find(p => p.part === m.part)?.steps?.[m.step ?? 0]?.read || '', ...extra });
+  const byStep = new Map(), single = [];
+  for (const s of graded) {
+    const res = s.results[q];
+    (res.marks || []).forEach(m => {
+      if (m.kind !== 'deduct' || !(+m.amount > 0)) return;
+      const k = `${m.part}|${m.step ?? 0}`;
+      if (!byStep.has(k)) byStep.set(k, []);
+      byStep.get(k).push({ s, m });
+    });
+    (res.pending || []).forEach((d, i) => { if (d.chosen == null) single.push({ s, kind: 'pending', d, i }); });
+    (res.unclear || []).forEach((u, i) => single.push({ s, kind: 'unclear', d: u, i }));
+  }
+  const items = [];
+  for (const [k, list] of byStep) {
+    const [part, step] = [k.split('|')[0], +k.split('|')[1]];
+    const stepName = list[0].s.results[q].parts?.find(p => p.part === part)?.steps?.[step]?.name || '';
+    if (new Set(list.map(x => x.s.id)).size >= 2) {
+      items.push({ key: `shared:${k}`, tier: 'shared', kind: 'deduct', part, step, stepName, pos: pos(part, step),
+        why: common(list.map(x => x.m.why || '')) || '', amount: common(list.map(x => +x.m.amount)),
+        members: list.map(x => member(x.s, x.m)) });
+    } else {
+      const { s, m } = list[0];
+      const big = +m.amount > SMALL, reason = m.auto ? 'auto' : big ? 'big' : null;
+      items.push({ key: `one:${s.id}:${k}`, tier: reason ? 'her' : 'rubric', reason, kind: 'deduct', part, step, stepName, pos: pos(part, step),
+        why: m.why || '', amount: +m.amount, members: [member(s, m)] });
+    }
+  }
+  for (const x of single) {
+    const part = x.d.part ?? '', step = x.d.step ?? 0;
+    items.push({ key: `${x.kind}:${x.s.id}:${x.i}`, tier: 'her', reason: x.kind, kind: x.kind, part, step, pos: pos(part, step),
+      why: x.d.text || x.d.why || '', options: x.kind === 'pending' ? (x.d.options || []).map(o => ({ label: o.label, score: o.score })) : undefined,
+      members: [member(x.s, { page: x.d.page, box: x.d.box, part, step, why: x.d.text || x.d.why }, { i: x.i })] });
+  }
+  const tierN = { shared: 0, her: 1, rubric: 2 };
+  items.sort((a, b) => tierN[a.tier] - tierN[b.tier] || a.pos - b.pos || a.key.localeCompare(b.key));
+  for (const it of items) { it.id = hash(it.key).slice(0, 12); it.done = done[it.id] || null; delete it.pos; }
+  const count = t => items.filter(i => i.tier === t).length;
+  return { q, papers: graded.length, counts: { shared: count('shared'), her: count('her'), rubric: count('rubric') }, items };
+}
+
+/** one paper's result with one step deducted `amount` (% of the question) instead of what it lost: the marks follow */
+export function withDeduction(res, part, step, amount) {
+  const r = structuredClone(res), p = r.parts?.find(x => x.part === part), st = p?.steps?.[step];
+  if (!st) return null;
+  const w = +st.weight || 0, now = (r.marks || []).filter(m => m.kind === 'deduct' && m.part === part && (m.step ?? 0) === step).reduce((a, m) => a + (+m.amount || 0), 0);
+  st.score = Math.max(0, Math.min(w, (+st.score || 0) + now - amount));
+  // the deduction marks of this step take the new amount (the first one carries it, the others go); G.normalize fixes the rest
+  let first = true;
+  r.marks = (r.marks || []).filter(m => {
+    if (m.kind !== 'deduct' || m.part !== part || (m.step ?? 0) !== step) return true;
+    if (!first) return false;
+    first = false; m.amount = Math.min(w, amount); m.edited = true; if (!amount) m.kind = 'note';
+    return true;
+  });
+  G.normalize(r);
+  return r;
+}
+
+/** her decision on a deduction item: `amount` for every paper in `sids` (default: all of the item's members).
+ * Papers she has not approved change now; approved ones get a proposal. Returns { changed, proposals }. */
+export async function decide(store, T, ex, q, item, { amount, sids }) {
+  q = +q;
+  const want = new Set(sids?.length ? sids : item.members.map(m => m.sid));
+  let changed = 0; const proposals = [];
+  for (const m of item.members) {
+    if (!want.has(m.sid)) continue;
+    const P = T('exams', ex.id, 'papers', m.sid);
+    const s0 = await store.get(P); if (!s0?.results?.[q]) continue;
+    const after = withDeduction(s0.results[q], item.part, item.step, amount);
+    if (!after || JSON.stringify(after) === JSON.stringify(s0.results[q])) continue;
+    if (approvedQ(s0, q)) {
+      const id = `f${q}-${s0.id}-${hash(item.key).slice(0, 8)}`;
+      const results = { ...s0.results, [q]: after };
+      await store.put(T('exams', ex.id, 'proposals', id), { sid: s0.id, name: s0.name, version: ex.rubricVersion || 0, fromVersion: ex.rubricVersion || 0,
+        cids: [], from: 'flow', changes: [{ q, after, why: `החלטה לכל הכיתה בשאלה ${q}`, cids: [], baseHash: hash(s0.results[q]), from: G.score(s0.results[q]).pct, to: G.score(after).pct }],
+        gradeFrom: G.grade(s0.results, s0, ex).round, gradeTo: G.grade(results, s0, ex).round, approvedGrade: s0.approvedGrade ?? null, status: 'open', at: Date.now() });
+      proposals.push(id);
+    } else {
+      await store.patch(P, x => ({ results: { ...x.results, [q]: withDeduction(x.results[q], item.part, item.step, amount) || x.results[q] },
+        log: [...(x.log || []), { at: Date.now(), src: `החלטה לכל הכיתה בשאלה ${q}`, from: G.grade(x.results, x, ex).round, to: G.grade({ ...x.results, [q]: after }, x, ex).round }].slice(-100) }));
+      changed++;
+    }
+  }
+  return { changed, proposals };
+}

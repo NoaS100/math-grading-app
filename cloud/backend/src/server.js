@@ -16,6 +16,7 @@ import { batchRun, batchCancel } from './batch.js';
 import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectProposal, revertUpdate, summary, aheadOf, qLine, qReady, qVersion, answered } from './corrections.js';
 import { surveyJob, card, answer as answerItem, cropFor } from './survey.js';
 import { compatRoutes } from './compat.js';
+import { flow, decide as flowDecide } from './flow.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -333,6 +334,33 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     });
     await keepAheadQ(who.tid, p.eid, q);
     return withGrade(s, ex);
+  });
+
+  /* the by-question flow (cloud/design/concepts/byq2.html): what waits for her in question q, in the order of the solution */
+  const flowOf = async (who, eid, q) => {
+    const papers = (await store.list(T(who.tid, 'exams', eid, 'papers'))).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const d = await store.get(T(who.tid, 'exams', eid, 'flow', String(+q)));
+    return flow(papers, q, d?.done || {});
+  };
+  r.get('/api/v1/exams/{eid}/questions/{q}/flow', async ({ who, p }) => { await exam(who.tid, p.eid); return flowOf(who, p.eid, p.q); });
+  r.post('/api/v1/exams/{eid}/questions/{q}/flow/{id}/decide', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req), f = await flowOf(who, p.eid, p.q);
+    const item = f.items.find(i => i.id === p.id); if (!item) throw notFound('no such item');
+    let out = { changed: 0, proposals: [] };
+    if (b.amount != null) {
+      if (item.kind !== 'deduct') throw bad('only a deduction takes an amount');
+      const a = +b.amount; if (!Number.isFinite(a) || a < 0 || a > 100) throw bad('amount is a percent of the question, 0 to 100');
+      out = await flowDecide(store, (...s) => T(who.tid, ...s), ex, p.q, item, { amount: a, sids: Array.isArray(b.sids) ? b.sids.map(String) : null });
+    }
+    const rec = { at: Date.now(), amount: b.amount ?? null, ...out };
+    const FP = T(who.tid, 'exams', p.eid, 'flow', String(+p.q));
+    if (!await store.patch(FP, x => ({ done: { ...(x.done || {}), [item.id]: rec } }))) await store.put(FP, { done: { [item.id]: rec } });
+    return { item: item.id, ...rec };
+  });
+  r.post('/api/v1/exams/{eid}/questions/{q}/flow/{id}/undo', async ({ who, p }) => {
+    await exam(who.tid, p.eid);
+    await store.patch(T(who.tid, 'exams', p.eid, 'flow', String(+p.q)), x => { const done = { ...(x.done || {}) }; delete done[p.id]; return { done }; });
+    return { item: p.id, done: null };
   });
 
   /* grading runs (jobs) */

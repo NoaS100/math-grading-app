@@ -321,6 +321,38 @@ paths:
       x-skeleton: true
       summary: Every student's answer to question q, in her order, with its state, whether it is ready, and a link to the whole paper
       responses: { '200': { description: Answers, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/QuestionAnswer' } } } } } }
+  /exams/{eid}/questions/{q}/flow:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/q' } ]
+    get:
+      tags: [by-question]
+      x-skeleton: true
+      summary: |
+        What waits for her in question q across the class, in the order of the solution (cloud/backend/src/flow.js), in three
+        tiers: shared (the same part and step lost points on two papers or more: one decision for all), her (one paper: a big
+        deduction, one Claude added by itself, a yellow decision, unclear writing), rubric (one paper, a small deduction, up to
+        10% of the question). Each member carries the page and the box (page units: width 1000) for the crop.
+      responses: { '200': { description: The flow, content: { application/json: { schema: { $ref: '#/components/schemas/Flow' } } } } }
+  /exams/{eid}/questions/{q}/flow/{id}/decide:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/q' }, { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [by-question]
+      x-skeleton: true
+      summary: |
+        Her decision on one item. With no amount: as Claude graded it (nothing changes, the item is done). With amount (% of the
+        question), on a deduction: that step loses exactly amount on every member (or on sids), and the marks follow. A paper
+        whose question or whole paper she approved is not changed: it gets a proposal in "מחכים לך".
+      requestBody: { content: { application/json: { schema: { type: object, properties: { amount: { type: number, minimum: 0, maximum: 100 }, sids: { type: array, items: { type: string } } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, properties: { item: { type: string }, at: { type: integer }, amount: { type: [number, 'null'] }, changed: { type: integer }, proposals: { type: array, items: { type: string } } } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /exams/{eid}/questions/{q}/flow/{id}/undo:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/q' }, { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [by-question]
+      x-skeleton: true
+      summary: The item waits again (the grades she changed stay; ↶ ביטול on a grade is the paper's own undo)
+      responses: { '200': { description: The item, waiting again } }
   /exams/{eid}/papers/{sid}/questions/{q}/open:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
     post:
@@ -934,6 +966,30 @@ components:
         main: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/SurveyItem' } }
         minor: { type: array, items: { $ref: '#/components/schemas/SurveyItem' }, description: '"פחות חשוב"' }
         answered: { type: integer }
+    Flow:
+      type: object
+      properties:
+        q: { type: integer }
+        papers: { type: integer, description: graded papers in this question }
+        counts: { type: object, properties: { shared: { type: integer }, her: { type: integer }, rubric: { type: integer } } }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              key: { type: string }
+              tier: { enum: [shared, her, rubric] }
+              reason: { type: [string, 'null'], enum: [big, auto, pending, unclear, null] }
+              kind: { enum: [deduct, pending, unclear] }
+              part: { type: string }
+              step: { type: integer }
+              stepName: { type: string }
+              why: { type: string }
+              amount: { type: [number, 'null'] }
+              options: { type: array, items: { type: object, properties: { label: { type: string }, score: { type: number } } } }
+              done: { type: [object, 'null'] }
+              members: { type: array, items: { type: object, properties: { sid: { type: string }, name: { type: string }, state: { enum: [graded, opened, approved] }, page: { type: [integer, 'null'] }, box: { type: [array, 'null'], items: { type: number } }, amount: { type: [number, 'null'] }, why: { type: string }, read: { type: string }, i: { type: integer } } } }
     QuestionAnswer:
       type: object
       properties:
