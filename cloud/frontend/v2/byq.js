@@ -310,8 +310,9 @@ function itemView(eid, q, it, f, next) {
       if (inp.hidden) { inp.hidden = false; inp.focus(); no.textContent = 'לבדוק לפי זה'; return; }
       const v = inp.value.trim(); if (!v) { inp.focus(); return; }
       try {
+        await api.flowDecide(eid, q, it.id, {});        // first the place is gone over (its frame leaves the paper), then the re-check reads the paper as it is now
         await api.feedback(eid, m.sid, q, { comment: `בקטע המסומן בסעיף ${it.part}${m.page ? `, דף ${m.page}` : ''} כתוב: "${v}"${it.read ? ` (לא "${it.read}")` : ''}. לבדוק את הסעיף לפי מה שכתוב.` });
-        await send({}, () => 'נשלח לבדיקה חוזרת לפי מה שכתבת.');
+        toast('נשלח לבדיקה חוזרת לפי מה שכתבת.'); next();
       } catch (e) { toast(errText(e)); }
     } }, 'לא, כתוב…');
     decide.append(h('span', { class: 'q' }, 'נקרא נכון?'), box, inp, h('div', { class: 'go' }, h('button', { class: 'ink', onclick: () => send({}, () => 'נשמר.') }, 'כן, נקרא נכון'), no,

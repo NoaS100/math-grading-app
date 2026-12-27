@@ -19,7 +19,8 @@ const canvasOf = bm => { if (bm instanceof HTMLCanvasElement) return bm; const c
 export async function paperPdf(eid, sid, { mine = false } = {}) {
   const [G, ex, s] = await Promise.all([engine(), api.exam(eid), api.paper(eid, sid)]);
   const pages = []; for (const [i, pg] of s.pages.entries()) pages.push(canvasOf(await pageBitmap(eid, sid, i + 1, pg.rotate || 0)));
-  const rs = Object.values(s.results || {}).filter(r => r?.parts).sort((a, b) => a.q - b.q);
+  // the student's copy has only what is for the student: no "הכתב לא ברור" frames (they are hers; approving waits until she went over them)
+  const rs = Object.values(s.results || {}).filter(r => r?.parts).map(r => mine ? r : { ...r, marks: (r.marks || []).filter(m => m.kind !== 'unclear') }).sort((a, b) => a.q - b.q);
   const drafts = new Set((s.map?.pages || []).filter(p => p.draft).map(p => p.page));
   const on = n => rs.filter(r => (r.marks || []).some(m => m.page === n) || (r.parts || []).some(p => p.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n);
   const gr = G.grade(s.results || {}, s, ex);

@@ -35,7 +35,7 @@ try {
     const pend = sid => app.store.patch(['t', 'ta', 'exams', eid, 'papers', sid], x => { x.results[2].pending = [{ part, step: 0, text: 'ההוכחה מלאה, אבל המנה נרשמה כ־q. האם להוריד?', options: [{ label: 'ניקוד מלא עם הערה', score: w }, { label: 'בלי ניקוד', score: 0 }], chosen: null }];
       x.results[2].unclear = []; return { results: x.results }; });
     await pend(s0.id); await pend(s1.id);
-    await app.store.patch(['t', 'ta', 'exams', eid, 'papers', s0.id], x => { x.results[2].unclear = [{ page: 1, box: [300, 300, 600, 380], part, read: 'x = ∛(64)', sure: 'low', ifOther: 'אם זה ∛(54): הורדה של 5%' }]; return { results: x.results }; });
+    await app.store.patch(['t', 'ta', 'exams', eid, 'papers', s0.id], x => { x.results[2].unclear = [{ page: 1, box: [300, 300, 600, 380], part, read: 'x = ∛(64)', sure: 'low', ifOther: 'אם זה ∛(54): הורדה של 5%' }]; x.results[2].marks.push({ kind: 'unclear', page: 1, part, box: [300, 300, 600, 380], fix: '? פוענח כ: x = ∛(64)', fixDir: 'rtl' }); return { results: x.results }; });
     const flow = await call('GET', `/exams/${eid}/questions/2/flow`);
     const items = flow.items.filter(i => i.kind === 'pending'), unc = flow.items.find(i => i.kind === 'unclear');
     is('a yellow decision with no place of its own is placed on the page, as approximate', items.length === 2 && items.every(i => i.members[0].page && i.members[0].box && i.members[0].approx));
@@ -73,6 +73,11 @@ try {
     await p.waitForFunction(() => !document.querySelector('.needwhy') && !document.querySelector('.decide .go button.ink').disabled);
     const m1 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).results[2].marks.find(m => m.kind === 'deduct' && m.amount === 3);
     is('her reason is saved on the mark, and the paper can be approved', m1?.why === 'חסרה בדיקה של התשובה בהצבה.');
+    // approving waits while something is open (the artifact's rule): s0 still has a hard-to-read place
+    await p.goto(`${base}/v2/#/e/${eid}/s/${s0.id}/grade`); await p.reload(); await p.waitForSelector('.sumt');
+    is('the grade step says what is still open, and approving waits', !!(await p.$('.needwhy.open')) && /כתב/.test(await p.textContent('.needwhy.open')) && await p.$eval('.decide .go button.ink', b => b.disabled) && !/null/.test(await p.textContent('main')));
+    is('the server refuses too: open items first', (await call('POST', `/exams/${eid}/papers/${s0.id}/approve`)).error?.code === 'open_items');
+    if (wd > 700) await p.screenshot({ path: path.join(OUT, `open-${wd}.png`) });
     // a hard-to-read line
     await p.goto(`${base}/v2/#/e/${eid}/q/2/${unc.id}`); await p.reload(); await p.waitForSelector('.decide .readas');
     is('a hard-to-read line says how it was read, and what changes if it is otherwise', /נקרא כ:/.test(await p.textContent('.readas')) && /אם כתוב משהו אחר/.test(await p.textContent('.readas')));
@@ -80,6 +85,8 @@ try {
     await p.click('.decide .go button:has-text("לא, כתוב")'); await p.fill('.decide input.other', 'x = ∛(54)'); await p.click('.decide .go button:has-text("לבדוק לפי זה")');
     await p.waitForFunction(() => /בדיקה חוזרת/.test(document.getElementById('toast').textContent));
     is('her reading goes to a re-check of the question', (await call('GET', `/jobs?eid=${eid}`)).some(x => x.kind === 'feedback'));
+    const r0 = (await call('GET', `/exams/${eid}/papers/${s0.id}`)).results[2];
+    is('gone over: the hard-to-read place leaves the paper (its frame too), the points stay', !(r0.unclear || []).length && !(r0.marks || []).some(m => m.kind === 'unclear'));
     is('no errors in the page', !errors.length, errors.join(' | '));
     await ctx.close();
   }

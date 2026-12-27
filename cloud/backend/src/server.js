@@ -495,10 +495,22 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     }, ifMatch(req));
     return withGrade(s, ex);
   });
+  /* what still waits for her in a paper (the artifact's rule, app/screen-paper.js): a yellow decision not taken, a hard-to-read
+   * place she has not gone over. Approving waits for both, as it waits for a reason on every deduction. */
+  const openIn = res => {
+    const decide = (res?.pending || []).filter(d => d.chosen == null).length;
+    const unclear = Math.max((res?.unclear || []).length, (res?.marks || []).filter(m => m.kind === 'unclear').length);
+    return { decide, unclear };
+  };
+  const mustBeClosed = results => {
+    const o = Object.values(results || {}).map(openIn).reduce((a, x) => ({ decide: a.decide + x.decide, unclear: a.unclear + x.unclear }), { decide: 0, unclear: 0 });
+    if (o.decide || o.unclear) throw new HttpError(409, 'open_items', `before approving: ${o.decide} decisions and ${o.unclear} hard-to-read places`, o);
+  };
   r.post('/api/v1/exams/{eid}/papers/{sid}/approve', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid), s0 = await paper(who.tid, p.eid, p.sid);
     if (s0.status !== 'review' && s0.status !== 'approved') throw new HttpError(409, 'not_graded', 'the paper is not graded yet');
     const g = G.grade(s0.results || {}, s0, ex);
+    mustBeClosed(s0.results);
     if (Object.values(s0.results || {}).some(r => G.noReason(r).length)) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
     const qApproved = { ...(s0.qApproved || {}) }; for (const q of mapped(s0)) if (s0.results?.[q] && !qApproved[q]) qApproved[q] = { at: Date.now(), pct: G.score(s0.results[q]).pct };
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', approvedGrade: g.round, approvedAt: Date.now(), seen: s0.seen || Date.now(), qApproved }, ifMatch(req));
@@ -626,6 +638,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/approve', async ({ who, p }) => {
     const ex = await exam(who.tid, p.eid), q = +p.q, s0 = await paper(who.tid, p.eid, p.sid), res = s0.results?.[q];
     if (!res) throw new HttpError(409, 'not_graded', 'this question is not graded yet');
+    mustBeClosed({ [q]: res });
     if (G.noReason(res).length) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
       const qApproved = { ...(x.qApproved || {}), [q]: { at: Date.now(), pct: G.score(x.results[q]).pct } }, qSeen = { ...(x.qSeen || {}), [q]: x.qSeen?.[q] || Date.now() };
@@ -680,6 +693,15 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       if (item.kind !== 'deduct') throw bad('only a deduction takes an amount');
       const a = +b.amount; if (!Number.isFinite(a) || a < 0 || a > 100) throw bad('amount is a percent of the question, 0 to 100');
       out = await flowDecide(store, (...s) => T(who.tid, ...s), ex, p.q, item, { amount: a, sids: Array.isArray(b.sids) ? b.sids.map(String) : null });
+    }
+    if (item.kind === 'unclear') for (const m of item.members) {   // "כן, נקרא נכון" (or her reading sent to a re-check): the place is gone over, as in the artifact: its entry and its mark go, the points stay
+      await store.patch(T(who.tid, 'exams', p.eid, 'papers', m.sid), x => {
+        const res = x.results?.[+p.q], u = res?.unclear?.[m.i]; if (!u) return { results: x.results };
+        res.unclear.splice(m.i, 1);
+        const mi = (res.marks || []).findIndex(k => k.kind === 'unclear' && k.page === u.page && Math.abs((k.box?.[1] || 0) - (u.box?.[1] || 0)) < 40);
+        if (mi >= 0) res.marks.splice(mi, 1);
+        return { results: x.results };
+      });
     }
     const rec = { at: Date.now(), amount: b.amount ?? null, ...out,      // what Claude had, for "איך אני בודקת" (policy.js suggestions)
       from: item.amount ?? null, why: item.why || '', part: item.part, n: (Array.isArray(b.sids) && b.sids.length) || item.members.length,
