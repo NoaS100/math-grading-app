@@ -15,12 +15,13 @@ export const meta = e => [e.cls, /\d\s*יח/.test(e.cls || '') ? '' : UNITS(e.un
 
 /** the class at a glance, right to left: approved, waiting for her, not graded yet (Claude still grading: striped) */
 export function prog(e, label = true) {
-  const p = h('div', { class: 'prog', role: 'img', 'aria-label': [`${e.approved} אושרו`, `${e.waiting} מחכים לך`, e.notGraded ? `${e.notGraded} עוד לא נבדקו` : ''].filter(Boolean).join(', ') },
+  const A = n => n === 1 ? 'אחד אושר' : `${n} אושרו`, W = n => n === 1 ? 'אחד מחכה לך' : `${n} מחכים לך`, N = (n, run) => n === 1 ? (run ? 'אחד עוד בבדיקה' : 'אחד עוד לא נבדק') : `${n} ${run ? 'עוד בבדיקה' : 'עוד לא נבדקו'}`;
+  const p = h('div', { class: 'prog', role: 'img', 'aria-label': [A(e.approved), W(e.waiting), e.notGraded ? N(e.notGraded, e.running) : ''].filter(Boolean).join(', ') },
     e.approved ? h('i', { class: 'ok', style: `flex:${e.approved}` }) : null, e.waiting ? h('i', { class: 'w', style: `flex:${e.waiting}` }) : null,
     e.notGraded ? h('i', { class: 'cl', style: `flex:${e.notGraded}` }) : null);
   if (!label) return p;
-  return [p, h('div', { class: 'legend' }, e.approved ? h('span', { class: 'ok' }, `${e.approved} אושרו`) : null, e.waiting ? h('span', { class: 'w' }, `${e.waiting} מחכים לך`) : null,
-    e.notGraded ? h('span', { class: 'cl' }, e.running ? `${e.notGraded} עוד בבדיקה` : `${e.notGraded} עוד לא נבדקו`) : null)];
+  return [p, h('div', { class: 'legend' }, e.approved ? h('span', { class: 'ok' }, A(e.approved)) : null, e.waiting ? h('span', { class: 'w' }, W(e.waiting)) : null,
+    e.notGraded ? h('span', { class: 'cl' }, N(e.notGraded, e.running)) : null)];
 }
 export const running = r => !r ? '' : r.kind === 'batch' ? (r.status === 'waiting' ? 'נבדק עד מחר, בחצי מחיר' : 'נשלח לבדיקה בחצי מחיר')
   : `בבדיקה: ${r.done} מתוך ${r.total || '…'}`;
@@ -96,7 +97,9 @@ export async function homePage(root) {
   const waitAll = d.exams.reduce((a, e) => a + e.waiting, 0);
   const main = h('main', {},
     h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'on' }, 'המבחנים שלי'),
-      !d.exams.length ? h('span', {}, 'עוד אין מבחנים') : waitAll ? h('span', {}, count(waitAll, 'מבחן אחד מחכה לך', 'מבחנים מחכים לך')) : h('span', { class: 'dn' }, '✓ שום דבר לא מחכה'))),
+      !d.exams.length ? h('span', {}, 'עוד אין מבחנים') : waitAll ? h('span', {}, count(waitAll, 'מבחן אחד מחכה לך', 'מבחנים מחכים לך'))
+        : d.exams.some(e => e.state !== 'closed') ? h('span', {}, 'אין מבחן שמחכה לך לאישור')     // something is still on its way: not "nothing waits"
+        : h('span', { class: 'dn' }, '✓ הכול בדוק'))),
     !d.exams.length ? firstCard() : d.next ? nextCard(lead) : d.ready ? readyCard(lead) : null);
   if (d.exams.length) {
     main.append(h('div', { class: 'newex' }, h('h1', {}, lead ? 'שאר המבחנים' : 'המבחנים שלך'), h('a', { class: 'ghost', href: '#/new' }, '+ מבחן חדש')));

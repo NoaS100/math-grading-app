@@ -68,7 +68,9 @@ function queue(root, ex, eid, list) {
   const done = list.filter(x => x.group === 'approved').length;
   const main = h('main', {}, h('div', { class: 'where' }, h('span', { class: 'phase' }, h('a', { class: 'dn', href: `#/e/${enc(eid)}` }, '✓ לפי שאלה'), h('span', { class: 'on' }, `לפי תלמיד · ${done} מתוך ${list.length}`))),
     h('div', { class: 'what' }, h('h1', {}, 'נשאר מעט לכל תלמיד'), h('p', { class: 'sub' }, 'את רוב ההחלטות כבר קיבלת לכל הכיתה, בשאלות. כאן עוברים על כל מבחן פעם אחת: מה שעוד מחכה, מבט על הדפים, ואישור.')),
-    rows, h('div', { class: 'decide' }, h('div', { class: 'go' }, first ? h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(first.sid)}` }, `להתחיל: ${first.name} ←`) : h('span', { class: 'q' }, '✓ כל המבחנים אושרו'),
+    rows, h('div', { class: 'decide' }, h('div', { class: 'go' }, first ? h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(first.sid)}` }, `להתחיל: ${first.name} ←`)
+        : list.some(x => x.group === 'notGraded') ? h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/upload` }, `${count(list.filter(x => x.group === 'notGraded').length, 'מבחן אחד עוד לא נבדק', 'מבחנים עוד לא נבדקו')} ←`)
+        : h('span', { class: 'q' }, done === list.length ? '✓ כל המבחנים אושרו' : 'אין מבחן שמחכה לך עכשיו'),
       h('span', { class: 'note' }, 'קודם מי שמחכה לו משהו, אחר כך לפי הסדר בכיתה.'))));
   const side = h('aside', { class: 'side' }, h('h2', {}, 'איך עוברים לפי תלמיד'),
     h('p', { class: 'how' }, 'לכל מבחן שלושה שלבים:', h('br'), '1. מה שעוד מחכה לך (לרוב כלום).', h('br'), '2. מבט על הדפים, עם הסימונים.', h('br'), '3. הציון, ו„✓ אישור המבחן”.'),
