@@ -190,3 +190,19 @@ every deduction line, and the solution. Hebrew stays Hebrew. Write formulas in a
 ∫_(0)^(2) f(x)dx). Tables: one row per line, cells separated by " | ". Leave out nothing and add nothing of your own.
 Reply with only JSON: {"text": "<the whole rubric>"}`;
 }
+
+/** "בכתב ברור" (C10): one scanned page of a student's paper → every handwritten line as typed text, with where it is.
+ * A reading for the teacher, not a grade: nothing is judged. The student's name is never written. */
+export function readPrompt(views) {
+  const imgs = views.map((v, i) => `image ${i + 1}: ${v.w}×${v.h} px, the ${views.length > 1 ? (i ? 'bottom' : 'top') + ' part' : 'whole'} of the page`).join('\n');
+  return `These images are one scanned page of a Hebrew high school math exam, written by hand by a student.
+${views.length > 1 ? 'The parts overlap a little, so a line may appear in two images: give it once, from the image where it is whole.\n' : ''}${imgs}
+TASK: copy every handwritten line on the page as clear typed text, in reading order (top to bottom), so the teacher can
+read handwriting that is hard to read. Do not grade, correct or complete anything: copy what is written, mistakes included.
+Never write the student's name, even if it is on the page: for a line that is only the name, give "text": "".
+Each line: "img" (the image number), "box" [x1, y1, x2, y2] in pixels of that image, tight around the line,
+"text" the line, "dir" "rtl" for a Hebrew line and "ltr" for a line of math, and "unsure": the words or numbers of the line
+you cannot read with certainty, each with "text" (exactly as it appears in "text") and "alt" (one or two other readings).
+Math in plain typed form: x², x⁴/4, √x, ∫₀¹, ≤, ≠, →. Crossed-out writing: give it, and add "crossed": true.
+Reply with only JSON: {"lines": [{"img": 1, "box": [0, 0, 0, 0], "text": "", "dir": "ltr", "unsure": [{"text": "", "alt": [""]}]}]}`;
+}

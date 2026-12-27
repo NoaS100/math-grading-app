@@ -595,6 +595,28 @@ paths:
       summary: Turn one page (לסובב את הדף). The paper is marked pagesChanged; grading again is her press (recheck)
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [by], properties: { by: { enum: [90, 180, 270, -90] } } } } } }
       responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/pages/{n}/reading:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
+    get:
+      tags: [papers]
+      x-skeleton: true
+      summary: The page in clear type (בכתב ברור), if it was read and the page did not change since; else reading null
+      responses: { '200': { description: '{ reading: { page, lines: [{ box, text, dir, unsure: [{ text, alt, chosen? }], crossed? }], at } | null }' }, '404': { $ref: '#/components/responses/Error' } }
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: |
+        Read the page into typed lines (the everyday model, job "read"), only when she asks, and keep it on the paper. Boxes
+        are page units (width 1000). For her only: never in the corrected paper, and grading goes by the scan
+      responses: { '200': { description: '{ reading }' }, '404': { $ref: '#/components/responses/Error' }, '502': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/pages/{n}/reading/choose:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: Her choice for a word the reading was not sure of (line and word are indexes). Kept with the reading; it changes no grade (a recheck is the feedback call)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [line, word, text], properties: { line: { type: integer }, word: { type: integer }, text: { type: string } } } } } }
+      responses: { '200': { description: '{ reading }' }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
   /exams/{eid}/papers/{sid}/pages/order:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
     post:

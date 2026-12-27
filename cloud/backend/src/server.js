@@ -26,6 +26,7 @@ import { rulePhrasePrompt } from './prompts.js';
 import { examSummary, home, ACTIVE } from './home.js';
 import { match as matchFiles, missing as missingOf, roster, person as personOf, norm as normName } from './people.js';
 import { summary as usageSummary } from './usage.js';
+import { readingOf, readPage, chooseWord } from './reading.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -236,6 +237,19 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid); const b = await json(req);
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => { try { return rotatePage(x, +p.n, +b.by); } catch (e) { pageErr(e); } });
     return withGrade(s, ex);
+  });
+  /* "בכתב ברור" (reading.js): the page's lines as typed text, made only when she asks, and kept */
+  const readErr = e => { if (e?.code === 'not_found') throw notFound(e.message); if (e?.code === 'bad') throw bad(e.message); throw e; };
+  r.get('/api/v1/exams/{eid}/papers/{sid}/pages/{n}/reading', async ({ who, p }) => {
+    await exam(who.tid, p.eid); return { reading: readingOf(await paper(who.tid, p.eid, p.sid), +p.n) };
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/pages/{n}/reading', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid);
+    return { reading: await readPage(space(who.tid), ex, p.sid, +p.n).catch(readErr) };
+  });
+  r.post('/api/v1/exams/{eid}/papers/{sid}/pages/{n}/reading/choose', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid);
+    return { reading: await chooseWord(space(who.tid), ex, p.sid, +p.n, await json(req)).catch(readErr) };
   });
   r.post('/api/v1/exams/{eid}/papers/{sid}/pages/order', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid); const b = await json(req);

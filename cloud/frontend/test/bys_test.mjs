@@ -71,6 +71,30 @@ try {
     is('accepting changes the approved grade (her approval)', s0.approvedGrade !== g0 && s0.approvedGrade === s0.grade.round, `${g0} → ${s0.approvedGrade}`);
     is('then the pages, one by one', (await p.textContent('.card .what h1')).includes('דף 1 מתוך 3'));
     await p.screenshot({ path: path.join(OUT, `bys-pages-${w}.png`), fullPage: w < 700 });
+    // "בכתב ברור" (C10): the scan by default; "שניהם" reads the page (once), an unsure word opens a choice; the page in clear type
+    is('the scan by default, with the switch', (await p.textContent('.card .seg button.on')) === 'הסריקה' && !(await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}/pages/1/reading`)).reading);
+    await p.click('.card .seg >> text=שניהם');
+    await p.waitForSelector('.pairs .pair');
+    is('both: each line of the scan, and under it the line in clear type', (await p.locator('.pairs .pair').count()) === 3 && (await p.textContent('.pairs')).includes('S = 5/4'));
+    is('an unsure word is dotted, and nothing names Claude', (await p.locator('.pairs u.unc').count()) === 1 && !(await p.textContent('main')).includes('Claude'));
+    await p.screenshot({ path: path.join(OUT, `bys-both-${w}.png`), fullPage: w < 700 });
+    await p.click('.pairs u.unc');
+    await p.waitForSelector('.pop');
+    is('the choice: what was read, the other reading, something else', (await p.locator('.pop .amount button').count()) === 3 && (await p.textContent('.pop')).includes('כך נקרא'));
+    await p.click('.pop .amount >> text=5/9');
+    is('a different reading offers to check the question again (her press)', await p.isVisible('.pop >> text=ולבדוק את שאלה'));
+    await p.screenshot({ path: path.join(OUT, `bys-word-${w}.png`), fullPage: w < 700 });
+    const before = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).grade.round;
+    await p.click('.pop >> text=כן, כתוב 5/9');
+    await p.waitForSelector('.pairs >> text=S = 5/9');
+    is('her choice is kept, and no grade changes', (await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).grade.round === before && (await p.locator('.pairs u.unc').count()) === 0);
+    await p.click('.card .seg >> text=בכתב ברור');
+    await p.waitForSelector('canvas.sheet[aria-label$="בכתב ברור"]');
+    await p.waitForTimeout(300);
+    is('the page in clear type, read once only', (await p.textContent('.card .what h1')) === 'הדף בכתב ברור');
+    await p.screenshot({ path: path.join(OUT, `bys-clear-${w}.png`), fullPage: w < 700 });
+    await p.click('.card .seg >> text=הסריקה');
+    await p.waitForSelector('.card .seg button.on >> text=הסריקה');
     await (w < 700 ? p.goto(`${base}/v2/#/e/${eid}/s/${sids[0]}/grade`) : p.click('.card .decide .ghost'));      // to the grade (on the phone: page by page, or straight there)
     await p.waitForSelector('.sumt table');
     is('the grade, and how each question was decided', (await p.textContent('.sumt')).includes('טעות שחוזרת, החלטה לכל הכיתה'));

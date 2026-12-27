@@ -8,7 +8,7 @@ export const KIND = {
   understand: 'קריאת המחוון והשאלון', transcribe: 'קריאת המחוון והשאלון', locate: 'קריאת המחוון והשאלון',
   reread: 'בדיקה חוזרת ותיקונים', compare: 'בדיקה חוזרת ותיקונים', fix: 'בדיקה חוזרת ותיקונים', refix: 'בדיקה חוזרת ותיקונים',
   feedback: 'הערות לתלמיד ודף הסיכום', summary: 'הערות לתלמיד ודף הסיכום', why: 'הערות לתלמיד ודף הסיכום', path: 'הערות לתלמיד ודף הסיכום',
-  rulephrase: 'איך אני בודקת', skill: 'איך אני בודקת', rules: 'איך אני בודקת',
+  read: 'בכתב ברור', rulephrase: 'איך אני בודקת', skill: 'איך אני בודקת', rules: 'איך אני בודקת',
 };
 const kindOf = j => KIND[j] || 'עוד';
 const z = () => ({ usd: 0, saved: 0, n: 0, images: 0, inTok: 0, outTok: 0 });

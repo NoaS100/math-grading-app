@@ -14,7 +14,8 @@ export const TIER = { grade: 'complex', map: 'complex', cross: 'complex', fix: '
   filter: 'default', refix: 'complex',   // cloud only: rolling rubric corrections (filter: text only; refix: with the pages)
   analyze: 'complex',                     // cloud only: the class survey of one question, text only
   locate: 'default',                      // cloud only: where each question is printed on the questionnaire (its pages)
-  rulephrase: 'default' };                // cloud only: her rule in her words → one clear rule and its topic (text only)
+  rulephrase: 'default',                  // cloud only: her rule in her words → one clear rule and its topic (text only)
+  read: 'default' };                      // cloud only: "בכתב ברור", a page's handwriting as typed lines (C10), only when she asks
 /* a prompt is a string, or { fixed, rest }: the fixed part (same for many papers) first, so it can be cached */
 export const promptText = p => typeof p === 'string' ? p : p.fixed + p.rest;
 /** a grading prompt (G.prompt, a single string from app/engine.js) → { fixed, rest }, so the part every paper of a question
@@ -209,6 +210,11 @@ export class FakeClaude {
       // one small crossed-out block at the top of the last page, when there is more than one (both readings find it)
       const pages = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);
       return { pages: pages.length > 1 ? [{ page: pages.at(-1), areas: [{ box: [80, 60, 420, 120], how: 'קווים על הכתב' }] }] : [] };
+    }
+    if (/copy every handwritten line on the page as clear typed text/.test(prompt)) {   // "בכתב ברור": three invented lines, one word unsure
+      return { lines: [{ img: 1, box: [600, 60, 940, 110], text: 'שאלה 2', dir: 'rtl', unsure: [] },
+        { img: 1, box: [120, 160, 900, 230], text: 'a₈ / a₇ = (6m² + 9) / (2m² + 3) = 3', dir: 'ltr', unsure: [] },
+        { img: 1, box: [300, 260, 900, 330], text: 'S = 5/4', dir: 'ltr', unsure: [{ text: '5/4', alt: ['5/9'] }] }] };
     }
     if (/Copy ALL of it into plain text/.test(prompt)) {          // a PDF rubric's pages: a short invented rubric, the page count as questions
       const n = Math.max(1, Math.min(4, +(prompt.match(/These (\d+) images/) || [])[1] || 1));

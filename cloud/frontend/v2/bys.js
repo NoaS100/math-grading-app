@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { h, toast, errText, pageBitmap, count } from './dom.js';
 import { toolsMenu } from './tools.js';
 import { downloadPaper } from './download.js';
+import { modeOf, switcher, readingFor, pairs, drawClear, lineAt, wordChoice, wrongReading } from './reading.js';
 
 const TIER = { shared: 'טעות שחוזרת, החלטה לכל הכיתה', her: 'החלטה שלך', rubric: 'לפי המחוון, ברשימה' };
 const enc = encodeURIComponent;
@@ -38,7 +39,7 @@ export async function byStudent(root, eid, sid, step, n) {
   const main = h('main', {}, where(step));
   let sel = null;
   if (step === 'wait') main.append(...await waitView(eid, st, s));
-  else if (step === 'pages') { const v = pagesView(eid, st, s, +n || 1); sel = v.sel; main.append(...v.nodes); }
+  else if (step === 'pages') { const v = pagesView(eid, st, s, +n || 1, () => byStudent(root, eid, sid, step, n)); sel = v.sel; main.append(...v.nodes); }
   else main.append(...gradeView(eid, st, s, nextSt));
   const ctx = () => ({ eid, q: sel?.q ?? st.questions[0]?.q, item: null, sel, refresh: () => byStudent(root, eid, sid, step, n), rerender: () => { const t = toolsMenu(ctx()); tools.replaceWith(t); tools = t; } });
   let tools = toolsMenu(ctx());
@@ -88,31 +89,51 @@ async function waitView(eid, st, s) {
     h('div', { class: 'decide' }, h('div', { class: 'go' }, h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/pages` }, 'לדפים בינתיים ←')))];
 }
 
-/* 3 · a look over the pages, with the ink on them */
-function pagesView(eid, st, s, n) {
+/* 3 · a look over the pages, with the ink on them; and, when she asks, the page in clear type (reading.js) */
+function pagesView(eid, st, s, n, redraw) {
   n = Math.max(1, Math.min(s.pages.length, n));
   const marks = Object.values(s.results || {}).flatMap(r => (r.marks || []).map(m => ({ ...m, q: r.q })));
   const onPage = k => marks.filter(m => m.page === k);
   const qOf = k => Object.values(s.results || {}).find(r => (r.parts || []).some(p => p.page === k))?.q ?? null;
-  const c = h('canvas', { class: 'sheet', role: 'img', 'aria-label': `${st.name}, דף ${n}` });
-  pageBitmap(eid, s.id, n, s.pages[n - 1]?.rotate || 0).then(bm => {
-    c.width = bm.width; c.height = bm.height; const g = c.getContext('2d'); g.direction = 'ltr'; g.drawImage(bm, 0, 0); const k = bm.width / 1000;
-    for (const m of onPage(n)) { if (!m.box) continue; const [x0, y0, x1, y1] = m.box;
-      g.lineWidth = 4; g.strokeStyle = m.kind === 'deduct' ? '#cf2328' : m.kind === 'ok' ? '#11703d' : '#55554f'; g.strokeRect(x0 * k - 6, y0 * k - 6, (x1 - x0) * k + 12, (y1 - y0) * k + 12);
-      const t = m.kind === 'deduct' ? `−${m.amount}%` : m.kind === 'ok' ? `✓ ${m.pct ?? ''}%` : ''; if (t) { g.font = `800 ${Math.round(26 * k * 1.4)}px sans-serif`; g.fillStyle = g.strokeStyle; g.fillText(t, x0 * k, Math.max(28 * k, y0 * k - 14)); } }
-  }).catch(() => c.replaceWith(h('p', { class: 'err' }, 'הדף לא נטען.')));
+  const mode = modeOf(s.id), rot = s.pages[n - 1]?.rotate || 0, here = { eid, sid: s.id, n, q: qOf(n), name: st.name };
+  const c = h('canvas', { class: 'sheet', role: 'img', 'aria-label': `${st.name}, דף ${n}${mode === 'clear' ? ', בכתב ברור' : ''}` });
+  const left = h('div', { class: mode === 'both' ? 'pairswrap' : 'scanwrap' }, mode === 'both' ? h('p', { class: 'wait' }, 'קורא את הדף…') : c);
   const ded = onPage(n).filter(m => m.kind === 'deduct');
   const strip = h('div', { class: 'thumbs' }, s.pages.map((_, i) => h('a', { href: `#/e/${enc(eid)}/s/${enc(st.sid)}/pages/${i + 1}`, class: [i + 1 === n ? 'on' : '', onPage(i + 1).some(m => m.kind === 'deduct') ? 'mk' : ''].join(' ').trim() || null }, String(i + 1))),
     h('em', {}, 'אדום: דף עם הורדה'));
   const last = n >= s.pages.length;
-  const sel = { sid: s.id, name: s.name, page: n, rotate: s.pages[n - 1]?.rotate || 0, pagesChanged: !!s.pagesChanged, q: qOf(n) };
-  return { sel, nodes: [h('div', { class: 'ind' }, h('div', { class: 'scanwrap' }, c),
-    h('div', { class: 'card' }, h('span', { class: 'kind' }, ded.length ? `${count(ded.length, 'הורדה אחת', 'הורדות')} בדף` : 'מבט על הדף · אין כאן החלטה'),
-      h('div', { class: 'what' }, h('h1', {}, `דף ${n} מתוך ${s.pages.length}`), h('p', { class: 'sub' }, ded.length ? ded.map(m => `שאלה ${m.q} · סעיף ${m.part}: −${m.amount}% ${m.why ? '· ' + m.why : ''}`).join('\n') : 'לא ירד כלום בדף הזה. אם משהו לא נראה לך, הכלים מימין.')),
-      strip, s.pagesChanged ? h('span', { class: 'was changed' }, 'הדפים של המבחן השתנו: „לבדוק מחדש” בכלים.') : null,
-      h('div', { class: 'decide', style: 'position:static' }, h('div', { class: 'go' },
-        last ? h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/grade` }, 'לציון ולאישור ←') : h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/pages/${n + 1}` }, 'הדף הבא ←'),
-        last ? null : h('a', { class: 'ghost btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/grade` }, 'לציון ולאישור')))))] };
+  const sel = { sid: s.id, name: s.name, page: n, rotate: rot, pagesChanged: !!s.pagesChanged, q: qOf(n) };
+  const next = h('div', { class: 'go' },
+    last ? h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/grade` }, 'לציון ולאישור ←') : h('a', { class: 'ink btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/pages/${n + 1}` }, 'הדף הבא ←'),
+    mode !== 'scan' ? h('button', { class: 'ghost keep', onclick: () => wrongReading(here) }, 'הקריאה לא נכונה')
+      : last ? null : h('a', { class: 'ghost btnlink', href: `#/e/${enc(eid)}/s/${enc(st.sid)}/grade` }, 'לציון ולאישור'));
+  const say = mode === 'scan'
+    ? [h('div', { class: 'what' }, h('h1', {}, `דף ${n} מתוך ${s.pages.length}`), h('p', { class: 'sub' }, ded.length ? ded.map(m => `שאלה ${m.q} · סעיף ${m.part}: −${m.amount}% ${m.why ? '· ' + m.why : ''}`).join('\n') : 'לא ירד כלום בדף הזה. אם משהו לא נראה לך, הכלים מימין.'),
+        h('p', { class: 'sub hint' }, 'הכתב קשה לקריאה? „שניהם” מראה מתחת לכל שורה את אותה שורה בכתב ברור.'))]
+    : [h('div', { class: 'what' }, h('h1', {}, mode === 'both' ? `דף ${n} בכתב ברור` : 'הדף בכתב ברור'),
+        h('p', { class: 'sub' }, mode === 'both' ? 'כל שורה מהסריקה, ומתחת אותה שורה בכתב ברור. מילה בקו מנוקד: הקריאה שלה לא בטוחה. אפשר ללחוץ עליה.' : 'כל שורה כמו שנקראה, במקום שלה בדף. לחיצה על שורה מראה את השורה מהסריקה.')),
+      h('p', { class: 'only' }, mode === 'both' ? 'הרצועה הכחלחלה היא קריאה של הכתב, לא מה שהתלמיד/ה כתב/ה.' : 'רק בשבילך. במבחן המתוקן נשארת הסריקה, והבדיקה היא לפי הסריקה.')];
+  const body = h('div', { class: 'cardbody' }, h('span', { class: 'kind' }, ded.length ? `${count(ded.length, 'הורדה אחת', 'הורדות')} בדף` : 'מבט על הדף · אין כאן החלטה'), ...say,
+    strip, s.pagesChanged ? h('span', { class: 'was changed' }, 'הדפים של המבחן השתנו: „לבדוק מחדש” בכלים.') : null, h('div', { class: 'decide', style: 'position:static' }, next));
+  const card = h('div', { class: 'card' }, switcher(s.id, mode, redraw), body);
+  let reading = null, peek = new Set(), bm = null;
+  const paint = () => { const g = c.getContext('2d'); g.direction = 'ltr';
+    if (mode === 'clear' && reading) return drawClear(g, bm, reading, onPage(n), peek);
+    g.drawImage(bm, 0, 0); const k = bm.width / 1000;
+    for (const m of onPage(n)) { if (!m.box) continue; const [x0, y0, x1, y1] = m.box;
+      g.lineWidth = 4; g.strokeStyle = m.kind === 'deduct' ? '#cf2328' : m.kind === 'ok' ? '#11703d' : '#55554f'; g.strokeRect(x0 * k - 6, y0 * k - 6, (x1 - x0) * k + 12, (y1 - y0) * k + 12);
+      const t = m.kind === 'deduct' ? `−${m.amount}%` : m.kind === 'ok' ? `✓ ${m.pct ?? ''}%` : ''; if (t) { g.font = `800 ${Math.round(26 * k * 1.4)}px sans-serif`; g.fillStyle = g.strokeStyle; g.fillText(t, x0 * k, Math.max(28 * k, y0 * k - 14)); } } };
+  const onWord = (i, j) => body.replaceWith(wordChoice(here, reading, i, j, redraw));
+  const failed = e => { const msg = h('div', { class: 'err' }, h('p', {}, 'הדף לא נקרא. ', errText(e)), h('button', { class: 'ghost', onclick: redraw }, 'לנסות שוב'));
+    if (mode === 'both') left.replaceChildren(msg); else body.prepend(msg); };
+  pageBitmap(eid, s.id, n, rot).then(async b => {
+    bm = b; c.width = bm.width; c.height = bm.height;
+    if (mode !== 'scan') { if (mode === 'clear') paint();
+      try { reading = await readingFor(eid, s.id, n); } catch (e) { return failed(e); } }
+    if (mode === 'both') left.replaceChildren(pairs(bm, reading, onPage(n), onWord));
+    else { paint(); if (mode === 'clear') c.onclick = ev => { const i = lineAt(ev, c, reading); if (i < 0) return; peek.has(i) ? peek.delete(i) : peek.add(i); paint(); }; }
+  }).catch(() => left.replaceChildren(h('p', { class: 'err' }, 'הדף לא נטען.')));
+  return { sel, nodes: [h('div', { class: 'ind' }, left, card)] };
 }
 
 /* 4 · the grade, how each question was decided, approval */
