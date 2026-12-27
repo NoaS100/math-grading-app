@@ -595,6 +595,25 @@ paths:
       summary: Turn one page (לסובב את הדף). The paper is marked pagesChanged; grading again is her press (recheck)
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [by], properties: { by: { enum: [90, 180, 270, -90] } } } } } }
       responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /admin/codes:
+    get:
+      tags: [admin]
+      x-skeleton: true
+      summary: The owner's sign-in codes (name, teacher, created, last used); never the code or its hash
+      responses: { '200': { description: The codes }, '403': { $ref: '#/components/responses/Error' } }
+    post:
+      tags: [admin]
+      x-skeleton: true
+      summary: A new sign-in code for a teacher (a new one, or like another code for the same teacher). The code is in this answer only; the server keeps its hash
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, like: { type: string }, role: { enum: [teacher, admin] } } } } } }
+      responses: { '201': { description: '{ id, name, tid, role, created, code }' }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
+  /admin/codes/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    delete:
+      tags: [admin]
+      x-skeleton: true
+      summary: Take a code back; it stops working at once
+      responses: { '200': { description: '{ revoked: true }' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
   /groups:
     get:
       tags: [people]

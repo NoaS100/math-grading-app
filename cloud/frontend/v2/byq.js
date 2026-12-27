@@ -11,6 +11,7 @@ import { policyPage, topNav } from './policy.js';
 import { homePage } from './home.js';
 import { settingsPage, applyLook, syncLook } from './settings.js';
 import { groupsPage } from './groups.js';
+import { signInPage, adminPage } from './admin.js';
 import { newExam, setupPage } from './setup.js';
 import { uploadPage } from './upload.js';
 import { gradesPage } from './grades.js';
@@ -43,7 +44,7 @@ function crop(eid, m, { ink = false, around = 70, width = 900 } = {}) {
 /* ------------------------------------------------------------ routing */
 async function route() {
   const [first, eid, kind, q, item, n] = (location.hash.replace(/^#\/?/, '').split('#')[0] || '').split('/').map(decodeURIComponent);
-  if (!auth.get()) return signIn();
+  if (!auth.get()) { const me = await api.session(); if (me) auth.cookie(true); else return signIn(); }
   try {
     if (first === 'students') return await peoplePage(root, eid || null);
     if (first === 'usage') return await usagePage(root, eid || null);
@@ -51,6 +52,7 @@ async function route() {
     if (first === 'new') return newExam(root);
     if (first === 'settings') return await settingsPage(root);
     if (first === 'groups') return await groupsPage(root, eid || null);
+    if (first === 'admin') return await adminPage(root);
     if (!eid) return await homePage(root);
     if (kind === 'setup') return await setupPage(root, eid, q || null);
     if (kind === 'grades') return await gradesPage(root, eid);
@@ -69,11 +71,7 @@ addEventListener('hashchange', route);
 route();
 if (auth.get()) syncLook();
 
-function signIn() {
-  const inp = h('input', { id: 'token', type: 'password', autocomplete: 'current-password', 'aria-label': 'קוד כניסה' });
-  root.replaceChildren(h('form', { class: 'signin', onsubmit: async ev => { ev.preventDefault(); auth.set(inp.value.trim()); await api.signInCookie(inp.value.trim()).catch(() => {}); route(); } },
-    h('h1', { style: 'margin:0;font:var(--t-h2)' }, 'כניסה לבודקת'), inp, h('button', { class: 'ink', id: 'signin' }, 'כניסה')));
-}
+function signIn() { signInPage(root, () => { if (location.hash.startsWith('#/settings')) location.hash = '#/'; route(); syncLook(); }); }
 const bar = (crumb, qs) => h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, crumb), qs || null);
 
 /* ------------------------------------------------------------ by question */

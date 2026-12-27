@@ -52,9 +52,18 @@ function makeAuth(env) {
     if (!who) throw new HttpError(401, 'unauthorized', 'sign in first');
     return who;
   };
-  auth.check = token => map.has(token);
-  return auth;
+  auth.check = token => map.has(token) || codes.has(hashOf(token));
+  /* sign-in codes the owner gives (sys/codes, only their hash is kept): loaded when the server starts, kept in step */
+  const codes = new Map();
+  const _auth = auth;
+  const withCodes = req => { const t = tokenOf(req), raw = t && decodeURIComponent(t); const who = raw && (map.get(raw) || codes.get(hashOf(raw))); if (!who) throw new HttpError(401, 'unauthorized', 'sign in first'); return who; };
+  Object.assign(withCodes, { check: _auth.check, codes, whoOf: token => map.get(token) || codes.get(hashOf(token)) || null });
+  return withCodes;
 }
+
+const hashOf = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+const CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+const newCode = () => Array.from({ length: 4 }, () => Array.from(crypto.randomBytes(4), b => CODE_ABC[b % CODE_ABC.length]).join('')).join('-');
 
 /* ------------------------------------------------------------ tiny router */
 function router() {
@@ -191,6 +200,22 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   });
   const allPapers = async who => { const exs = await store.list(T(who.tid, 'exams'));
     const ps = Object.fromEntries(await Promise.all(exs.filter(e => !e.deleted).map(async e => [e.id, await store.list(T(who.tid, 'exams', e.id, 'papers'))]))); return { exs, papersOf: id => ps[id] || [] }; };
+  /* sign-in codes (the owner's screen, #/admin): one per teacher; the code is shown once, only its hash is kept */
+  const admin = who => { if (who.role !== 'admin') throw new HttpError(403, 'forbidden', 'only the owner'); };
+  const codeOut = c => ({ id: c.id, name: c.name, tid: c.tid, role: c.role || 'teacher', created: c.created, last: c.last || null });
+  r.get('/api/v1/admin/codes', async ({ who }) => { admin(who); return (await store.list(['sys', 'codes'])).filter(c => !c.revoked).map(codeOut).sort((a, b) => b.created - a.created); });
+  r.post('/api/v1/admin/codes', async ({ who, req }) => {
+    admin(who); const b = await json(req), name = String(b.name || '').trim().slice(0, 80); if (!name) throw bad('name is required');
+    const there = (await store.list(['sys', 'codes'])).filter(c => !c.revoked);
+    const tid = b.tid ? String(b.tid) : b.like ? (there.find(c => c.id === String(b.like))?.tid || newId()) : newId();     // a new teacher, or another code for one
+    const code = newCode(), id = newId(), c = await store.put(['sys', 'codes', id], { name, tid, role: b.role === 'admin' ? 'admin' : 'teacher', hash: hashOf(code), created: Date.now() });
+    auth.codes.set(c.hash, { tid, role: c.role, cid: id });
+    return status(201, { ...codeOut({ ...c, id }), code });
+  });
+  r.del('/api/v1/admin/codes/{id}', async ({ who, p }) => {
+    admin(who); const c = await store.get(['sys', 'codes', p.id]); if (!c) throw notFound('no such code');
+    auth.codes.delete(c.hash); await store.patch(['sys', 'codes', p.id], { revoked: Date.now() }); return { revoked: true };
+  });
   /* study groups (groups.js): the students she teaches together, and their exams (exam.gid) */
   const group = async (who, gid) => { const g = await store.get(T(who.tid, 'groups', gid)); if (!g) throw notFound('no such group'); return { ...g, id: gid }; };
   const gErr = e => { if (e?.code === 'bad') throw bad(e.message); throw e; };
@@ -746,9 +771,10 @@ export function createApp({ env = process.env, store, claude, images = new PassT
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ me }));
       }
       if (url.pathname === '/api/v1/session' && req.method === 'POST') {        // dev sign-in: a cookie, so <img src> works too
-        const t = String((await json(req)).token || '').trim();
+        const b = await json(req), t = String(b.token || '').trim();
         if (!auth.check(t)) throw new HttpError(401, 'unauthorized', 'unknown code');
-        res.writeHead(204, { 'Set-Cookie': `bdk=${encodeURIComponent(t)}; HttpOnly; SameSite=Strict; Path=/` }); return res.end();
+        const w = auth.whoOf(t); if (w?.cid) await store.patch(['sys', 'codes', w.cid], { last: Date.now() }).catch(() => {});
+        res.writeHead(204, { 'Set-Cookie': `bdk=${encodeURIComponent(t)}; HttpOnly; SameSite=Strict; Path=/${b.remember ? '; Max-Age=2592000' : ''}` }); return res.end();   // remember: 30 days on this computer
       }
       if (url.pathname === '/api/v1/session' && req.method === 'DELETE') {      // sign out: the cookie goes
         res.writeHead(204, { 'Set-Cookie': 'bdk=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' }); return res.end();
@@ -831,6 +857,7 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     server, store, jobs, claude, purge,
     routes: r.routes.map(x => [x.method, x.pattern]),
     async listen(port = +env.PORT || 8787, host = env.HOST || '127.0.0.1') {
+      for (const c of await store.list(['sys', 'codes'])) if (c.hash && !c.revoked) auth.codes.set(c.hash, { tid: c.tid, role: c.role || 'teacher', cid: c.id });
       await jobs.recover(); jobs.start(); await purge().catch(log);
       purgeTimer = setInterval(() => purge().catch(log), 6 * 3600e3);
       await new Promise(ok => server.listen(port, host, ok));

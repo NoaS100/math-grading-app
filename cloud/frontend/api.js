@@ -3,15 +3,17 @@ const BASE = '/api/v1';
 let token = '';
 try { token = sessionStorage.getItem('bodeket.token') || ''; } catch {}
 
+let byCookie = false;                              // signed in by the cookie only ("להישאר מחוברת"): no token in this tab
 export const auth = {
-  get: () => token,
+  get: () => token || (byCookie ? 'cookie' : ''),
+  cookie(v) { byCookie = !!v; },
   set(t) { token = t; try { sessionStorage.setItem('bodeket.token', t); } catch {} },
-  clear() { token = ''; try { sessionStorage.removeItem('bodeket.token'); } catch {} },
+  clear() { token = ''; byCookie = false; try { sessionStorage.removeItem('bodeket.token'); } catch {} },
 };
 export class ApiError extends Error { constructor(status, e) { super(e?.message || String(status)); this.status = status; this.code = e?.code; this.version = e?.version; } }
 
 async function call(method, path, body, { version, raw } = {}) {
-  const headers = { Authorization: `Bearer ${token}` };
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
   if (version != null) headers['If-Match'] = `"${version}"`;
   let payload;
   if (body instanceof Blob) { payload = body; headers['Content-Type'] = body.type || 'application/octet-stream'; }
@@ -98,7 +100,11 @@ export const api = {
   deletedExams: () => get('/exams?deleted=1'),
   restoreExam: id => post(`/exams/${e(id)}/restore`),
   signOut: () => fetch(BASE + '/session', { method: 'DELETE' }),
-  signInCookie: t => fetch(BASE + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t }) }),
+  signInCookie: (t, remember = false) => fetch(BASE + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, remember }) }),
+  session: () => fetch(BASE + '/session').then(r => r.json()).then(x => x.me).catch(() => null),
+  codes: () => get('/admin/codes'),
+  newCode: b => post('/admin/codes', b),
+  delCode: id => call('DELETE', `/admin/codes/${e(id)}`),
   patchRule: (rid, b) => call('PATCH', `/rules/${e(rid)}`, b),
   delRule: rid => call('DELETE', `/rules/${e(rid)}`),
   acceptSuggestion: (sid, b) => post(`/policy/suggestions/${e(sid)}/accept`, b),

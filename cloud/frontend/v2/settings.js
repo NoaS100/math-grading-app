@@ -47,7 +47,7 @@ function choice(label, opts, now, pick) {
 const section = (title, sub, body) => h('section', { class: 'panel set' }, h('h2', {}, title), sub ? h('p', { class: 'sub' }, sub) : null, body);
 
 export async function settingsPage(root) {
-  const [ui, grading, home] = await Promise.all([api.setting('ui').catch(() => ({})), api.setting('grading').catch(() => ({})), api.home().catch(() => ({ exams: [] }))]);
+  const [ui, grading, home, me] = await Promise.all([api.setting('ui').catch(() => ({})), api.setting('grading').catch(() => ({})), api.home().catch(() => ({ exams: [] })), api.session()]);
   const l = local(), theme = l.theme || ui.theme || 'system', size = l.size || ui.size || 'normal';
   const years = [...new Set([yearOf(), ...(home.years || [])])].sort((a, b) => b - a);
   const year = ui.year == null ? 'all' : String(ui.year);
@@ -63,7 +63,8 @@ export async function settingsPage(root) {
     section('עוד', null, h('div', { class: 'links' },
       h('a', { class: 'lrow', href: '#/students' }, h('b', {}, 'התלמידים והקבוצות'), h('span', { class: 'meta' }, 'הכיתות, קבוצות הלימוד והרמות')),
       h('a', { class: 'lrow', href: '#/rules' }, h('b', {}, 'איך אני בודקת'), h('span', { class: 'meta' }, 'הכללים שלך, לפי נושא')),
-      h('a', { class: 'lrow', href: '#/usage' }, h('b', {}, 'כמה עלתה הבדיקה'), h('span', { class: 'meta' }, 'החודש, לפי מבחן')))),
+      h('a', { class: 'lrow', href: '#/usage' }, h('b', {}, 'כמה עלתה הבדיקה'), h('span', { class: 'meta' }, 'החודש, לפי מבחן')),
+      me?.role === 'admin' ? h('a', { class: 'lrow', href: '#/admin' }, h('b', {}, 'קודי כניסה'), h('span', { class: 'meta' }, 'קוד לכל מורה, ולבטל קוד')) : null)),
     section('יציאה', 'ביציאה צריך את קוד הכניסה כדי להיכנס שוב.', h('div', { class: 'go' }, h('button', { class: 'ghost keep', onclick: async () => { await api.signOut().catch(() => {}); auth.clear(); location.hash = '#/'; location.reload(); } }, 'יציאה מהחשבון'))));
   root.replaceChildren(h('div', { class: 'app' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('b', {}, 'הגדרות')), topNav('settings')),
     h('aside', { class: 'tools closed', 'aria-label': 'כלים' }, h('button', { disabled: true, title: 'אין כאן כלים' }, 'כלים')), main,
