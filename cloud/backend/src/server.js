@@ -394,9 +394,11 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     await paper(who.tid, p.eid, p.sid); const b = await json(req);
     return status(202, jobOut(await jobs.ensure(who.tid, 'recheck', { eid: p.eid, args: { sid: p.sid, all: !!b.all } })));
   });
-  r.get('/api/v1/exams/{eid}/papers/{sid}/pages/{n}', async ({ who, p }) => {
+  r.get('/api/v1/exams/{eid}/papers/{sid}/pages/{n}', async ({ who, p, req }) => {
     const s = await paper(who.tid, p.eid, p.sid), pg = s.pages[+p.n - 1]; if (!pg) throw notFound('no such page');
-    return { raw: await store.getBlob(T(who.tid, 'pages', pg.blob)), type: pg.type, private: true };
+    const etag = `"${pg.blob}"`;                                   // a page's image never changes: the browser keeps it, and asks only if it is still the same
+    if (req.headers['if-none-match'] === etag) return { notModified: true, etag };
+    return { raw: await store.getBlob(T(who.tid, 'pages', pg.blob)), type: pg.type, private: true, etag };
   });
   r.del('/api/v1/exams/{eid}/papers/{sid}', async ({ who, p }) => {       // to the exam's trash; gone for good after 30 days
     const s = await paper(who.tid, p.eid, p.sid);
@@ -822,7 +824,8 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       let code = 200;
       if (out && out[STATUS]) { code = out[STATUS]; out = out.body; }
       res.setHeader('Cache-Control', 'no-store');
-      if (out?.raw) { res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'private, no-store' }); return res.end(out.raw); }
+      if (out?.notModified) { res.writeHead(304, { ETag: out.etag, 'Cache-Control': 'private, no-cache' }); return res.end(); }
+      if (out?.raw) { res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': out.etag ? 'private, no-cache' : 'private, no-store', ...(out.etag ? { ETag: out.etag } : {}) }); return res.end(out.raw); }
       res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', ...(out?.version ? { ETag: `"${out.version}"` } : {}) });
       res.end(JSON.stringify(out ?? null));
     } catch (e) {
