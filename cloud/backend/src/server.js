@@ -24,6 +24,7 @@ import { students } from './students.js';
 import { policy, skillRules, suggestions, impact, topicOf as ruleTopic, cleanText, GENERAL, NOTES } from './policy.js';
 import { rulePhrasePrompt } from './prompts.js';
 import { examSummary, home, ACTIVE } from './home.js';
+import { match as matchFiles, missing as missingOf } from './people.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -170,6 +171,18 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     const there = await store.list(T(who.tid, 'exams', p.eid, 'papers')), id = newId();
     return clean(await store.put(T(who.tid, 'exams', p.eid, 'papers', id), { name: String(b.name).trim().slice(0, 120), pid: String(b.pid || ''),
       order: Math.max(0, ...there.map(s => s.order || 0)) + 1, created: Date.now(), pages: [], status: 'new', results: {} }));
+  });
+  /* the class list, and "של מי כל מבחן?" (people.js): each file's name against it, with the reason when in doubt */
+  r.get('/api/v1/people', async ({ who }) => (await store.list(T(who.tid, 'people'))).map(clean).sort((a, b) => String(a.name).localeCompare(String(b.name), 'he')));
+  r.post('/api/v1/people', async ({ who, req }) => {
+    const b = await json(req); if (!String(b.name || '').trim()) throw bad('name is required');
+    const id = newId(); return clean(await store.put(T(who.tid, 'people', id), { name: String(b.name).trim().slice(0, 120), units: String(b.units || ''), active: true, created: Date.now() }));
+  });
+  r.post('/api/v1/exams/{eid}/papers/match', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req);
+    const files = (Array.isArray(b.files) ? b.files : []).map(String).slice(0, 400);
+    const [people, papers] = await Promise.all([store.list(T(who.tid, 'people')), store.list(T(who.tid, 'exams', p.eid, 'papers'))]);
+    return { rows: matchFiles(files, people, papers, ex.units || ''), missing: missingOf(people, papers, ex.units || '') };
   });
   r.get('/api/v1/exams/{eid}/papers/{sid}', async ({ who, p }) => withGrade(await paper(who.tid, p.eid, p.sid), await exam(who.tid, p.eid)));
   r.post('/api/v1/exams/{eid}/papers/{sid}/pages', async ({ who, p, req }) => {

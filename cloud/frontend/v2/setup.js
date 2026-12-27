@@ -205,7 +205,7 @@ export async function setupPage(root, eid, step) {
       const notes = asks.map((a, i) => { const x = d.asks[i]; if (!x) return null; const t = x.pick === -1 ? x.other : optText((a.options || [])[x.pick] || ''); return t ? `${a.text} ← ${t}` : null; }).filter(Boolean)
         .concat(Object.entries(d.fix).map(([q, t]) => `תיקון של המורה להבנת המחוון, שאלה ${q}: ${t}`));
       goB.disabled = true;
-      try { await save(); await api.confirm(eid, { scheme, setupNotes: notes }); location.href = `/app/#exam-${eid}`; }   // uploading the papers: the app's screen, until v2 has its own
+      try { await save(); await api.confirm(eid, { scheme, setupNotes: notes }); location.hash = `#/e/${enc(eid)}/upload`; }
       catch (e) { goB.disabled = false; toast(errText(e)); } } }, 'הכל נכון, אפשר להתחיל ←');
     main.append(h('div', { class: 'what' }, h('h1', {}, 'איך מחושב הציון במבחן הזה?'),
       h('p', {}, tr.length ? `Claude הבין מהמחוון: ${tr[0].n < all ? `עונים על ${tr[0].n} שאלות מתוך ${all}` : `כל ${all} השאלות נספרות`}.` : 'Claude לא מצא במחוון כמה שאלות נספרות.')),

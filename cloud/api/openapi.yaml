@@ -867,6 +867,29 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { eids: { type: array, items: { type: string } } } } } } }
       responses: { '202': { $ref: '#/components/responses/Job' } }
 
+  /people:
+    get:
+      tags: [papers]
+      x-skeleton: true
+      summary: Her class list (people.js), by name
+      responses: { '200': { description: '[{ id, name, units, active }]' } }
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: A new student on the list (a file whose name she does not have yet)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, units: { type: string } } } } } }
+      responses: { '200': { description: the student } }
+  /exams/{eid}/papers/match:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: |
+        "של מי כל מבחן?": each file's name against her class list, as the app matches it. A row is sure (the same name) or in
+        doubt with the reason (a near name, a paper already here, another level, two files for one student, no such name);
+        also who of the exam's group has no paper yet. Nothing is written.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { files: { type: array, items: { type: string } } } } } } }
+      responses: { '200': { description: '{ rows: [{ file, name, pid, sure, why, had, options }], missing: [{ id, name }] }' } }
   /home:
     get:
       tags: [exams]

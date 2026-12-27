@@ -75,7 +75,7 @@ try {
     is('the map shows what she fixed', /תיקנת/.test(await p.textContent('.smap')) || w < 700);
     await p.screenshot({ path: path.join(OUT, `setup-grade-${w}.png`), fullPage: w < 700 });
     await p.click('.decide .ink');
-    await p.waitForURL(/\/app\//, { timeout: 10000 });
+    await p.waitForURL(/\/upload$/, { timeout: 10000 }); await p.waitForSelector('.up .drop');
     const ex = await call('GET', `/api/v1/exams/${eid}`);
     is('ready, and her answers go to the grading as in the app', ex.status === 'ready' && ex.setupNotes.some(n => /סקיצה.*← לא/.test(n)) && ex.setupNotes.some(n => /תיקון של המורה.*יחידות/.test(n)), JSON.stringify(ex.setupNotes));
     is('the scheme as Claude read it', ex.scheme?.tracks?.length >= 1 && ex.track === ex.scheme.def);

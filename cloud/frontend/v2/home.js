@@ -2,14 +2,12 @@
 // that waits and the shortest way into it. Below it the other exams by what they need from her, one next step and one
 // button each; closed exams folded. Beside the work: what Claude is grading now, the suggestions of "איך אני בודקת",
 // what changed, usage and deleted exams. The data: GET /home (cloud/backend/src/home.js).
-// Uploading papers, the grades table and usage are not built here yet: those buttons open the app (/app/) on the same data.
 import { api } from './api.js';
 import { h, toast, errText, count, dialog } from './dom.js';
 import { topNav } from './policy.js';
 import { downloadClass } from './download.js';
 
 const enc = encodeURIComponent;
-const app = hash => `/app/#${hash}`;            // the app's own screens, until v2 has them (setup, upload, the table, usage)
 const UNITS = u => (u ? `${u} יח״ל` : '');
 const day = t => { if (!t) return ''; const d = new Date(t); return Number.isNaN(+d) ? String(t) : `${d.getDate()}.${d.getMonth() + 1}`; };
 const meta = e => [e.cls, /\d\s*יח/.test(e.cls || '') ? '' : UNITS(e.units), day(e.date || e.created), e.papers ? count(e.papers, 'תלמיד/ה אחד/ת', 'תלמידים') : (e.state === 'setup' ? 'עוד לא הועלו מבחנים' : '')].filter(Boolean).join(' · ');
@@ -35,8 +33,8 @@ function row(e) {
     batch: [running(e.running), 'לפתוח', at],
     notGraded: [count(e.notGraded, 'מבחן אחד עוד לא נבדק', 'מבחנים עוד לא נבדקו'), 'לפתוח', at],
     setup: [e.understood === 'read' ? 'לאשר איך Claude הבין את המחוון' : 'Claude עוד לא קרא את המחוון', e.understood === 'read' ? 'לאשר את המחוון' : 'להעלות מחוון', `#/e/${enc(e.eid)}/setup`, 'need'],
-    empty: ['עוד לא הועלו מבחנים', 'להעלות מבחנים', app('exam-' + e.eid), 'need'],
-    closed: [`✓ כולם אושרו${e.avg != null ? ` · ממוצע ${e.avg}` : ''}`, 'טבלת ציונים', app('table-' + e.eid), 'done'],
+    empty: ['עוד לא הועלו מבחנים', 'להעלות מבחנים', `#/e/${enc(e.eid)}/upload`, 'need'],
+    closed: [`✓ כולם אושרו${e.avg != null ? ` · ממוצע ${e.avg}` : ''}`, 'טבלת ציונים', `#/e/${enc(e.eid)}/grades`, 'done'],
   }[e.state];
   return h('div', { class: 'ex', 'data-eid': e.eid }, h('div', { class: 't' }, h('b', {}, e.title), h('span', {}, meta(e))),
     h('div', { class: 's' + (cls ? ' ' + cls : '') }, h('span', {}, text), e.papers ? prog(e, false) : null),
@@ -69,7 +67,7 @@ function readyCard(e) {
   return h('section', { class: 'next', 'aria-label': 'מוכן להחזרה' }, h('span', { class: 'kicker calm' }, '✓ הכל אושר'),
     h('h2', {}, e.title, e.cls ? ` · ${e.cls}` : '', ' מוכן להחזרה'),
     h('p', {}, `${e.papers === 1 ? 'המבחן אושר' : `כל ${e.papers} המבחנים אושרו`}. נשאר להוריד את המבחנים המתוקנים ולהעתיק את הציונים.`), prog(e, false),
-    h('div', { class: 'go' }, btn, h('a', { class: 'ghost', href: app('table-' + e.eid) }, 'טבלת ציונים'), h('span', { class: 'note' }, 'קובץ ZIP אחד, ובו PDF לכל תלמיד/ה.')));
+    h('div', { class: 'go' }, btn, h('a', { class: 'ghost', href: `#/e/${enc(e.eid)}/grades` }, 'טבלת ציונים'), h('span', { class: 'note' }, 'קובץ ZIP אחד, ובו PDF לכל תלמיד/ה.')));
 }
 function firstCard() {
   return h('section', { class: 'next', 'aria-label': 'מתחילים' }, h('span', { class: 'kicker' }, 'מתחילים'), h('h2', {}, 'מבחן ראשון בבודקת'),
@@ -114,7 +112,7 @@ export async function homePage(root) {
   if (d.proposals) { const e = d.exams.find(x => x.proposals);
     side.append(h('div', { class: 'card' }, h('b', {}, 'מה השתנה'), h('p', {}, `${count(d.proposals, 'מבחן שכבר אישרת קיבל הצעה', 'מבחנים שכבר אישרת קיבלו הצעה')}. הציון לא משתנה בלעדייך.`),
       h('a', { href: `#/e/${enc(e.eid)}/s` }, 'לראות'))); }
-  if (d.exams.length) side.append(h('p', { class: 'quiet' }, h('a', { href: app('usage') }, 'כמה עבד Claude'),
-    d.deleted ? [' · ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); restoreDialog(again).catch(e => toast(errText(e))); } }, `מבחנים שנמחקו (${d.deleted})`)] : null));
+  if (d.deleted) side.append(h('p', { class: 'quiet' },
+    d.deleted ? [h('a', { href: '#', onclick: ev => { ev.preventDefault(); restoreDialog(again).catch(e => toast(errText(e))); } }, `מבחנים שנמחקו (${d.deleted})`)] : null));
   root.replaceChildren(h('div', { class: 'app home' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('b', {}, 'המבחנים שלי')), topNav('exams')), main, side));
 }

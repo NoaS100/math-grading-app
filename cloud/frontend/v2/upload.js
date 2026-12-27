@@ -1,0 +1,185 @@
+// Uploading the class's papers (cloud/design/concepts/upload.html, approved 27.12), at #/e/{eid}/upload. One thing per
+// screen, the decision last: 1 the scans (one PDF or image per student; cut into pages here, only the pages go up),
+// 2 "של מי כל מבחן?" only when a name is in doubt (the server matches the names against her class list, people.js),
+// the sure ones folded, 3 the class arriving and Claude grading. Grading costs, so it starts when she says how: now, or
+// the first papers now and the rest by tomorrow at half the price (the Message Batches API).
+import { api } from './api.js';
+import { h, toast, errText, count } from './dom.js';
+import { topNav } from './policy.js';
+import { eachPage } from './pdf.js';
+
+const enc = encodeURIComponent;
+const ok = f => /pdf$|^image\/(jpeg|png)$/i.test(f.type) || /\.(pdf|jpe?g|png)$/i.test(f.name);
+const SVG = 'http://www.w3.org/2000/svg';
+const icon = id => { const s = document.createElementNS(SVG, 'svg'), u = document.createElementNS(SVG, 'use'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#' + id); s.append(u); return s; };
+const NOW_FIRST = 3;                       // with "השאר עד מחר": the papers she opens first are graded now
+
+/* what is going up, by exam (it goes on if she looks at another screen meanwhile) */
+const sending = new Map();                 // eid → Map(file name → { name, page, pages, done, failed })
+let poll = null;
+
+function shell(root, ex, main, side) {
+  root.replaceChildren(h('div', { class: 'app up' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')),
+    h('span', { class: 'crumb' }, h('a', { href: '#/' }, 'המבחנים שלי'), ' › ', h('b', {}, ex.title, ex.cls ? ` · ${ex.cls}` : '')), topNav('exams')), main, side));
+}
+const phase = (on, papers) => h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: 'dn' }, '✓ המחוון'),
+  h('span', { class: on === 1 ? 'on' : on > 1 ? 'dn' : null }, on > 1 ? '✓ ' : '', papers ? `המבחנים · ${papers}` : 'המבחנים'),
+  h('span', { class: on === 2 ? 'on' : null }, 'Claude בודק')));
+function side(on, miss) {
+  const steps = [['המחוון', 'אושר'], ['הסריקות', 'PDF לכל תלמיד/ה'], ['Claude בודק', 'אפשר להתחיל באמצע'], ['עוברים לפי שאלה', 'ומאשרים']];
+  return h('aside', { class: 'side' }, h('h2', {}, 'איך זה הולך'),
+    h('ol', { class: 'smap' }, steps.map(([t, s], i) => h('li', { class: i < on ? 'dn' : i === on ? 'now' : null }, h('i', {}, i < on ? '✓' : i + 1), t, h('small', {}, s)))),
+    miss?.length ? h('div', { class: 'card warn' }, h('b', {}, miss.length === 1 ? 'חסר מבחן אחד מהקבוצה' : `חסרים ${miss.length} מבחנים מהקבוצה`),
+      h('p', {}, miss.slice(0, 8).map(m => m.name).join(', '), miss.length > 8 ? ' ועוד' : '', '. אם מישהו לא נבחן, אפשר להתעלם.')) : null);
+}
+
+export async function uploadPage(root, eid, again = false) {
+  clearTimeout(poll);
+  const [ex, papers, cls] = await Promise.all([api.exam(eid), api.papers(eid), api.match(eid, [])]);
+  if (ex.status !== 'ready') { location.hash = `#/e/${enc(eid)}/setup`; return; }
+  if (papers.length && !again) return progress(root, ex, papers, cls.missing);
+  pick(root, ex, papers, cls.missing);
+}
+
+/* ------------------------------------------------------------ 1 · the scans */
+function pick(root, ex, papers, miss) {
+  const inp = h('input', { type: 'file', multiple: true, accept: '.pdf,image/jpeg,image/png', hidden: true, onchange: e => chosen([...e.target.files]) });
+  const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); chosen([...e.dataTransfer.files]); } },
+    icon('i-addpage'), h('b', {}, 'הסריקות'), h('span', {}, 'לגרור לכאן את הקבצים, או ללחוץ ולבחור.'), inp);
+  async function chosen(files) {
+    const fs = files.filter(ok); if (!fs.length) return toast('אפשר להעלות PDF או תמונות.');
+    try {
+      const m = await api.match(ex.id, fs.map(f => f.name));
+      const rows = m.rows.map((r, i) => ({ ...r, f: fs[i], replace: false, skip: false }));
+      if (rows.some(r => r.why)) return matchView(root, ex, rows, papers, miss);
+      send(root, ex, rows);
+    } catch (e) { toast(errText(e)); }
+  }
+  const main = h('main', {}, phase(1),
+    h('div', { class: 'what' }, h('h1', {}, papers.length ? 'עוד מבחנים לכיתה' : 'מעלים את המבחנים של הכיתה'),
+      h('p', {}, 'קובץ PDF אחד לכל תלמיד/ה, בשם שלו או שלה. אפשר לבחור את כולם ביחד.')),
+    drop, h('p', { class: 'hint' }, 'הקבצים נחתכים לדפים כאן, במחשב שלך, ורק הדפים עולים. קובץ אחד של כל הכיתה? עדיף לפצל אותו לפני, קובץ לכל תלמיד/ה.'),
+    h('div', { class: 'decide' }, h('div', { class: 'go' }, h('button', { class: 'ink', id: 'pick', onclick: () => inp.click() }, 'לבחור קבצים'),
+      papers.length ? h('a', { class: 'ghost keep', href: `#/e/${enc(ex.id)}/upload` }, 'חזרה לכיתה') : null,
+      ex.units ? h('span', { class: 'note' }, `רק תלמידים של ${ex.units} יח״ל, לפי השאלון.`) : null)));
+  shell(root, ex, main, side(1, papers.length ? miss : null));
+}
+
+/* ------------------------------------------------------------ 2 · whose is each paper: the rows in doubt, the sure ones folded */
+async function matchView(root, ex, rows, papers, miss) {
+  const people = await api.people(), byId = new Map(people.map(p => [p.id, p]));
+  const doubt = rows.filter(r => r.why), sure = rows.filter(r => !r.why);
+  const row = r => {
+    const opts = [...new Set([r.pid, ...r.options, ...people.map(p => p.id)].filter(Boolean))];
+    const sel = h('select', { 'aria-label': `של מי הקובץ ${r.f.name}` },
+      r.pid ? null : h('option', { value: '' }, 'לבחור תלמיד/ה…'),
+      opts.map(id => h('option', { value: id, selected: id === r.pid }, byId.get(id)?.name + (byId.get(id)?.units && ex.units && byId.get(id).units !== ex.units ? ` (${byId.get(id).units} יח״ל)` : ''))),
+      h('option', { value: 'new', selected: !r.pid && !people.length }, `תלמיד/ה חדש/ה: ${r.name}`), h('option', { value: 'skip' }, 'לא להעלות את הקובץ הזה'));
+    const rpl = h('label', { class: 'rpl', hidden: !r.had }, h('input', { type: 'checkbox', onchange: e => { r.replace = e.target.checked; } }), ' להחליף את הסריקה הקודמת (המבחן ייבדק מחדש)');
+    sel.addEventListener('change', () => { r.skip = sel.value === 'skip'; r.pid = sel.value === 'new' || sel.value === 'skip' || !sel.value ? null : sel.value; r.isNew = sel.value === 'new';
+      r.had = r.pid ? papers.find(s => s.pid === r.pid)?.id || null : null; rpl.hidden = !r.had; if (!r.had) r.replace = false; });
+    return h('div', { class: 'mrow' + (r.why ? ' doubt' : '') }, h('span', { class: 'f' }, h('bdi', {}, r.f.name)), h('span', { class: 'arr', 'aria-hidden': 'true' }, '←'), sel,
+      r.why ? h('span', { class: 'why' }, r.why) : null, rpl);
+  };
+  const goB = h('button', { class: 'ink', id: 'send', onclick: () => {
+    const left = rows.filter(r => !r.skip && !r.pid && !r.isNew);
+    if (left.length) return toast(`צריך לבחור של מי ${left.length === 1 ? 'הקובץ' : 'הקבצים'}: ${left.map(r => r.f.name).join(', ')}`);
+    send(root, ex, rows);
+  } }, `להעלות ${count(rows.length, 'מבחן אחד', 'מבחנים')} ←`);
+  const main = h('main', {}, phase(1, count(rows.length, 'קובץ אחד', 'קבצים')),
+    h('div', { class: 'what' }, h('h1', {}, 'של מי כל מבחן?'),
+      h('p', {}, sure.length ? `${count(sure.length, 'קובץ אחד התאים', 'קבצים התאימו')} בדיוק לשמות ברשימת הכיתה. ${doubt.length === 1 ? 'באחד' : `ב־${doubt.length}`} כדאי לבדוק.` : 'כדאי לבדוק של מי כל קובץ.')),
+    h('div', { class: 'match' }, h('div', { class: 'mh' }, 'לבדוק'), doubt.map(row),
+      sure.length ? h('details', { class: 'sure' }, h('summary', {}, `✓ ${count(sure.length, 'קובץ אחד התאים', 'קבצים התאימו')} בדיוק`), sure.map(row)) : null),
+    h('div', { class: 'decide' }, h('span', { class: 'q' }, 'להעלות?'), h('div', { class: 'go' }, goB,
+      h('button', { class: 'ghost keep', onclick: () => uploadPage(root, ex.id, true) }, 'ביטול'),
+      h('span', { class: 'note' }, 'אפשר לשנות אחר כך: „להעביר דף לתלמיד/ה אחר/ת” בכלי הדפים.'))));
+  shell(root, ex, main, side(1, papers.length ? miss : null));
+}
+
+/* send the papers: a student for each new name, then the pages, one at a time */
+async function send(root, ex, rows) {
+  const todo = rows.filter(r => !r.skip), up = new Map(todo.map(r => [r.f.name, { name: r.isNew || !r.pid ? r.name : '', page: 0, pages: 0, done: false, failed: false }]));
+  sending.set(ex.id, up);
+  location.hash = `#/e/${enc(ex.id)}/upload`; uploadPage(root, ex.id);
+  for (const r of todo) {
+    const u = up.get(r.f.name);
+    try {
+      let pid = r.pid;
+      if (!pid) pid = (await api.newPerson({ name: r.name, units: ex.units || '' })).id;
+      if (r.replace && r.had) await api.delPaper(ex.id, r.had);
+      const name = r.pid ? (await api.people()).find(p => p.id === r.pid)?.name || r.name : r.name;
+      u.name = name;
+      const s = await api.newPaper(ex.id, name, pid); u.sid = s.id;
+      await eachPage([r.f], b => api.addPage(ex.id, s.id, b).then(() => { u.page++; }), (i, n) => { u.pages = n; });
+      u.done = true;
+    } catch (e) { u.failed = true; toast(`לא הצלחתי להעלות את ${r.f.name}. ${e?.status ? errText(e) : 'אולי הקובץ פגום?'}`); }
+  }
+  const failed = [...up.values()].filter(u => u.failed).length;
+  sending.delete(ex.id);
+  toast(failed ? `${count(todo.length - failed, 'מבחן אחד עלה', 'מבחנים עלו')}, ${failed} לא.` : `${count(todo.length, 'מבחן אחד עלה', 'מבחנים עלו')}.`);
+  if (location.hash.startsWith(`#/e/${enc(ex.id)}/upload`)) uploadPage(root, ex.id);
+}
+
+/* ------------------------------------------------------------ 3 · the class arriving and Claude grading */
+async function progress(root, ex, papers, miss) {
+  const [jobs, hm] = await Promise.all([api.jobs(ex.id), api.home().catch(() => null)]);
+  const active = jobs.filter(j => ['grade', 'batch'].includes(j.kind) && ['queued', 'running', 'waiting'].includes(j.status));
+  const up = sending.get(ex.id) || new Map(), upping = [...up.values()].filter(u => !u.done && !u.failed);
+  papers = [...papers].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const ready = papers.filter(s => s.status === 'review' || s.status === 'approved').length;
+  const waiting = papers.filter(s => s.status === 'new' && !s.batch && s.pages?.length && !upping.some(u => u.sid === s.id));
+  const graded = !active.length && !waiting.length;
+  const batch = active.find(j => j.kind === 'batch');
+  const summary = hm?.exams?.find(e => e.eid === ex.id);
+
+  const status = s => {
+    const u = [...up.values()].find(x => x.sid === s.id);
+    if (u && !u.done) return h('span', { class: 'st-up' }, `עולה: דף ${u.page}${u.pages ? ` מתוך ${u.pages}` : ''}`);
+    if (s.status === 'review') return h('span', { class: 'st-ok' }, '✓ מוכן לך');
+    if (s.status === 'approved') return h('span', { class: 'st-ok' }, '✓ אושר');
+    if (s.status === 'error') return h('span', { class: 'st-q' }, 'לא הצליח');
+    if (s.batch) return h('span', { class: 'st-q' }, 'נבדק עד מחר, בחצי מחיר');
+    if (s.status === 'running') return h('span', { class: 'st-run' }, 'Claude בודק');
+    return h('span', { class: 'st-q' }, active.length ? 'בתור' : 'מחכה לבדיקה');
+  };
+  const list = h('div', { class: 'class' }, papers.map(s => h('div', { class: 'crow' }, h('b', {}, s.name), h('span', { class: 'np' }, s.pages?.length ? count(s.pages.length, 'דף אחד', 'דפים') : ''), status(s))),
+    [...up.values()].filter(u => !u.sid).map(u => h('div', { class: 'crow' }, h('b', {}, u.name || '…'), h('span', { class: 'np' }), h('span', { class: 'st-up' }, u.failed ? 'לא עלה' : 'עולה…'))));
+
+  const main = h('main', {}, phase(2, count(papers.length, 'מבחן אחד', 'מבחנים')));
+  let choose = 'now';
+  if (waiting.length && !upping.length && !active.length) {                // the one decision: how to grade what waits
+    const opts = [['now', 'עכשיו', `${waiting.length === 1 ? 'המבחן מוכן' : 'כל המבחנים מוכנים'} בדרך כלל תוך כמה דקות לכל מבחן.`, 'המחיר הרגיל'],
+      ['tomorrow', 'השאר עד מחר בבוקר', waiting.length > NOW_FIRST ? `Claude בודק עכשיו את ${NOW_FIRST} הראשונים, כדי שתוכלי להתחיל, ואת השאר בלילה.` : 'Claude בודק את כולם בלילה.', 'חצי מחיר']];
+    const cards = opts.map(([k, t, s, p]) => h('div', { class: 'opt' + (k === choose ? ' on' : ''), role: 'radio', tabindex: 0, 'aria-checked': String(k === choose), 'data-k': k }, h('b', {}, t), h('span', {}, s), h('small', {}, p)));
+    cards.forEach(c => { const sel = () => { choose = c.dataset.k; cards.forEach(x => { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)); }); };
+      c.addEventListener('click', sel); c.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sel(); } }); });
+    const goB = h('button', { class: 'ink', id: 'grade', onclick: async () => {
+      goB.disabled = true;
+      try {
+        const ids = waiting.map(s => s.id);
+        if (choose === 'now') await api.run(ex.id, { papers: ids });
+        else { const first = ids.slice(0, ids.length > NOW_FIRST ? NOW_FIRST : 0), rest = ids.slice(first.length);
+          if (first.length) await api.run(ex.id, { papers: first }); if (rest.length) await api.run(ex.id, { kind: 'batch', papers: rest }); }
+        uploadPage(root, ex.id);
+      } catch (e) { goB.disabled = false; toast(errText(e)); } } }, `Claude, לבדוק ${count(waiting.length, 'את המבחן', `את ${waiting.length} המבחנים`)} ←`);
+    main.append(h('div', { class: 'what' }, h('h1', {}, ready ? 'עוד מבחנים מחכים לבדיקה' : 'המבחנים עלו. איך לבדוק?'),
+      h('p', {}, count(waiting.length, 'מבחן אחד מחכה', 'מבחנים מחכים'), ' לבדיקה של Claude. הבדיקה עולה כסף, ולכן היא מתחילה רק כשתבחרי.')),
+      h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'איך לבדוק' }, cards), list,
+      h('div', { class: 'decide' }, h('div', { class: 'go' }, goB, h('a', { class: 'ghost keep', href: `#/e/${enc(ex.id)}/upload/more` }, 'עוד מבחנים'))));
+  } else {
+    const next = summary?.next?.q, start = summary?.waiting ? (next ? h('a', { class: 'ink', href: `#/e/${enc(ex.id)}/q/${next}` }, `להתחיל משאלה ${next} ←`)
+      : h('a', { class: 'ink', href: `#/e/${enc(ex.id)}/s` }, 'לעבור על המבחנים ←')) : null;
+    main.append(h('div', { class: 'what' }, h('h1', {}, upping.length ? 'המבחנים עולים' : graded ? (ready ? 'Claude בדק את הכיתה' : 'הכיתה') : 'Claude בודק את הכיתה'),
+      h('p', {}, upping.length ? `עולים עוד ${count(upping.length, 'מבחן אחד', 'מבחנים')}. אחרי זה תבחרי איך לבדוק.`
+        : graded ? (ready ? `${count(ready, 'מבחן אחד מוכן', 'מבחנים מוכנים')} לך.` : '')
+        : ready ? `אפשר כבר להתחיל: ${count(ready, 'מבחן אחד מוכן', 'מבחנים מוכנים')}. Claude ממשיך בזמן שאת עוברת עליהם.` : 'המבחנים הראשונים יהיו מוכנים בעוד כמה דקות.',
+        batch ? ' השאר נבדקים עד מחר בבוקר, בחצי מחיר.' : '')),
+      h('div', { class: 'prog', role: 'img', 'aria-label': `${ready} מוכנים מתוך ${papers.length}` }, ready ? h('i', { class: 'ok', style: `flex:${ready}` }) : null,
+        papers.length - ready ? h('i', { class: 'cl', style: `flex:${papers.length - ready}` }) : null),
+      list, h('div', { class: 'decide' }, h('div', { class: 'go' }, start, h('a', { class: 'ghost keep', href: `#/e/${enc(ex.id)}/upload/more` }, 'עוד מבחנים'),
+        start && summary?.next?.students >= 2 ? h('span', { class: 'note' }, `שאלה ${summary.next.q}: טעות אחת חוזרת אצל ${summary.next.students} תלמידים.`) : null)));
+  }
+  shell(root, ex, main, side(2, miss));
+  if (upping.length || active.length) poll = setTimeout(() => { if (location.hash === `#/e/${enc(ex.id)}/upload`) uploadPage(root, ex.id); }, 2000);
+}
