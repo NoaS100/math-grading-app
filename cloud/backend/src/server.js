@@ -29,6 +29,7 @@ import { summary as usageSummary } from './usage.js';
 import { readingOf, readPage, chooseWord } from './reading.js';
 import { daily as dailyBackup } from './backup.js';
 import { alerter } from './alerts.js';
+import { libs as libsFrom } from './libs.js';
 import { fields as groupFields, list as groupList, summary as groupSummary, fromExams as groupsFromExams } from './groups.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,11 +59,13 @@ function makeAuth(env) {
   /* sign-in codes the owner gives (sys/codes, only their hash is kept): loaded when the server starts, kept in step */
   const codes = new Map();
   const _auth = auth;
-  const withCodes = req => { const t = tokenOf(req), raw = t && decodeURIComponent(t); const who = raw && (map.get(raw) || codes.get(hashOf(raw))); if (!who) throw new HttpError(401, 'unauthorized', 'sign in first'); return who; };
-  Object.assign(withCodes, { check: _auth.check, codes, whoOf: token => map.get(token) || codes.get(hashOf(token)) || null });
+  const live = w => w && !(w.until && Date.now() > w.until) ? w : null;     // a code never used expires after CODE_DAYS, as a reset link would
+  const withCodes = req => { const t = tokenOf(req), raw = t && decodeURIComponent(t); const who = raw && (map.get(raw) || live(codes.get(hashOf(raw)))); if (!who) throw new HttpError(401, 'unauthorized', 'sign in first'); return who; };
+  Object.assign(withCodes, { check: token => map.has(token) || !!live(codes.get(hashOf(token))), codes, whoOf: token => map.get(token) || live(codes.get(hashOf(token))) || null });
   return withCodes;
 }
 
+const CODE_DAYS = 7;                                          // a code not used by then must be made again
 const hashOf = t => crypto.createHash('sha256').update(String(t)).digest('hex');
 const CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
 const newCode = () => Array.from({ length: 4 }, () => Array.from(crypto.randomBytes(4), b => CODE_ABC[b % CODE_ABC.length]).join('')).join('-');
@@ -78,7 +81,8 @@ function limiter(n, ms) {
 
 function router() {
   const routes = [];
-  const add = (method, pattern, fn) => { const keys = []; const re = new RegExp('^' + pattern.replace(/\{(\w+)\}/g, (_, k) => { keys.push(k); return '([\\w.-]+)'; }) + '$'); routes.push({ method, pattern, re, keys, fn }); };
+  const NUM = new Set(['q', 'k', 'i', 'n']);                 // a question, a mark, a decision, a page: digits only, or no such route
+  const add = (method, pattern, fn) => { const keys = []; const re = new RegExp('^' + pattern.replace(/\{(\w+)\}/g, (_, k) => { keys.push(k); return NUM.has(k) ? '(\\d{1,4})' : '([\\w.-]+)'; }) + '$'); routes.push({ method, pattern, re, keys, fn }); };
   const match = (method, p) => { for (const r of routes) { const m = r.method === method && p.match(r.re); if (m) return { fn: r.fn, pattern: r.pattern, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) }; } return null; };
   return { routes, add, match, get: (p, f) => add('GET', p, f), post: (p, f) => add('POST', p, f), put: (p, f) => add('PUT', p, f), patch: (p, f) => add('PATCH', p, f), del: (p, f) => add('DELETE', p, f) };
 }
@@ -106,6 +110,10 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   const batchPoll = Math.max(1, +env.BODEKET_BATCH_POLL_S || 60);     // how often a waiting batch is looked at, in seconds
   // behind https (BODEKET_HTTPS=1, or a proxy that says so and is trusted, BODEKET_TRUST_PROXY=1): Secure cookie, HSTS
   const trustProxy = String(env.BODEKET_TRUST_PROXY || '').trim() === '1', secure = String(env.BODEKET_HTTPS || '').trim() === '1';
+  const dev = String(env.BODEKET_DEV || '').trim() === '1';
+  if (!dev) for (const t of String(env.BODEKET_DEV_TOKENS || '').split(',').filter(Boolean))        // her own code, chosen by hand: long enough not to be guessed
+    if (t.split(':')[0].length < 12) log('warning: a code in BODEKET_DEV_TOKENS has fewer than 12 characters; choose a longer one (cloud/docs/RUN.md)');
+  const lib = libsFrom(path.join(FRONTEND, 'vendor'));             // the browser's libraries, from this site (libs.js)
   const ipOf = req => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
   const signInTooMany = limiter(+env.BODEKET_SIGNIN_PER_10MIN || 10, 10 * 60e3);    // codes cannot be guessed by trying
   const apiTooMany = limiter(+env.BODEKET_API_PER_MIN || 6000, 60e3);                // per teacher: a runaway screen, not her (the app through the bridge passes 1500 a minute)
@@ -179,8 +187,8 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     if (!size) throw new HttpError(415, 'not_an_image', 'send one page as image/jpeg or image/png');
     const blob = newId(); await store.putBlob(T(who.tid, 'pages', blob), buf);
     if (query.get('first') === '1') await store.del(T(who.tid, 'exams', p.eid, 'files', 'rubric')).catch(() => null);
-    const ex = await store.patch(T(who.tid, 'exams', p.eid), x => ({ rubricPages: [...(query.get('first') === '1' ? [] : x.rubricPages || []), { blob, ...size }],
-      rubricName: String(query.get('name') || x.rubricName || '').slice(0, 200), rubricAt: Date.now() }));
+    const ex = await store.patch(T(who.tid, 'exams', p.eid), x => { if (query.get('first') !== '1' && (x.rubricPages || []).length >= MAX_PAGES) throw new HttpError(413, 'too_many_pages', `at most ${MAX_PAGES} pages`); return { rubricPages: [...(query.get('first') === '1' ? [] : x.rubricPages || []), { blob, ...size }],
+      rubricName: String(query.get('name') || x.rubricName || '').slice(0, 200), rubricAt: Date.now() }; });
     return { pages: ex.rubricPages.length };
   });
   r.post('/api/v1/exams/{eid}/understanding', async ({ who, p }) => { await exam(who.tid, p.eid); return status(202, jobOut(await jobs.add(who.tid, 'understand', { eid: p.eid }))); });
@@ -221,14 +229,14 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const ps = Object.fromEntries(await Promise.all(exs.filter(e => !e.deleted).map(async e => [e.id, await store.list(T(who.tid, 'exams', e.id, 'papers'))]))); return { exs, papersOf: id => ps[id] || [] }; };
   /* sign-in codes (the owner's screen, #/admin): one per teacher; the code is shown once, only its hash is kept */
   const admin = who => { if (who.role !== 'admin') throw new HttpError(403, 'forbidden', 'only the owner'); };
-  const codeOut = c => ({ id: c.id, name: c.name, tid: c.tid, role: c.role || 'teacher', created: c.created, last: c.last || null });
+  const codeOut = c => ({ id: c.id, name: c.name, tid: c.tid, role: c.role || 'teacher', created: c.created, last: c.last || null, expires: c.last ? null : c.created + CODE_DAYS * 864e5 });
   r.get('/api/v1/admin/codes', async ({ who }) => { admin(who); return (await store.list(['sys', 'codes'])).filter(c => !c.revoked).map(codeOut).sort((a, b) => b.created - a.created); });
   r.post('/api/v1/admin/codes', async ({ who, req }) => {
     admin(who); const b = await json(req), name = String(b.name || '').trim().slice(0, 80); if (!name) throw bad('name is required');
     const there = (await store.list(['sys', 'codes'])).filter(c => !c.revoked);
     const tid = b.tid ? String(b.tid) : b.like ? (there.find(c => c.id === String(b.like))?.tid || newId()) : newId();     // a new teacher, or another code for one
     const code = newCode(), id = newId(), c = await store.put(['sys', 'codes', id], { name, tid, role: b.role === 'admin' ? 'admin' : 'teacher', hash: hashOf(code), created: Date.now() });
-    auth.codes.set(c.hash, { tid, role: c.role, cid: id });
+    auth.codes.set(c.hash, { tid, role: c.role, cid: id, until: c.created + CODE_DAYS * 864e5 });
     return status(201, { ...codeOut({ ...c, id }), code });
   });
   r.del('/api/v1/admin/codes/{id}', async ({ who, p }) => {
@@ -797,16 +805,19 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    if (secure && trustProxy && req.headers['x-forwarded-proto'] === 'http') {   // never plain http: the same address, with https
+      res.writeHead(308, { Location: `https://${String(req.headers.host || '').replace(/[^\w.:-]/g, '')}${url.pathname}${url.search}` }); return res.end();
+    }
     try {
       if (url.pathname === '/api/v1/session' && req.method === 'GET') {          // who is signed in, or null: no 401 before sign-in
         let me = null; try { const w = auth(req); me = { id: w.tid, role: w.role }; } catch {}
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ me, contact }));
       }
       if (url.pathname === '/api/v1/session' && req.method === 'POST') {        // dev sign-in: a cookie, so <img src> works too
-        if (signInTooMany(ipOf(req))) throw new HttpError(429, 'rate_limited', 'too many tries: wait ten minutes');
+        if (signInTooMany(ipOf(req))) { alert({ where: 'POST /session', code: 'signin_limited' }).catch(() => {}); throw new HttpError(429, 'rate_limited', 'too many tries: wait ten minutes'); }   // someone tries code after code
         const b = await json(req), t = String(b.token || '').trim();
         if (!auth.check(t)) throw new HttpError(401, 'unauthorized', 'unknown code');
-        const w = auth.whoOf(t); if (w?.cid) await store.patch(['sys', 'codes', w.cid], { last: Date.now() }).catch(() => {});
+        const w = auth.whoOf(t); if (w?.cid) w.until = null; if (w?.cid) await store.patch(['sys', 'codes', w.cid], { last: Date.now() }).catch(() => {});
         res.writeHead(204, { 'Set-Cookie': `bdk=${encodeURIComponent(t)}; HttpOnly; SameSite=Strict; Path=/${secure ? '; Secure' : ''}${b.remember ? '; Max-Age=2592000' : ''}` }); return res.end();   // remember: 30 days on this computer
       }
       if (url.pathname === '/api/v1/session' && req.method === 'DELETE') {      // sign out: the cookie goes
@@ -820,7 +831,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       const m = r.match(req.method, url.pathname); matchedPattern = m?.pattern || null;
       if (!m) throw notFound('no such endpoint');
       const who = auth(req);
-      if (apiTooMany(who.tid)) throw new HttpError(429, 'rate_limited', 'too many requests: wait a minute');
+      if (apiTooMany(who.tid)) { alert({ where: 'api', code: 'api_limited' }).catch(() => {}); throw new HttpError(429, 'rate_limited', 'too many requests: wait a minute'); }
       let out = await m.fn({ who, p: m.params, req, res, query: url.searchParams });
       let code = 200;
       if (out && out[STATUS]) { code = out[STATUS]; out = out.body; }
@@ -842,19 +853,23 @@ export function createApp({ env = process.env, store, claude, images, log = cons
    * /legacy/     → the bridge's own files (cloud/frontend/legacy)
    * /v2/         → the new screens on the API (cloud/frontend/v2, with ui/ and api.js) */
   const byq = String(env.BODEKET_CLOUD_BYQ || '').trim() === '1';
-  const APP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-    "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
+  const APP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +   // its libraries and fonts from here too
+    "font-src 'self' data:; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
   const SKEL_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
-  const V2_CSP = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; " +   // cdnjs: pdf.js, as the artifact
+  const V2_CSP = "default-src 'self'; script-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; " +   // pdf.js and the rest from /lib/ (libs.js)
     "font-src 'self'; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";   // the fonts are ours (ui/fonts): no page asks Google
   async function serveStatic(p, res) {
     if (p === '/' || p === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
-    if (p === '/skeleton') { res.writeHead(302, { Location: '/skeleton/' }); return res.end(); }
+    if (p === '/skeleton' && dev) { res.writeHead(302, { Location: '/skeleton/' }); return res.end(); }
+    if (p.startsWith('/lib/')) {                                  // pdf.js, pdf-lib, JSZip from this site (libs.js)
+      const buf = await lib.get(p.slice(5)); if (!buf) throw notFound();
+      res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'public, max-age=31536000, immutable' }); return res.end(buf);
+    }
     if (p === '/v2') { res.writeHead(302, { Location: '/v2/' }); return res.end(); }
     let root, rel, csp;
     if (p.startsWith('/app/')) [root, rel, csp] = [APP, p.slice(4), APP_CSP];
     else if (p.startsWith('/legacy/')) [root, rel, csp] = [path.join(FRONTEND, 'legacy'), p.slice(7), APP_CSP];
-    else if (p.startsWith('/skeleton/')) [root, rel, csp] = [FRONTEND, p.slice(9), SKEL_CSP];
+    else if (p.startsWith('/skeleton/')) { if (!dev) throw notFound(); [root, rel, csp] = [FRONTEND, p.slice(9), SKEL_CSP]; }   // test screens: not with real data
     else if (p.startsWith('/v2/')) {             // the new screens (B7); they share the design system (ui/) and the API client
       const r2 = p.slice(3); [root, rel, csp] = [FRONTEND, r2.startsWith('/ui/') || r2 === '/api.js' ? r2 : '/v2' + (r2 === '/' ? '/index.html' : r2), V2_CSP];
       if (r2 === '/engine.js') [root, rel] = [APP, '/engine.js'];       // the artifact's drawing of the corrected paper (G.render, G.summary, G.pdf), unchanged
@@ -864,11 +879,14 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     if (!f.startsWith(root + path.sep) || f.includes(`${path.sep}test${path.sep}`) || (root === FRONTEND && f.includes(`${path.sep}legacy${path.sep}`))) throw notFound();
     if (!TYPES[path.extname(f)] || (root === APP && !['.html', '.js', '.css', '.md'].includes(path.extname(f)))) throw notFound();
     let buf; try { buf = await fs.readFile(f); } catch { throw notFound(); }
-    if (root === APP && path.basename(f) === 'index.html')        // the bridge goes in before the app's own scripts
+    if (root === APP && path.basename(f) === 'index.html') {      // the bridge goes in before the app's own scripts
       buf = Buffer.from(buf.toString('utf8').replace(/<script src="https:\/\/cdnjs/, '<script src="/legacy/platform.js"></script>\n$&')
         .replace('<script src="start.js"></script>', '$&' + (byq ? '\n<script src="/legacy/byquestion.js"></script>' : '') + '\n<script src="/legacy/batch.js"></script>'));
         // the cloud's own by-question screens (§11) only when asked: the app now has its own by-question mode (TASKS.md, B2);
         // the batch button ("בדיקת כל השאר עד מחר, בחצי מחיר", legacy/batch.js) always
+      buf = Buffer.from(buf.toString('utf8').replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]*">/, '<link rel="stylesheet" href="/v2/ui/fonts/fonts.css">'));   // its fonts (Rubik, Assistant, Caveat) from here
+      if (await lib.all()) buf = Buffer.from(buf.toString('utf8').replaceAll('https://cdnjs.cloudflare.com/ajax/libs/', '/lib/'));   // and its libraries
+    }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)], 'Content-Security-Policy': csp, 'Cache-Control': 'no-cache' });
     res.end(buf);
   }
@@ -897,7 +915,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       if (!imagesGiven) { const sh = await loadSharp(env); if (sh) images = new SharpImages(sh); }   // the pages cut and turned as Claude must see them
       if (claude instanceof AnthropicClaude && images instanceof PassThroughImages)
         throw new Error('The real Claude needs the page images cut to size: run "npm install" in cloud/backend (it installs sharp), then start again.');
-      for (const c of await store.list(['sys', 'codes'])) if (c.hash && !c.revoked) auth.codes.set(c.hash, { tid: c.tid, role: c.role || 'teacher', cid: c.id });
+      for (const c of await store.list(['sys', 'codes'])) if (c.hash && !c.revoked) auth.codes.set(c.hash, { tid: c.tid, role: c.role || 'teacher', cid: c.id, until: c.last ? null : c.created + CODE_DAYS * 864e5 });
       await jobs.recover(); jobs.start(); await purge().catch(log);
       purgeTimer = setInterval(() => purge().catch(log), 6 * 3600e3);
       if (env.BODEKET_BACKUP_DIR) {                                    // one backup a day (backup.js), still sealed

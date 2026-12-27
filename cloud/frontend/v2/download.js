@@ -4,11 +4,11 @@
 import { api } from './api.js';
 import { pageBitmap } from './dom.js';
 
-const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/';
+const CDN = '/lib/';                              // pdf-lib and JSZip from this site (server libs.js), the artifact's versions
 const scripts = new Map();
 export const lib = name => script(CDN + name);
-const script = src => { if (!scripts.has(src)) scripts.set(src, new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok;
-  s.onerror = () => { scripts.delete(src); no(new Error('did not load: ' + src)); }; document.head.append(s); })); return scripts.get(src); };
+const one = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('did not load: ' + src)); }; document.head.append(s); });
+const script = src => { if (!scripts.has(src)) scripts.set(src, one(src).catch(e => { scripts.delete(src); throw e; })); return scripts.get(src); };
 /** the engine alone (no pdf-lib): the pure helpers, G.docxText (with JSZip), G.rubricSection */
 export async function engineOnly() { await script('engine.js'); return globalThis.Grader; }
 export async function engine() { await script(CDN + 'pdf-lib/1.17.1/pdf-lib.min.js'); await script('engine.js'); return globalThis.Grader; }

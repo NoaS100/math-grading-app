@@ -53,13 +53,13 @@ export async function adminPage(root, shown = null) {
   const make = async (b, who) => { try { const c = await api.newCode(b); await again({ c, who }); } catch (e) { toast(errText(e)); } };
   const msg = c => `הקוד שלך לבודקת: ${c.code}\nנכנסים כאן: ${location.origin}/v2/`;
   const fresh = shown ? h('div', { class: 'newcode' }, h('span', { class: 'k' }, '✓ הקוד מוכן'), h('h2', {}, `הקוד של ${shown.who}`), h('code', { dir: 'ltr' }, shown.c.code),
-    h('p', {}, 'את הקוד הזה רואים רק עכשיו. לשלוח לה, והיא נכנסת איתו. אם הוא אבד: לבטל ולתת חדש.'),
+    h('p', {}, 'את הקוד הזה רואים רק עכשיו. לשלוח לה, והיא נכנסת איתו בתוך 7 ימים. אם הוא אבד: לבטל ולתת חדש.'),
     h('div', { class: 'go' }, h('button', { class: 'ink', onclick: async () => { try { await navigator.clipboard.writeText(msg(shown.c)); toast('הועתק, עם הכתובת.'); } catch { toast('לא הצלחתי להעתיק. אפשר לסמן ולהעתיק.'); } } }, 'להעתיק'),
       h('a', { class: 'ghost keep btnlink', href: `https://wa.me/?text=${encodeURIComponent(msg(shown.c))}`, target: '_blank', rel: 'noopener noreferrer' }, 'לשלוח בוואטסאפ'))) : null;
   const make1 = () => { if (!name.value.trim()) { toast('צריך לכתוב למי הקוד.'); name.focus(); return; } make({ name: name.value }, name.value.trim()); };
   const main = h('main', {}, fresh || h('div', { class: 'what' }, h('h1', {}, 'קודי כניסה'), h('p', { class: 'sub' }, 'לכל מורה קוד משלה, והיא רואה רק את המבחנים שלה.')),
     h('div', { class: 'sgrp' }, h('h2', {}, `הקודים · ${list.length}`), list.length ? list.map(c => h('div', { class: 'crow2' },
-      h('b', {}, c.name), h('p', {}, `נוצר ${when(c.created)} · ${c.last ? `נכנס/ה ${when(c.last)}` : 'עוד לא נכנס/ה'}${c.role === 'admin' ? ' · מנהל/ת' : ''}`),
+      h('b', {}, c.name), h('p', {}, `נוצר ${when(c.created)} · ${c.last ? `נכנס/ה ${when(c.last)}` : c.expires && Date.now() > c.expires ? 'לא נכנס/ה 7 ימים, הקוד פג. אפשר ליצור חדש' : `עוד לא נכנס/ה, הקוד בתוקף עד ${when(c.expires)}`}${c.role === 'admin' ? ' · מנהל/ת' : ''}`),
       h('button', { class: 'ghost', onclick: () => make({ name: `${c.name} (עוד מכשיר)`, like: c.id }, c.name) }, 'עוד קוד לאותה מורה'),
       h('button', { class: 'ghost', onclick: async () => { if (!confirm(`לבטל את הקוד של ${c.name}? הוא יפסיק לעבוד מיד. המבחנים שלה נשארים.`)) return; try { await api.delCode(c.id); toast('הקוד בוטל.'); again(); } catch (e) { toast(errText(e)); } } }, 'לבטל')))
       : h('p', { class: 'empty2' }, 'עוד אין קודים. הקוד שאיתו נכנסת מוגדר בשרת.')),

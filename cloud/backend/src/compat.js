@@ -26,6 +26,7 @@ export function guessJob(prompt) {
     : /pages, in order, of a teacher's rubric/.test(p) ? 'transcribe' : /grading skill up to date/.test(p) ? 'skill' : 'other';
 }
 
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 export function compatRoutes({ r, store, space, json, body, status, HttpError }) {
   const forbidden = () => new HttpError(403, 'forbidden', 'not your data');
   /** the artifact's path → where it is stored, or refuse */
@@ -81,7 +82,7 @@ export function compatRoutes({ r, store, space, json, body, status, HttpError })
   /* Claude, called by the server for the screens. The screens choose the tier (complex / default), as with `sample` today. */
   r.post('/api/v1/compat/sample', async ({ who, req, res }) => {
     const b = await json(req, 60 * 1024 * 1024);
-    const images = (Array.isArray(b.images) ? b.images : []).slice(0, 20).map(i => ({ type: i.type || 'image/jpeg', data: Buffer.from(String(i.data || ''), 'base64') }));
+    const images = (Array.isArray(b.images) ? b.images : []).slice(0, 20).map(i => ({ type: IMAGE_TYPES.has(i.type) ? i.type : 'image/jpeg', data: Buffer.from(String(i.data || ''), 'base64') }));   // only an image type goes on
     const ctl = new AbortController(); res.on('close', () => { if (!res.writableEnded) ctl.abort(); });   // she left or pressed stop
     try {
       const value = await space(who.tid).ask(guessJob(b.prompt), String(b.prompt || ''), images, ctl.signal, null, b.modelTier === 'default' ? 'default' : 'complex');

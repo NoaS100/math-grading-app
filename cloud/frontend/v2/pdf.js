@@ -1,11 +1,12 @@
 // A scanned PDF becomes page images in the browser, as the artifact does (G.pdfEach, G.jpeg in app/engine.js): the PDF itself
 // never leaves her computer, only the pages, one at a time. pdf.js is the artifact's version, from the same CDN, loaded only
 // when she picks a PDF; its worker runs in the page (workerSrc '', as app/core.js does).
-const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const HERE = '/lib/pdf.js/3.11.174/';            // from this site (server libs.js), the artifact's version
 let loading = null;
-const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('pdf.js did not load')); document.head.append(s); });
+const one = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('pdf.js did not load')); }; document.head.append(s); });
+const script = name => one(HERE + name);
 function pdfjs() {
-  if (!loading) loading = (async () => { await script(CDN + 'pdf.min.js'); await script(CDN + 'pdf.worker.min.js'); globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc = ''; return globalThis.pdfjsLib; })()
+  if (!loading) loading = (async () => { await script('pdf.min.js'); await script('pdf.worker.min.js'); globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc = ''; return globalThis.pdfjsLib; })()
     .catch(e => { loading = null; throw e; });
   return loading;
 }
@@ -22,7 +23,7 @@ export async function eachPage(files, onPage, onProgress) {
   const all = [...files];
   let i = 0, n = 0;
   const pdfs = new Map();
-  for (const f of all) if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) { const lib = await pdfjs(); const doc = await lib.getDocument({ data: await f.arrayBuffer() }).promise; pdfs.set(f, doc); n += doc.numPages; } else n++;
+  for (const f of all) if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) { const lib = await pdfjs(); const doc = await lib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false }).promise; pdfs.set(f, doc); n += doc.numPages; } else n++;
   for (const f of all) {
     const doc = pdfs.get(f);
     if (!doc) { await onPage(f, ++i, n); continue; }
