@@ -876,9 +876,40 @@ paths:
     post:
       tags: [papers]
       x-skeleton: true
-      summary: A new student on the list (a file whose name she does not have yet)
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, units: { type: string } } } } } }
+      summary: A new student on the list, or several at once (names pasted from משוב; who was already there is not added again)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, units: { type: string }, hr: { type: string, description: homeroom },
+        names: { type: array, items: { type: object, properties: { name: { type: string }, hr: { type: string } } } } } } } } }
+      responses: { '200': { description: 'the student, or { added, had }' } }
+  /people/summary:
+    get:
+      tags: [papers]
+      x-skeleton: true
+      summary: |
+        "התלמידים" (people.js roster): a row per student (homeroom, level, note, how many exams, the last grade, the last six
+        grades), the names that look doubled, who dropped 5 or more in their last exam, and who has no paper in the last exam
+      responses: { '200': { description: '{ rows, doubles: [[pid, pid]], drops, lastExam: { eid, title, missing } }' } }
+  /people/{pid}:
+    parameters: [ { name: pid, in: path, required: true, schema: { type: string } } ]
+    get:
+      tags: [papers]
+      x-skeleton: true
+      summary: One student, across the exams in order (grade, approved, per topic), and by topic over all of them
+      responses: { '200': { description: '{ id, name, hr, units, note, active, exams, topics }' }, '404': { description: no such student } }
+    patch:
+      tags: [papers]
+      x-skeleton: true
+      summary: Name, homeroom, level, a note (for her, never sent to Claude), or out of the group (active false). A new name is written on every paper too
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, hr: { type: string }, units: { type: string }, note: { type: string }, active: { type: boolean },
+        distinct: { type: array, items: { type: string }, description: 'students with the same name who are not this one ("אלה שני תלמידים שונים")' } } } } } }
       responses: { '200': { description: the student } }
+  /people/{pid}/merge:
+    parameters: [ { name: pid, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [papers]
+      x-skeleton: true
+      summary: The same student twice. Every paper of this one goes to "into", which keeps its name; this one is removed
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [into], properties: { into: { type: string } } } } } }
+      responses: { '200': { description: '{ into, moved }' } }
   /exams/{eid}/papers/match:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
     post:

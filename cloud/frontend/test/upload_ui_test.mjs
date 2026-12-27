@@ -69,7 +69,7 @@ try {
     await p.screenshot({ path: path.join(OUT, `upload-grading-${w}.png`), fullPage: w < 700 });
     is('nothing is wider than the window', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
     is('no errors in the page', !errors.length, errors.join(' | '));
-    await ctx.close(); await app.close(); await fs.rm(dir, { recursive: true, force: true });
+    await ctx.close(); await app.close(); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });   // a batch job may still be writing
   }
 } finally { await browser.close(); }
 console.log(bad ? `${bad} failed` : 'all passed');

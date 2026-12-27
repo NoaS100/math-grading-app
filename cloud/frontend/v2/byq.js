@@ -14,6 +14,7 @@ import { uploadPage } from './upload.js';
 import { gradesPage } from './grades.js';
 import { usagePage } from './usage.js';
 import { examPage } from './exam.js';
+import { peoplePage } from './people.js';
 
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -42,6 +43,7 @@ async function route() {
   const [first, eid, kind, q, item, n] = (location.hash.replace(/^#\/?/, '').split('#')[0] || '').split('/').map(decodeURIComponent);
   if (!auth.get()) return signIn();
   try {
+    if (first === 'students') return await peoplePage(root, eid || null);
     if (first === 'usage') return await usagePage(root, eid || null);
     if (first === 'rules') return await policyPage(root, eid || null, kind || null);
     if (first === 'new') return newExam(root);

@@ -24,7 +24,7 @@ import { students } from './students.js';
 import { policy, skillRules, suggestions, impact, topicOf as ruleTopic, cleanText, GENERAL, NOTES } from './policy.js';
 import { rulePhrasePrompt } from './prompts.js';
 import { examSummary, home, ACTIVE } from './home.js';
-import { match as matchFiles, missing as missingOf } from './people.js';
+import { match as matchFiles, missing as missingOf, roster, person as personOf, norm as normName } from './people.js';
 import { summary as usageSummary } from './usage.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -176,8 +176,44 @@ export function createApp({ env = process.env, store, claude, images = new PassT
   /* the class list, and "של מי כל מבחן?" (people.js): each file's name against it, with the reason when in doubt */
   r.get('/api/v1/people', async ({ who }) => (await store.list(T(who.tid, 'people'))).map(clean).sort((a, b) => String(a.name).localeCompare(String(b.name), 'he')));
   r.post('/api/v1/people', async ({ who, req }) => {
-    const b = await json(req); if (!String(b.name || '').trim()) throw bad('name is required');
-    const id = newId(); return clean(await store.put(T(who.tid, 'people', id), { name: String(b.name).trim().slice(0, 120), units: String(b.units || ''), active: true, created: Date.now() }));
+    const b = await json(req);
+    if (Array.isArray(b.names)) {                                   // several at once (pasted from משוב): who is new, who was already there
+      const there = await store.list(T(who.tid, 'people')), known = new Set(there.map(p => normName(p.name))), added = [], had = [];
+      for (const x of b.names.slice(0, 400)) { const name = String(x?.name ?? x).trim().slice(0, 120); if (!name) continue;
+        if (known.has(normName(name))) { had.push(name); continue; } known.add(normName(name));
+        const id = newId(); added.push(clean(await store.put(T(who.tid, 'people', id), { name, hr: String(x?.hr || '').slice(0, 40), units: String(b.units || ''), active: true, created: Date.now() }))); }
+      return { added, had };
+    }
+    if (!String(b.name || '').trim()) throw bad('name is required');
+    const id = newId(); return clean(await store.put(T(who.tid, 'people', id), { name: String(b.name).trim().slice(0, 120), units: String(b.units || ''), hr: String(b.hr || '').slice(0, 40), active: true, created: Date.now() }));
+  });
+  const allPapers = async who => { const exs = await store.list(T(who.tid, 'exams'));
+    const ps = Object.fromEntries(await Promise.all(exs.filter(e => !e.deleted).map(async e => [e.id, await store.list(T(who.tid, 'exams', e.id, 'papers'))]))); return { exs, papersOf: id => ps[id] || [] }; };
+  r.get('/api/v1/people/summary', async ({ who }) => { const { exs, papersOf } = await allPapers(who); return roster(await store.list(T(who.tid, 'people')), exs, papersOf); });
+  r.get('/api/v1/people/{pid}', async ({ who, p }) => {
+    const x = await store.get(T(who.tid, 'people', p.pid)); if (!x) throw notFound('no such student');
+    const { exs, papersOf } = await allPapers(who); return personOf({ ...x, id: p.pid }, exs, papersOf);
+  });
+  r.patch('/api/v1/people/{pid}', async ({ who, p, req }) => {
+    const x = await store.get(T(who.tid, 'people', p.pid)); if (!x) throw notFound('no such student');
+    const b = pick(await json(req), ['name', 'hr', 'units', 'note', 'active', 'distinct']);
+    if (b.distinct != null) b.distinct = (Array.isArray(b.distinct) ? b.distinct : []).map(String).slice(0, 50);   // "אלה שני תלמידים שונים"
+    if (b.name != null) { b.name = String(b.name).trim().slice(0, 120); if (!b.name) throw bad('name is required'); }
+    if (b.note != null) b.note = String(b.note).slice(0, 1000);
+    const out = await store.patch(T(who.tid, 'people', p.pid), b);
+    if (b.name && b.name !== x.name) for (const e of await store.list(T(who.tid, 'exams')))     // the new name on every paper of theirs too
+      for (const s of (await store.list(T(who.tid, 'exams', e.id, 'papers'))).filter(s => s.pid === p.pid)) await store.patch(T(who.tid, 'exams', e.id, 'papers', s.id), { name: b.name });
+    return clean(out);
+  });
+  r.post('/api/v1/people/{pid}/merge', async ({ who, p, req }) => {    // the same student twice: every paper goes to "into", this one goes
+    const b = await json(req), into = String(b.into || ''); if (!into || into === p.pid) throw bad('into is another student');
+    const [x, y] = await Promise.all([store.get(T(who.tid, 'people', p.pid)), store.get(T(who.tid, 'people', into))]); if (!x || !y) throw notFound('no such student');
+    let moved = 0;
+    for (const e of await store.list(T(who.tid, 'exams')))
+      for (const s of (await store.list(T(who.tid, 'exams', e.id, 'papers'))).filter(s => s.pid === p.pid)) { await store.patch(T(who.tid, 'exams', e.id, 'papers', s.id), { pid: into, name: y.name }); moved++; }
+    if (x.note && !y.note) await store.patch(T(who.tid, 'people', into), { note: x.note });
+    await store.del(T(who.tid, 'people', p.pid));
+    return { into, moved };
   });
   r.post('/api/v1/exams/{eid}/papers/match', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid), b = await json(req);

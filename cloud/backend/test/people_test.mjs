@@ -41,3 +41,22 @@ test('each file against the class list: sure, near, already here, another level,
   assert.equal(by['סריקה 0042.pdf'].pid, null); assert.match(by['סריקה 0042.pdf'].why, /לא מצאתי/);
   assert.deepEqual(m.missing.map(x => x.name).sort(), ['אדם רוזן', 'נועה ברק', 'עומר פרץ'].sort(), 'the 5 יח״ל group without a paper');
 });
+
+test('the class: several added at once, a doubled name, a new name on every paper, merging', async () => {
+  const r = (await call('POST', '/api/v1/people', { units: '5', names: [{ name: 'נועה ברק', hr: 'יא 5' }, { name: 'דניאל אזולאי', hr: 'יא 5' }, 'רוני שגיא'] })).body;
+  assert.deepEqual([r.added.map(x => x.name), r.had], [['דניאל אזולאי', 'רוני שגיא'], ['נועה ברק']]);
+  const twin = (await call('POST', '/api/v1/people', { name: 'ליה_מזרחי (2)' })).body.id;
+  let s = (await call('GET', '/api/v1/people/summary')).body;
+  assert.equal(s.doubles.length, 1, JSON.stringify(s.doubles));
+  const lia = s.rows.find(x => x.name === 'ליה מזרחי');
+  await call('POST', `/api/v1/exams/${eid}/papers`, { name: 'ליה_מזרחי (2)', pid: twin });
+  const m = (await call('POST', `/api/v1/people/${twin}/merge`, { into: lia.id })).body;
+  assert.equal(m.moved, 1);
+  const papers = (await call('GET', `/api/v1/exams/${eid}/papers`)).body.filter(x => x.pid === lia.id);
+  assert.ok(papers.length === 2 && papers.every(x => x.name === 'ליה מזרחי'), 'both papers are hers now, under her name');
+  assert.equal((await call('GET', '/api/v1/people/summary')).body.doubles.length, 0);
+  await call('PATCH', `/api/v1/people/${lia.id}`, { name: 'ליה מזרחי-כהן', note: 'הארכת זמן' });
+  assert.ok((await call('GET', `/api/v1/exams/${eid}/papers`)).body.filter(x => x.pid === lia.id).every(x => x.name === 'ליה מזרחי-כהן'), 'the new name on every paper');
+  const one = (await call('GET', `/api/v1/people/${lia.id}`)).body;
+  assert.deepEqual([one.name, one.note, one.exams.length], ['ליה מזרחי-כהן', 'הארכת זמן', 0], 'papers not graded are not in the year (the exam is not confirmed)');
+});
