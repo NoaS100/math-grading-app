@@ -13,6 +13,7 @@ import { settingsPage, applyLook, syncLook } from './settings.js';
 import { groupsPage } from './groups.js';
 import { signInPage, adminPage } from './admin.js';
 import { understoodPage } from './understood.js';
+import { legalPage, LEGAL } from './legal.js';
 import { newExam, setupPage } from './setup.js';
 import { uploadPage } from './upload.js';
 import { gradesPage } from './grades.js';
@@ -20,7 +21,12 @@ import { usagePage } from './usage.js';
 import { examPage } from './exam.js';
 import { peoplePage } from './people.js';
 
-const root = document.getElementById('root');
+const el = document.getElementById('root');
+/* each route draws through its own view: a screen still loading when she has moved on (or a re-render it started then) never
+ * covers the newer one. Every screen draws with root.replaceChildren only. */
+let seq = 0;
+const view = n => ({ replaceChildren: (...x) => { if (n === seq) el.replaceChildren(...x); } });
+let root = el;
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
 const REASON = { big: 'הורדה גדולה', auto: 'סימון שנוסף לבד', pending: 'החלטה צהובה', unclear: 'כתב לא ברור' };
 
@@ -44,28 +50,30 @@ function crop(eid, m, { ink = false, around = 70, width = 900 } = {}) {
 
 /* ------------------------------------------------------------ routing */
 async function route() {
+  const v = root = view(++seq);
   const [first, eid, kind, q, item, n] = (location.hash.replace(/^#\/?/, '').split('#')[0] || '').split('/').map(decodeURIComponent);
+  if (LEGAL[first]) return legalPage(v, first);          // open before sign-in too
   if (!auth.get()) { const me = await api.session(); if (me) auth.cookie(true); else return signIn(); }
   try {
-    if (first === 'students') return await peoplePage(root, eid || null);
-    if (first === 'usage') return await usagePage(root, eid || null);
-    if (first === 'rules') return await policyPage(root, eid || null, kind || null);
-    if (first === 'new') return newExam(root);
-    if (first === 'settings') return await settingsPage(root);
-    if (first === 'groups') return await groupsPage(root, eid || null);
-    if (first === 'admin') return await adminPage(root);
-    if (!eid) return await homePage(root);
-    if (kind === 'setup') return await setupPage(root, eid, q || null);
-    if (kind === 'grades') return await gradesPage(root, eid);
-    if (kind === 'understood') return await understoodPage(root, eid);
-    if (kind === 'upload') return await uploadPage(root, eid, q === 'more');
-    if (kind === 's') return await byStudent(root, eid, q || null, item || null, n || null);
-    if (q == null || q === '') return await examPage(root, eid);
-    return await byQuestion(eid, +q, item || null);
+    if (first === 'students') return await peoplePage(v, eid || null);
+    if (first === 'usage') return await usagePage(v, eid || null);
+    if (first === 'rules') return await policyPage(v, eid || null, kind || null);
+    if (first === 'new') return newExam(v);
+    if (first === 'settings') return await settingsPage(v);
+    if (first === 'groups') return await groupsPage(v, eid || null);
+    if (first === 'admin') return await adminPage(v);
+    if (!eid) return await homePage(v);
+    if (kind === 'setup') return await setupPage(v, eid, q || null);
+    if (kind === 'grades') return await gradesPage(v, eid);
+    if (kind === 'understood') return await understoodPage(v, eid);
+    if (kind === 'upload') return await uploadPage(v, eid, q === 'more');
+    if (kind === 's') return await byStudent(v, eid, q || null, item || null, n || null);
+    if (q == null || q === '') return await examPage(v, eid);
+    return await byQuestion(eid, +q, item || null, v);
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { auth.clear(); return signIn(); }
     if (!(e instanceof ApiError)) console.error(e);
-    root.replaceChildren(h('p', { class: 'err', style: 'padding:40px' }, errText(e)));
+    v.replaceChildren(h('p', { class: 'err', style: 'padding:40px' }, errText(e)));
   }
 }
 applyLook();
@@ -82,7 +90,7 @@ const keyGo = fn => ({ tabindex: 0, onkeydown: ev => { if (ev.key === 'Enter' ||
 /* ------------------------------------------------------------ by question */
 const selected = new Map();          // item → the student she clicked (the tools act on that student's paper)
 let onSelect = () => {};
-async function byQuestion(eid, q, itemId) {
+async function byQuestion(eid, q, itemId, root) {
   const [ex, qs, f, sv] = await Promise.all([api.exam(eid), api.questions(eid), api.flow(eid, q), api.surveyState(eid, q).catch(() => null)]);
   const before = (sv?.card?.main || []).filter(i => i.q === q);       // "לפני שמתחילים": the class survey's open questions here
   const topic = qs.find(x => x.q === q)?.topic;

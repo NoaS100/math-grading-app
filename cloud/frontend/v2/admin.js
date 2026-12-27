@@ -2,6 +2,7 @@
 // keeps only its hash), another code for the same teacher (her phone), and taking a code back. API keys are not here:
 // they are host secrets, never in a browser (CLAUDE.md, rule 3).
 import { api, auth } from './api.js';
+import { legalLinks } from './legal.js';
 import { h, toast, errText } from './dom.js';
 import { topNav } from './policy.js';
 
@@ -38,7 +39,7 @@ export function signInPage(root, done) {
     h('h1', {}, 'כניסה'), h('p', { class: 'sub' }, 'עם הקוד שקיבלת: ארבע קבוצות של ארבע אותיות ומספרים.'),
     h('div', { class: 'code4', role: 'group', 'aria-label': 'קוד הכניסה' }, boxes),
     h('label', { class: 'keep' }, keep, ' להישאר מחוברת במחשב הזה (30 יום)'), err, btn,
-    h('p', { class: 'small' }, 'אפשר גם להדביק את כל הקוד בבת אחת. אין לך קוד? מי שהזמין/ה אותך יכול/ה לתת קוד חדש.'))));
+    h('p', { class: 'small' }, 'אפשר גם להדביק את כל הקוד בבת אחת. אין לך קוד? מי שהזמין/ה אותך יכול/ה לתת קוד חדש.')), legalLinks()));
   boxes[0].focus();
 }
 

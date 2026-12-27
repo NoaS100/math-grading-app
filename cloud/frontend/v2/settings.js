@@ -2,6 +2,7 @@
 // school year the home shows, what the upload's choice starts on, and signing out. Look and size are kept in this browser
 // at once (so the page never flashes) and in settings/ui, so another computer gets them too.
 import { api, auth } from './api.js';
+import { legalLinks } from './legal.js';
 import { h, toast, errText } from './dom.js';
 import { topNav } from './policy.js';
 
@@ -83,6 +84,7 @@ export async function settingsPage(root) {
       grp('החשבון',
         me?.role === 'admin' ? row('קודי כניסה', 'קוד לכל מורה, ולבטל קוד. רק את רואה את זה.', h('a', { class: 'ctl go2', href: '#/admin' }, 'לפתוח')) : null,
         row('כמה עלתה הבדיקה', use?.ils ? `החודש: בערך ${sh(use.ils)}.` : 'החודש עוד לא נבדק כלום.', open('#/usage')),
+        row('פרטיות ונגישות', 'מה נשמר ומה נשלח לבדיקה, תנאי השימוש והצהרת הנגישות.', legalLinks()),
         row('יציאה', 'אחר כך צריך את קוד הכניסה כדי להיכנס.', h('button', { class: 'ctl ghost', onclick: async () => { await api.signOut().catch(() => {}); auth.clear(); location.hash = '#/'; location.reload(); } }, 'יציאה מהחשבון')))));
   root.replaceChildren(h('div', { class: 'app sets' }, h('header', { class: 'bar' }, h('span', { class: 'logo' }, 'בודקת ', h('i', {}, '✓')), h('span', { class: 'crumb' }, h('b', {}, 'הגדרות')), topNav('settings')),
     h('aside', { class: 'tools closed', 'aria-label': 'כלים' }, h('button', { disabled: true, title: 'אין כאן כלים' }, 'כלים')), main,

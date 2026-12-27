@@ -27,6 +27,7 @@ $env:ANTHROPIC_API_KEY = "<המפתח, מ־console.anthropic.com>"
 $env:BODEKET_DATA_KEY = "<64 תווים, ראו למטה>"
 $env:BODEKET_DEV_TOKENS = "<קוד כניסה שתבחרי>:t1:admin"
 $env:BODEKET_MONTH_CAP_USD = "30"        # תקרת עלות לחודש, בדולרים: כשמגיעים אליה שום דבר חדש לא נשלח לבדיקה
+$env:BODEKET_CONTACT = "<מייל לפניות>"    # מופיע ב„פרטיות” וב„הצהרת נגישות” (רשות)
 node src/server.js
 ```
 - **BODEKET_DATA_KEY** מצפין את הנתונים בדיסק. יוצרים אותו פעם אחת:

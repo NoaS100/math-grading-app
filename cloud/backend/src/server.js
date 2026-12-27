@@ -108,8 +108,9 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   const trustProxy = String(env.BODEKET_TRUST_PROXY || '').trim() === '1', secure = String(env.BODEKET_HTTPS || '').trim() === '1';
   const ipOf = req => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
   const signInTooMany = limiter(+env.BODEKET_SIGNIN_PER_10MIN || 10, 10 * 60e3);    // codes cannot be guessed by trying
-  const apiTooMany = limiter(+env.BODEKET_API_PER_MIN || 1500, 60e3);                // per teacher: a runaway screen, not her
+  const apiTooMany = limiter(+env.BODEKET_API_PER_MIN || 6000, 60e3);                // per teacher: a runaway screen, not her (the app through the bridge passes 1500 a minute)
   const alert = alerter({ url: env.BODEKET_ALERT_URL || '', log });          // errors, by kind only (alerts.js, D3)
+  const contact = String(env.BODEKET_CONTACT || '').trim().slice(0, 120) || null;   // who to write to, on פרטיות / נגישות
   const capUsd = Math.max(0, +env.BODEKET_MONTH_CAP_USD || 0);          // the owner's cap per teacher per month; 0: none
   const space = tid => ({ ...teacherSpace({ store, claude, images, capUsd }, tid), ahead, batchPoll });
   const jobs = new Jobs({ store, log: (...a) => { log(...a); if (a[0] === 'job failed' && !['cancelled', 'rate_limited', 'cost_cap'].includes(a[2]?.code)) alert({ where: `job ${a[1]}`, code: a[2]?.code, name: a[2]?.name }).catch(() => {}); }, concurrency: +env.BODEKET_WORKERS || 3, onCancel: j => j.kind === 'batch' ? batchCancel(space(j.tid), j) : null, handlers: {
@@ -799,7 +800,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     try {
       if (url.pathname === '/api/v1/session' && req.method === 'GET') {          // who is signed in, or null: no 401 before sign-in
         let me = null; try { const w = auth(req); me = { id: w.tid, role: w.role }; } catch {}
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ me }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ me, contact }));
       }
       if (url.pathname === '/api/v1/session' && req.method === 'POST') {        // dev sign-in: a cookie, so <img src> works too
         if (signInTooMany(ipOf(req))) throw new HttpError(429, 'rate_limited', 'too many tries: wait ten minutes');
@@ -835,7 +836,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
       res.end(JSON.stringify({ error: { code: e?.code || 'error', message: status === 500 ? 'something went wrong' : e.message, ...(e instanceof Conflict ? { version: e.version } : {}) } }));
     }
   }
-  const TYPES = { '.md': 'text/markdown; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+  const TYPES = { '.md': 'text/markdown; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
   /* /            → the app she knows (app/, unchanged, with the bridge: /app/)
    * /skeleton/   → the small screens of the new API (cloud/frontend)
    * /legacy/     → the bridge's own files (cloud/frontend/legacy)
@@ -844,8 +845,8 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   const APP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
     "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
   const SKEL_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
-  const V2_CSP = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +   // cdnjs: pdf.js, as the artifact
-    "font-src 'self' https://fonts.gstatic.com; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
+  const V2_CSP = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; " +   // cdnjs: pdf.js, as the artifact
+    "font-src 'self'; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";   // the fonts are ours (ui/fonts): no page asks Google
   async function serveStatic(p, res) {
     if (p === '/' || p === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
     if (p === '/skeleton') { res.writeHead(302, { Location: '/skeleton/' }); return res.end(); }

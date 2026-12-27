@@ -3,6 +3,7 @@
 // year, by topic across the exams, every exam; the details and a note beside, never sent to Claude); #/students/add names
 // pasted from משוב. Students are written in neutral forms (תלמיד/ה). The data: /people/summary, /people/{pid}.
 import { api } from './api.js';
+import { dataNote } from './legal.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 import { downloadPapers } from './download.js';
@@ -132,7 +133,8 @@ async function addPage(root) {
     h('div', { class: 'what' }, h('h1', {}, 'להוסיף תלמידים'), h('p', {}, 'שם בכל שורה. אפשר להדביק עמודת שמות ממשוב, וגם עם כיתת האם לידה.')),
     ta, prev,
     h('div', { class: 'decide' }, h('span', { class: 'q' }, 'באיזו רמה?'), h('div', { class: 'amount', role: 'group', 'aria-label': 'רמה' }, lv),
-      h('div', { class: 'go' }, add, h('a', { class: 'ghost keep', href: '#/students' }, 'ביטול'), h('span', { class: 'note' }, 'מי שכבר ברשימה לא נוסף פעמיים.'))));
+      h('div', { class: 'go' }, add, h('a', { class: 'ghost keep', href: '#/students' }, 'ביטול'), h('span', { class: 'note' }, 'מי שכבר ברשימה לא נוסף פעמיים.'))),
+    dataNote('השמות נשמרים מוצפנים, רק בשבילך, ולא נשלחים לבדיקה.'));
   shell(root, [h('a', { href: '#/students' }, 'התלמידים'), ' › ', h('b', {}, 'להוסיף')], main,
     h('aside', { class: 'side' }, h('h2', {}, 'טוב לדעת'), h('div', { class: 'card' }, h('b', {}, 'לא חייבים'), h('p', {}, 'תלמיד/ה נוסף/ה לבד כשמעלים מבחן בשם שלו או שלה. הרשימה עוזרת לדעת מי לא הגיש/ה.'))));
 }

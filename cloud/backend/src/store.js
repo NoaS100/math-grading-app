@@ -17,6 +17,7 @@ export class FileStore {
     if (!Buffer.isBuffer(key) || key.length !== 32) throw new Error('FileStore needs a 32-byte key (BODEKET_DATA_KEY, 64 hex characters)');
     this.dir = path.resolve(dir); this.key = key; this.queues = new Map();
     this.cache = new Map(); this.cacheMax = 20000;              // documents read, decrypted once (one server owns the folder): kept in step by every write
+    this.gen = new Map(); this.epoch = 0;                       // epoch: a whole tree deleted                                       // writes per file: a read that a write overtook is not kept (it may be the old text)
   }
   file(kind, segs) {
     for (const s of segs) if (!SAFE.test(String(s)) || /^\.+$/.test(String(s))) throw Object.assign(new Error('bad path segment: ' + s), { code: 'bad_path' });
@@ -46,10 +47,11 @@ export class FileStore {
   async get(segs) {
     const f = this.file('docs', segs) + '.json';
     if (this.cache.has(f)) { const t = this.cache.get(f); return t == null ? null : JSON.parse(t); }   // a copy: callers may change it
-    const b = await this.read(f), t = b ? b.toString('utf8') : null;
-    this.remember(f, t);
+    const g = this.gen.get(f) || 0, e = this.epoch, b = await this.read(f), t = b ? b.toString('utf8') : null;
+    if ((this.gen.get(f) || 0) === g && this.epoch === e) this.remember(f, t);
     return t == null ? null : JSON.parse(t);
   }
+  wrote(f) { this.gen.set(f, (this.gen.get(f) || 0) + 1); }
   remember(f, t) { if (this.cache.size >= this.cacheMax) this.cache.delete(this.cache.keys().next().value); this.cache.set(f, t); }
   async list(segs) {
     let names; try { names = await fs.readdir(this.file('docs', segs)); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
@@ -63,7 +65,7 @@ export class FileStore {
       const now = await this.get(segs);
       if (ifVersion != null && (now?._v || 0) !== +ifVersion) throw new Conflict(now?._v || 0);
       const doc = { ...data, id: String(segs.at(-1)), _v: (now?._v || 0) + 1 }, t = JSON.stringify(doc), f = this.file('docs', segs) + '.json';
-      await this.write(f, Buffer.from(t)); this.remember(f, t);
+      this.wrote(f); await this.write(f, Buffer.from(t)); this.wrote(f); this.remember(f, t);
       return doc;
     });
   }
@@ -75,13 +77,13 @@ export class FileStore {
       if (ifVersion != null && (now._v || 0) !== +ifVersion) throw new Conflict(now._v || 0);
       const add = typeof fields === 'function' ? fields(structuredClone(now)) : fields;
       const doc = { ...now, ...add, id: now.id, _v: (now._v || 0) + 1 }, t = JSON.stringify(doc), f = this.file('docs', segs) + '.json';
-      await this.write(f, Buffer.from(t)); this.remember(f, t);
+      this.wrote(f); await this.write(f, Buffer.from(t)); this.wrote(f); this.remember(f, t);
       return doc;
     });
   }
-  async del(segs) { const f = this.file('docs', segs) + '.json'; await fs.rm(f, { force: true }); this.cache.delete(f); }
+  async del(segs) { const f = this.file('docs', segs) + '.json'; this.wrote(f); await fs.rm(f, { force: true }); this.wrote(f); this.cache.delete(f); }
   /** delete a document and everything under it (an exam with its papers) */
-  async delTree(segs) { await this.del(segs); const d = this.file('docs', segs); await fs.rm(d, { recursive: true, force: true }); for (const k of [...this.cache.keys()]) if (k.startsWith(d + path.sep)) this.cache.delete(k); }
+  async delTree(segs) { await this.del(segs); const d = this.file('docs', segs); this.epoch++; await fs.rm(d, { recursive: true, force: true }); this.epoch++; for (const k of [...this.cache.keys()]) if (k.startsWith(d + path.sep)) { this.wrote(k); this.cache.delete(k); } }
 
   /* ---------------- blobs (page images) */
   async putBlob(segs, buf) { await this.write(this.file('blobs', segs), buf); }

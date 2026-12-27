@@ -4,6 +4,7 @@
 // the sure ones folded, 3 the class arriving and Claude grading. Grading costs, so it starts when she says how: now, or
 // the first papers now and the rest by tomorrow at half the price (the Message Batches API).
 import { api } from './api.js';
+import { dataNote } from './legal.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
 import { eachPage } from './pdf.js';
@@ -59,6 +60,7 @@ function pick(root, ex, papers, miss) {
     h('div', { class: 'what' }, h('h1', {}, papers.length ? 'עוד מבחנים לכיתה' : 'מעלים את המבחנים של הכיתה'),
       h('p', {}, 'קובץ PDF אחד לכל תלמיד/ה, בשם שלו או שלה. אפשר לבחור את כולם ביחד.')),
     drop, h('p', { class: 'hint' }, 'הקבצים נחתכים לדפים כאן, במחשב שלך, ורק הדפים עולים. קובץ אחד של כל הכיתה? עדיף לפצל אותו לפני, קובץ לכל תלמיד/ה.'),
+    dataNote('הדפים נשמרים מוצפנים, ונשלחים רק לבדיקה, בלי שם התלמיד/ה.'),
     h('div', { class: 'decide' }, h('div', { class: 'go' }, h('button', { class: 'ink', id: 'pick', onclick: () => inp.click() }, 'לבחור קבצים'),
       papers.length ? h('a', { class: 'ghost keep', href: `#/e/${enc(ex.id)}/upload` }, 'חזרה לכיתה') : null,
       ex.units ? h('span', { class: 'note' }, `רק תלמידים של ${ex.units} יח״ל, לפי השאלון.`) : null)));
