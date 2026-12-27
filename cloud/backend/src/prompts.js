@@ -152,3 +152,15 @@ ${students.map(s => `${s.label}: ${JSON.stringify(s.prints)}`).join('\n')}
 </class>`;
   return { fixed, rest };
 }
+
+/** Where each question is on the printed questionnaire, once per exam, so her screens can show "השאלה המקורית". The everyday
+ * model with the questionnaire's pages (the exam itself, not a student's paper: no student data). */
+export function locatePrompt({ questions, views }) {
+  return { fixed: `TASK: find each question in the printed exam paper (the questionnaire the students got).
+The images are the pages of the questionnaire, ${views.map((v, i) => `image ${i + 1} = page ${v.page}, ${v.w}×${v.h} px`).join('; ')}.
+The questions of this exam: ${questions.map(q => `${q.q}${q.topic ? ' (' + q.topic + ')' : ''}`).join(', ')}.
+For each question give the page it starts on and one box around the whole question as printed (its number, the text, its
+parts and any drawing), in the pixels of that image. A question that goes on to the next page: the box on its first page,
+down to the bottom. A question you cannot find: leave it out.
+Answer with JSON only: {"questions":[{"q":2,"img":1,"box":[x0,y0,x1,y1]}]}`, rest: '' };
+}

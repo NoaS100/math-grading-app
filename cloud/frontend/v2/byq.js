@@ -5,6 +5,7 @@ import { api, auth, ApiError } from './api.js';   // /v2/api.js is cloud/fronten
 
 import { h, pc, toast, errText, pageBitmap, count } from './dom.js';
 import { toolsMenu, recheck } from './tools.js';
+import { originalQuestion } from './original.js';
 
 const root = document.getElementById('root');
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -90,7 +91,7 @@ async function byQuestion(eid, q, itemId) {
     h('span', { class: ph === 'end' ? 'on' : null }, 'סוף השאלה')),
     typeof cur === 'object' ? h('span', {}, cur.tier === 'shared' ? `סעיף ${cur.part}` : `${cur.members[0].name} · סעיף ${cur.part}`) : null);
 
-  const main = h('main', {}, where);
+  const main = h('main', {}, where, h('div', { class: 'orig-phone' }, originalQuestion(eid, q)));   // on the phone the narrow column is hidden
   if (typeof cur === 'object') main.append(...itemView(eid, q, cur, f, next));
   else if (cur === 'rubric') main.append(...rubricView(eid, q, rubric, next));
   else main.append(...endView(eid, q, f, qs, go));
@@ -106,7 +107,7 @@ async function byQuestion(eid, q, itemId) {
       h('span', { class: 'd' }), h('b', {}, t === 'shared' ? (i.why || i.stepName || `סעיף ${i.part}`) : `${i.members[0].name} · סעיף ${i.part}`),
       h('small', {}, t === 'shared' ? `סעיף ${i.part} · ${i.members.length} תלמידים` : REASON[i.reason] || i.why)));
   }
-  const side = h('aside', { class: 'side' }, h('h2', {}, `בשאלה ${q}, לפי סדר הפתרון`), map,
+  const side = h('aside', { class: 'side' }, originalQuestion(eid, q), h('h2', {}, `בשאלה ${q}, לפי סדר הפתרון`), map,
     h('p', { style: 'margin:0;font-size:14px;color:var(--ink-3)' }, 'טעות שחוזרת: אצל שני תלמידים או יותר. צריך אותך: הורדה גדולה, סימון שנוסף לבד, החלטה צהובה או כתב לא ברור. לפי המחוון: הורדה קטנה, עד 10%.'));
   const item = typeof cur === 'object' ? cur : null;
   const selOf = () => item ? item.members.find(m => m.sid === selected.get(item.id)) || item.members[0] : null;

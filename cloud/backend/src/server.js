@@ -19,6 +19,7 @@ import { compatRoutes } from './compat.js';
 import { flow, decide as flowDecide } from './flow.js';
 import { rotate as rotatePage, reorder as reorderPages, movePage, recheckJob } from './pages.js';
 import { setSkip, drop as dropQ, undrop as undropQ, addMark } from './areas.js';
+import { locateJob, original } from './questionnaire.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../frontend');
@@ -86,6 +87,7 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     aheadQ: (j, c) => aheadQJob(space(j.tid), j, c),
     survey: (j, c) => surveyJob(space(j.tid), j, c),
     recheck: (j, c) => recheckJob(space(j.tid), j, c),
+    locate: (j, c) => locateJob(space(j.tid), j, c),
   } });
   const keepAheadQ = (tid, eid, q) => jobs.ensure(tid, 'aheadQ', { eid, args: { q: +q } });
   /* two papers ready ahead of her; papers she opened or approved checked in the background, for proposals */
@@ -414,6 +416,32 @@ export function createApp({ env = process.env, store, claude, images = new PassT
     await keepAheadQ(who.tid, p.eid, q);
     return withGrade(s, ex);
   });
+
+  /* the questionnaire, and each question where it is printed (questionnaire.js): "השאלה המקורית" */
+  r.post('/api/v1/exams/{eid}/questionnaire/pages', async ({ who, p, req }) => {
+    await exam(who.tid, p.eid);
+    const buf = await body(req, MAX_PAGE), size = imageSize(buf);
+    if (!size) throw new HttpError(415, 'not_an_image', 'send one page as image/jpeg or image/png');
+    const blob = newId(); await store.putBlob(T(who.tid, 'pages', blob), buf);
+    const ex = await store.patch(T(who.tid, 'exams', p.eid), x => ({ questionnaire: { pages: [...(x.questionnaire?.pages || []), { blob, ...size }], where: {}, located: null } }));
+    return { pages: ex.questionnaire.pages.length };
+  });
+  r.get('/api/v1/exams/{eid}/questionnaire/pages/{n}', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid), pg = ex.questionnaire?.pages?.[+p.n - 1]; if (!pg) throw notFound('no such page');
+    return { raw: await store.getBlob(T(who.tid, 'pages', pg.blob)), type: pg.type, private: true };
+  });
+  r.del('/api/v1/exams/{eid}/questionnaire', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid);
+    for (const pg of ex.questionnaire?.pages || []) await store.delBlob?.(T(who.tid, 'pages', pg.blob));
+    await store.patch(T(who.tid, 'exams', p.eid), { questionnaire: null });
+    return { pages: 0 };
+  });
+  r.post('/api/v1/exams/{eid}/questionnaire/locate', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid); if (!ex.questionnaire?.pages?.length) throw new HttpError(409, 'no_questionnaire', 'upload the questionnaire first');
+    if (!ex.understanding?.questions?.length) throw new HttpError(409, 'not_ready', 'Claude reads the rubric first');
+    return status(202, jobOut(await jobs.ensure(who.tid, 'locate', { eid: p.eid })));
+  });
+  r.get('/api/v1/exams/{eid}/questions/{q}/original', async ({ who, p }) => original(await exam(who.tid, p.eid), +p.q));
 
   /* the by-question flow (cloud/design/concepts/byq2.html): what waits for her in question q, in the order of the solution */
   const flowOf = async (who, eid, q) => {

@@ -12,7 +12,8 @@ export const TIER = { grade: 'complex', map: 'complex', cross: 'complex', fix: '
   understand: 'complex', skill: 'complex', scorebox: 'default', transcribe: 'complex', why: 'default',
   path: 'default', rules: 'default', summary: 'default', student: 'default',                                  // = app/core.js
   filter: 'default', refix: 'complex',   // cloud only: rolling rubric corrections (filter: text only; refix: with the pages)
-  analyze: 'complex' };                   // cloud only: the class survey of one question, text only
+  analyze: 'complex',                     // cloud only: the class survey of one question, text only
+  locate: 'default' };                    // cloud only: where each question is printed on the questionnaire (its pages)
 /* a prompt is a string, or { fixed, rest }: the fixed part (same for many papers) first, so it can be cached */
 export const promptText = p => typeof p === 'string' ? p : p.fixed + p.rest;
 // The model ids are configuration, not code: BODEKET_MODEL_COMPLEX and BODEKET_MODEL_DEFAULT (set on the host, chosen by
@@ -180,6 +181,11 @@ export class FakeClaude {
   }
   async cancelBatch(id) { const b = this.batches?.get(id); if (b) b.cancelled = true; }
   answer(prompt) {
+    if (/TASK: find each question in the printed exam paper/.test(prompt)) {   // cloud only: each question one band of page 1
+      const qs = ((prompt.match(/The questions of this exam: (.*)/) || [])[1] || '').split(',').map(x => parseInt(x, 10)).filter(Number.isFinite);
+      const im = prompt.match(/image 1 = page 1, (\d+)×(\d+) px/), W = im ? +im[1] : 1000, H = im ? +im[2] : 1400;
+      return { questions: qs.map((q, i) => ({ q, img: 1, box: [Math.round(W * 0.06), Math.round(H * (0.08 + i * 0.28)), Math.round(W * 0.94), Math.round(H * (0.32 + i * 0.28))] })) };
+    }
     if (/find only the work the STUDENT CROSSED OUT/.test(prompt)) {   // before "ONE student": this prompt says it too
       // one small crossed-out block at the top of the last page, when there is more than one (both readings find it)
       const pages = [...prompt.matchAll(/image \d+ = page (\d+)/g)].map(m => +m[1]);

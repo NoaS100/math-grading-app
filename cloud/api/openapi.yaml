@@ -298,6 +298,42 @@ paths:
         skeleton returns the page and the crop and the browser cuts it; with the image library the server sends the crop only.
       responses: { '200': { description: Example, content: { application/json: { schema: { type: object, properties: { sid: { type: string }, page: { type: integer }, box: { type: array, items: { type: number } }, crop: { type: array, items: { type: number } }, image: { type: string }, width: { type: integer }, height: { type: integer } } } } } } }
 
+  /exams/{eid}/questionnaire/pages:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [exams]
+      x-skeleton: true
+      summary: One page of the questionnaire (the exam paper the students got), as an image, kept with the exam for "השאלה המקורית"
+      requestBody: { required: true, content: { image/jpeg: { schema: { type: string, format: binary } }, image/png: { schema: { type: string, format: binary } } } }
+      responses: { '200': { description: '{ pages }' }, '415': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/questionnaire/pages/{n}:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } } ]
+    get:
+      tags: [exams]
+      x-skeleton: true
+      summary: One page of the questionnaire, the image as it was sent
+      responses: { '200': { description: The image }, '404': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/questionnaire:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    delete:
+      tags: [exams]
+      x-skeleton: true
+      summary: Take the questionnaire away (its pages and where the questions are)
+      responses: { '200': { description: Gone } }
+  /exams/{eid}/questionnaire/locate:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    post:
+      tags: [exams, runs]
+      x-skeleton: true
+      summary: 'Find where each question is printed on the questionnaire (job locate, the everyday model, once per exam)'
+      responses: { '202': { $ref: '#/components/responses/Job' }, '409': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/questions/{q}/original:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/q' } ]
+    get:
+      tags: [by-question]
+      x-skeleton: true
+      summary: '"השאלה המקורית": the questionnaire page and box of question q (page units, width 1000), and the question as Claude read it'
+      responses: { '200': { description: The original question, content: { application/json: { schema: { type: object, properties: { q: { type: integer }, statement: { type: string }, pages: { type: integer }, page: { type: [integer, 'null'] }, box: { type: [array, 'null'], items: { type: number } }, located: { type: [integer, 'null'] } } } } } } }
   /exams/{eid}/questions:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
     get:

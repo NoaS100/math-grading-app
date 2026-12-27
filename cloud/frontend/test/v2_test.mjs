@@ -59,6 +59,16 @@ try {
     await p.waitForFunction(() => [...document.querySelectorAll('.evid canvas')].every(c => c.width > 0));
     is('the approved paper says a change waits as a proposal', (await p.locator('.crop .was').count()) === 1);
     is('Claude\'s amount is marked', (await p.textContent('.amount .claude')).includes('Claude'));
+    // the original question: the question as Claude read it, then the questionnaire she adds, cut to the question
+    const ob = w < 700 ? '.orig-phone .origb' : '.side .origb', oc = w < 700 ? '.orig-phone .orig' : '.side .orig';
+    await p.click(ob);
+    await p.waitForSelector(`${oc} .upl`);
+    is('with no questionnaire: the question as Claude read it, and a way to add it', (await p.textContent(oc)).includes('כך Claude קרא את השאלה'));
+    await p.setInputFiles(`${oc} input[type=file]`, [{ name: 'q1.png', mimeType: 'image/png', buffer: png(850, 1200) }]);
+    await p.waitForSelector(`${oc} canvas.orig-img`, { timeout: 15000 });
+    is('the questionnaire, cut to question 6', (await p.textContent(oc)).includes('מתוך השאלון שהעלית, עמוד 1'));
+    await p.screenshot({ path: path.join(OUT, `original-${w}.png`), fullPage: w < 700 });
+    await p.click(ob);
     await p.screenshot({ path: path.join(OUT, `shared-${w}.png`), fullPage: w < 700 });
     // the tools: every tool listed, the ones not offered yet say so; they act on the student she selected
     await p.click('.evid .crop >> nth=1');
