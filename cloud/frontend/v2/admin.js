@@ -22,15 +22,18 @@ export function signInPage(root, done) {
     b.addEventListener('input', () => { if (spread(i, b.value)) return; if (GROUP.test(b.value) && i < 3 && !boxes[i + 1].value) boxes[i + 1].focus(); });
     b.addEventListener('keydown', ev => { if (ev.key === 'Backspace' && !b.value && i) { boxes[i - 1].focus(); ev.preventDefault(); } });
   });
-  const code = () => { const v = boxes.map(b => b.value.trim()); return v.slice(1).some(Boolean) ? v.filter(Boolean).join('-') : v[0]; };
+  // a code from "קודי כניסה" fills the four boxes: four groups with dashes. Any other (her own, from BODEKET_DEV_TOKENS) is
+  // sent as she typed it: the boxes only split it as she went
+  const code = () => { const v = boxes.map(b => b.value.trim()); return v.every(x => GROUP.test(x)) ? v.join('-') : v.join(''); };
   const keep = h('input', { type: 'checkbox', id: 'keep', checked: '' });
   const err = h('p', { class: 'err', role: 'alert', hidden: true });
   const btn = h('button', { class: 'ink', id: 'signin' }, 'כניסה');
   root.replaceChildren(h('div', { class: 'signin-page' }, h('form', { class: 'signin2', onsubmit: async ev => {
-    ev.preventDefault(); const t = code(); if (!t) { boxes[0].focus(); return; }
+    ev.preventDefault(); let t = code(); if (!t) { boxes[0].focus(); return; }
     btn.disabled = true; err.hidden = true;
     try {
-      const r = await api.signInCookie(t, keep.checked);
+      let r = await api.signInCookie(t, keep.checked);
+      if (r.status === 401 && t.includes('-')) { const bare = t.replace(/-/g, ''); const r2 = await api.signInCookie(bare, keep.checked); if (r2.ok) { r = r2; t = bare; } }   // her own code, with no dashes
       if (r.status === 401) { err.textContent = 'הקוד לא נכון. אפשר לבדוק אותו ולנסות שוב.'; err.hidden = false; boxes[0].select(); return; }
       if (!r.ok) throw new Error(String(r.status));
       auth.set(t); done();

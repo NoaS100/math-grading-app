@@ -17,7 +17,7 @@ let bad = 0;
 const is = (what, ok, more = '') => { if (!ok) bad++; console.log((ok ? '✓ ' : '✗ ') + what + (ok ? '' : ' ' + more)); };
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-in-'));
 await fs.mkdir(OUT, { recursive: true });
-const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'own-code:owner:admin' }, claude: new FakeClaude({ delayMs: 1 }), log: () => {} });
+const app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'own-code:owner:admin,100200300400:t1:admin,1002003004005006:t2:teacher' }, claude: new FakeClaude({ delayMs: 1 }), log: () => {} });
 const base = `http://127.0.0.1:${(await app.listen(0)).port}`;
 await fetch(base + '/api/v1/exams', { method: 'POST', headers: { Authorization: 'Bearer own-code', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'של הבעלים' }) });
 const browser = await chromium.launch();
@@ -54,6 +54,17 @@ try {
     is('the code taken back: the sign-in again', true);
     is('nothing is wider than the window', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
     is('no errors in the page', !errors.length, errors.join(' | '));
+    await ctx.close();
+  }
+  // her own code (BODEKET_DEV_TOKENS), typed one key at a time: the boxes split it as she types, and it still works
+  for (const own of ['100200300400', '1002003004005006']) {
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 913 } }), p = await ctx.newPage();
+    await p.goto(`${base}/v2/`); await p.waitForSelector('.signin2');
+    await p.click('#token'); await p.keyboard.type(own, { delay: 15 });
+    await p.click('#signin'); await p.waitForSelector('.map .hello, .signin2 .err:not([hidden])');
+    is(`her own code of ${own.length} digits, typed: signed in`, await p.isVisible('.map .hello'));
+    await p.goto(`${base}/v2/#/settings`); await p.waitForSelector('text=שנת הלימודים');
+    is('and the screens after it work too', true);
     await ctx.close();
   }
 } finally { await browser.close(); await app.close(); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 }); }
