@@ -1,0 +1,2 @@
+# the browser libraries are served only if they match their sha256 (cloud/backend/src/libs.js): never change their line ends
+cloud/frontend/vendor/** -text

@@ -96,3 +96,12 @@ test('a folder sealed with another key: the server says so, and how to go on', a
   await assert.rejects(() => b.listen(0), e => /encrypted with another key/.test(e.message) && /BODEKET_DATA_DIR/.test(e.message));
   await b.close().catch(() => {});
 });
+
+test('a library whose line ends git turned into CRLF (Windows) is still served, as it was tested', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-crlf-')); dirs.push(dir);
+  const rel = 'jszip/3.10.1/jszip.min.js', src = await fs.readFile(path.resolve(here, '../../frontend/vendor', rel));
+  await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
+  await fs.writeFile(path.join(dir, rel), Buffer.from(src.toString('latin1').replace(/\n/g, '\r\n'), 'latin1'));
+  const got = await libs(dir).get(rel);
+  assert.ok(got && got.equals(src));
+});

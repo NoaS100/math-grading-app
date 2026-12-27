@@ -20,8 +20,12 @@ export function libs(dir) {
   async function get(rel) {
     if (!Object.hasOwn(LIBS, rel)) return null;
     if (cache.has(rel)) return cache.get(rel);
+    const sha = b => crypto.createHash('sha256').update(b).digest('hex');
     let buf = await fs.readFile(path.join(dir, rel)).catch(() => null);
-    if (buf && crypto.createHash('sha256').update(buf).digest('hex') !== LIBS[rel]) buf = null;
+    if (buf && sha(buf) !== LIBS[rel]) {                         // git on Windows may have turned its line ends into CRLF: the same file
+      const lf = Buffer.from(buf.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+      buf = sha(lf) === LIBS[rel] ? lf : null;
+    }
     cache.set(rel, buf); return buf;
   }
   /** all of them here: then the app's own page points at /lib/ too */
