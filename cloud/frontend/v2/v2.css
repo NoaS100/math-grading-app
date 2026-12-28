@@ -1062,3 +1062,4 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .und .uq .pcs{margin-top:8px}
 .mx .msq .ix{font-size:.6em;vertical-align:.9em;margin-inline-end:-.35em}
 .amount .own-warn{color:var(--red);font-weight:700;margin-inline-start:8px}
+.ex2 .side .card.stale{border-inline-start:4px solid var(--pencil)}.ex2 .side .card.stale button{margin-top:8px}

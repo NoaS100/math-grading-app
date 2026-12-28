@@ -47,6 +47,14 @@ try {
     is('the questions in order, each with what waits in it', (await p.locator('.qs2 .qc').count()) === 3 && (await p.locator('.qs2 .qc.now').count()) === 1 && (await p.locator('.qs2 .tiers span').count()) >= 3);
     is('then by student, and the exam\'s own things', (await p.locator('.row2').count()) === 1 && /למחוק את המבחן/.test(await p.textContent('.side')));
     await p.screenshot({ path: path.join(OUT, `exam-${w}.png`), fullPage: w < 700 });
+    // a correction after grading: nothing checked again by itself; the exam says how many, and her button checks them
+    await call('POST', `/api/v1/exams/${eid}/corrections`, { kind: 'text', text: 'בשאלה 2 לא מורידים על יחידות', q: 2 });
+    await p.reload(); await p.waitForSelector('.side .card.stale');
+    is('the rubric corrected after grading: how many papers, not checked again by itself, and her button', /נבדקו לפני התיקון|נבדק לפני התיקון/.test(await p.textContent('.side .card.stale')) && /לבדוק לפי התיקון/.test(await p.textContent('.side .card.stale button')));
+    if (w > 700) await p.screenshot({ path: path.join(OUT, `exam-stale-${w}.png`) });
+    await p.click('.side .card.stale button'); await p.waitForFunction(() => /נבדקים לפי התיקון/.test(document.getElementById('toast').textContent));
+    await until(async () => (await call('GET', `/api/v1/exams/${eid}/stale`)).papers === 0, 20000);
+    is('her button: every paper up to date', true);
     await p.click('.next .ink');
     await p.waitForSelector('.where .phase');
     is('the button opens that question', p.url().endsWith(`/q/${H.next.q}`));

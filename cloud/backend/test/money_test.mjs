@@ -1,6 +1,7 @@
 // Grading costs money, so a paper is graded only when she chose to (the Chrome pass, 28.12: right after "הכול עד מחר, בחצי
 // מחיר" a full-price job started, and page sorting cost more). Rolling grading (two papers ready ahead of her) goes on only
-// with papers she sent for grading now: never one in the half-price batch, never one uploaded and not sent.
+// with papers she sent for grading now: never one in the half-price batch, never one uploaded and not sent. And work in the
+// background (bringing papers up to date, the next ones ready) runs only when she turned it on.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -48,7 +49,19 @@ test('one paper sent now, one in the batch, two not sent: approving the first gr
   assert.deepEqual(ps.filter(s => s.id !== sids[0]).map(s => s.status), ['running', 'new', 'new']);
 });
 
-test('the class sent now: rolling grading goes on with it, as before', async () => {
+test('a correction: nothing re-checked by itself; the exam says how many papers wait, and her button checks them', async () => {
+  const n = fake.calls.length;
+  await call('POST', `/exams/${eid}/corrections`, { kind: 'text', text: 'בשאלה 2 לא מורידים על יחידות', q: 2 }); await idle();
+  const by = fake.calls.slice(n).map(c => c.job);
+  assert.ok(!by.includes('grade') && !by.includes('reread') && !by.includes('map'), `no grading by itself: ${by.join(', ')}`);
+  const st = await call('GET', `/exams/${eid}/stale`);
+  assert.ok(st.papers >= 1, JSON.stringify(st));
+  await call('POST', `/exams/${eid}/corrections/refresh-all`); await idle();
+  assert.equal((await call('GET', `/exams/${eid}/stale`)).papers, 0, 'her button: all up to date');
+});
+
+test('with background work on (her setting): rolling grading goes on with the papers she sent, as before', async () => {
+  await call('PUT', '/settings/grading', { background: 'auto' });
   await call('POST', `/exams/${eid}/runs`, { papers: [sids[2], sids[3]], limit: 1 }); await idle();
   const first = (await call('GET', `/exams/${eid}/papers`)).find(s => [sids[2], sids[3]].includes(s.id) && s.status === 'review');
   assert.ok(first, 'the first one now');

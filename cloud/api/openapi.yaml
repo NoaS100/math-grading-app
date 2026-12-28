@@ -469,6 +469,13 @@ paths:
         Bring every paper up to date now, not only when its turn comes (the night run; low priority). Papers she has not opened
         are updated and marked; the others get proposals. One check per paper covers every correction it has not seen.
       responses: { '202': { $ref: '#/components/responses/Job' } }
+  /exams/{eid}/stale:
+    parameters: [ { $ref: '#/components/parameters/eid' } ]
+    get:
+      tags: [corrections]
+      x-skeleton: true
+      summary: Papers graded before the last correction of the rubric and not brought up to date (nothing runs by itself unless her background setting is on; refresh-all is her button)
+      responses: { '200': { description: "{ papers, questions, opened }" } }
   /exams/{eid}/proposals:
     parameters: [ { $ref: '#/components/parameters/eid' } ]
     get:

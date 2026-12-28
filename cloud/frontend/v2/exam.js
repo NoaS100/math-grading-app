@@ -17,6 +17,7 @@ export async function examPage(root, eid) {
   const e = hm.exams.find(x => x.eid === eid);
   if (!e || !e.papers) { location.hash = `#/e/${enc(eid)}/upload`; return; }
   const [flows, cost, grs, sv] = await Promise.all([Promise.all(qs.map(x => api.flow(eid, x.q).catch(() => ({ items: [] })))), api.usageSummary(30).catch(() => null), api.groups().catch(() => ({ groups: [] })), api.surveyState(eid).catch(() => null)]);
+  const st = await api.stale(eid).catch(() => ({ papers: 0 }));
   const at = `#/e/${enc(eid)}`, next = e.next?.q ?? null;
   const tierOf = (f, t) => f.items.filter(i => i.tier === t);
 
@@ -79,6 +80,7 @@ export async function examPage(root, eid) {
     h('div', { class: 'card' }, mine.length ? [h('b', {}, 'בבדיקה עכשיו'), mine.map(r => h('div', { class: 'r' }, h('span', {}, r.kind === 'batch' ? 'עד מחר, בחצי מחיר' : 'בדיקה עכשיו'),
       h('span', {}, r.kind === 'batch' ? (r.status === 'waiting' ? 'מחר בבוקר' : 'נשלח') : `${r.done} מתוך ${r.total || '…'}`)))]
       : [h('b', {}, 'שום דבר לא בבדיקה עכשיו'), h('p', {}, e.notGraded ? count(e.notGraded, 'מבחן אחד מחכה לבדיקה.', 'מבחנים מחכים לבדיקה.') : `${e.papers === 1 ? 'המבחן נבדק' : `כל ${e.papers} המבחנים נבדקו`}.`)]),
+    staleCard(eid, st, cost, qs.length, () => examPage(root, eid)),
     h('h2', {}, 'המבחן'),
     h('ul', { class: 'links' }, h('li', {}, h('a', { href: `${at}/upload/more` }, 'עוד מבחנים', h('small', {}, 'להעלות'))),
       h('li', {}, h('a', { href: `${at}/grades` }, 'טבלת ציונים', h('small', {}, `${e.approved} אושרו`))),
@@ -116,4 +118,16 @@ function surveyLink(eid, sv, again) {
   return h('li', {}, h('a', { href: '#', onclick: async ev => { ev.preventDefault();
     try { await api.survey(eid); toast('קורא את כל המבחנים. כשזה מוכן, השאלות על הכיתה יופיעו בתחילת כל שאלה.'); again(); } catch (e) { toast(errText(e)); } } },
     'לפני שמתחילים', h('small', {}, 'מבט על כל הכיתה, לפני השאלות')));
+}
+
+/* the rubric was corrected after some papers were graded: nothing is checked again by itself (it costs money), so here,
+ * how many, about what it costs (a question checked again is about one question of grading), and her button */
+function staleCard(eid, st, cost, nq, again) {
+  if (!st?.papers) return null;
+  const perQ = cost?.perPaper && nq ? cost.perPaper / Math.max(1, Math.min(nq, 5)) : null, est = perQ ? perQ * (st.questions || st.papers) : null;
+  const b = h('button', { class: 'ghost keep', onclick: async () => { b.disabled = true;
+    try { await api.refreshAll(eid); toast('נשלח: המבחנים נבדקים לפי התיקון. מה שכבר פתחת או אישרת יחכה לך כהצעה.'); again(); } catch (e) { b.disabled = false; toast(errText(e)); } } },
+    `לבדוק לפי התיקון${est ? ` · בערך ${sh(est)}` : ''}`);
+  return h('div', { class: 'card stale' }, h('b', {}, st.papers === 1 ? 'מבחן אחד נבדק לפני התיקון במחוון' : `${st.papers} מבחנים נבדקו לפני התיקון במחוון`),
+    h('p', {}, 'הם לא נבדקים מחדש לבד, כי זה עולה כסף. ', st.opened ? `${st.opened === 1 ? 'באחד מהם' : `ב־${st.opened} מהם`} כבר עברת: שם השינוי יחכה לך כהצעה.` : ''), b);
 }

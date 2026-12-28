@@ -144,7 +144,7 @@ function correctionDialog({ eid, q, refresh }) {
   dialog('תיקון או הבהרה במחוון', [h('p', {}, `לשאלה ${q}, לכל הכיתה. מבחנים שעוד לא פתחת יתעדכנו, ומה שכבר אישרת יחכה לך כהצעה.`), ta], [
     { label: 'לשמור במחוון', primary: true, run: async () => {
       if (!ta.value.trim()) { toast('צריך לכתוב את התיקון.'); return false; }
-      await api.correct(eid, { kind: 'text', text: ta.value, q }); toast('נשמר במחוון. המבחנים מתעדכנים ברקע.'); refresh();
+      await api.correct(eid, { kind: 'text', text: ta.value, q }); toast('נשמר במחוון. מבחנים שכבר נבדקו לא נבדקים מחדש לבד: בדף המבחן, „לבדוק לפי התיקון”.'); refresh();
     } }, { label: 'ביטול' }]);
 }
 function reportDialog() {

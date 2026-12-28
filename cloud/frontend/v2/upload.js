@@ -190,7 +190,7 @@ async function progress(root, ex, papers, miss) {
   const list = rest.length ? h('div', { class: 'class' }, rest.map(s => h('div', { class: 'crow' }, h('b', {}, s.name), h('span', { class: 'np' }, s.pages?.length ? count(s.pages.length, 'דף אחד', 'דפים') : ''), status(s)))) : null;
 
   const main = h('main', {}, phase(2, count(papers.length, 'מבחן אחד', 'מבחנים')));
-  let choose = ['tomorrow', 'night'].includes(pref.default) ? pref.default : 'now';     // what she chose in "כמה עבד Claude"
+  let choose = ['now', 'tomorrow', 'night'].includes(pref.default) ? pref.default : 'night';     // nothing chosen yet: all of it at half price     // what she chose in "כמה עבד Claude"
   if (waiting.length && !upping.length && !active.length) {                // the one decision: how to grade what waits
     const split = waiting.length > NOW_FIRST;             // a few papers: nothing to split, they are graded now
     if (!split && choose === 'tomorrow') choose = 'now';

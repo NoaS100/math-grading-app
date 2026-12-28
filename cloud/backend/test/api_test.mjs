@@ -132,8 +132,8 @@ test('usage is counted per job and per exam', async () => {
   await until(async () => (await call('GET', '/api/v1/jobs')).body.every(j => !['queued', 'running', 'waiting'].includes(j.status)));
   const u = (await call('GET', '/api/v1/usage?days=1')).body;
   assert.equal(u.length, 1);
-  // 6 for the first two papers, and the third: approving one keeps two papers ready ahead of her (rolling)
-  assert.equal(u[0].jobs.grade.n, fake.calls.filter(c => c.job === 'grade').length); assert.equal(u[0].jobs.grade.n, 9); assert.ok(u[0].jobs.grade.inTok > 0);
+  // 6, for the two papers she sent: approving one does not grade the third by itself (background work only when she asks)
+  assert.equal(u[0].jobs.grade.n, fake.calls.filter(c => c.job === 'grade').length); assert.equal(u[0].jobs.grade.n, 6); assert.ok(u[0].jobs.grade.inTok > 0);
   assert.equal(u[0].exams[eid].n, fake.calls.length);
 });
 

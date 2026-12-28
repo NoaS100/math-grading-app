@@ -54,12 +54,12 @@ export async function usagePage(root, eid) {
         h('td', { class: 'n h' }, e.papers || '—'), h('td', { class: 'n c' }, sh(e.ils)), h('td', { class: 'n h' }, e.perPaper != null ? sh(e.perPaper) : '—'), h('td', {})))))),
     details(s.details));
   // the decision: what the upload's choice starts on
-  let def = ['tomorrow', 'night'].includes(pref.default) ? pref.default : 'now';
+  let def = ['now', 'tomorrow', 'night'].includes(pref.default) ? pref.default : 'night';
   const opts = [['now', 'עכשיו', 'מוכן תוך כמה דקות לכל מבחן, המחיר הרגיל'], ['tomorrow', '3 עכשיו, השאר עד מחר', 'חצי מחיר לרוב הכיתה'], ['night', 'הכול עד מחר', 'חצי מחיר על הכול']].map(([k, t, d]) =>
     h('div', { class: 'opt' + (k === def ? ' on' : ''), role: 'radio', tabindex: 0, 'aria-checked': String(k === def), 'data-k': k }, h('b', {}, t), h('span', {}, d)));
   opts.forEach(o => { const pick = async () => { if (o.dataset.k === def) return; def = o.dataset.k;
     opts.forEach(x => { x.classList.toggle('on', x === o); x.setAttribute('aria-checked', String(x === o)); });
-    try { await api.putSetting('grading', { default: def }); toast('נשמר. במבחן הבא זה יהיה מסומן מראש.'); } catch (e) { toast(errText(e)); } };
+    try { await api.putSetting('grading', { ...(await api.setting('grading').catch(() => ({}))), default: def }); toast('נשמר. במבחן הבא זה יהיה מסומן מראש.'); } catch (e) { toast(errText(e)); } };
     o.addEventListener('click', pick); o.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); pick(); } }); });
   main.append(h('div', { class: 'decide' }, h('span', { class: 'q' }, 'במבחן הבא, כשהמבחנים עולים, לבחור מראש:'), h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'ברירת המחדל' }, opts),
     h('div', { class: 'go' }, h('span', { class: 'note' }, 'זו רק ברירת המחדל. בכל מבחן אפשר לבחור אחרת.'))));

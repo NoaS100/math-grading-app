@@ -134,10 +134,16 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     recheck: (j, c) => recheckJob(space(j.tid), j, c),
     locate: (j, c) => locateJob(space(j.tid), j, c),
   } });
-  const keepAheadQ = (tid, eid, q) => jobs.ensure(tid, 'aheadQ', { eid, args: { q: +q } });
+  /* work in the background that costs money (bringing papers up to date after a correction, keeping the next ones ready):
+   * only when she asked for it (grading setting background: 'auto', or the host's BODEKET_BACKGROUND=auto). Else nothing
+   * runs by itself: the exam says how many papers are not up to date, and her button ("לבדוק לפי התיקון") runs it. */
+  const auto = async tid => String(env.BODEKET_BACKGROUND || '').trim() === 'auto' || (await store.get(T(tid, 'settings', 'grading')))?.background === 'auto';
+  const keepAheadQ0 = (tid, eid, q) => jobs.ensure(tid, 'aheadQ', { eid, args: { q: +q } });
+  const keepAheadQ = async (tid, eid, q) => (await auto(tid)) ? keepAheadQ0(tid, eid, q) : null;
   /* two papers ready ahead of her; papers she opened or approved checked in the background, for proposals */
-  const keepAhead = (tid, eid) => jobs.ensure(tid, 'ahead', { eid });
-  const checkOpened = (tid, eid, all = false) => jobs.ensure(tid, 'propose', { eid, lane: 'low', args: { all } });
+  const keepAhead = async (tid, eid) => (await auto(tid)) ? jobs.ensure(tid, 'ahead', { eid }) : null;
+  const checkOpened0 = (tid, eid, all = false) => jobs.ensure(tid, 'propose', { eid, lane: 'low', args: { all } });
+  const checkOpened = async (tid, eid, all = false) => (await auto(tid)) ? checkOpened0(tid, eid, all) : null;
   const r = router();
   const T = (tid, ...s) => ['t', tid, ...s];
   const exam = async (tid, eid) => { const e = await store.get(T(tid, 'exams', eid)); if (!e) throw notFound('no such exam'); return e; };
@@ -401,7 +407,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid);
     let graded = true;
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => { try { const { wasGraded, ...o } = undropQ(x, +p.q); graded = wasGraded; return o; } catch (e) { areaErr(e); } });
-    if (!graded) await keepAheadQ(who.tid, p.eid, +p.q);     // Claude never graded it: it is graded now, as one more in her line
+    if (!graded) await keepAheadQ0(who.tid, p.eid, +p.q);     // her button: Claude never graded it, so it is graded now, as one more in her line
     return withGrade(s, ex);
   });
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/marks', async ({ who, p, req }) => {
@@ -568,7 +574,13 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const ex = await exam(who.tid, p.eid), c = await store.get(T(who.tid, 'exams', p.eid, 'corrections', p.cid)); if (!c) throw notFound('no such correction');
     return { ...clean(c), summary: await summary(store, (...s) => T(who.tid, ...s), ex, c) };
   });
-  r.post('/api/v1/exams/{eid}/corrections/refresh-all', async ({ who, p }) => { await exam(who.tid, p.eid); return status(202, jobOut(await checkOpened(who.tid, p.eid, true))); });
+  r.post('/api/v1/exams/{eid}/corrections/refresh-all', async ({ who, p }) => { await exam(who.tid, p.eid); return status(202, jobOut(await checkOpened0(who.tid, p.eid, true))); });   // her button
+  /* papers graded before the last correction of the rubric, not brought up to date (nothing runs by itself: her button above) */
+  r.get('/api/v1/exams/{eid}/stale', async ({ who, p }) => {
+    const ex = await exam(who.tid, p.eid), v = ex.rubricVersion || 0;
+    const ps = (await store.list(T(who.tid, 'exams', p.eid, 'papers'))).filter(s => Object.keys(s.results || {}).some(k => s.results[k]?.parts && qVersion(s, k) < v));
+    return { papers: ps.length, questions: ps.reduce((a, s) => a + Object.keys(s.results || {}).filter(k => s.results[k]?.parts && qVersion(s, k) < v).length, 0), opened: ps.filter(s => s.seen || s.status === 'approved').length };
+  });
   r.get('/api/v1/exams/{eid}/proposals', async ({ who, p, query }) => {
     await exam(who.tid, p.eid); const st = query.get('status') || 'open', cid = query.get('cid');
     return (await store.list(T(who.tid, 'exams', p.eid, 'proposals'))).filter(x => (st === 'all' || x.status === st) && (!cid || x.cids.includes(cid))).sort((a, b) => a.at - b.at).map(clean);
@@ -631,7 +643,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const qs = (ex.understanding?.questions || []).map(x => x.q), q = +p.q; if (!qs.includes(q)) throw notFound('no such question');
     await store.patch(T(who.tid, 'exams', p.eid), { currentQ: q });
     for (const s of await store.list(T(who.tid, 'exams', p.eid, 'papers'))) if (s.status === 'new' && !s.batch && !s.sent) await store.patch(T(who.tid, 'exams', p.eid, 'papers', s.id), { sent: true });   // her button: grading by question, the class
-    await keepAheadQ(who.tid, p.eid, q);
+    await keepAheadQ0(who.tid, p.eid, q);                                         // her button: grading by question starts
     const next = qs[qs.indexOf(q) + 1], docs = await store.list(T(who.tid, 'exams', p.eid, 'survey'));
     if (next != null && !docs.some(d => d.q === next)) await jobs.ensure(who.tid, 'survey', { eid: p.eid, lane: 'low', args: { questions: [next] } });   // while she works on this one
     return { q, next: next ?? null, card: await card(store, (...s) => T(who.tid, ...s), p.eid, q) };

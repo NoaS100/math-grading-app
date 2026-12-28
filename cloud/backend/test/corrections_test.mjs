@@ -45,7 +45,7 @@ const correct = async b => { const r = await call('POST', `/exams/${eid}/correct
 before(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bodeket-corr-'));
   fake = new FakeClaude({ delayMs: 3 });
-  app = createApp({ env: { BODEKET_DEV: '1', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'tok-a:ta:teacher' }, claude: fake, log: () => {} });
+  app = createApp({ env: { BODEKET_DEV: '1', BODEKET_BACKGROUND: 'auto', BODEKET_DATA_DIR: dir, BODEKET_DEV_TOKENS: 'tok-a:ta:teacher' }, claude: fake, log: () => {} });
   base = `http://127.0.0.1:${(await app.listen(0)).port}`;
   eid = (await call('POST', '/exams', { title: 'מתכונת חורף' })).body.id;
   await call('PUT', `/exams/${eid}/rubric`, { text: RUBRIC });

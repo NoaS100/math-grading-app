@@ -44,7 +44,7 @@ export async function understoodPage(root, eid) {
     q.note ? h('p', { class: 'nt' }, q.note) : null);
   // "לא נכון?" on a part: a correction to the rubric, as from the tools ("תיקון או הבהרה במחוון"): what she approved changes only as a proposal
   const fixPart = async (q, part, text) => { if (!text) return;
-    try { await api.correct(eid, { kind: 'text', text: part ? `שאלה ${q.q}, סעיף ${part}: ${text}` : `שאלה ${q.q}: ${text}`, q: q.q }); toast('נשמר במחוון. המבחנים מתעדכנים ברקע, ומה שכבר אישרת יחכה לך כהצעה.'); understoodPage(root, eid); }
+    try { await api.correct(eid, { kind: 'text', text: part ? `שאלה ${q.q}, סעיף ${part}: ${text}` : `שאלה ${q.q}: ${text}`, q: q.q }); toast('נשמר במחוון. מבחנים שכבר נבדקו לא נבדקים מחדש לבד: בדף המבחן, „לבדוק לפי התיקון”.'); understoodPage(root, eid); }
     catch (e) { toast(errText(e)); } };
   const notes = ex.setupNotes || [];
   const fixes = cs.filter(c => c.kind !== 'weights' || c.changes?.length);
