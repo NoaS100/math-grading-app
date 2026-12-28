@@ -228,6 +228,8 @@ export async function refreshPaper(sp, ex, s0, ctx, { onlyQ = null } = {}) {
   }
 }
 const claimed = s => s.checking && s.checking.until > Date.now();
+/** a paper rolling grading may work on: graded already, or sent by her for grading now (not waiting for her choice, not in a batch) */
+const mine = s => !s.batch && (s.status !== 'new' || s.sent);
 
 /* ------------------------------------------------------------ jobs */
 /** "ahead": keep the first `ahead` papers of her line graded and up to date. Looks again after each paper, so a paper she
@@ -239,7 +241,9 @@ export async function aheadJob(sp, job, ctx) {
     if (!ex || ex.status !== 'ready' || ex.rolling === false) return { done };
     const papers = await sp.store.list(sp.T('exams', ex.id, 'papers'));
     if (!papers.some(s => graded(s) || s.seen)) return { done };   // the first ones start by her button (as today)
-    const next = line(papers).slice(0, sp.ahead).find(s => !ready(s, ex) && !claimed(s));
+    // grading costs money: only papers she sent for grading (now), never one in the half-price batch (the Chrome pass:
+    // full price right after "הכול עד מחר"), never one uploaded and not sent
+    const next = line(papers).filter(mine).slice(0, sp.ahead).find(s => !ready(s, ex) && !claimed(s));
     if (!next) return { done };
     if (await ctx.cancelled()) throw new ClaudeError('cancelled');
     try {
@@ -262,8 +266,8 @@ export async function aheadQJob(sp, job, ctx) {
     if (!ex || ex.status !== 'ready') return { done };
     const papers = (await sp.store.list(sp.T('exams', ex.id, 'papers'))).sort(byOrder);
     // the line can be known only for papers already mapped: map the next ones in order until it is long enough
-    const want = qLine(papers, q).slice(0, sp.ahead);
-    const unmapped = papers.find(s => !s.map && s.pages?.length && s.status !== 'error');
+    const want = qLine(papers.filter(mine), q).slice(0, sp.ahead);
+    const unmapped = papers.filter(mine).find(s => !s.map && s.pages?.length && s.status !== 'error');
     if (want.length < sp.ahead && unmapped) { await ensureMap(sp, ex, unmapped, ctx); done++; continue; }
     const next = want.find(s => !qReady(s, ex, q) && !claimed(s));
     if (!next) return { done };

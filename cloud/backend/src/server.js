@@ -630,6 +630,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const ex = await exam(who.tid, p.eid); if (ex.status !== 'ready') throw new HttpError(409, 'not_ready', 'confirm the rubric first');
     const qs = (ex.understanding?.questions || []).map(x => x.q), q = +p.q; if (!qs.includes(q)) throw notFound('no such question');
     await store.patch(T(who.tid, 'exams', p.eid), { currentQ: q });
+    for (const s of await store.list(T(who.tid, 'exams', p.eid, 'papers'))) if (s.status === 'new' && !s.batch && !s.sent) await store.patch(T(who.tid, 'exams', p.eid, 'papers', s.id), { sent: true });   // her button: grading by question, the class
     await keepAheadQ(who.tid, p.eid, q);
     const next = qs[qs.indexOf(q) + 1], docs = await store.list(T(who.tid, 'exams', p.eid, 'survey'));
     if (next != null && !docs.some(d => d.q === next)) await jobs.ensure(who.tid, 'survey', { eid: p.eid, lane: 'low', args: { questions: [next] } });   // while she works on this one
@@ -745,6 +746,9 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const open = await jobs.list(j => j.tid === who.tid && j.eid === p.eid && j.kind === kind && ['queued', 'running', 'waiting'].includes(j.status));
     if (open.length) return jobOut(open[0]);                 // one run of each kind per exam: pressing again shows the same run
     const papers = Array.isArray(b.papers) ? b.papers.map(String) : null;
+    // she sent these for grading now: rolling grading may go on with them (corrections.js "mine"); a batch is the batch's
+    if (kind === 'grade') for (const s of await store.list(T(who.tid, 'exams', p.eid, 'papers'))) if (s.status === 'new' && !s.batch && (!papers || papers.includes(s.id)))
+      await store.patch(T(who.tid, 'exams', p.eid, 'papers', s.id), { sent: true });
     if (kind === 'batch') return status(202, jobOut(await jobs.add(who.tid, 'batch', { eid: p.eid, lane: 'batch', args: { papers } })));
     return status(202, jobOut(await jobs.add(who.tid, 'grade', { eid: p.eid, args: { limit: +b.limit || 0, papers } })));
   });
