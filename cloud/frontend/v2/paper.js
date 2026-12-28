@@ -113,10 +113,12 @@ export async function paperView(ctx) {
       return h('div', { class: 'pp-item pp-done' }, h('span', {}, '✓ ', h('b', {}, `שאלה ${q}, סעיף ${d.part}: `), 'החלטת: ', mt(d.options?.[d.chosen]?.label || '')),
         h('button', { class: 'linkish', onclick: () => save(() => api.decide(eid, s.id, q, i, null, s.version), 'נפתח שוב.') }, 'לפתוח שוב'));
     }
+    // what the paper's grade would be with each option (the Chrome pass: the cards did not say), by the artifact's own G.grade
+    const gradeWith = j => { try { const rs = structuredClone(results), d2 = rs[q].pending[i]; d2.chosen = j; G.applyDecision(rs[q], d2); return G.grade(rs, s, ctx.ex || {}).round; } catch { return null; } };
     const own = h('input', { type: 'number', class: 'own-score', min: 0, max: w || undefined, step: 0.5, inputmode: 'decimal', 'aria-label': `ניקוד משלך${w ? `, מ־0 עד ${w}` : ''}` });
     return h('div', { class: 'pp-item pp-pend' }, h('span', { class: 'pp-k' }, 'החלטה צהובה'), h('p', {}, h('b', {}, `שאלה ${q}, סעיף ${d.part}: `), mt(d.text || '')),
       h('div', { class: 'pp-opts' }, (d.options || []).filter(x => !x.mine).map(op => h('button', { class: 'ghost keep', onclick: () => save(() => api.decide(eid, s.id, q, i, d.options.indexOf(op), s.version), `נשמר: ${op.label}.`) },
-        mt(op.label), w ? h('small', {}, ` · ${op.score} מתוך ${w}`) : null))),
+        mt(op.label), w ? h('small', {}, ` · ${op.score} מתוך ${w}`) : null, G && gradeWith(d.options.indexOf(op)) != null ? h('small', { class: 'pp-gw' }, ` · ציון ${gradeWith(d.options.indexOf(op))}`) : null))),
       w ? h('div', { class: 'pp-own' }, h('span', {}, 'ניקוד אחר:'), own, h('button', { class: 'ghost keep', onclick: () => { const v = Math.round(parseFloat(own.value) * 2) / 2;
         if (!Number.isFinite(v) || v < 0 || v > w) return toast(`אפשר מ־0 עד ${w}.`); save(() => api.decideScore(eid, s.id, q, i, v, s.version), `נשמר: ${v} מתוך ${w}.`); } }, 'לשמור')) : null);
   }

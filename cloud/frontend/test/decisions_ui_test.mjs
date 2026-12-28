@@ -73,6 +73,10 @@ try {
     is('her reason is saved on the mark, and the paper can be approved', m1?.why === 'חסרה בדיקה של התשובה בהצבה.');
     // approving waits while something is open (the artifact's rule): s0 still has a hard-to-read place, beside its page
     await p.goto(`${base}/v2/#/e/${eid}/s/${s0.id}`); await p.reload(); await p.waitForSelector('.pp-rows');
+    { const v = (await call('GET', `/exams/${eid}/papers/${s0.id}`)).version;                    // open the decision again, to see it
+      await call('POST', `/exams/${eid}/papers/${s0.id}/questions/2/decisions/0`, { chosen: null }, { 'If-Match': `"${v}"` });
+      await p.reload(); await p.waitForSelector('.pp-pend .pp-gw');
+      is('a yellow decision on the paper says what the grade will be with each option', (await p.$$('.pp-pend .pp-gw')).length >= 2 && /ציון \d+/.test(await p.textContent('.pp-pend'))); }
     is('the paper says what is still open, beside its page, and approving waits', !!(await p.$('.pp-unc')) && /כתב לא ברור/.test(await p.textContent('.pp-top')) && await p.$eval('.pp-decide .ink', b => b.disabled) && !/null|undefined/.test(await p.textContent('main')));
     is('the server refuses too: open items first', (await call('POST', `/exams/${eid}/papers/${s0.id}/approve`)).error?.code === 'open_items');
     if (wd > 700) await p.screenshot({ path: path.join(OUT, `open-${wd}.png`) });

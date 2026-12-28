@@ -47,7 +47,7 @@ export async function byStudent(root, eid, sid, step, n) {
   let sel = { sid: s.id, name: s.name, page: +n || 1, rotate: s.pages?.[(+n || 1) - 1]?.rotate || 0, pagesChanged: !!s.pagesChanged, q: st.questions[0]?.q ?? null };
   if (step === 'read') { const v = pagesView(eid, st, s, +n || 1, again); sel = v.sel; main.append(...v.nodes); }      // "בכתב ברור": the page in clear type
   else if (st.proposals.length && !['paper', 'pages', 'grade'].includes(step)) main.append(...await waitView(eid, st, s));                        // a change to a paper she approved: her answer first
-  else main.append(...(await paperView({ eid, st, s, list, nextSt, again, go, page: +n || null, editMark, countCard: countCard(eid, s, again) })).filter(Boolean));
+  else main.append(...(await paperView({ eid, ex, st, s, list, nextSt, again, go, page: +n || null, editMark, countCard: countCard(eid, s, again) })).filter(Boolean));
   const ctx = () => ({ eid, q: sel?.q ?? st.questions[0]?.q, item: null, sel, refresh: again, rerender: () => { const t = toolsMenu(ctx()); tools.replaceWith(t); tools = t; } });
   let tools = toolsMenu(ctx());
   root.replaceChildren(h('div', { class: 'app' }, bar(ex, eid, root), tools, main, examColumn(st, sel?.q)));
@@ -221,7 +221,7 @@ function editMark(eid, s, m, refresh, { need = false } = {}) {
   dialog(`${need ? 'חסר נימוק · ' : ''}${where}${st.name ? ` · ${st.name}` : ''}`, [
     need ? h('p', { class: 'em-need' }, 'להורדה הזו אין נימוק, ובלי נימוק אי אפשר לאשר את המבחן. משפט קצר: מה היה חסר, ואיך עושים נכון.') : null,
     s.status === 'approved' ? h('p', { class: 'em-need' }, `המבחן הזה כבר אושר, עם ${s.approvedGrade}. אם הציון ישתנה, המבחן יחזור לאישור שלך. הנימוק לבד לא משנה את האישור.`) : null,
-    h('label', { class: 'em-row' }, h('span', {}, 'כמה להוריד'), h('span', { class: 'em-num' }, h('bdi', { dir: 'ltr' }, '−'), amt, h('bdi', { dir: 'ltr' }, `% מתוך ${w}%`))),
+    h('label', { class: 'em-row' }, h('span', {}, 'כמה להוריד'), h('span', { class: 'em-num' }, amt, h('span', {}, '%'), h('small', {}, `השלב שווה ${w}%`))),
     h('label', { class: 'em-row col' }, h('span', {}, 'הנימוק שהתלמיד/ה יקרא/תקרא בשוליים'), why),
     h('p', { class: 'note' }, 'השינוי שלך נשמר מיד. אפשר לחזור ולשנות שוב.')], [
     { label: 'שמירה', primary: true, run: () => save() },

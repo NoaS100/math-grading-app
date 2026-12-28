@@ -22,14 +22,15 @@ export async function students(store, T, ex, papers) {
         if (it.done) (how[q] = how[q] || []).push({ tier: it.tier, amount: it.done.amount, part: it.part, why: it.why });
       }
     }
-    const must = graded ? openOf(s, ex) : { total: 0, items: [] };   // what approving waits for (open.js): the same as the paper and the approval say
+    // what approving waits for (open.js): the same as the paper and the approval say; an approved paper waits only for a proposal
+    const must = graded && s.status !== 'approved' ? openOf(s, ex) : { total: 0, items: [] };
     const pending = must.total;
     const proposals = props.filter(p => p.sid === s.id).map(p => ({ id: p.id, gradeFrom: p.gradeFrom, gradeTo: p.gradeTo, qs: p.changes.map(c => c.q), why: p.changes.map(c => c.why).filter(Boolean) }));
     const waits = proposals.length + open.length;
     const questions = Object.values(s.results || {}).filter(r => r?.parts).map(r => ({ q: r.q, pct: G.score(r).pct, counted: !(g?.extra || []).includes(r.q), approved: !!s.qApproved?.[r.q], how: how[r.q] || [] }))
       .concat((s.dropped || []).map(d => ({ q: +d.q, pct: null, counted: false, dropped: true, why: d.why, how: [] }))).sort((a, b) => a.q - b.q);
     return { sid: s.id, name: s.name, status: s.status, grade: g?.round ?? null, exact: g?.exact ?? null, ask: !!g?.ask, approvedGrade: s.approvedGrade ?? null,
-      group: !graded ? 'notGraded' : waits || pending ? 'waits' : s.status === 'approved' ? 'approved' : 'ready',
+      group: !graded ? 'notGraded' : s.status === 'approved' ? (proposals.length ? 'waits' : 'approved') : waits || pending ? 'waits' : 'ready',
       waits, pending, must: must.items, proposals, open, questions, pagesChanged: !!s.pagesChanged, pages: s.pages?.length || 0 };
   });
 }

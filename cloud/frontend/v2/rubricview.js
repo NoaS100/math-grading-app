@@ -52,9 +52,12 @@ export function partCards({ G, q, sec, fixes = {}, onFix = null, only = null }) 
   const raw = !p.parts.length && sec ? h('details', { class: 'rawrub' }, h('summary', {}, 'המחוון לשאלה הזו, כמו שהוא'), h('div', { class: 'rubtext' }, sec)) : null;
   const card = x => {
     const w = weights[x.part] ?? Object.entries(weights).find(([k]) => norm(k) === norm(x.part))?.[1] ?? x.weight;
-    const seen = new Set(), once = k => !seen.has(k) && seen.add(k);   // the same case written twice in the rubric (or by two steps) shows once
-    const errs = x.rows.flatMap(r => cases(r.errs).map(e => [r.sub, e])).filter(([s, e]) => once(`${s}|${String(e).replace(/\s+/g, ' ').trim()}`)),
-      other = x.other.filter(o => once(`|${String(o).replace(/\s+/g, ' ').trim()}`));
+    // the same case written twice in the rubric (or by two steps, or once without spaces) shows once: compared without spaces,
+    // punctuation or the part it is in (the Chrome pass: question 7, each line three times)
+    const seen = new Set(), key = s => String(s || '').replace(/[\s.,:;()\-–־"'״׳]/g, ''), once = k => !!k && !seen.has(k) && !!seen.add(k);
+    x.rows = x.rows.filter(r => once('row|' + key(r.step) + '|' + key(r.sub)));   // a step written twice: once
+    const errs = x.rows.flatMap(r => cases(r.errs).map(e => [r.sub, e])).filter(([, e]) => once(key(e))),
+      other = x.other.filter(o => once(key(o)));
     const fixBox = h('textarea', { rows: 2, 'aria-label': `מה לא נכון בסעיף ${x.part}`, placeholder: `מה צריך להיות בסעיף ${x.part}? למשל: התשובה הסופית היא 12, או: על שרטוט בלי חישוב 5%` });
     const edit = h('div', { class: 'pfix-edit', hidden: true }, fixBox, h('div', { class: 'go' },
       h('button', { class: 'ink small', type: 'button', onclick: () => { const t = fixBox.value.trim(); if (!t) { fixBox.focus(); return; } onFix(x.part, t); } }, 'לשמור'),

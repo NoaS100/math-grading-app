@@ -1090,3 +1090,4 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .pp-danger{color:var(--ink-3);font-size:.9rem}
 @media (max-width:900px){.pp-row{grid-template-columns:1fr}.pp-panel{position:static}}
 .pp-cls a,.pp-upd a{color:var(--acc)}
+.pp-gw{color:var(--blue);font-weight:700}
