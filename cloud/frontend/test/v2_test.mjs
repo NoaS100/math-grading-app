@@ -115,8 +115,8 @@ try {
     if (w < 700) await p.click('.tools.closed button');
     await p.waitForSelector('.tools.open .it:has-text("להגדיל את הדף")');
     await p.click('.tools .it:has-text("להגדיל את הדף")');
-    await p.waitForSelector('dialog.dlg .zoombox canvas');
-    is('the page opens large', true);
+    await p.waitForSelector('dialog.dlg .zv canvas'); await p.waitForFunction(() => document.querySelector('dialog.dlg .zv-pct').value.endsWith('%'));
+    is('the page opens large, in the viewer that zooms and moves', true);
     await p.keyboard.press('Escape'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
     if (w < 700) await p.click('.tools.closed button');
     // the page tools: turn the page, then check again (her press); put the pages in order; move a page to another student

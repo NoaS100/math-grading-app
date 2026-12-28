@@ -79,9 +79,16 @@ try {
       is('a yellow decision on the paper says what the grade will be with each option', (await p.$$('.pp-pend .pp-gw')).length >= 2 && /ציון \d+/.test(await p.textContent('.pp-pend'))); }
     is('the paper says what is still open, beside its page, and approving waits', !!(await p.$('.pp-unc')) && /כתב לא ברור/.test(await p.textContent('.pp-top')) && await p.$eval('.pp-decide .ink', b => b.disabled) && !/null|undefined/.test(await p.textContent('main')));
     await p.waitForSelector('.pp-unc canvas.pp-crop'); await p.waitForFunction(() => document.querySelector('.pp-unc canvas.pp-crop').width > 0);
-    await p.click('.pp-unc canvas.pp-crop'); await p.waitForSelector('dialog.dlg .pp-zoomwrap canvas');
-    const z0 = await p.$eval('dialog.dlg .pp-zoomwrap canvas', c => c.getBoundingClientRect().width); await p.click('dialog.dlg button[aria-label="להגדיל"]');
-    is('the hard-to-read place itself, big beside its page; a click opens it bigger, with + to zoom', (await p.$eval('dialog.dlg .pp-zoomwrap canvas', c => c.getBoundingClientRect().width)) > z0 * 1.3);
+    await p.click('.pp-unc canvas.pp-crop'); await p.waitForSelector('dialog.dlg .zv canvas'); await p.waitForTimeout(150);
+    const zw = () => p.$eval('dialog.dlg .zv canvas', c => c.getBoundingClientRect().width), z0 = await zw();
+    await p.click('dialog.dlg button[aria-label="להגדיל"]'); await p.waitForTimeout(300); const z1 = await zw();
+    const vb = await p.$eval('dialog.dlg .zv', v => { const r = v.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await p.mouse.move(...vb); await p.mouse.wheel(0, -300); await p.waitForTimeout(100); const z2 = await zw();
+    const x0 = await p.$eval('dialog.dlg .zv canvas', c => c.getBoundingClientRect().x);
+    await p.mouse.down(); await p.mouse.move(vb[0] + 80, vb[1] + 40, { steps: 4 }); await p.mouse.up(); const x1 = await p.$eval('dialog.dlg .zv canvas', c => c.getBoundingClientRect().x);
+    await p.click('dialog.dlg .zv-t:nth-of-type(2)'); await p.waitForTimeout(300);
+    is('the hard-to-read place, big beside its page; a click opens a viewer: + and the wheel zoom, dragging moves, "כל הקטע" fits, the percent shows', z1 > z0 * 1.2 && z2 > z1 * 1.1 && Math.abs(x1 - x0) > 20 && (await p.$eval('dialog.dlg .zv-pct', o => o.value)) === '100%');
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/zoom.png' });
     if (wd > 700) await p.screenshot({ path: path.join(OUT, `unclear-zoom-${wd}.png`) });
     await p.click('dialog.dlg .go button'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
     is('the server refuses too: open items first', (await call('POST', `/exams/${eid}/papers/${s0.id}/approve`)).error?.code === 'open_items');

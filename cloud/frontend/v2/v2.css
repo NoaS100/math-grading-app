@@ -1092,7 +1092,23 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .pp-cls a,.pp-upd a{color:var(--acc)}
 .pp-gw{color:var(--blue);font-weight:700}
 .pp-crop{display:block;width:100%;height:auto;border-radius:8px;background:#fff;cursor:zoom-in;border:1px solid var(--line)}
-.dlg:has(.pp-zoomwrap){width:min(1100px,94vw)}
-.pp-zoomwrap{max-height:70vh;overflow:auto;background:#fff;border-radius:8px}
-.pp-zoomwrap canvas{display:block;width:100%;height:auto;max-width:none}
-.pp-zbar{display:flex;gap:8px;justify-content:flex-end;margin-bottom:8px}
+.dlg:has(.zv-box){width:min(1180px,96vw)}
+.dlg .dlg-body:has(.zv-box){overflow:visible;max-height:none}
+.zv-box{display:flex;flex-direction:column;gap:10px}
+.zv-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.zv-seg{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--surface);overflow:hidden}
+.zv-b{all:unset;box-sizing:border-box;width:44px;height:40px;display:grid;place-items:center;font-size:20px;line-height:1;cursor:pointer;color:var(--ink)}
+.zv-b:hover:not(:disabled){background:var(--sunk)}
+.zv-b:focus-visible,.zv-t:focus-visible,.zv:focus-visible{outline:2px solid var(--focus,#2f6fb0);outline-offset:2px}
+.zv-b:disabled{opacity:.35;cursor:default}
+.zv-pct{color:var(--ink);min-width:58px;text-align:center;font-variant-numeric:tabular-nums;font-size:14px;border-inline:1px solid var(--line);height:40px;line-height:40px}
+.zv-t{all:unset;box-sizing:border-box;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;font-size:14px;cursor:pointer;color:var(--ink);background:var(--surface)}
+.zv-t:hover{background:var(--sunk)}
+.zv-t[hidden]{display:none}
+.zv-hint{margin-inline-start:auto;font-size:13px;color:var(--ink-3)}
+.zv{position:relative;direction:ltr;height:min(66vh,640px);overflow:hidden;border-radius:10px;border:1px solid var(--line);background:var(--desk);touch-action:none;user-select:none;cursor:zoom-in;outline:none}
+.zv.zv-can-move{cursor:grab}.zv.zv-drag{cursor:grabbing}
+.zv-pic{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none!important;width:auto!important;height:auto!important;image-rendering:auto;box-shadow:0 1px 6px rgba(0,0,0,.15);background:#fff}
+.zv-smooth .zv-pic{transition:transform .18s ease-out}
+@media (prefers-reduced-motion:reduce){.zv-smooth .zv-pic{transition:none}}
+@media (max-width:600px){.zv-hint{display:none}.zv{height:60vh}}

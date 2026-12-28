@@ -9,6 +9,7 @@ import { engineOnly, downloadPaper } from './download.js';
 import { richText } from './mathtext.js';
 import { cheer } from './cheer.js';
 import { moveEditor } from './editor.js';
+import { zoomView } from './zoomview.js';
 
 const enc = encodeURIComponent;
 const mt = text => { const v = h('span', { class: 'mtx' }, text || ''); if (text) engineOnly().then(G => v.replaceChildren(...richText(G, text))).catch(() => {}); return v; };
@@ -133,7 +134,7 @@ export async function paperView(ctx) {
   }
   /* the hard-to-read place itself, cut from the scan and made big (her wish: "I cannot read it"); a click: bigger, with + and − */
   function zoomCrop(n, box) {
-    const c = h('canvas', { class: 'pp-crop', role: 'img', 'aria-label': `הקטע בדף ${n}, בהגדלה. לחיצה: עוד יותר גדול`, title: 'לחיצה: עוד יותר גדול' });
+    const c = h('canvas', { class: 'pp-crop', role: 'button', tabindex: '0', 'aria-label': `הקטע בדף ${n}, בהגדלה. לחיצה: עוד יותר גדול`, title: 'לחיצה: עוד יותר גדול' });
     let bm = null;
     const cut = (cv, padX, padY) => { const k = bm.width / 1000, [x0, y0, x1, y1] = box;
       const sx = Math.max(0, (x0 - padX) * k), sy = Math.max(0, (y0 - padY) * k), sw = Math.min(bm.width - sx, (x1 - x0 + 2 * padX) * k), sh = Math.min(bm.height - sy, (y1 - y0 + 2 * padY) * k);
@@ -141,11 +142,11 @@ export async function paperView(ctx) {
       g.strokeStyle = '#2f6fb0'; g.lineWidth = Math.max(2, 3 * k); g.setLineDash([8, 6]); g.strokeRect((x0 * k) - sx, (y0 * k) - sy, (x1 - x0) * k, (y1 - y0) * k); };
     pageBitmap(eid, s.id, n, pg(n).rotate || 0).then(b => { bm = b; cut(c, 60, 40); }).catch(() => c.replaceWith(h('p', { class: 'err' }, 'הקטע לא נטען.')));
     c.onclick = () => { if (!bm) return;
-      const big = h('canvas', { class: 'pp-crop-big', role: 'img', 'aria-label': `הקטע בדף ${n}, בהגדלה גדולה` }); cut(big, 160, 110);
-      let z = 1; const wrap = h('div', { class: 'pp-zoomwrap' }, big), set = v => { z = Math.max(1, Math.min(4, v)); big.style.width = `${z * 100}%`; };
-      dialog(`דף ${n}: הקטע שהכתב בו לא ברור`, [h('div', { class: 'pp-zbar' }, h('button', { class: 'ghost keep', 'aria-label': 'להקטין', onclick: () => set(z - 0.5) }, '−'),
-        h('button', { class: 'ghost keep', 'aria-label': 'להגדיל', onclick: () => set(z + 0.5) }, '+')), wrap]);
+      const big = h('canvas'); cut(big, 420, 260);
+      const k = bm.width / 1000, [x0, y0, x1, y1] = box, ox = Math.max(0, (x0 - 420) * k), oy = Math.max(0, (y0 - 260) * k);
+      dialog(`דף ${n}: הקטע שהכתב בו לא ברור`, zoomView(big, [x0 * k - ox, y0 * k - oy, x1 * k - ox, y1 * k - oy], `הקטע בדף ${n}, אפשר להגדיל ולהזיז`));
     };
+    c.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c.onclick(); } };
     return c;
   }
   function reasonBox(x) {

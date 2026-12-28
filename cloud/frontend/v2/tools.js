@@ -6,6 +6,7 @@ import { pageEditor, wholePage, dropDialog, moveEditor } from './editor.js';
 import { eachPage, ACCEPT } from './pdf.js';
 import { downloadPaper } from './download.js';
 import { h, pc, toast, dialog, pageBitmap, forget, count } from './dom.js';
+import { zoomView } from './zoomview.js';
 
 const KEY = 'bodeket.tools';
 const isOpen = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -101,12 +102,12 @@ async function textDialog({ eid, q, sel, refresh }) {
       await api.patchMark(eid, sel.sid, q, sel.k, { why: ta.value }, s.version); toast('נשמר.'); refresh(); } }, { label: 'ביטול' }]);
 }
 function zoomDialog({ eid, sel }) {
-  const c = h('canvas', { class: 'zoomed', role: 'img', 'aria-label': `${sel.name}, דף ${sel.page}` });
   pageBitmap(eid, sel.sid, sel.page, sel.rotate).then(bm => {
-    c.width = bm.width; c.height = bm.height; const g = c.getContext('2d'); g.drawImage(bm, 0, 0);
-    if (sel.box) { const k = bm.width / 1000, [x0, y0, x1, y1] = sel.box; g.lineWidth = 4; g.strokeStyle = '#cf2328'; g.strokeRect(x0 * k - 6, y0 * k - 6, (x1 - x0) * k + 12, (y1 - y0) * k + 12); }
+    const c = h('canvas'); c.width = bm.width; c.height = bm.height; const g = c.getContext('2d'); g.drawImage(bm, 0, 0);
+    const k = bm.width / 1000, f = sel.box ? sel.box.map(v => v * k) : null;
+    if (f) { g.lineWidth = 4; g.strokeStyle = '#cf2328'; g.strokeRect(f[0] - 6, f[1] - 6, f[2] - f[0] + 12, f[3] - f[1] + 12); }
+    dialog(`${sel.name} · דף ${sel.page}`, zoomView(c, f, `${sel.name}, דף ${sel.page}, אפשר להגדיל ולהזיז`, { here: 'לסימון', all: 'כל הדף' }));
   }).catch(() => toast('הדף לא נטען.'));
-  dialog(`${sel.name} · דף ${sel.page}`, h('div', { class: 'zoombox' }, c));
 }
 function gradeDialog(s) {
   const g = s.grade || {};
