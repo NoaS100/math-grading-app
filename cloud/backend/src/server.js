@@ -145,6 +145,14 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   const keepAhead = async (tid, eid) => (await auto(tid)) ? jobs.ensure(tid, 'ahead', { eid }) : null;
   const checkOpened0 = (tid, eid, all = false) => jobs.ensure(tid, 'propose', { eid, lane: 'low', args: { all } });
   const checkOpened = async (tid, eid, all = false) => (await auto(tid)) ? checkOpened0(tid, eid, all) : null;
+  /* her edits of a paper keep what it was before (the artifact's ↶ ביטול, Ctrl+Z): the last few states, for /undo */
+  const HIST = 8;
+  const histOf = x => ({ at: Date.now(), results: x.results || {}, track: x.track ?? null, extra: x.extra ?? null, dropped: x.dropped || [], status: x.status, approvedGrade: x.approvedGrade ?? null, reopened: !!x.reopened });
+  const paperPatch = (tid, eid, sid, fn, opt) => store.patch(T(tid, 'exams', eid, 'papers', sid), x => {
+    const out = typeof fn === 'function' ? fn(x) : fn;
+    const changed = out && ['results', 'track', 'extra', 'dropped'].some(k => k in out && JSON.stringify(out[k]) !== JSON.stringify(x[k] ?? (k === 'dropped' ? [] : k === 'results' ? {} : null)));
+    return changed ? { ...out, history: [...(x.history || []), histOf(x)].slice(-HIST) } : out;
+  }, opt);
   const r = router();
   const T = (tid, ...s) => ['t', tid, ...s];
   const exam = async (tid, eid) => { const e = await store.get(T(tid, 'exams', eid)); if (!e) throw notFound('no such exam'); return e; };
@@ -152,7 +160,8 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   /** questions found on the paper, and whether each is approved: the paper is ready to return when all are */
   const mapped = s => (s.map?.questions || []).filter(x => x.pages?.length && !(s.dropped || []).some(d => +d.q === x.q)).map(x => x.q);
   const withGrade = (s, ex) => { const g = G.grade(s.results || {}, s, ex), qs = mapped(s);
-    return { ...clean(s), grade: { round: g.round, exact: g.exact, ask: g.ask, track: g.track, extra: g.extra, name: g.name, want: g.want, n: g.n, options: g.options,
+    const { history, ...s1 } = clean(s);                                   // the states before her edits stay on the server (↶ ביטול)
+    return { ...s1, canUndo: (history || []).length, grade: { round: g.round, exact: g.exact, ask: g.ask, track: g.track, extra: g.extra, name: g.name, want: g.want, n: g.n, options: g.options,
         how: g.how, extraAsk: g.extraAsk, byHow: g.byHow, chosen: s.track || null },
       questionsApproved: qs.filter(q => s.qApproved?.[q]).length, questionsTotal: qs.length,
       // ready to return: every question approved, and nothing about the whole paper waits for her (track, which questions count)
@@ -399,7 +408,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   });
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/drop', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid); const b = await json(req);
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+    const s = await paperPatch(who.tid, p.eid, p.sid, x => {
       const out = dropQ(x, +p.q, b.why), qApproved = { ...(x.qApproved || {}) }; delete qApproved[p.q];
       return { ...out, qApproved, log: [...(x.log || []), { at: Date.now(), src: `שאלה ${p.q} יצאה מהבדיקה`, from: G.grade(x.results || {}, x, ex).round, to: G.grade(out.results, x, ex).round }].slice(-100) };
     });
@@ -408,13 +417,13 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/undrop', async ({ who, p }) => {
     const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid);
     let graded = true;
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => { try { const { wasGraded, ...o } = undropQ(x, +p.q); graded = wasGraded; return o; } catch (e) { areaErr(e); } });
+    const s = await paperPatch(who.tid, p.eid, p.sid, x => { try { const { wasGraded, ...o } = undropQ(x, +p.q); graded = wasGraded; return o; } catch (e) { areaErr(e); } });
     if (!graded) await keepAheadQ0(who.tid, p.eid, +p.q);     // her button: Claude never graded it, so it is graded now, as one more in her line
     return withGrade(s, ex);
   });
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/marks', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); const b = await json(req);
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+    const s = await paperPatch(who.tid, p.eid, p.sid, x => {
       const res = x.results?.[p.q]; if (!res) throw new HttpError(409, 'not_graded', 'this question is not graded yet');
       if (!(Number.isInteger(+b.page) && x.pages[+b.page - 1])) throw bad('page is a page of this paper');
       let r2; try { r2 = addMark(res, b); } catch (e) { areaErr(e); }
@@ -453,15 +462,15 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const ex = await exam(who.tid, p.eid); await paper(who.tid, p.eid, p.sid);
     const b = await json(req); if (!Array.isArray(b.result?.parts)) throw bad('result.parts is required');
     const res = { ...b.result, q: +p.q };          // saved as she left it: the screen keeps marks and scores in step (as today)
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => ({ results: { ...x.results, [p.q]: res }, seen: x.seen || Date.now() }), ifMatch(req));
+    const s = await paperPatch(who.tid, p.eid, p.sid, x => ({ results: { ...x.results, [p.q]: res }, seen: x.seen || Date.now() }), ifMatch(req));
     return withGrade(s, ex);
   });
   /* one mark's words, as the student will read them (the margin text and the fix): from the tools menu */
   r.patch('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/marks/{k}', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); const b = await json(req);
-    if (b.why == null && b.fix == null && b.box == null && b.amount == null) throw bad('why, fix, box or amount is required');
+    if (b.why == null && b.fix == null && b.box == null && b.amount == null && b.placed == null) throw bad('why, fix, box, amount or placed is required');
     const box = b.box == null ? null : Array.isArray(b.box) && b.box.length === 4 && b.box.every(Number.isFinite) && b.box[2] > b.box[0] && b.box[3] > b.box[1] ? b.box.map(v => Math.round(Math.max(0, Math.min(5000, v)))) : (() => { throw bad('box is [x1, y1, x2, y2]'); })();
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+    const s = await paperPatch(who.tid, p.eid, p.sid, x => {
       const m = x.results?.[p.q]?.marks?.[+p.k]; if (!m) throw notFound('no such mark');
       let again = null;
       if (b.amount != null) {                                        // her own amount for the step this mark is on (0: no deduction, the mark stays as a note)
@@ -483,6 +492,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
           : x.status === 'review' && x.reopened && round === x.approvedGrade ? { status: 'approved', reopened: false } : null;
         return { results, seen: x.seen || Date.now(), ...again };
       }
+      if (b.placed) m.auto = false;                                  // "הוא במקום הנכון": a mark added by itself, now hers
       if (box) { m.box = box; m.moved = true; }                     // "להזיז או לשנות את המלבן": where the mark sits, not what it takes off
       if (b.why != null) m.why = String(b.why).trim().slice(0, 300);
       if (b.fix != null) m.fix = String(b.fix).trim().slice(0, 200);
@@ -493,7 +503,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   });
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/decisions/{i}', async ({ who, p, req }) => {
     const ex = await exam(who.tid, p.eid); const b = await json(req);
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+    const s = await paperPatch(who.tid, p.eid, p.sid, x => {
       const res = x.results?.[p.q], d = res?.pending?.[+p.i];
       if (!d) throw notFound('no such decision');
       if (b.score != null) {                              // her own score for the step, any from 0 to its weight: one more option, hers
@@ -523,10 +533,38 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const ids = G.scheme(ex).tracks.map(t => t.id).concat(s0.acc?.n ? ['acc'] : []);
     if (b.track !== undefined && b.track !== null && !ids.includes(String(b.track))) throw bad(`track is one of ${ids.join(', ')}`);
     if (b.extra !== undefined && b.extra !== null && !['first', 'best'].includes(b.extra)) throw bad('extra is first or best');
-    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+    const s = await paperPatch(who.tid, p.eid, p.sid, x => {
       const next = { ...(b.track !== undefined ? { track: b.track == null ? null : String(b.track) } : {}), ...(b.extra !== undefined ? { extra: b.extra } : {}) };
       const g1 = G.grade(x.results || {}, { ...x, ...next }, ex);
       return { ...next, ...(x.status === 'approved' && g1.round !== x.approvedGrade ? { status: 'review', reopened: true } : x.status === 'review' && x.reopened && g1.round === x.approvedGrade ? { status: 'approved', reopened: false } : {}) };
+    }, ifMatch(req));
+    return withGrade(s, ex);
+  });
+  /* ↶ ביטול: back to the paper as it was before her last edit */
+  r.post('/api/v1/exams/{eid}/papers/{sid}/undo', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid);
+    const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
+      const h0 = (x.history || []).at(-1); if (!h0) throw new HttpError(409, 'nothing_to_undo', 'nothing to undo');
+      const { at, ...was } = h0; void at;
+      return { ...was, history: x.history.slice(0, -1) };
+    }, ifMatch(req));
+    return withGrade(s, ex);
+  });
+  /* the student's name on this paper (the artifact's renamePaper) */
+  r.patch('/api/v1/exams/{eid}/papers/{sid}', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req), name = String(b.name || '').trim().slice(0, 80);
+    if (!name) throw bad('name is required');
+    return withGrade(await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { name }, ifMatch(req)), ex);
+  });
+  /* a hard-to-read place gone over from the paper itself ("כן, נקרא נכון"): its entry (i) or its frame (k) goes, the points stay */
+  r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/unclear', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req);
+    const s = await paperPatch(who.tid, p.eid, p.sid, x => {
+      const res = x.results?.[+p.q]; if (!res) throw notFound('no such question');
+      const near = (a, m) => a.page === m.page && Math.abs((a.box?.[1] || 0) - (m.box?.[1] || 0)) < 40;
+      if (b.k != null) { if (res.marks?.[+b.k]?.kind !== 'unclear') throw notFound('no such frame'); res.marks.splice(+b.k, 1); }
+      else { const u = res.unclear?.[+b.i]; if (!u) throw notFound('no such place'); res.unclear.splice(+b.i, 1); const mi = (res.marks || []).findIndex(m => m.kind === 'unclear' && near(u, m)); if (mi >= 0) res.marks.splice(mi, 1); }
+      return { results: x.results };
     }, ifMatch(req));
     return withGrade(s, ex);
   });

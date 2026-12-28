@@ -64,23 +64,16 @@ try {
     // a deduction with no reason (her own score, a step graded as right): the grade step asks for it, and approving waits
     await app.store.patch(['t', 'ta', 'exams', eid, 'papers', s1.id], x => { const r = x.results[2]; r.parts.forEach(pp => pp.steps.forEach((st, i) => { st.why = 'נכון.'; st.score = pp.part === part && i === 0 ? +st.weight - 3 : +st.weight; }));
       r.marks = (r.marks || []).filter(m => m.kind !== 'deduct'); r.marks.push({ kind: 'deduct', page: 1, part, step: 0, amount: 3, box: [200, 200, 400, 260], fix: '', fixDir: 'rtl' }); return { results: x.results }; });
-    await p.goto(`${base}/v2/#/e/${eid}/s/${s1.id}/grade`); await p.reload(); await p.waitForSelector('.needwhy input');
-    is('the grade step lists the deduction with no reason, and approving waits for it', /חסר נימוק/.test(await p.textContent('.needwhy')) && await p.$eval('.decide .go button.ink', b => b.disabled));
+    await p.goto(`${base}/v2/#/e/${eid}/s/${s1.id}`); await p.reload(); await p.waitForSelector('.pp-why input');
+    is('the paper says the deduction has no reason, beside its page, and approving waits for it', /חסר נימוק/.test(await p.textContent('.pp-row >> nth=0')) && /הורדה אחת בלי נימוק/.test(await p.textContent('.pp-top')) && await p.$eval('.pp-decide .ink', b => b.disabled));
     await p.screenshot({ path: path.join(OUT, `needwhy-${wd}.png`), fullPage: wd < 700 });
-    is('the steps are links back: to the pages', !!(await p.$(`.where .phase a[href$="/pages"]`)));
-    if (wd > 700) {   // "לתקן בדף": its page, the mark open to edit, and back to the grade after saving
-      await p.click('.needwhy .nwpage'); await p.waitForSelector('dialog.dlg .em-need');
-      is('the page opens with the mark that has no reason, to write it', /חסר נימוק/.test(await p.textContent('dialog.dlg h2')));
-      await p.screenshot({ path: path.join(OUT, `needwhy-page-${wd}.png`) });
-      await p.fill('dialog.dlg .em-why', 'חסרה בדיקה של התשובה בהצבה.'); await p.click('dialog.dlg .go button:has-text("שמירה")');
-      await p.waitForFunction(() => /\/grade$/.test(location.hash));
-    } else { await p.fill('.needwhy input', 'חסרה בדיקה של התשובה בהצבה.'); await p.click('.needwhy button:has-text("שמירה")'); }
-    await p.waitForFunction(() => !document.querySelector('.needwhy') && !document.querySelector('.decide .go button.ink').disabled);
+    await p.fill('.pp-why input', 'חסרה בדיקה של התשובה בהצבה.'); await p.click('.pp-why button:has-text("שמירה")');
+    await p.waitForFunction(() => !document.querySelector('.pp-why') && document.querySelector('.pp-decide .ink') && !document.querySelector('.pp-decide .ink').disabled);
     const m1 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).results[2].marks.find(m => m.kind === 'deduct' && m.amount === 3);
     is('her reason is saved on the mark, and the paper can be approved', m1?.why === 'חסרה בדיקה של התשובה בהצבה.');
-    // approving waits while something is open (the artifact's rule): s0 still has a hard-to-read place
-    await p.goto(`${base}/v2/#/e/${eid}/s/${s0.id}/grade`); await p.reload(); await p.waitForSelector('.sumt');
-    is('the grade step says what is still open, and approving waits', !!(await p.$('.needwhy.open')) && /כתב/.test(await p.textContent('.needwhy.open')) && await p.$eval('.decide .go button.ink', b => b.disabled) && !/null/.test(await p.textContent('main')));
+    // approving waits while something is open (the artifact's rule): s0 still has a hard-to-read place, beside its page
+    await p.goto(`${base}/v2/#/e/${eid}/s/${s0.id}`); await p.reload(); await p.waitForSelector('.pp-rows');
+    is('the paper says what is still open, beside its page, and approving waits', !!(await p.$('.pp-unc')) && /כתב לא ברור/.test(await p.textContent('.pp-top')) && await p.$eval('.pp-decide .ink', b => b.disabled) && !/null|undefined/.test(await p.textContent('main')));
     is('the server refuses too: open items first', (await call('POST', `/exams/${eid}/papers/${s0.id}/approve`)).error?.code === 'open_items');
     if (wd > 700) await p.screenshot({ path: path.join(OUT, `open-${wd}.png`) });
     // a hard-to-read line
@@ -94,7 +87,7 @@ try {
     is('gone over: the hard-to-read place leaves the paper (its frame too), the points stay', !(r0.unclear || []).length && !(r0.marks || []).some(m => m.kind === 'unclear'));
     // how the grade is counted: two ways (2 questions or 3) and an answer of 2 questions - the card says which, and she can change it
     await call('PATCH', `/exams/${eid}`, { scheme: { tracks: [{ id: 'a', name: 'מבחן', n: 2 }, { id: 'b', name: 'מתכונת', n: 3 }], def: 'b' } });
-    await p.goto(`${base}/v2/#/e/${eid}/s/${s1.id}/grade`); await p.reload(); await p.waitForSelector('.needwhy.count');
+    await p.goto(`${base}/v2/#/e/${eid}/s/${s1.id}`); await p.reload(); await p.waitForSelector('.needwhy.count');
     const g2 = (await call('GET', `/exams/${eid}/papers/${s1.id}`)).grade;
     is('a choice of counting: shown, with what each gives, and which one counts now', /איך מחושב הציון/.test(await p.textContent('.needwhy.count')) && (await p.$$('.needwhy.count .cnt button')).length === 2 && /נבחר לפי מספר השאלות/.test(await p.textContent('.needwhy.count')) && g2.track === 'a');
     if (wd > 700) await p.screenshot({ path: path.join(OUT, `count-${wd}.png`) });

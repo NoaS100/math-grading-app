@@ -63,17 +63,14 @@ try {
     await p.screenshot({ path: path.join(OUT, `bys-proposal-${w}.png`), fullPage: w < 700 });
     const g0 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).approvedGrade;
     await p.click('.decide .ink');
-    await p.waitForSelector('text=דברים מחכים לך');
-    is('after the proposal: what still waits in the questions, each a link to it', (await p.locator('main .list a.lrow').count()) === 2);
-    await p.click('text=לדפים בינתיים');
-    await p.waitForSelector('canvas.sheet');
+    await p.waitForSelector('.pp-rows canvas.pp-sheet');
     const s0 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`);
     is('accepting changes the approved grade (her approval)', s0.approvedGrade !== g0 && s0.approvedGrade === s0.grade.round, `${g0} → ${s0.approvedGrade}`);
-    is('then the pages, one by one', (await p.textContent('.card .what h1')).includes('דף 1 מתוך 3'));
-    await p.screenshot({ path: path.join(OUT, `bys-pages-${w}.png`), fullPage: w < 700 });
+    is('then the paper on one screen: every page, each with its panel beside it', (await p.locator('.pp-row').count()) === 3 && (await p.locator('.pp-row .pp-panel').count()) === 3 && /דף 1/.test(await p.textContent('.pp-row >> nth=0')));
+    is('the decisions for the whole class that touch it: each a link to its question', (await p.locator('.pp-cls a').count()) >= 1, String(await p.locator('.pp-cls a').count()));
     // B8: a tap on a mark says what it is
     { const s1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`), mk = Object.values(s1.results).flatMap(r => (r.marks || []).map(m => ({ ...m, q: r.q }))).find(m => m.page === 1 && m.box && m.kind === 'deduct');
-      if (mk) { const cb = await p.locator('canvas.sheet').boundingBox(), dims = await p.evaluate(() => { const c = document.querySelector('canvas.sheet'); return [c.width, c.height]; });
+      if (mk) { await p.locator('canvas.pp-sheet').first().scrollIntoViewIfNeeded(); const cb = await p.locator('canvas.pp-sheet').first().boundingBox(), dims = await p.evaluate(() => { const c = document.querySelector('canvas.pp-sheet'); return [c.width, c.height]; });
         const sc = Math.min(cb.width / dims[0], cb.height / dims[1]), ox = (cb.width - dims[0] * sc) / 2, oy = (cb.height - dims[1] * sc) / 2, kk = dims[0] / 1470;   // the artifact's page: 470 units of margin on the left
         await p.mouse.click(cb.x + ox + (470 + (mk.box[0] + mk.box[2]) / 2) * kk * sc, cb.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
         await p.waitForSelector('dialog.dlg'); is('a tap on a mark opens it to edit: the amount, the reason', (await p.textContent('dialog.dlg h2')).includes(`שאלה ${mk.q}`) && +(await p.inputValue('dialog.dlg .em-amt')) === +mk.amount && !!(await p.$('dialog.dlg .em-why')));
@@ -90,9 +87,23 @@ try {
           await call('PATCH', `/api/v1/exams/${eid}/papers/${sids[0]}/questions/${mk.q}/marks/${k3}`, { amount: +mk.amount + 5 }, { 'If-Match': `"${s3.version}"` });
         }
         await p.goto(p.url()); await p.reload();
-        await p.waitForSelector('canvas.sheet'); await p.waitForTimeout(400);
-        const cb2 = await p.locator('canvas.sheet').boundingBox(); await p.mouse.click(cb2.x + ox + (470 + (mk.box[0] + mk.box[2]) / 2) * kk * sc, cb2.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
+        await p.waitForSelector('canvas.pp-sheet'); await p.waitForTimeout(400);
+        // ↶ ביטול: the last edit undone (the artifact's undo); then done again, as the rest of the test expects
+        const u0 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`);
+        await p.click('.pp-decide button:has-text("↶ ביטול")'); await p.waitForFunction(() => /בוטל/.test(document.getElementById('toast').textContent));
+        const u1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`);
+        is('↶ ביטול: the paper as it was before the last edit', JSON.stringify(u1.results) !== JSON.stringify(u0.results) && u1.canUndo === u0.canUndo - 1);
+        await p.waitForSelector('.pp-rows canvas.pp-sheet'); await p.click('.pp-top h1');      // the screen again, and the focus on it (not in a field)
+        await p.keyboard.press('Control+z');
+        await until(async () => (await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).canUndo === u1.canUndo - 1 || u1.canUndo === 0, 10000).catch(() => {});
+        const m3 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).results[mk.q].marks.find(m => m.kind === 'deduct' && m.part === mk.part);
+        await call('PATCH', `/api/v1/exams/${eid}/papers/${sids[0]}/questions/${mk.q}/marks/${(await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).results[mk.q].marks.indexOf(m3)}`, { amount: +mk.amount + 5 }, { 'If-Match': `"${(await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).version}"` });
+        await p.reload(); await p.waitForSelector('canvas.pp-sheet'); await p.waitForTimeout(400);
+        await p.locator('canvas.pp-sheet').first().scrollIntoViewIfNeeded();
+        const cb2 = await p.locator('canvas.pp-sheet').first().boundingBox(); await p.mouse.click(cb2.x + ox + (470 + (mk.box[0] + mk.box[2]) / 2) * kk * sc, cb2.y + oy + (mk.box[1] + mk.box[3]) / 2 * kk * sc);
         await p.waitForSelector('dialog.dlg'); await p.click('dialog.dlg .go button:has-text("ביטול")'); await p.waitForSelector('dialog.dlg', { state: 'detached' }); } }
+    await p.screenshot({ path: path.join(OUT, `bys-paper-${w}.png`), fullPage: w < 700 });
+    await p.goto(`${base}/v2/#/e/${eid}/s/${sids[0]}/read/1`); await p.waitForSelector('.card .seg');
     // "בכתב ברור" (C10): the scan by default; "שניהם" reads the page (once), an unsure word opens a choice; the page in clear type
     is('the scan by default, with the switch', (await p.textContent('.card .seg button.on')) === 'הסריקה' && !(await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}/pages/1/reading`)).reading);
     await p.click('.card .seg >> text=שניהם');
@@ -117,22 +128,20 @@ try {
     await p.screenshot({ path: path.join(OUT, `bys-clear-${w}.png`), fullPage: w < 700 });
     await p.click('.card .seg >> text=הסריקה');
     await p.waitForSelector('.card .seg button.on >> text=הסריקה');
-    await (w < 700 ? p.goto(`${base}/v2/#/e/${eid}/s/${sids[0]}/grade`) : p.click('.card .decide .ghost'));      // to the grade (on the phone: page by page, or straight there)
-    await p.waitForSelector('.sumt table');
-    is('the grade, and how each question was decided', (await p.textContent('.sumt')).includes('טעות שחוזרת, החלטה לכל הכיתה'));
-    is('she changed a deduction after approving: the paper waits for her approval again', (await p.textContent('.decide')).includes('✓ אישור המבחן') && (await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).status === 'review');
-    await p.goto(`${base}/v2/#/e/${eid}/s/${sids[1]}/grade`);
-    await p.waitForSelector('.sumt table');
+    await p.goto(`${base}/v2/#/e/${eid}/s/${sids[0]}`); await p.waitForSelector('.pp-decide');
+    is('she changed a deduction after approving: the paper waits for her approval again', (await p.textContent('.pp-decide')).includes('✓ אישור המבחן') && (await call('GET', `/api/v1/exams/${eid}/papers/${sids[0]}`)).status === 'review');
+    await p.goto(`${base}/v2/#/e/${eid}/s/${sids[1]}`);
+    await p.waitForSelector('.pp-rows canvas.pp-sheet');
     await p.screenshot({ path: path.join(OUT, `bys-grade-${w}.png`), fullPage: w < 700 });
     if (LIBS) {      // the corrected paper, drawn in the browser by the artifact's own code
-      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('.decide button:has-text("המבחן המתוקן")')]);
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('.pp-decide button:has-text("המבחן המתוקן")')]);
       const file = path.join(OUT, `bys-paper-${w}.pdf`); await dl.saveAs(file);
       const { PDFDocument } = createRequire(import.meta.url)(path.join(LIBS, 'pdf-lib'));
       const doc = await PDFDocument.load(await fs.readFile(file));
       await p.waitForFunction(() => /הורד:/.test(document.getElementById('toast').textContent));
       is('the corrected paper downloads: its pages and the summary', doc.getPageCount() >= 4 && /\.pdf$/.test(await p.textContent('#toast')), `${doc.getPageCount()} pages, ${await p.textContent('#toast')}`);
     } else console.log('· the download step is skipped: set LIBS');
-    await p.click('.decide .ink');
+    await p.click('.pp-decide .ink');
     await p.waitForFunction(sid => !location.hash.includes(sid), sids[1]);
     const s1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`);
     is('approving keeps the grade, and moves to the next student', s1.status === 'approved' && s1.approvedGrade === s1.grade.round);

@@ -8,6 +8,7 @@ import { h, toast, errText, pageBitmap, count, dialog } from './dom.js';
 import { toolsMenu } from './tools.js';
 import { cheer } from './cheer.js';
 import { moveEditor } from './editor.js';
+import { paperView } from './paper.js';
 import { richText } from './mathtext.js';
 const mt = text => { const v = h('span', { class: 'mtx' }, text || ''); if (text) engineOnly().then(G => v.replaceChildren(...richText(G, text))).catch(() => {}); return v; };
 import { downloadPaper, engineOnly } from './download.js';
@@ -38,21 +39,16 @@ export async function byStudent(root, eid, sid, step, n) {
   if (!sid) return queue(root, ex, eid, list);
   const st = list.find(x => x.sid === sid); if (!st) return go(eid);
   const pos = list.indexOf(st), nextSt = list.slice(pos + 1).concat(list.slice(0, pos)).find(x => x.group === 'waits' || x.group === 'ready');
-  // the steps: each one she is not on is a link, so she can go back to the pages to fix something
-  const stepAt = (to, cls, text) => to === null ? h('span', { class: cls }, text) : h('a', { class: cls, href: `#/e/${enc(eid)}/s/${enc(sid)}/${to}` }, text);
-  const where = cur => h('div', { class: 'where' }, h('span', { class: 'phase' },
-    stepAt(cur === 'wait' || !(st.waits || st.pending) ? null : 'wait', cur === 'wait' ? 'on' : 'dn', cur === 'wait' ? `מחכה לך · ${st.waits + st.pending}` : '✓ מחכה לך'),
-    stepAt(cur === 'pages' ? null : 'pages', cur === 'pages' ? 'on' : cur === 'grade' ? 'dn' : null, cur === 'grade' ? '✓ הדפים' : 'הדפים'),
-    stepAt(cur === 'grade' ? null : 'grade', cur === 'grade' ? 'on' : null, 'הציון והאישור')), h('span', {}, `${st.name} · ${pos + 1} מתוך ${list.length}`));
-  if (!step) step = st.waits || st.pending ? 'wait' : 'pages';
-  if (step === 'wait' && !(st.waits || st.pending)) step = 'pages';
+  const again = () => byStudent(root, eid, sid, step, n);
   const s = await api.paper(eid, sid);
-  const main = h('main', {}, where(step));
-  let sel = null;
-  if (step === 'wait') main.append(...await waitView(eid, st, s));
-  else if (step === 'pages') { const v = pagesView(eid, st, s, +n || 1, () => byStudent(root, eid, sid, step, n)); sel = v.sel; main.append(...v.nodes); }
-  else main.append(...gradeView(eid, st, s, nextSt, await reasonsCard(eid, s, () => byStudent(root, eid, sid, step, n)), () => byStudent(root, eid, sid, step, n)).filter(Boolean));
-  const ctx = () => ({ eid, q: sel?.q ?? st.questions[0]?.q, item: null, sel, refresh: () => byStudent(root, eid, sid, step, n), rerender: () => { const t = toolsMenu(ctx()); tools.replaceWith(t); tools = t; } });
+  const where = h('div', { class: 'where' }, h('span', { class: 'phase' }, h('a', { class: 'dn', href: `#/e/${enc(eid)}/s` }, 'כל התלמידים'),
+    h('span', { class: 'on' }, st.name)), h('span', {}, `${pos + 1} מתוך ${list.length}`));
+  const main = h('main', {}, where);
+  let sel = { sid: s.id, name: s.name, page: +n || 1, rotate: s.pages?.[(+n || 1) - 1]?.rotate || 0, pagesChanged: !!s.pagesChanged, q: st.questions[0]?.q ?? null };
+  if (step === 'read') { const v = pagesView(eid, st, s, +n || 1, again); sel = v.sel; main.append(...v.nodes); }      // "בכתב ברור": the page in clear type
+  else if (st.proposals.length && !['paper', 'pages', 'grade'].includes(step)) main.append(...await waitView(eid, st, s));                        // a change to a paper she approved: her answer first
+  else main.append(...(await paperView({ eid, st, s, list, nextSt, again, go, page: +n || null, editMark, countCard: countCard(eid, s, again) })).filter(Boolean));
+  const ctx = () => ({ eid, q: sel?.q ?? st.questions[0]?.q, item: null, sel, refresh: again, rerender: () => { const t = toolsMenu(ctx()); tools.replaceWith(t); tools = t; } });
   let tools = toolsMenu(ctx());
   root.replaceChildren(h('div', { class: 'app' }, bar(ex, eid, root), tools, main, examColumn(st, sel?.q)));
 }
@@ -157,37 +153,9 @@ function pagesView(eid, st, s, n, redraw) {
   return { sel, nodes: [h('div', { class: 'ind' }, left, card)] };
 }
 
-/* 4 · the grade, how each question was decided, approval */
-/* a mark to open when its page shows: from the grade step ("לתקן בדף"), and back there after saving */
+/* a mark to open when its page shows, and the deductions with no reason already shown on their page, this visit */
 const OPEN = 'bodeket.openMark';
-const openLater = (sid, q, k, back) => sessionStorage.setItem(OPEN, JSON.stringify({ sid, q, k, back }));
-const popped = new Set();   // deductions with no reason already shown on their page, this visit
-/** a deduction with no reason cannot be approved (the student must read why): each one, with a line to write it */
-async function reasonsCard(eid, s, refresh) {
-  const need = (s.open?.items || []).filter(x => x.kind === 'reason').map(x => ({ q: x.q, k: x.k, m: { part: x.part, amount: x.amount, page: x.page } }));   // from the server (open.js)
-  if (!need.length) return null;
-  return h('section', { class: 'needwhy' }, h('h2', {}, need.length === 1 ? 'לפני האישור: להורדה אחת חסר נימוק' : `לפני האישור: ל־${need.length} הורדות חסר נימוק`),
-    h('p', { class: 'how' }, 'התלמיד/ה יקרא/תקרא את הנימוק בשוליים. משפט קצר מספיק.'),
-    need.map(x => { const inp = h('input', { type: 'text', maxlength: '300', 'aria-label': `נימוק לשאלה ${x.q}, סעיף ${x.m.part}`, placeholder: 'מה היה חסר, ואיך עושים נכון' });
-      const save = async () => { if (!inp.value.trim()) return inp.focus();
-        try { await api.patchMark(eid, s.id, x.q, x.k, { why: inp.value }, s.version); toast('הנימוק נשמר.'); refresh(); } catch (e) { toast(errText(e)); } };
-      inp.onkeydown = ev => { if (ev.key === 'Enter') save(); };
-      const onPage = x.m.page ? h('a', { class: 'nwpage', href: `#/e/${enc(eid)}/s/${enc(s.id)}/pages/${x.m.page}`, onclick: () => openLater(s.id, x.q, x.k, 'grade') }, `לתקן בדף ${x.m.page}`) : null;
-      return h('div', { class: 'nwrow' }, h('b', {}, `שאלה ${x.q}, סעיף ${x.m.part}: −${x.m.amount}%`), inp, h('button', { class: 'ghost keep', onclick: save }, 'שמירה'), onPage); }));
-}
-/** what still waits in the paper before approving (the artifact's rule): a yellow decision not taken, a hard-to-read place
- * not gone over. Each question with something open is a link to it, by question. */
-function openCard(eid, s) {
-  const by = new Map();                                       // from the server (open.js): the same list approving checks
-  for (const x of (s.open?.items || []).filter(x => x.kind === 'decide' || x.kind === 'unclear')) { const o = by.get(x.q) || { q: x.q, decide: 0, unclear: 0 }; o[x.kind]++; by.set(x.q, o); }
-  const qs = [...by.values()].sort((a, b) => a.q - b.q);
-  if (!qs.length) return null;
-  const all = qs.reduce((a, x) => a + x.decide + x.unclear, 0);
-  const say = x => [x.decide ? count(x.decide, 'החלטה צהובה אחת', 'החלטות צהובות') : '', x.unclear ? count(x.unclear, 'מקום אחד שהכתב בו לא ברור', 'מקומות שהכתב בהם לא ברור') : ''].filter(Boolean).join(' ו');
-  return h('section', { class: 'needwhy open' }, h('h2', {}, all === 1 ? 'לפני האישור: עוד דבר אחד פתוח' : `לפני האישור: עוד ${all} דברים פתוחים`),
-    h('p', { class: 'how' }, 'מבחן מאשרים רק כשאין בו החלטה צהובה שלא הוחלטה ואין מקום עם כתב לא ברור שלא עברת עליו.'),
-    qs.map(x => h('div', { class: 'nwrow' }, h('b', {}, `שאלה ${x.q}: ${say(x)}`), h('a', { class: 'ghost keep btnlink', href: `#/e/${enc(eid)}/q/${x.q}` }, 'לעבור על זה ←'))));
-}
+const popped = new Set();
 /** how the grade is counted (G.grade, the artifact's rule): which way of counting (how many questions), and with more answers
  * than it counts, the first ones or the best. Always shown when there is a choice, so a paper counted by 3 is never a surprise.
  * While it waits for her ("ask"), approving waits. */
@@ -205,35 +173,6 @@ function countCard(eid, s, refresh) {
     g.byHow ? h('div', { class: 'cnt', role: 'radiogroup', 'aria-label': 'אילו שאלות נספרות' }, h('span', {}, 'נענו יותר שאלות ממה שנספר:'),
       [['first', 'הראשונות שנכתבו', g.byHow.first], ['best', 'הטובות ביותר', g.byHow.best]].map(([k, tx, r]) => h('button', { class: 'ghost keep' + (g.how === k && !g.extraAsk ? ' on' : ''), role: 'radio', 'aria-checked': String(g.how === k && !g.extraAsk), onclick: () => set({ extra: k }) }, tx, h('b', {}, ` · ציון ${r}`)))) : null);
 }
-function gradeView(eid, st, s, nextSt, reasons, refresh) {
-  const counting = countCard(eid, s, refresh), open = openCard(eid, s), stop = !!(s.open?.total || open || reasons || s.grade?.ask);
-  const counted = st.questions.filter(x => x.counted && x.pct != null);
-  const waitsIn = q => st.open.filter(o => o.q === q).length;
-  const how = x => waitsIn(x.q) ? (waitsIn(x.q) === 1 ? 'פריט אחד עוד מחכה לך בשאלה' : `${waitsIn(x.q)} פריטים עוד מחכים לך בשאלה`) : x.dropped ? `לא נבדקת: ${x.why || ''}` : !x.how.length ? (x.pct >= 100 ? 'בלי הורדות' : 'כמו שנבדק') : x.how.map(d => `${TIER[d.tier]}${d.amount != null ? ` (−${d.amount}%)` : ''}`).join(' · ');
-  const approve = async () => {
-    try {
-      await api.approve(eid, st.sid);
-      const e = (await api.home().catch(() => null))?.exams?.find(x => x.eid === eid);
-      if (e && e.papers && e.approved >= e.papers) {               // the whole class: to the exam page, where "✓ הכל אושר" waits
-        cheer('class', e.papers === 1 ? 'המבחן אושר. עבודה יפה!' : `כל ${e.papers} המבחנים של הכיתה אושרו. עבודה יפה!`); location.hash = `#/e/${enc(eid)}`; return;
-      }
-      cheer('paper', `${st.name} אושר/ה עם ${st.grade}.`);
-      if (nextSt && nextSt.sid !== st.sid) go(eid, nextSt.sid); else go(eid); }
-    catch (e) { toast(e?.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור: אפשר לכתוב אותו כאן למעלה.' : e?.code === 'open_items' ? 'לפני האישור: עוד החלטות צהובות או כתב לא ברור. הן מופיעות כאן למעלה.' : e?.code === 'choose_track' ? 'לפני האישור: לבחור איך לחשב את הציון, כאן למעלה.' : errText(e)); }
-  };
-  return [h('div', { class: 'what' }, h('h1', {}, `${st.name}: ${st.grade ?? '—'}`),
-      h('p', { class: 'calc' }, s.grade?.want ? `נספרות ${s.grade.want === 1 ? 'שאלה אחת' : `${s.grade.want} שאלות`}, ונענו ${s.grade.n === 1 ? 'שאלה אחת' : `${s.grade.n}`}.${s.grade.n < s.grade.want ? ' שאלה שלא נענתה: 0.' : ''}`
-        : `${counted.length} מתוך ${st.questions.filter(x => !x.dropped).length} שאלות נספרות.`, s.grade?.ask ? ' איך לחשב את הציון מחכה להחלטה שלך, כאן למטה.' : '')),
-    h('div', { class: 'sumt' }, h('table', {}, h('tr', {}, h('th', {}, 'שאלה'), h('th', { style: 'text-align:end' }, 'ציון'), h('th', {}, 'איך הוחלט')),
-      st.questions.map(x => h('tr', { class: x.counted ? null : 'out' }, h('td', {}, `שאלה ${x.q}`), h('td', { class: 'n' }, x.pct == null ? '—' : String(Math.round(x.pct))), h('td', {}, how(x) + (x.counted ? '' : ' · לא נספרת')))))),
-    counting, open, reasons,
-    h('div', { class: 'decide' }, h('div', { class: 'go' },
-      st.status === 'approved' ? h('span', { class: 'q' }, `✓ אושר עם ${st.approvedGrade}`) : h('button', { class: 'ink', onclick: approve, disabled: stop ? '' : null, title: s.grade?.ask ? 'קודם לבחור איך לחשב את הציון' : open ? 'קודם מה שעוד פתוח' : reasons ? 'קודם נימוק לכל הורדה' : null }, `✓ אישור המבחן${nextSt && nextSt.sid !== st.sid ? ', ולתלמיד הבא' : ''}`),
-      h('button', { class: 'ghost keep', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; toast('מכין את ה־PDF…');
-        try { toast(`הורד: ${await downloadPaper(eid, st.sid)}`); } catch { toast('לא הצלחתי להכין את ה־PDF. אפשר לנסות שוב.'); } finally { b.disabled = false; } } }, '⬇ המבחן המתוקן'),
-      h('span', { class: 'note' }, stop ? 'אפשר לאשר אחרי מה שלמעלה.' : `האישור לא משנה את הציון.${st.open.length ? ' מה שעוד מחכה בשאלות יגיע אחר כך כהצעה.' : ''}${nextSt && nextSt.sid !== st.sid ? ` הבא: ${nextSt.name}.` : ''}`)))];
-}
-
 /** B8: a tap (or click) on a mark on the page says what it is: the question, the part, how much, and the words */
 /** on arriving at a page: the mark she asked to fix opens by itself; else a deduction here with no reason pops up once */
 async function popOnPage(eid, s, n, marks, refresh) {

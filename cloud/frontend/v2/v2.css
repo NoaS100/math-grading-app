@@ -1063,3 +1063,30 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .mx .msq .ix{font-size:.6em;vertical-align:.9em;margin-inline-end:-.35em}
 .amount .own-warn{color:var(--red);font-weight:700;margin-inline-start:8px}
 .ex2 .side .card.stale{border-inline-start:4px solid var(--pencil)}.ex2 .side .card.stale button{margin-top:8px}
+/* one student's paper on one screen (paper.js): each page, and beside it what waits on it */
+.pp-top{display:grid;gap:6px}
+.pp-title{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.pp-name .pp-g{color:var(--blue)}
+.pp-ok{color:var(--green);font-weight:700}.pp-wait{color:var(--ink);font-weight:700;background:var(--acc-tint);padding:6px 12px;border-radius:var(--r-small);justify-self:start}
+.pp-upd,.pp-cls,.pp-drop{background:var(--surface);border-radius:12px;padding:10px 16px;margin:6px 0}
+.pp-upd{border-inline-start:4px solid var(--acc)}.pp-cls{border-inline-start:4px solid var(--pencil)}
+.pp-rows{display:grid;gap:18px;flex:none}
+.pp-row{display:grid;grid-template-columns:minmax(0,880px) minmax(260px,360px);justify-content:start;gap:16px;align-items:start;scroll-margin-top:12px}
+.pp-left{background:var(--surface);border-radius:12px;padding:8px;min-width:0}
+.pp-page canvas.pp-sheet{display:block;width:100%;height:auto;max-height:none;cursor:pointer}
+.pp-panel{position:sticky;top:8px;display:grid;gap:10px;background:var(--surface);border-radius:12px;padding:12px 14px}
+.pp-ph{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.pp-ph .pp-read{margin-inline-start:auto;font-size:.9rem}
+.pp-item{display:grid;gap:6px;border-radius:10px;padding:10px 12px;background:var(--paper);color:var(--paper-ink);border:1px solid var(--line)}
+.pp-item p{margin:0;line-height:1.5}
+.pp-k{font-size:.8rem;font-weight:800;letter-spacing:.02em}
+.pp-pend{border-inline-start:4px solid #c99700}.pp-pend .pp-k{color:#8a6a00}
+.pp-unc{border-inline-start:4px solid #2f6fb0}.pp-unc .pp-k{color:#2f6fb0}
+.pp-why{border-inline-start:4px solid var(--red)}.pp-why .pp-k{color:var(--red)}
+.pp-auto{border-inline-start:4px solid var(--line-strong)}
+.pp-done{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--green-tint,#e8f4ec);border-color:transparent}
+.pp-opts{display:flex;flex-wrap:wrap;gap:6px}.pp-own{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pp-item input{font:inherit;padding:6px 8px;border:1px solid var(--line-strong);border-radius:var(--r-control);background:var(--surface);color:var(--ink);min-width:0}
+.pp-none{color:var(--ink-3);margin:0}
+.pp-danger{color:var(--ink-3);font-size:.9rem}
+@media (max-width:900px){.pp-row{grid-template-columns:1fr}.pp-panel{position:static}}
+.pp-cls a,.pp-upd a{color:var(--acc)}

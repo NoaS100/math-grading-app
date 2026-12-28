@@ -543,7 +543,8 @@ paths:
       responses: { '200': { description: The paper, content: { application/json: { schema: { $ref: '#/components/schemas/Paper' } } } } }
     patch:
       tags: [papers]
-      summary: "Her changes outside the marks: name / pid (a correction moves it to that student), track and accommodation, which extra questions count, findings' states, seen"
+      x-skeleton: true
+      summary: "Served now: the name. Her changes outside the marks: name / pid (a correction moves it to that student), track and accommodation, which extra questions count, findings' states, seen"
       parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, pid: { type: string }, track: { type: string }, acc: { type: object }, extra: { enum: [first, best] }, seen: { type: integer } } } } } }
       responses: { '200': { description: The paper }, '409': { $ref: '#/components/responses/Error' } }
@@ -807,6 +808,23 @@ paths:
       parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [page], properties: { page: { type: integer }, box: { type: array, items: { type: number } }, amount: { type: number }, why: { type: string }, part: { type: string }, y: { type: number }, text: { type: string } } } } } }
       responses: { '200': { description: The paper }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/undo:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
+    post:
+      tags: [review]
+      x-skeleton: true
+      summary: ↶ ביטול - the paper as it was before her last edit (marks, decisions, counting, a question out); canUndo says how many
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      responses: { '200': { description: The paper }, '409': { $ref: '#/components/responses/Error' } }
+  /exams/{eid}/papers/{sid}/questions/{q}/unclear:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
+    post:
+      tags: [review]
+      x-skeleton: true
+      summary: A hard-to-read place gone over from the paper ("כן, נקרא נכון") - its entry (i) or its frame on the page (k); the points stay
+      parameters: [ { $ref: '#/components/parameters/ifMatch' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { i: { type: integer }, k: { type: integer } } } } } }
+      responses: { '200': { description: The paper } }
   /exams/{eid}/papers/{sid}/grading:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' } ]
     patch:
