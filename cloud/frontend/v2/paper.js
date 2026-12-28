@@ -125,10 +125,28 @@ export async function paperView(ctx) {
   function unclearBox(x) {
     const r = results[x.q], u = x.i != null ? r?.unclear?.[x.i] : null, m = x.k != null ? r?.marks?.[x.k] : null;
     const read = u?.read || String(m?.fix || '').replace(/^\?\s*פוענח כ:\s*/, '');
-    return h('div', { class: 'pp-item pp-unc' }, h('span', { class: 'pp-k' }, 'הכתב לא ברור'), h('p', {}, h('b', {}, `שאלה ${x.q}${x.part ? `, סעיף ${x.part}` : ''}: `), 'נקרא כ: ', mt(read || '—')),
+    const box = u?.box || m?.box, page = u?.page || m?.page;
+    return h('div', { class: 'pp-item pp-unc' }, h('span', { class: 'pp-k' }, 'הכתב לא ברור'), box && page ? zoomCrop(page, box) : null, h('p', {}, h('b', {}, `שאלה ${x.q}${x.part ? `, סעיף ${x.part}` : ''}: `), 'נקרא כ: ', mt(read || '—')),
       u?.ifOther ? h('p', { class: 'ifo' }, 'אם כתוב משהו אחר: ', mt(u.ifOther)) : null,
       h('div', { class: 'pp-opts' }, h('button', { class: 'ghost keep', onclick: () => save(() => api.unclearOk(eid, s.id, x.q, x.i != null ? { i: x.i } : { k: x.k }, s.version), 'נשמר: נקרא נכון.') }, 'כן, נקרא נכון'),
         h('a', { class: 'linkish', href: `${at}/q/${x.q}` }, 'לא? לכתוב מה כתוב, בשאלה')));
+  }
+  /* the hard-to-read place itself, cut from the scan and made big (her wish: "I cannot read it"); a click: bigger, with + and − */
+  function zoomCrop(n, box) {
+    const c = h('canvas', { class: 'pp-crop', role: 'img', 'aria-label': `הקטע בדף ${n}, בהגדלה. לחיצה: עוד יותר גדול`, title: 'לחיצה: עוד יותר גדול' });
+    let bm = null;
+    const cut = (cv, padX, padY) => { const k = bm.width / 1000, [x0, y0, x1, y1] = box;
+      const sx = Math.max(0, (x0 - padX) * k), sy = Math.max(0, (y0 - padY) * k), sw = Math.min(bm.width - sx, (x1 - x0 + 2 * padX) * k), sh = Math.min(bm.height - sy, (y1 - y0 + 2 * padY) * k);
+      cv.width = Math.round(sw); cv.height = Math.round(sh); const g = cv.getContext('2d'); g.drawImage(bm, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      g.strokeStyle = '#2f6fb0'; g.lineWidth = Math.max(2, 3 * k); g.setLineDash([8, 6]); g.strokeRect((x0 * k) - sx, (y0 * k) - sy, (x1 - x0) * k, (y1 - y0) * k); };
+    pageBitmap(eid, s.id, n, pg(n).rotate || 0).then(b => { bm = b; cut(c, 60, 40); }).catch(() => c.replaceWith(h('p', { class: 'err' }, 'הקטע לא נטען.')));
+    c.onclick = () => { if (!bm) return;
+      const big = h('canvas', { class: 'pp-crop-big', role: 'img', 'aria-label': `הקטע בדף ${n}, בהגדלה גדולה` }); cut(big, 160, 110);
+      let z = 1; const wrap = h('div', { class: 'pp-zoomwrap' }, big), set = v => { z = Math.max(1, Math.min(4, v)); big.style.width = `${z * 100}%`; };
+      dialog(`דף ${n}: הקטע שהכתב בו לא ברור`, [h('div', { class: 'pp-zbar' }, h('button', { class: 'ghost keep', 'aria-label': 'להקטין', onclick: () => set(z - 0.5) }, '−'),
+        h('button', { class: 'ghost keep', 'aria-label': 'להגדיל', onclick: () => set(z + 0.5) }, '+')), wrap]);
+    };
+    return c;
   }
   function reasonBox(x) {
     const inp = h('input', { type: 'text', maxlength: 300, placeholder: 'מה היה חסר, ואיך עושים נכון', 'aria-label': `נימוק לשאלה ${x.q}, סעיף ${x.part}` });
