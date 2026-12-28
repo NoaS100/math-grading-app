@@ -2,7 +2,7 @@
 // keeps only its hash), another code for the same teacher (her phone), and taking a code back. API keys are not here:
 // they are host secrets, never in a browser (CLAUDE.md, rule 3).
 import { api, auth } from './api.js';
-import { logo } from './chrome.js';
+import { logo, mark } from './chrome.js';
 import { legalLinks } from './legal.js';
 import { h, toast, errText, count } from './dom.js';
 import { topNav } from './policy.js';
@@ -39,7 +39,7 @@ export function signInPage(root, done) {
       auth.set(t); done();
     } catch { err.textContent = 'אין חיבור כרגע. אפשר לנסות שוב בעוד רגע.'; err.hidden = false; } finally { btn.disabled = false; }
   } },
-    h('span', { class: 'logo big' }, 'בודקת ', h('i', {}, '✓')),
+    h('span', { class: 'logo big' }, mark(), h('span', { class: 'lw' }, 'בודקת')),
     h('h1', {}, 'כניסה'), h('p', { class: 'sub' }, 'עם הקוד שקיבלת: ארבע קבוצות של ארבע אותיות ומספרים.'),
     h('div', { class: 'code4', role: 'group', 'aria-label': 'קוד הכניסה' }, boxes),
     h('label', { class: 'keep' }, keep, ' להישאר מחוברת במחשב הזה (30 יום)'), err, btn,

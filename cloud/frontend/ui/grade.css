@@ -20,7 +20,7 @@ body.shot .steps{display:none}
 .app{display:grid;grid-template-columns:56px minmax(0,1fr) 380px;grid-template-rows:56px 1fr;height:100vh}
 .app.tools-open{grid-template-columns:360px minmax(0,1fr) 380px}
 .bar{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 28px;background:var(--chrome);color:var(--chrome-ink)}
-.bar .logo{font:900 20px var(--f-head)}.bar .logo i{font-style:normal;color:var(--chrome-red)}
+.bar .logo{font:700 22px Rubik,var(--f-head);display:inline-flex;align-items:center;gap:9px;--logo-red:var(--chrome-red)}
 .bar .crumb{font-size:16px;color:var(--chrome-ink-2)}.bar .crumb b{color:var(--chrome-ink);font-weight:800}
 .bar .qs{display:flex;gap:4px;margin-inline-start:auto}
 .bar .qs a{display:grid;place-items:center;min-width:40px;height:36px;border-radius:999px;color:var(--chrome-ink);text-decoration:none;font-weight:700;font-size:15px;opacity:.7}

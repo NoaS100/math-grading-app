@@ -7,7 +7,13 @@ import { h, toast, errText, dialog } from './dom.js';
 export const SITE = [                                          // the site's menu, in its order
   ['home', '#/', 'דף הבית'], ['exams', '#/exams', 'המבחנים שלי'], ['students', '#/students', 'התלמידים'], ['rules', '#/rules', 'איך אני בודקת'], ['settings', '#/settings', 'הגדרות'],
 ];
-export const logo = () => h('a', { class: 'logo', href: '#/', 'aria-label': 'בודקת: דף הבית' }, 'בודקת ', h('i', { 'aria-hidden': 'true' }, '✓'));
+/* the mark (the owner, 29.12): reading glasses that read 100, the lenses and the arm in red correction ink, the 1 in ink */
+const MARK = '<svg class="mark" viewBox="2 74 290 104" aria-hidden="true" focusable="false"><g fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path class="m-ink" stroke-width="16" d="M12 98 L34 84 V168"/><g class="m-red"><path stroke-width="11" d="M43 104 H60"/>' +
+  '<ellipse cx="100" cy="126" rx="34" ry="40" stroke-width="16"/><ellipse cx="194" cy="126" rx="34" ry="40" stroke-width="16"/>' +
+  '<path stroke-width="10" d="M134 112 Q147 98 160 112"/><path stroke-width="11" d="M230 106 C250 98 266 96 276 104 C284 112 284 132 278 148"/></g></g></svg>';
+export const mark = () => { const s = h('span', { class: 'mk' }); s.innerHTML = MARK; return s; };
+export const logo = () => h('a', { class: 'logo', href: '#/', 'aria-label': 'בודקת: דף הבית' }, mark(), h('span', { class: 'lw' }, 'בודקת'));
 
 /** the site's menu as pills (the screens without a menu of their own) */
 export function mainNav(on) {
