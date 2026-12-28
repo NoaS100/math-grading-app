@@ -81,7 +81,7 @@ try {
     await p.goto(`${base}/v2/#/new`); await p.waitForSelector('#exName', { state: 'attached' }); await p.evaluate(() => { document.querySelector('details.details').open = true; });
     await p.fill('#exName', `שם שנשמר ${w}`); await p.goto(`${base}/v2/#/`); await p.waitForSelector('.map .hello'); await p.goto(`${base}/v2/#/new`); await p.waitForSelector('#exName', { state: 'attached' });
     is('a name typed in a new exam stays after a step away', (await p.inputValue('#exName')) === `שם שנשמר ${w}` && await p.$eval('details.details', d => d.open));
-    await p.evaluate(() => sessionStorage.removeItem('bodeket.newExam')); await p.goto(`${base}/v2/#/`); await p.waitForSelector('.map .hello');
+    await p.evaluate(() => localStorage.removeItem('bodeket.newExam')); await p.goto(`${base}/v2/#/`); await p.waitForSelector('.map .hello');
     // deleting an exam from דף הבית: "בטוח?" first, then gone from here and back from the deleted exams
     { const gone = (await call('POST', '/api/v1/exams', { title: `למחיקה ${w}`, cls: 'ט 1' })).id;
       await p.reload(); await p.waitForSelector(`.hrow button.del[aria-label$="למחיקה ${w}"]`);

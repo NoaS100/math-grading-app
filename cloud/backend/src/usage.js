@@ -30,15 +30,17 @@ export function summary(days, exams, papersOf, { rate = 3.7, span = 30, today = 
   const names = new Map(exams.map(e => [e.id, e]));
   const list = Object.entries(ex).map(([eid, e]) => {
     const x = names.get(eid), papers = (papersOf(eid) || []).filter(s => s.status === 'review' || s.status === 'approved');
+    // per paper: over every paper the money went to, the ones still being graded too (the Chrome pass: divided by 3 with work on 7)
+    const worked = (papersOf(eid) || []).filter(s => s.status === 'review' || s.status === 'approved' || s.status === 'running' || s.map || s.batch).length;
     const pages = papers.map(s => s.pages?.length || 0);
     return { eid, title: x?.title || 'מבחן שנמחק', cls: x?.cls || '', gone: !x || !!x.deleted, papers: papers.length, ils: ils(e.usd), saved: ils(e.saved),
-      perPaper: papers.length ? ils(e.usd / papers.length) : null, batchPapers: papers.filter(s => s.batch || s.viaBatch).length,
+      perPaper: worked ? ils(e.usd / worked) : null, worked, batchPapers: papers.filter(s => s.batch || s.viaBatch).length,
       maxPages: pages.length ? Math.max(...pages) : 0, minPages: pages.length ? Math.min(...pages) : 0,
       kinds: Object.entries(e.kinds).map(([k, c]) => ({ kind: k, ils: ils(c.usd) })).sort((a, b) => b.ils - a.ils) };
   }).sort((a, b) => b.ils - a.ils);
   const papers = list.reduce((a, e) => a + e.papers, 0);
   return { rate, span, ils: ils(total.usd), usd: Math.round(total.usd * 100) / 100, saved: ils(total.saved), papers, exams: list,
-    perPaper: papers ? Math.round(list.reduce((a, e) => a + (e.papers ? e.ils : 0), 0) / papers * 100) / 100 : null,
+    perPaper: list.some(e => e.worked) ? Math.round(list.reduce((a, e) => a + (e.worked ? e.ils : 0), 0) / list.reduce((a, e) => a + (e.worked || 0), 0) * 100) / 100 : null,
     days: perDay.map(d => ({ day: d.day, ils: ils(d.usd), batch: ils(d.batchUsd) })),
     kinds: Object.entries(kinds).map(([k, c]) => ({ kind: k, ils: ils(c.usd) })).filter(k => k.ils > 0).sort((a, b) => b.ils - a.ils),
     details: { requests: total.n, images: total.images, inTok: total.inTok, outTok: total.outTok, cacheRead: total.cacheRead, cacheWrite: total.cacheWrite } };

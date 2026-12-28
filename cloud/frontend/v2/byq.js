@@ -285,11 +285,13 @@ function itemView(eid, q, it, f, next) {
     const primary = h('button', { class: 'ink' });
     const label = () => { primary.textContent = pick ? `לשמור: להוריד ${pick}%${many > 1 ? ` לכל ה־${many}` : ''}` : `לשמור: בלי הורדה${many > 1 ? ` לכל ה־${many}` : ''}`; };
     const other = h('input', { type: 'number', class: 'own-score', min: 0, max: top, step: 0.5, inputmode: 'decimal', hidden: true, 'aria-label': `כמה להוריד, מ־0 עד ${top}%` });
-    other.addEventListener('change', () => { const v = half(parseFloat(other.value)); if (!Number.isFinite(v) || v < 0 || v > top) { toast(`אפשר להוריד מ־0 עד ${top}%: זה כל מה שהשלב שווה.`); return; }
+    const warn = h('small', { class: 'own-warn', role: 'status' });
+    other.addEventListener('input', () => { const v = parseFloat(other.value); warn.textContent = Number.isFinite(v) && (v < 0 || v > top) ? `אפשר מ־0 עד ${top}%: זה כל מה שהשלב שווה.` : ''; });   // said at once, as she types (the Chrome pass: 20 said nothing)
+    other.addEventListener('change', () => { const v = half(parseFloat(other.value)); if (!Number.isFinite(v) || v < 0 || v > top) { warn.textContent = `אפשר מ־0 עד ${top}%: זה כל מה שהשלב שווה.`; return; }
       if (!opts.includes(v)) opts.push(v); opts.sort((a, b) => a - b); pick = v; draw(); label(); });
     const draw = () => row.replaceChildren(...opts.map(a => h('button', { class: `${a === pick ? 'on' : ''}${a === it.amount ? ' claude' : ''}`, 'aria-pressed': String(a === pick), onclick: () => { pick = a; draw(); label(); } },
       h('bdi', { dir: 'ltr' }, `${a}%`), a === it.amount ? h('small', {}, 'הוצע') : null)),
-      h('button', { onclick: () => { other.hidden = false; other.value = String(pick); other.focus(); other.select(); } }, 'אחר'), other);
+      h('button', { onclick: () => { other.hidden = false; other.value = String(pick); other.focus(); other.select(); } }, 'אחר'), other, warn);
     draw(); label();
     primary.onclick = () => send(pick === it.amount ? {} : { amount: pick }, r => pick === it.amount ? 'נשמר, כמו שנבדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
     decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל ה־${many}?` : 'כמה להוריד?', it.weight ? h('small', { class: 'stepw' }, ` · השלב שווה ${top}%`) : null), row,
@@ -304,12 +306,12 @@ function itemView(eid, q, it, f, next) {
       save(ver => api.decideScore(eid, m.sid, q, m.i, v, ver), `נשמר: ${v}${w ? ` מתוך ${w}` : ''}.`); } }, 'לשמור');
     const other = h('button', { class: 'ghost keep', onclick: () => { own.hidden = false; ownGo.hidden = false; other.hidden = true; own.focus(); } }, 'ניקוד אחר');
     decide.append(h('span', { class: 'q' }, mt(it.why || 'מה מחליטים?'), w ? h('small', { class: 'stepw' }, ` · ${it.stepName ? `${it.stepName}, ` : ''}עד ${w} נקודות בשלב`) : null),
-      h('div', { class: 'go' }, opts.map((o, k) => h('button', { class: k ? 'ghost keep' : 'ink', onclick: () => save(ver => api.decide(eid, m.sid, q, m.i, (it.options || []).indexOf(o), ver), `נשמר: ${o.label}.`) }, o.label, pts(o))),
+      h('div', { class: 'go' }, opts.map((o, k) => h('button', { class: k ? 'ghost keep' : 'ink', onclick: () => save(ver => api.decide(eid, m.sid, q, m.i, (it.options || []).indexOf(o), ver), `נשמר: ${o.label}.`) }, mt(o.label), pts(o))),
         other, own, ownGo));
   } else {                                                // hard to read: how it was read, and her reading if it is not that
     const m = it.members[0];
     const box = h('div', { class: 'readas' }, h('b', {}, 'נקרא כ: '), h('bdi', { class: 'rd' }, it.read || '—'),
-      it.ifOther ? h('p', { class: 'ifo' }, h('b', {}, 'אם כתוב משהו אחר: '), it.ifOther) : null);
+      it.ifOther ? h('p', { class: 'ifo' }, h('b', {}, 'אם כתוב משהו אחר: '), mt(it.ifOther)) : null);
     engineOnly().then(G => { const rd = box.querySelector('.rd'); if (rd && it.read) rd.replaceChildren(...richText(G, it.read)); }).catch(() => {});
     const inp = h('input', { class: 'other', placeholder: 'מה כתוב שם, כמו שהתלמיד/ה כתב/ה', hidden: true, 'aria-label': 'מה כתוב שם' });
     const no = h('button', { class: 'ghost keep', onclick: async () => {

@@ -48,8 +48,8 @@ export function newExam(root, same = null) {   // same: an exam already started 
   // what she typed stays while she has not started the exam yet (the Chrome pass: a name typed, a step away, gone)
   const KEEP = 'bodeket.newExam', fields = { title, cls, units, date };
   if (same) { title.value = same.title && same.title !== 'מבחן חדש' ? same.title : ''; cls.value = same.cls || ''; units.value = same.units || ''; if (same.date) date.value = same.date; }
-  let kept = !!same; if (!same) try { const was = JSON.parse(sessionStorage.getItem(KEEP) || '{}'); for (const [k, el] of Object.entries(fields)) if (was[k] && k !== 'date') { el.value = was[k]; kept = true; } } catch {}
-  for (const el of Object.values(fields)) el.addEventListener('input', () => sessionStorage.setItem(KEEP, JSON.stringify(Object.fromEntries(Object.entries(fields).map(([k, x]) => [k, x.value])))));
+  let kept = !!same; if (!same) try { const was = JSON.parse(localStorage.getItem(KEEP) || '{}'); for (const [k, el] of Object.entries(fields)) if (was[k] && k !== 'date') { el.value = was[k]; kept = true; } } catch {}
+  for (const el of Object.values(fields)) for (const ev of ['input', 'change']) el.addEventListener(ev, () => localStorage.setItem(KEEP, JSON.stringify(Object.fromEntries(Object.entries(fields).map(([k, x]) => [k, x.value])))));
   units.addEventListener('change', () => title.dispatchEvent(new Event('input')));
   const drop = h('label', { class: 'drop', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); rubric = e.dataTransfer.files[0] || rubric; draw(); } });
   const small = h('label', { class: 'drop qn', ondragover: e => e.preventDefault(), ondrop: e => { e.preventDefault(); if (e.dataTransfer.files.length) qn = [...e.dataTransfer.files]; draw(); } });   // like the rubric's, a little smaller: a click anywhere
@@ -73,7 +73,7 @@ export function newExam(root, same = null) {   // same: an exam already started 
     try {
       say('מכין את הקבצים…');
       const info = { title: title.value.trim(), cls: cls.value.trim(), units: units.value, date: date.value || today() };
-      const ex = same ? await api.patchExam(same.id, info) : await api.newExam(info); sessionStorage.removeItem('bodeket.newExam');
+      const ex = same ? await api.patchExam(same.id, info) : await api.newExam(info); localStorage.removeItem('bodeket.newExam');
       if (grp.value) await api.groupExam(grp.value, ex.id).catch(() => {});
       if (isPdf(rubric)) await eachPage([rubric], (b, i) => api.rubricPage(ex.id, b, i === 1, rubric.name), (i, n) => say(`מכין את המחוון: עמוד ${i} מתוך ${n}`));
       else { const text = isDocx(rubric) ? await docxText(rubric) : await rubric.text();
@@ -137,8 +137,10 @@ const warnOf = q => q.ok === false ? (q.note || 'לא בטוח שהשאלה הז
 /** the printed question: its crop from the questionnaire, else the question as Claude read it */
 function printed(eid, q, statement) {
   const box = h('div', { class: 'printed' }, h('span', { class: 'src' }, 'השאלה'), statement || '');
+  const lines = (G, s) => G ? statementLines(G, s) : [s];          // the math set as math, never backwards in the Hebrew
+  engine().then(G => { if (statement && box.querySelector('.src')?.textContent === 'השאלה') box.replaceChildren(h('span', { class: 'src' }, 'השאלה'), ...lines(G, statement)); }).catch(() => {});
   api.original(eid, q).then(async o => {
-    if (!o.page) { if (o.statement) box.replaceChildren(h('span', { class: 'src' }, 'השאלה, כמו שנקראה מהמחוון'), o.statement); return; }
+    if (!o.page) { if (o.statement) { const G = await engine().catch(() => null); box.replaceChildren(h('span', { class: 'src' }, 'השאלה, כמו שנקראה מהמחוון'), ...lines(G, o.statement)); } return; }
     const bm = await createImageBitmap(await api.qnPage(eid, o.page)), k = bm.width / 1000, [x0, y0, x1, y1] = o.box, pad = 14;
     const sx = Math.max(0, (x0 - pad) * k), sy = Math.max(0, (y0 - pad) * k), sw = Math.min(bm.width - sx, (x1 - x0 + 2 * pad) * k), sh = Math.min(bm.height - sy, (y1 - y0 + 2 * pad) * k);
     const c = h('canvas', { class: 'orig-img', role: 'img', 'aria-label': `שאלה ${q} מתוך השאלון, עמוד ${o.page}` }); c.width = Math.round(sw); c.height = Math.round(sh);

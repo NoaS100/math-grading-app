@@ -218,7 +218,8 @@ function gradeView(eid, st, s, nextSt, reasons, refresh) {
     catch (e) { toast(e?.code === 'missing_reason' ? 'לכל הורדה צריך נימוק לפני האישור: אפשר לכתוב אותו כאן למעלה.' : e?.code === 'open_items' ? 'לפני האישור: עוד החלטות צהובות או כתב לא ברור. הן מופיעות כאן למעלה.' : e?.code === 'choose_track' ? 'לפני האישור: לבחור איך לחשב את הציון, כאן למעלה.' : errText(e)); }
   };
   return [h('div', { class: 'what' }, h('h1', {}, `${st.name}: ${st.grade ?? '—'}`),
-      h('p', { class: 'calc' }, `${counted.length} מתוך ${st.questions.filter(x => !x.dropped).length} שאלות נספרות.`, st.ask ? ' עוד לא ברור אילו שאלות נספרות: זה מחכה להחלטה שלך.' : '')),
+      h('p', { class: 'calc' }, s.grade?.want ? `נספרות ${s.grade.want === 1 ? 'שאלה אחת' : `${s.grade.want} שאלות`}, ונענו ${s.grade.n === 1 ? 'שאלה אחת' : `${s.grade.n}`}.${s.grade.n < s.grade.want ? ' שאלה שלא נענתה: 0.' : ''}`
+        : `${counted.length} מתוך ${st.questions.filter(x => !x.dropped).length} שאלות נספרות.`, s.grade?.ask ? ' איך לחשב את הציון מחכה להחלטה שלך, כאן למטה.' : '')),
     h('div', { class: 'sumt' }, h('table', {}, h('tr', {}, h('th', {}, 'שאלה'), h('th', { style: 'text-align:end' }, 'ציון'), h('th', {}, 'איך הוחלט')),
       st.questions.map(x => h('tr', { class: x.counted ? null : 'out' }, h('td', {}, `שאלה ${x.q}`), h('td', { class: 'n' }, x.pct == null ? '—' : String(Math.round(x.pct))), h('td', {}, how(x) + (x.counted ? '' : ' · לא נספרת')))))),
     counting, open, reasons,

@@ -4,6 +4,8 @@
 import { api } from './api.js';
 import { h, toast } from './dom.js';
 import { eachPage, ACCEPT } from './pdf.js';
+import { engineOnly } from './download.js';
+import { statementLines } from './rubricview.js';
 
 const KEY = 'bodeket.orig';
 const isOpen = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -18,6 +20,7 @@ export function originalQuestion(eid, q, onChange) {
       open ? 'השאלה המקורית ▴' : 'השאלה המקורית');
     if (!open) return box.replaceChildren(btn);
     box.replaceChildren(btn, h('div', { class: 'orig' }, 'טוען…'));
+    const G = await engineOnly().catch(() => null);   // the question's math set as math (it read backwards inside the Hebrew)
     let o; try { o = await api.original(eid, q); } catch { return box.replaceChildren(btn, h('div', { class: 'orig' }, 'לא הצלחתי לטעון את השאלה.')); }
     const card = h('div', { class: 'orig' }, h('h2', { class: 'oh' }, `שאלה ${q}`));
     if (o.page) {
@@ -29,7 +32,7 @@ export function originalQuestion(eid, q, onChange) {
       }).catch(() => c.replaceWith(h('p', {}, 'העמוד לא נטען.')));
       card.append(c, h('span', { class: 'src' }, `מתוך השאלון שהעלית, עמוד ${o.page}`));
     } else {
-      if (o.statement) card.append(h('p', { class: 'stmt' }, o.statement), h('span', { class: 'src' }, 'כך נקראה השאלה מהמחוון. זה לא השאלון עצמו.'));
+      if (o.statement) card.append(h('div', { class: 'stmt' }, ...(G ? statementLines(G, o.statement) : [o.statement])), h('span', { class: 'src' }, 'כך נקראה השאלה מהמחוון. זה לא השאלון עצמו.'));
       if (o.pages && !o.located) card.append(h('p', {}, 'עוד מחפשים את השאלה בשאלון.'));
       else if (o.pages) card.append(h('p', {}, 'השאלה הזו לא נמצאה בשאלון.'));
       else {
