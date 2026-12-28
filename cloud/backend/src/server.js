@@ -17,6 +17,7 @@ import { addCorrection, aheadJob, aheadQJob, proposeJob, acceptProposal, rejectP
 import { surveyJob, card, answer as answerItem, cropFor } from './survey.js';
 import { compatRoutes } from './compat.js';
 import { flow, decide as flowDecide, withDeduction } from './flow.js';
+import { openOf } from './open.js';
 import { rotate as rotatePage, reorder as reorderPages, movePage, recheckJob } from './pages.js';
 import { setSkip, drop as dropQ, undrop as undropQ, addMark } from './areas.js';
 import { locateJob, original } from './questionnaire.js';
@@ -155,7 +156,8 @@ export function createApp({ env = process.env, store, claude, images, log = cons
         how: g.how, extraAsk: g.extraAsk, byHow: g.byHow, chosen: s.track || null },
       questionsApproved: qs.filter(q => s.qApproved?.[q]).length, questionsTotal: qs.length,
       // ready to return: every question approved, and nothing about the whole paper waits for her (track, which questions count)
-      readyToReturn: s.status === 'approved' || (qs.length > 0 && qs.every(q => s.qApproved?.[q]) && !g.ask), waitsForPaperChoice: !!g.ask }; };
+      readyToReturn: s.status === 'approved' || (qs.length > 0 && qs.every(q => s.qApproved?.[q]) && !g.ask), waitsForPaperChoice: !!g.ask,
+      open: openOf(s, ex) }; };                                            // what still waits for her (open.js): every screen shows this
   const jobOut = j => j && { id: j.id, kind: j.kind, eid: j.eid, status: j.status, progress: j.progress, error: j.error, resumeAt: j.resumeAt, created: j.created, started: j.started || null, finished: j.finished, result: j.result ?? null };
 
   /* me, and leaving for good */
@@ -507,16 +509,12 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     }, ifMatch(req));
     return withGrade(s, ex);
   });
-  /* what still waits for her in a paper (the artifact's rule, app/screen-paper.js): a yellow decision not taken, a hard-to-read
-   * place she has not gone over. Approving waits for both, as it waits for a reason on every deduction. */
-  const openIn = res => {
-    const decide = (res?.pending || []).filter(d => d.chosen == null).length;
-    const unclear = Math.max((res?.unclear || []).length, (res?.marks || []).filter(m => m.kind === 'unclear').length);
-    return { decide, unclear };
-  };
-  const mustBeClosed = results => {
-    const o = Object.values(results || {}).map(openIn).reduce((a, x) => ({ decide: a.decide + x.decide, unclear: a.unclear + x.unclear }), { decide: 0, unclear: 0 });
-    if (o.decide || o.unclear) throw new HttpError(409, 'open_items', `before approving: ${o.decide} decisions and ${o.unclear} hard-to-read places`, o);
+  /* approving waits for everything open (open.js, the artifact's rule): a decision, a hard-to-read place, the counting, a reason */
+  const mustBeClosed = (s, ex) => {
+    const o = openOf(s, ex);
+    if (o.decide || o.unclear) throw new HttpError(409, 'open_items', `before approving: ${o.decide} decisions and ${o.unclear} hard-to-read places`);
+    if (o.count) throw new HttpError(409, 'choose_track', 'how the grade is counted waits for her choice');
+    if (o.reason) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
   };
   /* how this paper's grade is counted (the artifact's choice, G.grade): the track (how many questions count) and, when she
    * answered more than it counts, the first ones or the best ones. Her choice; an approved paper whose grade changes waits for her again */
@@ -536,9 +534,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const ex = await exam(who.tid, p.eid), s0 = await paper(who.tid, p.eid, p.sid);
     if (s0.status !== 'review' && s0.status !== 'approved') throw new HttpError(409, 'not_graded', 'the paper is not graded yet');
     const g = G.grade(s0.results || {}, s0, ex);
-    mustBeClosed(s0.results);
-    if (g.ask) throw new HttpError(409, 'choose_track', 'how the grade is counted waits for her choice');
-    if (Object.values(s0.results || {}).some(r => G.noReason(r).length)) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
+    mustBeClosed(s0, ex);
     const qApproved = { ...(s0.qApproved || {}) }; for (const q of mapped(s0)) if (s0.results?.[q] && !qApproved[q]) qApproved[q] = { at: Date.now(), pct: G.score(s0.results[q]).pct };
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), { status: 'approved', reopened: false, approvedGrade: g.round, approvedAt: Date.now(), seen: s0.seen || Date.now(), qApproved }, ifMatch(req));
     await keepAhead(who.tid, p.eid);
@@ -672,8 +668,7 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   r.post('/api/v1/exams/{eid}/papers/{sid}/questions/{q}/approve', async ({ who, p }) => {
     const ex = await exam(who.tid, p.eid), q = +p.q, s0 = await paper(who.tid, p.eid, p.sid), res = s0.results?.[q];
     if (!res) throw new HttpError(409, 'not_graded', 'this question is not graded yet');
-    mustBeClosed({ [q]: res });
-    if (G.noReason(res).length) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first');
+    { const o = openOf({ ...s0, results: { [q]: res } }, ex); if (o.decide || o.unclear) throw new HttpError(409, 'open_items', 'before approving: decisions or hard-to-read places'); if (o.reason) throw new HttpError(409, 'missing_reason', 'every deduction needs a reason first'); }
     const s = await store.patch(T(who.tid, 'exams', p.eid, 'papers', p.sid), x => {
       const qApproved = { ...(x.qApproved || {}), [q]: { at: Date.now(), pct: G.score(x.results[q]).pct } }, qSeen = { ...(x.qSeen || {}), [q]: x.qSeen?.[q] || Date.now() };
       const all = mapped(x).length > 0 && mapped(x).every(k => qApproved[k]);
@@ -730,7 +725,9 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     }
     if (item.kind === 'unclear') for (const m of item.members) {   // "כן, נקרא נכון" (or her reading sent to a re-check): the place is gone over, as in the artifact: its entry and its mark go, the points stay
       await store.patch(T(who.tid, 'exams', p.eid, 'papers', m.sid), x => {
-        const res = x.results?.[+p.q], u = res?.unclear?.[m.i]; if (!u) return { results: x.results };
+        const res = x.results?.[+p.q];
+        if (m.mk != null) { if (res?.marks?.[m.mk]?.kind === 'unclear') res.marks.splice(m.mk, 1); return { results: x.results }; }   // a frame with no entry
+        const u = res?.unclear?.[m.i]; if (!u) return { results: x.results };
         res.unclear.splice(m.i, 1);
         const mi = (res.marks || []).findIndex(k => k.kind === 'unclear' && k.page === u.page && Math.abs((k.box?.[1] || 0) - (u.box?.[1] || 0)) < 40);
         if (mi >= 0) res.marks.splice(mi, 1);

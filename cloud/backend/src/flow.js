@@ -9,6 +9,7 @@
 // A paper whose question she approved, or the whole paper approved, is not changed: it gets a proposal (CLAUDE.md rule 2).
 import crypto from 'node:crypto';
 import { G } from './grading.js';
+import { orphanUnclear } from './open.js';
 
 export const SMALL = 10;                               // "a small deduction": up to 10% of the question (the owner, 27.12)
 const hash = v => crypto.createHash('sha256').update(JSON.stringify(v ?? null)).digest('hex').slice(0, 20);
@@ -54,6 +55,8 @@ export function flow(papers, q, done = {}) {
     });
     (res.pending || []).forEach((d, i) => { if (d.chosen == null) single.push({ s, kind: 'pending', d, i }); });
     (res.unclear || []).forEach((u, i) => single.push({ s, kind: 'unclear', d: u, i }));
+    // a hard-to-read frame on the page with no entry (open.js): gone over the same way, else it could never be closed
+    for (const x of orphanUnclear(res)) single.push({ s, kind: 'unclear', d: { page: x.m.page, box: x.m.box, part: x.m.part, read: String(x.m.fix || '').replace(/^\?\s*פוענח כ:\s*/, ''), sure: 'low' }, i: -1, mk: x.k });
   }
   const items = [];
   for (const [k, all] of byStep) {
@@ -81,7 +84,7 @@ export function flow(papers, q, done = {}) {
       why: x.d.text || x.d.why || '', options: x.kind === 'pending' ? (x.d.options || []).map(o => ({ label: o.label, score: o.score })) : undefined,
       ...(x.kind === 'unclear' ? { read: x.d.read || '', ifOther: x.d.ifOther || '', sure: x.d.sure || '' } : {}),
       ...(x.kind === 'pending' ? { weight: +x.s.results[q]?.parts?.find(p => p.part === part)?.steps?.[step]?.weight || null, stepName: x.s.results[q]?.parts?.find(p => p.part === part)?.steps?.[step]?.name || '' } : {}),   // how it was read, and what changes if it says something else
-      members: [member(x.s, { ...placeOf(x.s, x.s.results[q], q, part, step, x.d), part, step, why: x.d.text || x.d.why }, { i: x.i })] });
+      members: [member(x.s, { ...placeOf(x.s, x.s.results[q], q, part, step, x.d), part, step, why: x.d.text || x.d.why }, { i: x.i, ...(x.mk != null ? { mk: x.mk } : {}) })] });
   }
   const tierN = { shared: 0, her: 1, rubric: 2 };
   items.sort((a, b) => tierN[a.tier] - tierN[b.tier] || a.pos - b.pos || a.key.localeCompare(b.key));

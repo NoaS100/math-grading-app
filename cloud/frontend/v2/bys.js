@@ -24,6 +24,10 @@ function bar(ex, eid, root, phase) {
     h('span', { class: 'crumb' }, h('a', { href: `#/e/${enc(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, 'לפי תלמיד')),
     h('nav', { class: 'qs mode', 'aria-label': 'איך עוברים' }, h('a', { href: `#/e/${enc(eid)}` }, 'לפי שאלה'), h('a', { class: 'on', href: `#/e/${enc(eid)}/s` }, 'לפי תלמיד')), menuButton('exams'), reportButton());
 }
+/** what approving still waits for, in words (open.js kinds) */
+const mustSay = ms => { const n = k => ms.filter(x => x.kind === k).length;
+  return [n('decide') ? count(n('decide'), 'החלטה צהובה אחת', 'החלטות צהובות') : '', n('unclear') ? count(n('unclear'), 'כתב לא ברור אחד', 'מקומות עם כתב לא ברור') : '',
+    n('reason') ? count(n('reason'), 'הורדה אחת בלי נימוק', 'הורדות בלי נימוק') : '', n('count') ? 'איך לחשב את הציון' : ''].filter(Boolean).join(' · ') || 'מחכה לך'; };
 const examColumn = (st, now) => h('aside', { class: 'side' }, h('h2', {}, `המבחן של ${st.name}`),
   h('ol', { class: 'exam' }, st.questions.map(x => h('li', { class: [x.counted ? '' : 'out', now === x.q ? 'now' : '', st.open.some(o => o.q === x.q) || st.proposals.some(p => p.qs.includes(x.q)) ? 'wait' : ''].join(' ').trim() || null },
     h('b', {}, `שאלה ${x.q}`), h('small', {}, x.dropped ? `לא נבדקת: ${x.why || ''}` : x.counted ? 'נספרת' : 'לא נספרת'), h('span', { class: 'pts' }, x.pct == null ? '—' : String(Math.round(x.pct)))))),
@@ -58,7 +62,7 @@ function queue(root, ex, eid, list) {
   const groups = [['waits', 'מחכה לך משהו'], ['ready', 'מוכן לאישור: כל ההחלטות התקבלו'], ['approved', 'אושרו'], ['notGraded', 'עוד לא נבדקו']];
   const say = x => x.group === 'notGraded' ? 'עוד לא נבדק' : x.proposals.length ? `כבר אישרת. ${count(x.proposals.length, 'החלטה מחכה', 'החלטות מחכות')} לך כהצעה` :
     x.open.length ? `${x.open.map(o => `שאלה ${o.q}`).filter((v, i, a) => a.indexOf(v) === i).join(', ')}: ${count(x.open.length, 'פריט אחד', 'פריטים')} שעוד לא עברת עליו` :
-    x.pending ? `${count(x.pending, 'החלטה צהובה אחת', 'החלטות צהובות')}` : x.group === 'approved' ? `אושר עם ${x.approvedGrade}` : 'כל ההחלטות התקבלו';
+    x.pending ? mustSay(x.must || []) : x.group === 'approved' ? `אושר עם ${x.approvedGrade}` : 'כל ההחלטות התקבלו';
   const chip = x => x.group === 'waits' ? (x.proposals.length ? h('span', { class: 'chip p' }, count(x.proposals.length, 'הצעה אחת', 'הצעות')) : h('span', { class: 'chip w' }, `מחכה ${x.waits + x.pending}`))
     : x.group === 'ready' ? h('span', { class: 'chip ok' }, 'לאשר') : x.group === 'approved' ? h('span', { class: 'chip r' }, '✓ אושר') : h('span', { class: 'chip r' }, 'עוד לא');
   const first = list.find(x => x.group === 'waits') || list.find(x => x.group === 'ready');
@@ -160,8 +164,7 @@ const openLater = (sid, q, k, back) => sessionStorage.setItem(OPEN, JSON.stringi
 const popped = new Set();   // deductions with no reason already shown on their page, this visit
 /** a deduction with no reason cannot be approved (the student must read why): each one, with a line to write it */
 async function reasonsCard(eid, s, refresh) {
-  const G = await engineOnly().catch(() => null); if (!G) return null;
-  const need = Object.entries(s.results || {}).flatMap(([q, r]) => G.noReason(r).map(x => ({ q: +q, k: x.i, m: x.m })));
+  const need = (s.open?.items || []).filter(x => x.kind === 'reason').map(x => ({ q: x.q, k: x.k, m: { part: x.part, amount: x.amount, page: x.page } }));   // from the server (open.js)
   if (!need.length) return null;
   return h('section', { class: 'needwhy' }, h('h2', {}, need.length === 1 ? 'לפני האישור: להורדה אחת חסר נימוק' : `לפני האישור: ל־${need.length} הורדות חסר נימוק`),
     h('p', { class: 'how' }, 'התלמיד/ה יקרא/תקרא את הנימוק בשוליים. משפט קצר מספיק.'),
@@ -175,8 +178,9 @@ async function reasonsCard(eid, s, refresh) {
 /** what still waits in the paper before approving (the artifact's rule): a yellow decision not taken, a hard-to-read place
  * not gone over. Each question with something open is a link to it, by question. */
 function openCard(eid, s) {
-  const qs = Object.entries(s.results || {}).map(([q, r]) => ({ q: +q, decide: (r.pending || []).filter(d => d.chosen == null).length,
-    unclear: Math.max((r.unclear || []).length, (r.marks || []).filter(m => m.kind === 'unclear').length) })).filter(x => x.decide || x.unclear);
+  const by = new Map();                                       // from the server (open.js): the same list approving checks
+  for (const x of (s.open?.items || []).filter(x => x.kind === 'decide' || x.kind === 'unclear')) { const o = by.get(x.q) || { q: x.q, decide: 0, unclear: 0 }; o[x.kind]++; by.set(x.q, o); }
+  const qs = [...by.values()].sort((a, b) => a.q - b.q);
   if (!qs.length) return null;
   const all = qs.reduce((a, x) => a + x.decide + x.unclear, 0);
   const say = x => [x.decide ? count(x.decide, 'החלטה צהובה אחת', 'החלטות צהובות') : '', x.unclear ? count(x.unclear, 'מקום אחד שהכתב בו לא ברור', 'מקומות שהכתב בהם לא ברור') : ''].filter(Boolean).join(' ו');
@@ -202,7 +206,7 @@ function countCard(eid, s, refresh) {
       [['first', 'הראשונות שנכתבו', g.byHow.first], ['best', 'הטובות ביותר', g.byHow.best]].map(([k, tx, r]) => h('button', { class: 'ghost keep' + (g.how === k && !g.extraAsk ? ' on' : ''), role: 'radio', 'aria-checked': String(g.how === k && !g.extraAsk), onclick: () => set({ extra: k }) }, tx, h('b', {}, ` · ציון ${r}`)))) : null);
 }
 function gradeView(eid, st, s, nextSt, reasons, refresh) {
-  const counting = countCard(eid, s, refresh), open = openCard(eid, s), stop = !!(open || reasons || s.grade?.ask);
+  const counting = countCard(eid, s, refresh), open = openCard(eid, s), stop = !!(s.open?.total || open || reasons || s.grade?.ask);
   const counted = st.questions.filter(x => x.counted && x.pct != null);
   const waitsIn = q => st.open.filter(o => o.q === q).length;
   const how = x => waitsIn(x.q) ? (waitsIn(x.q) === 1 ? 'פריט אחד עוד מחכה לך בשאלה' : `${waitsIn(x.q)} פריטים עוד מחכים לך בשאלה`) : x.dropped ? `לא נבדקת: ${x.why || ''}` : !x.how.length ? (x.pct >= 100 ? 'בלי הורדות' : 'כמו שנבדק') : x.how.map(d => `${TIER[d.tier]}${d.amount != null ? ` (−${d.amount}%)` : ''}`).join(' · ');
