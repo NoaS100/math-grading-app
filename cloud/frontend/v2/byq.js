@@ -287,11 +287,13 @@ function itemView(eid, q, it, f, next) {
   const what = h('div', { class: 'what' }, h('h1', {}, title), h('p', { class: 'sub' }, sub), it.done ? h('span', { class: 'rule' }, 'כבר החלטת: ', it.done.amount != null ? pc(it.done.amount) : 'כמו שנבדק') : null, many > 1 ? contextOf(eid, q, it.part) : null);
   const selSid = selected.get(it.id) || it.members[0].sid;
   const evid = h('div', { class: 'evid' }, it.members.map(m => h('div', { class: `crop${m.sid === selSid ? ' sel' : ''}`, 'data-sid': m.sid, tabindex: '0', 'aria-label': `לבחור את ${m.name} (הכלים יפעלו על המבחן הזה)`, onclick: () => onSelect(m.sid), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(m.sid); } } },
-    h('div', { class: 'ch' }, h('b', {}, m.name), h('span', {}, m.page ? `דף ${m.page}` : ''), m.amount != null && it.kind === 'deduct' ? h('span', { class: 'tag-p' }, `−${m.amount}% ?`) : null),
+    h('div', { class: 'ch' }, h('b', {}, m.name), h('span', {}, m.page ? `דף ${m.page}` : ''), m.amount != null && it.kind === 'deduct' ? h('span', { class: 'tag-p' }, `−${m.amount}% ?`) : null,
+      many > 1 && it.kind === 'deduct' ? h('label', { class: 'inc', onclick: ev => ev.stopPropagation() }, h('input', { type: 'checkbox', checked: true, 'data-sid': m.sid, onchange: ev => onIncl(m.sid, ev.target.checked) }), ' בהחלטה הזו') : null),
     context(eid, m, it, q), m.state === 'approved' ? h('span', { class: 'was' }, 'המבחן הזה כבר אושר: שינוי יחכה לך כהצעה') : null,
     m.pagesChanged ? h('span', { class: 'was changed' }, 'הדפים של המבחן השתנו. ', h('button', { class: 'linkish', onclick: ev => { ev.stopPropagation(); recheck(eid, m, route, true); } }, 'לבדוק מחדש')) : null)));
   if (many === 1) evid.style.gridTemplateColumns = 'minmax(0,1fr)';
   const decide = h('div', { class: 'decide' });
+  let onIncl = () => {};
   const send = async (body, msg) => {
     try { const r = await api.flowDecide(eid, q, it.id, body); toast(msg(r)); next(); }
     catch (e) { toast(errText(e)); }
@@ -302,19 +304,45 @@ function itemView(eid, q, it, f, next) {
     const opts = [...new Set([0, half(top / 4), half(top / 2), top, it.amount].map(Number).filter(v => Number.isFinite(v) && v >= 0 && v <= top))].sort((a, b) => a - b);
     const row = h('div', { class: 'amount', role: 'group', 'aria-label': 'כמה להוריד' });
     const primary = h('button', { class: 'ink' });
-    const label = () => { primary.textContent = pick ? `לשמור: להוריד ${pick}%${many > 1 ? ` לכל ה־${many}` : ''}` : `לשמור: בלי הורדה${many > 1 ? ` לכל ה־${many}` : ''}`; };
+    // who is in this decision (a shared mistake): she can take a student out, whose deduction then waits for her alone (BYQ3.md §5)
+    const incl = new Set(it.members.map(m => m.sid));
+    const n = () => incl.size, all = () => many > 1 ? (n() === 1 ? ' לתלמיד/ה אחד/ת' : ` לכל ה־${n()}`) : '';
+    const label = () => { primary.textContent = pick ? `לשמור: להוריד ${pick}%${all()}` : `לשמור: בלי הורדה${all()}`; primary.disabled = !n(); };
+    // what will be written in the margin: hers to change; it goes to everyone in the decision
+    const note = h('textarea', { class: 'mnote', rows: 3, maxlength: 300, 'aria-label': 'מה ייכתב בשוליים' }); note.value = it.why || '';
+    // what happens: each student's grade in the question and the exam, now and with this amount
+    const who = h('div', { class: 'who', 'aria-live': 'polite' });
+    let pv = 0;
+    const preview = async () => { const my = ++pv;
+      try { const r = await api.flowPreview(eid, q, it.id, { amount: pick }); if (my !== pv) return;
+        who.replaceChildren(...r.members.map(x => { const inn = incl.has(x.sid);
+          return h('div', { class: `r${inn ? '' : ' out'}` }, h('span', {}, x.name),
+            h('span', { class: 'st' }, !inn ? 'הוצא/ה מההחלטה: יחכה לך לבד' : x.approved ? 'כבר אושר: יחכה כהצעה' : Math.round(x.q.from) === Math.round(x.q.to) ? `ציון השאלה ${Math.round(x.q.from)}` : `ציון השאלה ${Math.round(x.q.from)} ← ${Math.round(x.q.to)}`),
+            h('span', { class: 'g' }, inn && x.exam.from !== x.exam.to ? [h('s', {}, String(x.exam.from)), ' ', String(x.exam.to)] : String(x.exam.from))); })); } catch { /* the panel stays as it was */ } };
+    const changed = () => { label(); preview(); };
+    onIncl = (sid, on) => { if (on) incl.add(sid); else incl.delete(sid); evid.querySelector(`.crop[data-sid="${CSS.escape(sid)}"]`)?.classList.toggle('out', !on); changed(); };
     const other = h('input', { type: 'number', class: 'own-score', min: 0, max: top, step: 0.5, inputmode: 'decimal', hidden: true, 'aria-label': `כמה להוריד, מ־0 עד ${top}%` });
     const warn = h('small', { class: 'own-warn', role: 'status' });
     other.addEventListener('input', () => { const v = parseFloat(other.value); warn.textContent = Number.isFinite(v) && (v < 0 || v > top) ? `אפשר מ־0 עד ${top}%: זה כל מה שהשלב שווה.` : ''; });   // said at once, as she types (the Chrome pass: 20 said nothing)
     other.addEventListener('change', () => { const v = half(parseFloat(other.value)); if (!Number.isFinite(v) || v < 0 || v > top) { warn.textContent = `אפשר מ־0 עד ${top}%: זה כל מה שהשלב שווה.`; return; }
-      if (!opts.includes(v)) opts.push(v); opts.sort((a, b) => a - b); pick = v; draw(); label(); });
-    const draw = () => row.replaceChildren(...opts.map(a => h('button', { class: `${a === pick ? 'on' : ''}${a === it.amount ? ' claude' : ''}`, 'aria-pressed': String(a === pick), onclick: () => { pick = a; draw(); label(); } },
+      if (!opts.includes(v)) opts.push(v); opts.sort((a, b) => a - b); pick = v; draw(); changed(); });
+    const draw = () => row.replaceChildren(...opts.map(a => h('button', { class: `${a === pick ? 'on' : ''}${a === it.amount ? ' claude' : ''}`, 'aria-pressed': String(a === pick), onclick: () => { pick = a; draw(); changed(); } },
       h('bdi', { dir: 'ltr' }, `${a}%`), a === it.amount ? h('small', {}, 'הוצע') : null)),
       h('button', { onclick: () => { other.hidden = false; other.value = String(pick); other.focus(); other.select(); } }, 'אחר'), other, warn);
-    draw(); label();
-    primary.onclick = () => send(pick === it.amount ? {} : { amount: pick }, r => pick === it.amount ? 'נשמר, כמו שנבדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
-    decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל ה־${many}?` : 'כמה להוריד?', it.weight ? h('small', { class: 'stepw' }, ` · השלב שווה ${top}%`) : null), row,
-      h('div', { class: 'go' }, primary, h('span', { class: 'note' }, approved.length ? `${approved.length} מהם כבר אושרו: אצלם זה יחכה כהצעה.` : nextNote(f, it))));
+    draw(); changed();
+    primary.onclick = () => {
+      const b = {}, text = note.value.trim();
+      if (pick !== it.amount) b.amount = pick;
+      if (text && text !== (it.why || '').trim()) b.why = text;
+      if (pick > 0 && !text && it.members.some(m => incl.has(m.sid) && !String(m.why || '').trim())) { note.focus(); return toast('לכל הורדה צריך נימוק: מה חסר, ואיך עושים נכון.'); }
+      if (n() < many) b.sids = [...incl];
+      const same = b.amount == null && b.why == null;
+      send(b, r => same ? 'נשמר, כמו שנבדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
+    };
+    decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל אחד/ת?` : 'כמה להוריד?', it.weight ? h('small', { class: 'stepw' }, ` · השלב שווה ${top}%`) : null), row,
+      h('div', { class: 'dsec' }, h('span', { class: 'q' }, 'מה ייכתב בשוליים', h('small', { class: 'stepw' }, many > 1 ? ' · לכל מי שבהחלטה' : ' · כך זה יודפס')), note),
+      h('div', { class: 'dsec' }, h('span', { class: 'q' }, 'מה יקרה'), who),
+      h('div', { class: 'go' }, primary, h('span', { class: 'note' }, nextNote(f, it))));
   } else if (it.kind === 'pending') {
     const m = it.members[0];
     const w = +it.weight || 0, opts = (it.options || []).filter(o => !o.mine);

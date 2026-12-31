@@ -65,7 +65,13 @@ export function flow(papers, q, done = {}) {
     const [part, step] = [k.split('|')[0], +k.split('|')[1]];
     const stepName = list[0].s.results[q].parts?.find(p => p.part === part)?.steps?.[step]?.name || '';
     const weight = +list[0].s.results[q].parts?.find(p => p.part === part)?.steps?.[step]?.weight || null;   // the most this step can lose (% of the question)
-    if (new Set(list.map(x => x.s.id)).size >= 2) {
+    // she took a student out of the shared decision ("בהחלטה הזו"): that one waits for her alone (BYQ3.md §5)
+    const out = new Set(done[hash(`shared:${k}`).slice(0, 12)]?.out || []);
+    for (const x of list.filter(y => out.has(y.s.id))) items.push({ key: `out:${x.s.id}:${k}`, tier: 'her', reason: 'out', kind: 'deduct', part, step, stepName, weight, pos: pos(part, step),
+      why: x.m.why || '', amount: +x.m.amount, members: [member(x.s, x.m, { k: x.mi })] });
+    if (out.size) list.splice(0, list.length, ...list.filter(y => !out.has(y.s.id)));
+    if (!list.length) continue;
+    if (new Set(list.map(x => x.s.id)).size >= 2 || out.size) {
       items.push({ key: `shared:${k}`, tier: 'shared', kind: 'deduct', part, step, stepName, weight, pos: pos(part, step),
         why: common(list.map(x => x.m.why || '')) || '', amount: common(list.map(x => +x.m.amount)),
         members: list.map(x => member(x.s, x.m, { k: x.mi })) });
@@ -94,7 +100,7 @@ export function flow(papers, q, done = {}) {
 }
 
 /** one paper's result with one step deducted `amount` (% of the question) instead of what it lost: the marks follow */
-export function withDeduction(res, part, step, amount) {
+export function withDeduction(res, part, step, amount, why = null) {
   const r = structuredClone(res), p = r.parts?.find(x => x.part === part), st = p?.steps?.[step];
   if (!st) return null;
   const w = +st.weight || 0, now = (r.marks || []).filter(m => m.kind === 'deduct' && m.part === part && (m.step ?? 0) === step).reduce((a, m) => a + (+m.amount || 0), 0);
@@ -104,7 +110,7 @@ export function withDeduction(res, part, step, amount) {
   r.marks = (r.marks || []).filter(m => {
     if (m.kind !== 'deduct' || m.part !== part || (m.step ?? 0) !== step) return true;
     if (!first) return false;
-    first = false; m.amount = Math.min(w, amount); m.edited = true; if (!amount) m.kind = 'note';
+    first = false; m.amount = Math.min(w, amount); m.edited = true; if (why != null && String(why).trim()) { m.why = String(why).trim().slice(0, 300); delete m.whyAuto; } if (!amount) m.kind = 'note';
     return true;
   });
   G.normalize(r);
@@ -113,7 +119,7 @@ export function withDeduction(res, part, step, amount) {
 
 /** her decision on a deduction item: `amount` for every paper in `sids` (default: all of the item's members).
  * Papers she has not approved change now; approved ones get a proposal. Returns { changed, proposals }. */
-export async function decide(store, T, ex, q, item, { amount, sids }) {
+export async function decide(store, T, ex, q, item, { amount = null, sids, why = null }) {
   q = +q;
   const want = new Set(sids?.length ? sids : item.members.map(m => m.sid));
   let changed = 0; const proposals = [];
@@ -121,12 +127,13 @@ export async function decide(store, T, ex, q, item, { amount, sids }) {
     if (!want.has(m.sid)) continue;
     const P = T('exams', ex.id, 'papers', m.sid);
     const s0 = await store.get(P); if (!s0?.results?.[q]) continue;
-    const after = withDeduction(s0.results[q], item.part, item.step, amount);
+    const a = amount ?? +m.amount;                 // only the text: each keeps its own amount
+    const after = withDeduction(s0.results[q], item.part, item.step, a, why);
     if (!after || JSON.stringify(after) === JSON.stringify(s0.results[q])) continue;
     if (approvedQ(s0, q)) {
       proposals.push(await propose(store, T, ex, s0, q, after, `החלטה לכל הכיתה בשאלה ${q}`, `f${q}-${s0.id}-${hash(item.key).slice(0, 8)}`));
     } else {
-      await store.patch(P, x => ({ results: { ...x.results, [q]: withDeduction(x.results[q], item.part, item.step, amount) || x.results[q] },
+      await store.patch(P, x => ({ results: { ...x.results, [q]: withDeduction(x.results[q], item.part, item.step, a, why) || x.results[q] },
         log: [...(x.log || []), { at: Date.now(), src: `החלטה לכל הכיתה בשאלה ${q}`, from: G.grade(x.results, x, ex).round, to: G.grade({ ...x.results, [q]: after }, x, ex).round }].slice(-100) }));
       changed++;
     }

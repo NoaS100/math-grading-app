@@ -756,11 +756,17 @@ export function createApp({ env = process.env, store, claude, images, log = cons
     const ex = await exam(who.tid, p.eid), b = await json(req), f = await flowOf(who, p.eid, p.q);
     const item = f.items.find(i => i.id === p.id); if (!item) throw notFound('no such item');
     let out = { changed: 0, proposals: [] };
-    if (b.amount != null) {
-      if (item.kind !== 'deduct') throw bad('only a deduction takes an amount');
-      const a = +b.amount, top = +item.weight || 100; if (!Number.isFinite(a) || a < 0 || a > top) throw bad(`amount is a percent of the question, 0 to ${top} (what the step is worth)`);
-      out = await flowDecide(store, (...s) => T(who.tid, ...s), ex, p.q, item, { amount: a, sids: Array.isArray(b.sids) ? b.sids.map(String) : null });
+    const sids = Array.isArray(b.sids) ? b.sids.map(String).filter(s => item.members.some(m => m.sid === s)) : null;
+    const why = typeof b.why === 'string' && b.why.trim() ? b.why.trim().slice(0, 300) : null;
+    if (b.amount != null || why) {
+      if (item.kind !== 'deduct') throw bad('only a deduction takes an amount or a reason');
+      const a = b.amount == null ? null : +b.amount, top = +item.weight || 100;
+      if (a != null && (!Number.isFinite(a) || a < 0 || a > top)) throw bad(`amount is a percent of the question, 0 to ${top} (what the step is worth)`);
+      if (a > 0 && !why && item.members.some(m => (!sids || sids.includes(m.sid)) && !String(m.why || item.why || '').trim())) throw bad('a deduction needs a reason');
+      out = await flowDecide(store, (...s) => T(who.tid, ...s), ex, p.q, item, { amount: a, sids, why });
     }
+    // the students she took out of a shared decision: theirs waits for her alone (flow.js)
+    const outOf = sids && item.tier === 'shared' ? item.members.map(m => m.sid).filter(s => !sids.includes(s)) : [];
     if (item.kind === 'unclear') for (const m of item.members) {   // "כן, נקרא נכון" (or her reading sent to a re-check): the place is gone over, as in the artifact: its entry and its mark go, the points stay
       await store.patch(T(who.tid, 'exams', p.eid, 'papers', m.sid), x => {
         const res = x.results?.[+p.q];
@@ -772,12 +778,27 @@ export function createApp({ env = process.env, store, claude, images, log = cons
         return { results: x.results };
       });
     }
-    const rec = { at: Date.now(), amount: b.amount ?? null, ...out,      // what Claude had, for "איך אני בודקת" (policy.js suggestions)
-      from: item.amount ?? null, why: item.why || '', part: item.part, n: (Array.isArray(b.sids) && b.sids.length) || item.members.length,
+    const rec = { at: Date.now(), amount: b.amount ?? null, ...out, ...(outOf.length ? { out: outOf } : {}), ...(why ? { text: why } : {}),      // what Claude had, for "איך אני בודקת" (policy.js suggestions)
+      from: item.amount ?? null, why: item.why || '', part: item.part, n: (sids && sids.length) || item.members.length,
       members: item.members.slice(0, 3).map(m => ({ sid: m.sid, name: m.name, page: m.page, box: m.box, rotate: m.rotate || 0 })) };
     const FP = T(who.tid, 'exams', p.eid, 'flow', String(+p.q));
     if (!await store.patch(FP, x => ({ done: { ...(x.done || {}), [item.id]: rec } }))) await store.put(FP, { done: { [item.id]: rec } });
     return { item: item.id, ...rec };
+  });
+  // "מה יקרה" (BYQ3.md §5): before she saves, each student's grade in the question and in the exam, now and after. Changes nothing.
+  r.post('/api/v1/exams/{eid}/questions/{q}/flow/{id}/preview', async ({ who, p, req }) => {
+    const ex = await exam(who.tid, p.eid), b = await json(req), f = await flowOf(who, p.eid, p.q);
+    const item = f.items.find(i => i.id === p.id); if (!item) throw notFound('no such item');
+    if (item.kind !== 'deduct') return { members: [] };
+    const q = +p.q, top = +item.weight || 100, a = b.amount == null ? null : Math.max(0, Math.min(top, +b.amount));
+    const members = [];
+    for (const m of item.members) {
+      const s0 = await store.get(T(who.tid, 'exams', p.eid, 'papers', m.sid)); if (!s0?.results?.[q]) continue;
+      const after = withDeduction(s0.results[q], item.part, item.step, a ?? +m.amount) || s0.results[q];
+      members.push({ sid: m.sid, name: m.name, approved: m.state === 'approved',
+        q: { from: G.score(s0.results[q]).pct, to: G.score(after).pct }, exam: { from: G.grade(s0.results, s0, ex).round, to: G.grade({ ...s0.results, [q]: after }, s0, ex).round } });
+    }
+    return { members };
   });
   r.post('/api/v1/exams/{eid}/questions/{q}/flow/{id}/undo', async ({ who, p }) => {
     await exam(who.tid, p.eid);

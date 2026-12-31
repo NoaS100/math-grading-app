@@ -400,8 +400,9 @@ paths:
       summary: |
         Her decision on one item. With no amount: as Claude graded it (nothing changes, the item is done). With amount (% of the
         question), on a deduction: that step loses exactly amount on every member (or on sids), and the marks follow. A paper
-        whose question or whole paper she approved is not changed: it gets a proposal in "מחכים לך".
-      requestBody: { content: { application/json: { schema: { type: object, properties: { amount: { type: number, minimum: 0, maximum: 100 }, sids: { type: array, items: { type: string } } } } } } }
+        whose question or whole paper she approved is not changed: it gets a proposal in "מחכים לך". With why: the margin text of
+        that step on every paper in the decision. sids on a shared item: the others are out of it and wait for her alone.
+      requestBody: { content: { application/json: { schema: { type: object, properties: { amount: { type: number, minimum: 0, maximum: 100 }, sids: { type: array, items: { type: string } }, why: { type: string, maxLength: 300 } } } } } }
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, properties: { item: { type: string }, at: { type: integer }, amount: { type: [number, 'null'] }, changed: { type: integer }, proposals: { type: array, items: { type: string } } } } } } }
         '400': { $ref: '#/components/responses/Error' }
@@ -413,6 +414,14 @@ paths:
       x-skeleton: true
       summary: The item waits again (the grades she changed stay; ↶ ביטול on a grade is the paper's own undo)
       responses: { '200': { description: The item, waiting again } }
+  /exams/{eid}/questions/{q}/flow/{id}/preview:
+    parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/q' }, { name: id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [by-question]
+      x-skeleton: true
+      summary: '"מה יקרה": for each student of a deduction item, the question and exam grade now and with this amount. Changes nothing'
+      requestBody: { content: { application/json: { schema: { type: object, properties: { amount: { type: number } } } } } }
+      responses: { '200': { description: '{ members: [{ sid, name, approved, q: { from, to }, exam: { from, to } }] }' } }
   /exams/{eid}/papers/{sid}/questions/{q}/open:
     parameters: [ { $ref: '#/components/parameters/eid' }, { $ref: '#/components/parameters/sid' }, { $ref: '#/components/parameters/q' } ]
     post:

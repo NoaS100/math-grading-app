@@ -192,7 +192,22 @@ export async function saveGrade(sp, ex, sid, q, res, { pgs, used, version }, { k
   res.q = q; res.firstPage = pgs[0];
   res.pending = (res.pending || []).map(d => { const c = { ...d }; delete c.chosen; delete c.by; return c; });
   G.tidy(res, n => pageH(stu.pages[n - 1]));
+  await fillReasons(sp, ex, q, res);
   return sp.store.patch(sp.T('exams', ex.id, 'papers', sid), x => keep && x.results?.[q] ? {} : ({ results: { ...(x.results || {}), [q]: res }, qv: { ...(x.qv || {}), [q]: version } }));
+}
+/** every deduction gets a reason before she sees it (the owner, 31.12: "a student must know why points came off, and how to do
+ * better"): the ones the grading left without one ask the artifact's own G.whyPrompt, text only, the light tier. A failure leaves it
+ * open, and it waits for her as "חסר נימוק" (open.js), as before. */
+export async function fillReasons(sp, ex, q, res) {
+  const miss = G.noReason(res); if (!miss.length) return 0;
+  const rubric = G.rubricSection((await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '', q);
+  let n = 0;
+  for (const { m } of miss) {
+    const st = res.parts?.find(p => p.part === m.part)?.steps?.[m.step ?? 0];
+    try { const out = await sp.ask('why', G.whyPrompt({ q, part: m.part, step: st, amount: +m.amount, res: G.compact(res), rubric }), [], undefined, ex.id);
+      const w = G.clean(out?.why || ''); if (w) { m.why = w; m.whyAuto = true; n++; } } catch { /* stays open: she writes it */ }
+  }
+  return n;
 }
 export const gradingData = async (sp, ex) => ({ rubric: (await sp.store.get(sp.T('exams', ex.id, 'files', 'rubric')))?.text || '', rules: await sp.rules(), sessionRules: await sp.sessionRules(ex) });
 /** a paper is graded when every question found on it is */
@@ -259,6 +274,7 @@ export async function feedback(sp, job, ctx) {
   nr.q = q; nr.firstPage = res.firstPage; nr.marks = nr.marks || [];
   G.keepHerMarks(res, nr, mark);
   G.tidy(nr, n => pageH(stu.pages[n - 1]));
+  await fillReasons(sp, ex, q, nr);
   await sp.store.patch(P, s => ({ results: { ...s.results, [q]: nr },
     feedback: [...(s.feedback || []), { q, comment, mark, answer: out.answer || '', rule: out.rule?.general !== false ? out.rule?.text || '' : '', at: Date.now() }] }));
   return { answer: out.answer || '', rule: out.rule || null };

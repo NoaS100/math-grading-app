@@ -83,6 +83,7 @@ export const api = {
   answers: (id, q) => get(`/exams/${e(id)}/questions/${q}/answers`),
   flow: (id, q) => get(`/exams/${e(id)}/questions/${q}/flow`),
   flowDecide: (id, q, item, b) => post(`/exams/${e(id)}/questions/${q}/flow/${e(item)}/decide`, b),
+  flowPreview: (id, q, item, b) => post(`/exams/${e(id)}/questions/${q}/flow/${e(item)}/preview`, b),
   patchMark: (id, sid, q, k, b, version) => call('PATCH', `/exams/${e(id)}/papers/${e(sid)}/questions/${q}/marks/${k}`, b, { version }),
   feedback: (id, sid, q, b) => post(`/exams/${e(id)}/papers/${e(sid)}/questions/${q}/feedback`, b),
   report: b => post('/reports', b),
