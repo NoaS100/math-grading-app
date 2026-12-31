@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><title>בודקת</title>
-<rect width="64" height="64" rx="14" fill="#0b3f44"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -26 304 304" width="64" height="64"><title>בודקת</title>
+<style>.i{stroke:#1d1d1b}.r{stroke:#cf2328}@media (prefers-color-scheme:dark){.i{stroke:#f1eee7}.r{stroke:#ff6b6f}}</style>
 <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path stroke="#ffffff" stroke-width="5.5" d="M3.5 22 L9 18 V46"/>
-<g stroke="#ff6b6f"><ellipse cx="25" cy="33" rx="9.5" ry="12" stroke-width="5.5"/><ellipse cx="49.5" cy="33" rx="9.5" ry="12" stroke-width="5.5"/><path stroke-width="4" d="M34.5 28 Q37.2 24.5 40 28"/></g>
-</g></svg>
+<path class="i" stroke-width="22" d="M2 92 L24 78 V172"/>
+<g class="r"><path stroke-width="15" d="M36 102 H56"/>
+<ellipse cx="99" cy="126" rx="33" ry="40" stroke-width="22"/><ellipse cx="195" cy="126" rx="33" ry="40" stroke-width="22"/>
+<path stroke-width="14" d="M132 110 Q147 94 162 110"/><path stroke-width="15" d="M232 104 C252 96 268 94 278 102 C286 110 286 132 280 150"/></g></g></svg>

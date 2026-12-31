@@ -49,7 +49,7 @@ Two versions: `app/` (the artifact she uses today inside Claude) and `cloud/` (o
 - Open decisions: B2 (which by-question mode stays), B6 (front-end base), domain/hosting/sign-in, one teacher or many.
 
 ## Brand Commitments
-- Name: **בודקת**. Logo (29.12): reading glasses that read 100: the 1 in ink, the lenses and the arm in red correction ink, the word in Rubik (`mark()` in `cloud/frontend/v2/chrome.js`, the tab icon `cloud/frontend/v2/favicon.svg`).
+- Name: **בודקת**. Logo (29.12): reading glasses that read 100: the 1 in ink, the lenses and the arm in red correction ink, the word in Rubik (`mark()` in `cloud/frontend/v2/chrome.js`, the tab icon `cloud/frontend/v2/favicon.svg`, the same glasses with the arm, no square).
 - Her world is a teacher grading on paper: dark header band with handwritten math symbols (∫ π √x Σ x² △ ∞ ½), red
   correction ink, the grade circled in blue, the squared paper.
 - Fonts already in use: Assistant (text), Rubik (headings, logo), Caveat (handwriting and math).
