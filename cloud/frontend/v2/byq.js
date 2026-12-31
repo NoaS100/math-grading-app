@@ -35,7 +35,7 @@ let seq = 0;
 const view = n => ({ replaceChildren: (...x) => { if (n === seq) el.replaceChildren(...x); } });
 let root = el;
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
-const REASON = { big: 'הורדה גדולה', auto: 'סימון שנוסף לבד', pending: 'החלטה צהובה', unclear: 'כתב לא ברור' };
+const REASON = { big: 'הורדה גדולה', auto: 'סימון שנוסף לבד', pending: 'החלטה צהובה', unclear: 'כתב לא ברור', out: 'הוצא/ה מטעות שחוזרת' };
 
 /* ------------------------------------------------------------ the student's lines: a crop of the page, with the mark */
 /** a canvas with the lines around box (page units: width 1000), the box drawn as pencil (a proposal) or ink (decided) */
@@ -80,7 +80,8 @@ function artOf(eid, sid, n, rotate) {
     const src = document.createElement('canvas'); src.width = bm.width; src.height = bm.height; src.getContext('2d').drawImage(bm, 0, 0);
     const rs = Object.entries(s.results || {}).map(([q, r]) => ({ ...r, q: +q })).filter(r => r.parts && ((r.marks || []).some(x => x.page === n) || (r.parts || []).some(x => x.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n));
     const drafts = new Set((s.map?.pages || []).filter(x => x.draft).map(x => x.page));
-    const out = G.render(src, n, rs, { review: true, draft: drafts.has(n), skip: (s.skip || []).filter(a => a.page === n) });
+    // the student's copy, exactly as it is returned (her copy marks a part with an open decision in yellow: not here, BYQ3.md §15)
+    const out = G.render(src, n, rs, { review: false, draft: drafts.has(n) });
     return { canvas: out.canvas, U: bm.width / 1000, M: G.MARGIN };
   })().catch(e => { arts.delete(key); throw e; }));
   return arts.get(key);
@@ -120,13 +121,18 @@ function context(eid, m, item, q) {
   }).catch(() => c.replaceWith(h('div', { class: 'wait' }, 'הדף לא נטען.')));
   const open = () => { bigPage(eid, q, m, item, page, rotate, box); };
   c.addEventListener('click', open); c.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(ev); } });
-  const own = m.why && m.why !== item.why ? m.why : '';
+  // what the margin of this paper says now for this mark, with the number it has on the page and in the margin (① …)
+  const now = h('p', { class: 'own' });
+  if (item.kind === 'deduct' && m.k != null) Promise.all([engineOnly(), paperOf(eid, m.sid)]).then(([G, s]) => {
+    const r = s.results?.[q], mk = r?.marks?.[m.k], n = r ? G.deductNums(r).get(m.k) : null;
+    if (!mk) return; now.replaceChildren(h('b', {}, `בשוליים עכשיו${n ? ' ' + G.circled(n) : ''}: `), mt(G.markLine(r, mk) || '—'));
+  }).catch(() => {});
   return h('div', { class: 'ctx' }, h('div', { class: 'ctxview' }, c),
     box && !m.approx ? null : h('p', { class: 'nobox' }, !box ? `אין סימון מדויק: זה הדף של השאלה (דף ${page}).` : m.approx === 'mark' ? 'המקום בקירוב: הסימון של אותו שלב.' : m.approx === 'part' ? `המקום בקירוב: איפה שסעיף ${item.part} מתחיל.` : 'המקום בקירוב: תחילת השאלה בדף.'),
     h('div', { class: 'ctxbar' },
       h('button', { class: 'linkish', type: 'button', onclick: ev => { ev.stopPropagation(); open(); } }, '🔍 הגדלה'),
       m.read ? readLine(m.read) : null,
-      own ? h('p', { class: 'own' }, h('b', {}, 'למה: '), own) : null,
+      now,
       cardMenu({ eid, q, item, sel: m, refresh: route })));
 }
 /** "השאלה והמחוון לסעיף": the question as given and the rubric's part this is about, folded, loaded when opened */
@@ -235,10 +241,11 @@ async function byQuestion(eid, q, itemId, root) {
     if (t === 'rubric') { map.append(h('li', { class: `ind${ph === 'rubric' ? ' now' : !left('rubric') ? ' dn' : ''}`, onclick: () => go('rubric'), ...keyGo(() => go('rubric')) },
       h('span', { class: 'd' }), h('b', {}, `${its.length} הורדות קטנות`), h('small', {}, 'עוברים עליהן ברשימה אחת'))); continue; }
     for (const i of its) map.append(h('li', { class: `${t === 'her' ? 'ind' : ''}${i === cur ? ' now' : i.done ? ' dn' : ''}`, onclick: () => go(i.id), ...keyGo(() => go(i.id)), 'aria-current': i === cur ? 'step' : null },
-      h('span', { class: 'd' }), h('b', {}, t === 'shared' ? mt(i.why || i.stepName || `סעיף ${i.part}`) : `${i.members[0].name} · סעיף ${i.part}`),
-      h('small', {}, t === 'shared' ? `סעיף ${i.part} · ${i.members.length} תלמידים` : REASON[i.reason] || i.why)));
+      h('span', { class: 'd', 'aria-hidden': 'true' }, i.done && i !== cur ? '✓' : ''), h('b', {}, t === 'shared' ? mt(i.why || i.stepName || `סעיף ${i.part}`) : `${i.members[0].name} · סעיף ${i.part}`),
+      h('small', {}, h('em', { class: 'stt' }, i === cur ? 'עכשיו' : i.done ? 'עברת' : 'מחכה'), ' · ', t === 'shared' ? `סעיף ${i.part} · ${i.members.length} תלמידים` : REASON[i.reason] || i.why)));
   }
-  const side = h('aside', { class: 'side' }, originalQuestion(eid, q), h('h2', {}, `בשאלה ${q}, לפי סדר הפתרון`), map,
+  const side = h('aside', { class: 'side' }, originalQuestion(eid, q), h('h2', {}, `בשאלה ${q}, לפי סדר הפתרון`), (() => { const all = f.items.length, d = f.items.filter(i => i.done).length;
+    return h('div', { class: 'qprog' }, h('span', {}, all ? `עברת על ${d} מתוך ${all}` : 'אין כאן מה לעבור'), h('span', { class: 'bar2' }, h('i', { style: `width:${all ? Math.round(d / all * 100) : 100}%` })), h('span', { class: 'leg' }, h('i', { class: 'k now' }), 'עכשיו', h('i', { class: 'k' }), 'מחכה', h('i', { class: 'k dn' }), 'עברת')); })(), map,
     h('p', { style: 'margin:0;font-size:14px;color:var(--ink-3)' }, 'טעות שחוזרת: אצל שני תלמידים או יותר. צריך אותך: הורדה גדולה, סימון שנוסף לבד, החלטה צהובה או כתב לא ברור. לפי המחוון: הורדה קטנה, עד 10%.'));
   const item = typeof cur === 'object' ? cur : null;
   onSelect = sid => { if (!item) return; selected.set(item.id, sid); main.querySelectorAll('.crop').forEach(c => c.classList.toggle('sel', c.dataset.sid === sid)); };
@@ -247,7 +254,34 @@ async function byQuestion(eid, q, itemId, root) {
   const dec = h('aside', { class: 'dec', 'aria-label': 'ההחלטה' });
   const beside = main.querySelector('.qctx.beside'); if (beside) dec.append(beside);
   const d = main.querySelector(':scope > .decide'); if (d) dec.append(d);
-  root.replaceChildren(h('div', { class: 'app byq3' }, bar([h('a', { href: `#/e/${encodeURIComponent(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, `שאלה ${q}${topic ? ' · ' + topic : ''}`)], qsNav), side, main, dec));
+  const app = h('div', { class: 'app byq3' }, bar([h('a', { href: `#/e/${encodeURIComponent(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, `שאלה ${q}${topic ? ' · ' + topic : ''}`)], qsNav), side, main, dec);
+  colGrips(app);
+  root.replaceChildren(app);
+}
+
+/* the two side columns can be made wider or narrower (the owner, 31.12): drag the line between them, or the arrows on it;
+   a double click puts it back. Kept on this computer. */
+const COLS = 'bodeket.byq.cols';
+function colGrips(app) {
+  let w = { qw: 300, dw: 440 };
+  try { w = { ...w, ...JSON.parse(localStorage.getItem(COLS) || '{}') }; } catch {}
+  const lim = { qw: [220, 560], dw: [320, 720] };
+  const set = (k, v, keep = true) => { const [a, b] = lim[k], room = app.clientWidth - (k === 'qw' ? w.dw : w.qw) - 480;   // the pages keep 480px at least
+    w[k] = Math.round(Math.max(a, Math.min(b, room, v))); app.style.setProperty(`--${k}`, `${w[k]}px`);
+    grips[k].setAttribute('aria-valuenow', String(w[k])); if (keep) try { localStorage.setItem(COLS, JSON.stringify(w)); } catch {} };
+  const grip = (k, label) => {
+    const g = h('div', { class: `colgrip g-${k}`, role: 'separator', 'aria-orientation': 'vertical', tabindex: '0', 'aria-label': label, 'aria-valuemin': String(lim[k][0]), 'aria-valuemax': String(lim[k][1]), title: 'לגרור כדי לשנות את הרוחב · לחיצה כפולה: כמו בהתחלה' });
+    g.addEventListener('pointerdown', e => { g.setPointerCapture(e.pointerId); g.classList.add('on'); e.preventDefault(); });
+    g.addEventListener('pointermove', e => { if (!g.hasPointerCapture(e.pointerId)) return; const r = app.getBoundingClientRect(); set(k, k === 'qw' ? r.right - e.clientX : e.clientX - r.left); });
+    g.addEventListener('pointerup', e => { g.releasePointerCapture(e.pointerId); g.classList.remove('on'); });
+    g.addEventListener('dblclick', () => set(k, k === 'qw' ? 300 : 440));
+    g.addEventListener('keydown', e => { const d = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0; if (!d) return; e.preventDefault();
+      set(k, w[k] + (k === 'qw' ? d : -d) * 24); });
+    return g;
+  };
+  const grips = { qw: grip('qw', 'רוחב הרשימה של השאלה'), dw: grip('dw', 'רוחב ההחלטה') };
+  app.append(grips.qw, grips.dw);
+  requestAnimationFrame(() => { set('qw', w.qw, false); set('dw', w.dw, false); });
 }
 
 /* "לפני שמתחילים" (B11, PLAN.md §10): before the question is gone over, one question about the whole class at a time, with
@@ -310,6 +344,10 @@ function itemView(eid, q, it, f, next) {
     const label = () => { primary.textContent = pick ? `לשמור: להוריד ${pick}%${all()}` : `לשמור: בלי הורדה${all()}`; primary.disabled = !n(); };
     // what will be written in the margin: hers to change; it goes to everyone in the decision
     const note = h('textarea', { class: 'mnote', rows: 3, maxlength: 300, 'aria-label': 'מה ייכתב בשוליים' }); note.value = it.why || '';
+    let base = note.value, typed = false; note.addEventListener('input', () => { typed = true; });
+    // it starts from the line that is printed now (G.markLine: what the margin says), on the first student's paper
+    const m0 = it.members[0]; if (m0?.k != null) Promise.all([engineOnly(), paperOf(eid, m0.sid)]).then(([G, s]) => { const r = s.results?.[q], mk = r?.marks?.[m0.k];
+      if (mk && !typed) { note.value = base = G.markLine(r, mk); } }).catch(() => {});
     // what happens: each student's grade in the question and the exam, now and with this amount
     const who = h('div', { class: 'who', 'aria-live': 'polite' });
     let pv = 0;
@@ -333,14 +371,15 @@ function itemView(eid, q, it, f, next) {
     primary.onclick = () => {
       const b = {}, text = note.value.trim();
       if (pick !== it.amount) b.amount = pick;
-      if (text && text !== (it.why || '').trim()) b.why = text;
+      if (text && text !== base.trim()) b.why = text;
       if (pick > 0 && !text && it.members.some(m => incl.has(m.sid) && !String(m.why || '').trim())) { note.focus(); return toast('לכל הורדה צריך נימוק: מה חסר, ואיך עושים נכון.'); }
       if (n() < many) b.sids = [...incl];
       const same = b.amount == null && b.why == null;
       send(b, r => same ? 'נשמר, כמו שנבדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
     };
     decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל אחד/ת?` : 'כמה להוריד?', it.weight ? h('small', { class: 'stepw' }, ` · השלב שווה ${top}%`) : null), row,
-      h('div', { class: 'dsec' }, h('span', { class: 'q' }, 'מה ייכתב בשוליים', h('small', { class: 'stepw' }, many > 1 ? ' · לכל מי שבהחלטה' : ' · כך זה יודפס')), note),
+      h('div', { class: 'dsec' }, h('span', { class: 'q' }, 'מה ייכתב בשוליים', h('small', { class: 'stepw' }, many > 1 ? ' · לכל מי שבהחלטה' : ' · כך זה יודפס')), note,
+        h('small', { class: 'nhint' }, many > 1 ? 'המשפט הזה יחליף בכל דף את המשפט עם המספר של הסימון ("בשוליים עכשיו" מתחת לכל דף). אם לא תשני, כל אחד/ת נשאר/ת עם המשפט שלו/ה.' : 'המשפט הזה יחליף את המשפט עם המספר של הסימון ("בשוליים עכשיו" מתחת לדף).')),
       h('div', { class: 'dsec' }, h('span', { class: 'q' }, 'מה יקרה'), who),
       h('div', { class: 'go' }, primary, h('span', { class: 'note' }, nextNote(f, it))));
   } else if (it.kind === 'pending') {

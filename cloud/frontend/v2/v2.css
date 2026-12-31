@@ -1154,3 +1154,35 @@ h1 .mx.kx .katex,h2 .mx.kx .katex,h3 .mx.kx .katex{font-size:1em}
 .byq3 .ch .inc input{width:18px;height:18px;accent-color:var(--acc)}
 @media (max-width:700px){.byq3 .dec .decide{position:static;box-shadow:none;border-radius:var(--r-card);padding:14px;margin-top:12px;background:var(--surface)}
   .byq3 .dec .decide .go{position:sticky;bottom:0;background:var(--surface);padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:2}}
+/* by question: the columns she can resize (byq.js colGrips), and what the queue says (done, waiting, now) */
+.app.byq3{grid-template-columns:var(--qw,300px) minmax(0,1fr) var(--dw,440px);position:relative}
+.colgrip{position:absolute;top:var(--bar);bottom:0;width:10px;cursor:col-resize;z-index:5;touch-action:none}
+.colgrip::after{content:"";position:absolute;inset:0 4px;border-radius:2px;background:transparent;transition:background .15s}
+.colgrip:hover::after,.colgrip.on::after,.colgrip:focus-visible::after{background:var(--acc)}
+.colgrip:focus-visible{outline:none}
+.colgrip.g-qw{right:calc(var(--qw,300px) - 5px)}.colgrip.g-dw{left:calc(var(--dw,440px) - 5px)}
+@media (max-width:700px){.colgrip{display:none}}
+.byq3 .qprog{display:grid;gap:6px;font-size:14px;color:var(--ink-2)}
+.byq3 .qprog .bar2{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.byq3 .qprog .bar2 i{display:block;height:100%;background:var(--green)}
+.byq3 .qprog .leg{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink-3);flex-wrap:wrap}
+.byq3 .qprog .leg .k{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink-3);display:inline-block;margin-inline-start:8px}
+.byq3 .qprog .leg .k:first-child{margin-inline-start:0}
+.byq3 .qprog .leg .k.now{border-color:var(--acc);background:var(--acc)}.byq3 .qprog .leg .k.dn{border-color:var(--green);background:var(--green)}
+.byq3 .map li .d{border:2px solid var(--ink-3);background:none;display:grid;place-items:center;font:800 13px var(--f-body);color:#fff}
+.byq3 .map li.dn .d{border-color:var(--green);background:var(--green)}
+.byq3 .map li.dn b{color:var(--ink-2)}
+.byq3 .map li.now .d{border-color:var(--on-acc);background:var(--on-acc)}
+.byq3 .map li .stt{font-style:normal;font-weight:700;color:var(--ink-2)}.byq3 .map li.dn .stt{color:var(--green)}.byq3 .map li.now .stt{color:var(--on-acc)}
+.byq3 .nhint{font-size:13px;color:var(--ink-3);line-height:1.4}
+.byq3 .crop .ctxbar .own{flex-basis:100%;margin:0;font-size:15px;color:#cf2328}.byq3 .crop .ctxbar .own b{color:var(--ink-2)}
+
+/* scrollbars: on the right, always (the owner, 31.12), thin, and seen whenever there is more below */
+html{direction:ltr}body{direction:rtl}
+main,.app>.side,.app>.dec,.dlg .dlg-body{direction:ltr}
+main>*,.app>.side>*,.app>.dec>*,.dlg .dlg-body>*{direction:rtl}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 28%,transparent);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ink) 45%,transparent);background-clip:padding-box;border:2px solid transparent}
+::-webkit-scrollbar-corner{background:transparent}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 30%,transparent) transparent}}
