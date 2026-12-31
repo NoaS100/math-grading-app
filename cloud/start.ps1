@@ -1,7 +1,10 @@
-﻿# בודקת: לעדכן ולהפעיל את השרת עם ההגדרות האמיתיות, בלי להקליד אותן כל פעם.
-# בפעם הראשונה (או עם ‎-Reset) הוא שואל עליהן ושומר אותן ב־%APPDATA%\Bodeket\settings.xml,
-# מוצפנות על ידי Windows למשתמשת הזו במחשב הזה (DPAPI). שום דבר לא נכתב בתיקיית הפרויקט.
-# Asks once, keeps the settings encrypted for this Windows user, then: git pull, and node src/server.js in cloud\backend.
+# Bodeket: update and start the server with the real settings, without typing them in every new window.
+# The first run (or -Reset) asks for the settings and keeps them in %APPDATA%\Bodeket\settings.xml,
+# encrypted by Windows for this user on this computer (DPAPI). Nothing is written inside the project.
+# Then: git pull, and node src/server.js in cloud\backend.
+#   start.cmd            update and start
+#   start.cmd -Reset     ask for the settings again
+#   start.cmd -NoPull    start without updating
 param([switch]$Reset, [switch]$NoPull)
 $ErrorActionPreference = 'Stop'
 $cloud = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -16,36 +19,35 @@ function Plain($s) {
 
 if ($Reset -or -not (Test-Path $store)) {
   Write-Host ''
-  Write-Host 'פעם ראשונה: כמה פרטים, ואחר כך לא צריך יותר להקליד אותם.' -ForegroundColor Cyan
-  Write-Host 'הם נשמרים מוצפנים במחשב הזה, רק למשתמשת הזו. שום דבר לא נשמר בפרויקט.'
+  Write-Host 'Bodeket setup (once). The values are stored encrypted for this Windows user, outside the project.' -ForegroundColor Cyan
   Write-Host ''
   $s = @{}
-  $s.ModelComplex = Read-Host 'המודל לבדיקה (BODEKET_MODEL_COMPLEX)'
-  $s.ModelDefault = Read-Host 'המודל לעבודות הקלות (BODEKET_MODEL_DEFAULT)'
-  $s.ApiKey = Read-Host -AsSecureString 'המפתח של Anthropic (ANTHROPIC_API_KEY). אם נכנסת עם ant auth login: Enter'
+  $s.ModelComplex = Read-Host 'BODEKET_MODEL_COMPLEX (model for grading)'
+  $s.ModelDefault = Read-Host 'BODEKET_MODEL_DEFAULT (model for the light jobs)'
+  $s.ApiKey = Read-Host -AsSecureString 'ANTHROPIC_API_KEY (press Enter if you signed in with: ant auth login)'
   do {
-    $s.DataKey = Read-Host -AsSecureString 'מפתח ההצפנה (BODEKET_DATA_KEY): אותו מפתח של 64 תווים כמו קודם'
+    $s.DataKey = Read-Host -AsSecureString 'BODEKET_DATA_KEY (the same 64-character key as before)'
     $ok = (Plain $s.DataKey) -match '^[0-9a-fA-F]{64}$'
-    if (-not $ok) { Write-Host 'צריך בדיוק 64 תווים: ספרות ואותיות a עד f. שוב:' -ForegroundColor Yellow }
+    if (-not $ok) { Write-Host 'Must be exactly 64 hex characters (0-9, a-f). Try again.' -ForegroundColor Yellow }
   } until ($ok)
   do {
-    $s.Code = Read-Host -AsSecureString 'קוד הכניסה שלך לאתר (12 תווים לפחות)'
+    $s.Code = Read-Host -AsSecureString 'Your sign-in code for the site (at least 12 characters)'
     $ok = (Plain $s.Code).Length -ge 12 -and (Plain $s.Code) -notmatch '[:,]'
-    if (-not $ok) { Write-Host 'לפחות 12 תווים, בלי נקודתיים ובלי פסיק. שוב:' -ForegroundColor Yellow }
+    if (-not $ok) { Write-Host 'At least 12 characters, no colon or comma. Try again.' -ForegroundColor Yellow }
   } until ($ok)
-  $s.Cap = Read-Host 'תקרת עלות לחודש, בדולרים (Enter: 30)'
+  $s.Cap = Read-Host 'BODEKET_MONTH_CAP_USD (monthly cost cap in dollars, Enter for 30)'
   if (-not $s.Cap) { $s.Cap = '30' }
-  $s.BackupDir = Read-Host 'תיקייה לגיבוי יומי, בכונן אחר (Enter: בלי גיבוי)'
+  $s.BackupDir = Read-Host 'BODEKET_BACKUP_DIR (daily backup folder on another drive, Enter for none)'
   New-Item -ItemType Directory -Force (Split-Path $store) | Out-Null
   $s | Export-Clixml -Path $store
-  Write-Host 'נשמר. בפעם הבאה מספיק להפעיל, בלי שאלות.' -ForegroundColor Green
+  Write-Host 'Saved. Next time just run start.cmd.' -ForegroundColor Green
 }
 $s = Import-Clixml $store
 
 if (-not $NoPull) {
-  Write-Host 'מעדכנת מ־git...'
+  Write-Host 'Updating (git pull origin cloud)...'
   git -C $repo pull origin cloud
-  if ($LASTEXITCODE -ne 0) { Write-Host 'העדכון לא הצליח. ממשיכה עם הגרסה שכבר במחשב.' -ForegroundColor Yellow }
+  if ($LASTEXITCODE -ne 0) { Write-Host 'Update failed; starting the version already on this computer.' -ForegroundColor Yellow }
 }
 
 Remove-Item Env:BODEKET_DEV -ErrorAction SilentlyContinue
@@ -60,9 +62,9 @@ $env:BODEKET_MONTH_CAP_USD = $s.Cap
 if ($s.BackupDir) { $env:BODEKET_BACKUP_DIR = $s.BackupDir }
 
 Write-Host ''
-Write-Host 'השרת עולה. לפתוח בדפדפן: http://127.0.0.1:8787/v2/   לעצור: Ctrl+C' -ForegroundColor Cyan
+Write-Host 'Starting. Open http://127.0.0.1:8787/v2/ in the browser. Stop with Ctrl+C.' -ForegroundColor Cyan
 Set-Location (Join-Path $cloud 'backend')
 node src/server.js
 Write-Host ''
-Write-Host 'השרת נעצר.'
-Write-Host 'אם כתוב "encrypted with another key": מפתח ההצפנה שנשמר לא נכון. להפעיל שוב עם ‎-Reset ולהקליד את המפתח הנכון.'
+Write-Host 'The server stopped.'
+Write-Host 'If it said "encrypted with another key", the stored BODEKET_DATA_KEY is wrong: run start.cmd -Reset.'
