@@ -49,14 +49,18 @@ try {
     await p.waitForFunction(() => [...document.querySelectorAll('.who .r')].every(r => r.querySelector('.g s')));
     is('another amount: each one\'s exam grade, before and after', true);
     await p.click('.decide .amount button.claude');
+    is('the margin stays as written unless she chooses: the box is closed, the sentence says so', await p.$eval('.mnote', t => t.hidden) && /נשאר המשפט שכבר כתוב/.test(await p.textContent('.dec .keepnote')));
+    await p.click('.dec .dsec button.wr');
     const noteText = await p.$eval('.mnote', t => t.value);
-    is('the margin text is there, as it will be printed', noteText.length > 2, noteText);
+    is('"לכתוב משפט אחד לכולם" opens it, from the line printed now', noteText.length > 2 && await p.isVisible('.mnote'), noteText);
     await p.waitForFunction(() => document.querySelector('canvas.asret').width > 100);
     await p.screenshot({ path: path.join(OUT, `byq3-shared-${wd}.png`), fullPage: wd < 700 });
     // take the third one out
     await p.click(`.crop[data-sid="${sids[2]}"] .inc input`);
     await p.waitForFunction(() => /הוצא\/ה מההחלטה/.test(document.querySelector('.who').textContent));
     is('taken out: the card dims, the button says two', (await p.getAttribute(`.crop[data-sid="${sids[2]}"]`, 'class')).includes('out') && (await p.textContent('.decide .ink')).includes('לכל ה־2'), await p.textContent('.decide .ink'));
+    await p.fill('.mnote', 'חסר x^2 במכנה.');
+    is('math in the box is shown as it will be printed', await p.isVisible('.dec .mpv') && !!(await p.$('.dec .mpv .katex')));
     await p.fill('.mnote', 'בהוצאת גורם משותף נשמטה החזקה.');
     await p.click('.decide .ink');
     await p.waitForFunction(() => /נשמר/.test(document.getElementById('toast').textContent));
@@ -64,6 +68,10 @@ try {
     is('the margin text went to the two in the decision, not to the one taken out', a.results[q].marks.some(m => m.why === 'בהוצאת גורם משותף נשמטה החזקה.') && !c.results[q].marks.some(m => m.why === 'בהוצאת גורם משותף נשמטה החזקה.'));
     const f2 = await call('GET', `/api/v1/exams/${eid}/questions/${q}/flow`);
     is('the one taken out waits for her alone', f2.items.some(i => i.reason === 'out' && !i.done && i.members[0].sid === sids[2]), JSON.stringify(f2.items.map(i => [i.reason, i.members.length, !!i.done])));
+    await p.waitForSelector('.map li.fold', { state: 'attached' });
+    if (wd > 700) { is('the queue folds what she went over into one line, and opens it on a click', await p.$$eval('.map li[data-fold]', ls => ls.length > 0 && ls.every(l => l.hidden)) && /עברת על 1/.test(await p.textContent('.map li.fold')));
+    await p.click('.map li.fold'); is('… and shows it', await p.$$eval('.map li[data-fold]', ls => ls.every(l => !l.hidden)));
+    await p.screenshot({ path: path.join(OUT, `byq3-fold-${wd}.png`) }); }
     is('nothing is wider than the window', !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
     is('no errors in the page', !errors.length, errors.join(' | '));
     await ctx.close();

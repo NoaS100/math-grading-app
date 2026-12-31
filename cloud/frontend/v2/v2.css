@@ -1186,3 +1186,13 @@ main>*,.app>.side>*,.app>.dec>*,.dlg .dlg-body>*{direction:rtl}
 ::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ink) 45%,transparent);background-clip:padding-box;border:2px solid transparent}
 ::-webkit-scrollbar-corner{background:transparent}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 30%,transparent) transparent}}
+/* her first real try, round 2: the queue folds what she went over; the margin stays unless she writes one line for all */
+.byq3 .map li.fold{color:var(--ink-3)}.byq3 .map li.fold .d{border-color:var(--green);background:var(--green)}
+.byq3 .map li.fold small{text-decoration:underline}
+.byq3 .map li[hidden]{display:none}
+.byq3 .keepnote{margin:0;font-size:14px;line-height:1.5;color:var(--ink-2)}
+.byq3 .dsec .wr{justify-self:start}
+.byq3 .dsec .linkb{all:unset;cursor:pointer;justify-self:start;font-size:14px;color:var(--acc);text-decoration:underline}
+.byq3 .dsec .linkb:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.byq3 .dsec [hidden]{display:none!important}
+.byq3 .mpv{margin:0;color:var(--red);font:600 15px/1.5 var(--f-body)}.byq3 .mpv small{color:var(--ink-3);font-weight:500}

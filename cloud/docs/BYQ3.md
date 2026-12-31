@@ -254,3 +254,8 @@
 | הגלילה תמיד בצד ימין, ופס גלילה שתמיד רואים | בכל העמודות ובדף כולו הפס בצד ימין, דק, ונראה כל עוד יש מה לגלול (גם ב־Mac) |
 | לא ברור מה ייכתב בשוליים, ואת מה זה יחליף; הבלוק הצהוב גדול | הכרטיסים מראים עכשיו את העותק של התלמיד/ה בדיוק: הצהוב (סעיף שיש בו החלטה פתוחה, רק בעותק שלך) לא שם. מתחת לכל דף: "בשוליים עכשיו ⑤: …", בדיוק השורה שמודפסת (`G.markLine`). המשפט בהחלטה מתחיל מהשורה הזו, ויחליף בכל דף את השורה עם המספר של הסימון. אם לא משנים, כל אחד נשאר עם שלו |
 | לא ברור ברשימה בצד מה עברתי, מה מחכה ומה פתוח עכשיו | מעל הרשימה: "עברת על X מתוך Y", פס התקדמות, ומקרא. בכל שורה כתוב "עכשיו", "מחכה" או "עברת", ועל מה שעברת יש ✓ ירוק. הנקודה האדומה הוחלפה |
+
+**Round 2 of her first try (31.12):**
+- The queue folds what she went over in each tier into one line, "✓ עברת על N", and opens it on a click. The open item always shows.
+- The margin stays as written unless she chooses. The deduction is already marked on every paper, so the decision only confirms the amount. The box opens with "לכתוב משפט אחד לכולם", so that everyone gets the same explanation, and "בלי: להשאיר כמו שכתוב" closes it again. It opens by itself only when some student has no reason yet.
+- Under the box, "כך זה יודפס:" shows the math set (x^2 raised).

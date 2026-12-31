@@ -199,6 +199,7 @@ const keyGo = fn => ({ tabindex: 0, onkeydown: ev => { if (ev.key === 'Enter' ||
 /* ------------------------------------------------------------ by question */
 const selected = new Map();          // item → the student she clicked (the tools act on that student's paper)
 let onSelect = () => {};
+const openFold = {};                 // the queue: which tier shows what she already went over
 async function byQuestion(eid, q, itemId, root) {
   arts.clear(); papersSeen.clear();
   const [ex, qs, f, sv] = await Promise.all([api.exam(eid), api.questions(eid), api.flow(eid, q), api.surveyState(eid, q).catch(() => null)]);
@@ -240,7 +241,13 @@ async function byQuestion(eid, q, itemId, root) {
     if (!its.length) { map.append(h('li', { class: 'ind' }, h('span', { class: 'd' }), h('b', {}, 'אין'), h('small', {}, t === 'shared' ? 'אף טעות לא חזרה אצל שני תלמידים' : 'אין כאן כלום'))); continue; }
     if (t === 'rubric') { map.append(h('li', { class: `ind${ph === 'rubric' ? ' now' : !left('rubric') ? ' dn' : ''}`, onclick: () => go('rubric'), ...keyGo(() => go('rubric')) },
       h('span', { class: 'd' }), h('b', {}, `${its.length} הורדות קטנות`), h('small', {}, 'עוברים עליהן ברשימה אחת'))); continue; }
-    for (const i of its) map.append(h('li', { class: `${t === 'her' ? 'ind' : ''}${i === cur ? ' now' : i.done ? ' dn' : ''}`, onclick: () => go(i.id), ...keyGo(() => go(i.id)), 'aria-current': i === cur ? 'step' : null },
+    // what she went over folds into one line (her first real try: "אפשר לקפל את מה שעברנו עליו"); the item open now always shows
+    const past = its.filter(i => i.done && i !== cur);
+    if (past.length) { const fold = h('li', { class: 'fold', role: 'button', tabindex: '0', 'aria-expanded': String(!!openFold[t]) }, h('span', { class: 'd', 'aria-hidden': 'true' }, '✓'),
+      h('b', {}, `עברת על ${past.length}`), h('small', {}, openFold[t] ? 'לקפל' : 'להציג'));
+      const flip = () => { openFold[t] = !openFold[t]; fold.setAttribute('aria-expanded', String(openFold[t])); fold.lastChild.textContent = openFold[t] ? 'לקפל' : 'להציג'; map.querySelectorAll(`li[data-fold="${t}"]`).forEach(x => { x.hidden = !openFold[t]; }); };
+      fold.onclick = flip; fold.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } }; map.append(fold); }
+    for (const i of its) map.append(h('li', { 'data-fold': i.done && i !== cur ? t : null, hidden: i.done && i !== cur && !openFold[t] ? '' : null, class: `${t === 'her' ? 'ind' : ''}${i === cur ? ' now' : i.done ? ' dn' : ''}`, onclick: () => go(i.id), ...keyGo(() => go(i.id)), 'aria-current': i === cur ? 'step' : null },
       h('span', { class: 'd', 'aria-hidden': 'true' }, i.done && i !== cur ? '✓' : ''), h('b', {}, t === 'shared' ? mt(i.why || i.stepName || `סעיף ${i.part}`) : `${i.members[0].name} · סעיף ${i.part}`),
       h('small', {}, h('em', { class: 'stt' }, i === cur ? 'עכשיו' : i.done ? 'עברת' : 'מחכה'), ' · ', t === 'shared' ? `סעיף ${i.part} · ${i.members.length} תלמידים` : REASON[i.reason] || i.why)));
   }
@@ -343,7 +350,9 @@ function itemView(eid, q, it, f, next) {
     const n = () => incl.size, all = () => many > 1 ? (n() === 1 ? ' לתלמיד/ה אחד/ת' : ` לכל ה־${n()}`) : '';
     const label = () => { primary.textContent = pick ? `לשמור: להוריד ${pick}%${all()}` : `לשמור: בלי הורדה${all()}`; primary.disabled = !n(); };
     // what will be written in the margin: hers to change; it goes to everyone in the decision
-    const note = h('textarea', { class: 'mnote', rows: 3, maxlength: 300, 'aria-label': 'מה ייכתב בשוליים' }); note.value = it.why || '';
+    // the margin stays as it was unless she chooses to write one line for all (her first real try: "למה להחליף?"): opened by a button, or at once when a reason is missing
+    const lacks = it.members.some(m => !String(m.why || '').trim());
+    const note = h('textarea', { class: 'mnote', rows: 3, maxlength: 300, 'aria-label': 'מה ייכתב בשוליים', hidden: !lacks }); note.value = it.why || '';
     let base = note.value, typed = false; note.addEventListener('input', () => { typed = true; });
     // it starts from the line that is printed now (G.markLine: what the margin says), on the first student's paper
     const m0 = it.members[0]; if (m0?.k != null) Promise.all([engineOnly(), paperOf(eid, m0.sid)]).then(([G, s]) => { const r = s.results?.[q], mk = r?.marks?.[m0.k];
@@ -369,7 +378,7 @@ function itemView(eid, q, it, f, next) {
       h('button', { onclick: () => { other.hidden = false; other.value = String(pick); other.focus(); other.select(); } }, 'אחר'), other, warn);
     draw(); changed();
     primary.onclick = () => {
-      const b = {}, text = note.value.trim();
+      const b = {}, text = note.hidden ? '' : note.value.trim();
       if (pick !== it.amount) b.amount = pick;
       if (text && text !== base.trim()) b.why = text;
       if (pick > 0 && !text && it.members.some(m => incl.has(m.sid) && !String(m.why || '').trim())) { note.focus(); return toast('לכל הורדה צריך נימוק: מה חסר, ואיך עושים נכון.'); }
@@ -378,8 +387,16 @@ function itemView(eid, q, it, f, next) {
       send(b, r => same ? 'נשמר, כמו שנבדק.' : `נשמר. ${count(r.changed, 'מבחן אחד עודכן', 'מבחנים עודכנו')}${r.proposals.length ? `, ו${count(r.proposals.length, 'אחד מחכה', 'מחכים')} לך כהצעה` : ''}.`);
     };
     decide.append(h('span', { class: 'q' }, many > 1 ? `כמה להוריד לכל אחד/ת?` : 'כמה להוריד?', it.weight ? h('small', { class: 'stepw' }, ` · השלב שווה ${top}%`) : null), row,
-      h('div', { class: 'dsec' }, h('span', { class: 'q' }, 'מה ייכתב בשוליים', h('small', { class: 'stepw' }, many > 1 ? ' · לכל מי שבהחלטה' : ' · כך זה יודפס')), note,
-        h('small', { class: 'nhint' }, many > 1 ? 'המשפט הזה יחליף בכל דף את המשפט עם המספר של הסימון ("בשוליים עכשיו" מתחת לכל דף). אם לא תשני, כל אחד/ת נשאר/ת עם המשפט שלו/ה.' : 'המשפט הזה יחליף את המשפט עם המספר של הסימון ("בשוליים עכשיו" מתחת לדף).')),
+      (() => { let show; const hint = h('small', { class: 'nhint' }), keep = h('p', { class: 'keepnote' }), btn = h('button', { class: 'ghost keep wr' }), back = h('button', { class: 'linkb' }, 'בלי: להשאיר כמו שכתוב');
+        show = () => { const on = !note.hidden; keep.hidden = on; btn.hidden = on; back.hidden = !on || lacks; hint.hidden = !on;
+          keep.textContent = many > 1 ? 'בכל דף נשאר המשפט שכבר כתוב שם ("בשוליים עכשיו" מתחת לכל דף). ההורדה עצמה כבר מסומנת: כאן רק מאשרים כמה.' : 'המשפט שכבר כתוב בשוליים נשאר ("בשוליים עכשיו" מתחת לדף).';
+          btn.textContent = many > 1 ? 'לכתוב משפט אחד לכולם' : 'לשנות את המשפט';
+          hint.textContent = lacks ? 'אצל חלק מהתלמידים אין עדיין נימוק: המשפט הזה ייכתב אצלם, במקום המשפט עם המספר של הסימון.' : many > 1 ? 'המשפט הזה יחליף בכל דף את המשפט עם המספר של הסימון, כדי שכולם יקבלו אותו הסבר.' : 'המשפט הזה יחליף את המשפט עם המספר של הסימון.'; };
+        const mpv = h('p', { class: 'mpv', 'aria-hidden': 'true' }), upd = () => { const v = note.value.trim(); mpv.hidden = note.hidden || !/[\^_\/=]|\d/.test(v); mpv.replaceChildren(h('small', {}, 'כך זה יודפס: '), mt(v)); };   // x^2 as it will look
+        note.addEventListener('input', upd); const show0 = show; show = () => { show0(); upd(); };
+        btn.onclick = () => { note.hidden = false; show(); note.focus(); }; back.onclick = () => { note.hidden = true; show(); };
+        show();
+        return h('div', { class: 'dsec' }, h('span', { class: 'q' }, 'מה ייכתב בשוליים'), keep, btn, note, mpv, hint, back); })(),
       h('div', { class: 'dsec' }, h('span', { class: 'q' }, 'מה יקרה'), who),
       h('div', { class: 'go' }, primary, h('span', { class: 'note' }, nextNote(f, it))));
   } else if (it.kind === 'pending') {
