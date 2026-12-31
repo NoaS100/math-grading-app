@@ -1122,3 +1122,6 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .mk{display:inline-flex;line-height:0}.mark{height:30px;width:auto;display:block;overflow:visible}
 .mark .m-ink{stroke:currentColor}.mark .m-red{stroke:var(--logo-red,var(--red))}
 @media (max-width:600px){.bar .logo .lw{display:none}.bar .logo .mark{height:24px}}
+/* KaTeX inside Hebrew text (mathtext.js): a touch smaller than KaTeX's 1.21em so it sits with Assistant and Heebo; never wraps inside */
+.mx.kx .katex{font-size:1.08em;white-space:nowrap}
+h1 .mx.kx .katex,h2 .mx.kx .katex,h3 .mx.kx .katex{font-size:1em}

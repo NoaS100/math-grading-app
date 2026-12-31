@@ -117,8 +117,11 @@ try {
     // math inside Hebrew, from the Chrome pass: a cube root with its index, a fraction joined to a Hebrew word, a power
     const mx = await p.evaluate(async () => { const { richText } = await import('/v2/mathtext.js'); const { engineOnly } = await import('/v2/download.js'); const G = await engineOnly();
       const one = s => { const d = document.createElement('div'); d.append(...richText(G, s)); return d; };
-      return { cube: !!one('ה־∛m').querySelector('.msq .ix'), frac: !!one('ב־(AB+OC)/2 שווה').querySelector('bdi.mx .mf .de'), heb: one('ב־(AB+OC)/2 שווה').firstChild.textContent === 'ב־', pow: !!one('ש-x^2 גדול').querySelector('bdi.mx sup') }; });
-    is('math inside Hebrew: ∛ with its 3, a fraction after "ב־" set as math, x^2 raised', mx.cube && mx.frac && mx.heb && mx.pow, JSON.stringify(mx));
+      const tex = (s, q) => one(s).querySelector('bdi.mx annotation')?.textContent || '';   // KaTeX keeps the TeX it set
+      return { cube: /\\sqrt\[3\]/.test(tex('ה־∛m')) && !!one('ה־∛m').querySelector('.katex .sqrt'), frac: /\\frac/.test(tex('ב־(AB+OC)/2 שווה')) && !!one('ב־(AB+OC)/2 שווה').querySelector('.katex .mfrac'),
+        heb: one('ב־(AB+OC)/2 שווה').firstChild.textContent === 'ב־', pow: /\^/.test(tex('ש-x^2 גדול')) && !!one('ש-x^2 גדול').querySelector('.katex .msupsub'),
+        minus: /^-\\frac/.test(tex('מ־-m/2 = -1 מתקבל')), den: /\{\{\(.*\)\}\^\{4\}\}$/.test(tex('הנגזרת: (x+1)/(x^3-m)^4')) }; });
+    is('math inside Hebrew, set by KaTeX: ∛ with its 3, a fraction after "ב־", x^2 raised, "מ־-m/2" keeps its minus, a power in the denominator stays there', mx.cube && mx.frac && mx.heb && mx.pow && mx.minus && mx.den, JSON.stringify(mx));
     is('no errors in the page', !errors.length, errors.join(' | '));
     await ctx.close();
   }

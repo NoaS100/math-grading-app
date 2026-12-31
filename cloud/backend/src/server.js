@@ -991,9 +991,9 @@ export function createApp({ env = process.env, store, claude, images, log = cons
   async function serveStatic(p, res) {
     if (p === '/' || p === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
     if (p === '/skeleton' && dev) { res.writeHead(302, { Location: '/skeleton/' }); return res.end(); }
-    if (p.startsWith('/lib/')) {                                  // pdf.js, pdf-lib, JSZip from this site (libs.js)
+    if (p.startsWith('/lib/')) {                                  // pdf.js, pdf-lib, JSZip, KaTeX from this site (libs.js)
       const buf = await lib.get(p.slice(5)); if (!buf) throw notFound();
-      res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'public, max-age=31536000, immutable' }); return res.end(buf);
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || TYPES['.js'], 'Cache-Control': 'public, max-age=31536000, immutable' }); return res.end(buf);
     }
     if (p === '/v2') { res.writeHead(302, { Location: '/v2/' }); return res.end(); }
     let root, rel, csp;
