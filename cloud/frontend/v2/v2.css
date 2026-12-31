@@ -1125,3 +1125,21 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 /* KaTeX inside Hebrew text (mathtext.js): a touch smaller than KaTeX's 1.21em so it sits with Assistant and Heebo; never wraps inside */
 .mx.kx .katex{font-size:1.08em;white-space:nowrap}
 h1 .mx.kx .katex,h2 .mx.kx .katex,h3 .mx.kx .katex{font-size:1em}
+/* by question, round 3 (BYQ3.md): the queue · the pages as returned · the decision, in three fixed columns; no tools column */
+.app.byq3{grid-template-columns:300px minmax(0,1fr) 440px}
+.byq3 .dec{background:var(--surface);border-inline-start:1px solid var(--line);overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:14px;min-height:0}
+.byq3 .dec .decide{position:static;box-shadow:none;padding:0;margin:0;background:none;border-radius:0}
+.byq3 .dec .qctx{margin:0}
+.byq3 canvas.asret{display:block;width:100%;height:auto;cursor:zoom-in;background:#fffefb}
+.byq3 canvas.asret:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.cm{position:relative;margin-inline-start:auto}.cm-b{font-size:20px;line-height:1;padding:2px 10px;text-decoration:none}
+.cmenu{position:fixed;z-index:50;background:var(--surface);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:6px;display:grid;min-width:260px}
+.cmenu button{all:unset;cursor:pointer;padding:9px 12px;border-radius:8px;font:600 15px var(--f-body);color:var(--ink)}
+.cmenu button:hover,.cmenu button:focus-visible{background:var(--acc-tint);outline:none}
+.cmenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.cmenu[hidden]{display:none}
+@media (max-width:700px){.app.byq3{display:block}.byq3 .dec{border:0;padding:0;background:none;overflow:visible}.byq3 .dec .decide{position:sticky;bottom:0;background:var(--surface);padding:12px 14px;border-radius:14px 14px 0 0;box-shadow:var(--sh-decide)}}
+.byq3 .evid{grid-template-columns:minmax(0,1fr)!important}
+.byq3 .ctxbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.byq3 .ctxbar .rv-read{margin:0;display:flex;gap:8px;align-items:baseline}
+.cm-sec{font:700 12px var(--f-body);color:var(--ink-3);padding:8px 12px 2px}.cmenu .cm-sec:first-child{padding-top:4px}.cmenu{max-height:70vh;overflow:auto}

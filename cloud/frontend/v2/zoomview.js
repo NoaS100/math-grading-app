@@ -4,7 +4,7 @@
 import { h } from './dom.js';
 
 export function zoomView(pic, focus, label, say = {}) {
-  const { here = 'למקום הלא ברור', all = 'כל הקטע' } = say;
+  const { here = 'למקום הלא ברור', all = 'כל הקטע', extra = [] } = say;
   const vp = h('div', { class: 'zv', tabindex: '0', role: 'img', 'aria-label': label });
   const pct = h('output', { class: 'zv-pct', 'aria-live': 'polite' }, '100%');
   const W = pic.width, H = pic.height;
@@ -37,7 +37,7 @@ export function zoomView(pic, focus, label, say = {}) {
     h('div', { class: 'zv-seg', role: 'group', 'aria-label': 'הגדלה' }, plus, pct, minus),
     h('button', { type: 'button', class: 'zv-t', onclick: () => toFocus(true), hidden: !focus }, here),
     h('button', { type: 'button', class: 'zv-t', title: '0', onclick: toFit }, all),
-    h('span', { class: 'zv-hint' }, 'גלגלת או צביטה להגדלה · גרירה להזזה'));
+    ...extra, h('span', { class: 'zv-hint' }, 'גלגלת או צביטה להגדלה · גרירה להזזה'));
 
   /* the wheel: a trackpad pinch comes as ctrl+wheel; both zoom where the pointer is */
   vp.addEventListener('wheel', e => { e.preventDefault(); const r = vp.getBoundingClientRect();

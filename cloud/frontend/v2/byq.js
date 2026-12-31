@@ -8,7 +8,9 @@ import { h, pc, toast, errText, pageBitmap, count, dialog } from './dom.js';
 import { partCards, statementLines } from './rubricview.js';
 import { richText } from './mathtext.js';
 import { engineOnly } from './download.js';
-import { toolsMenu, recheck } from './tools.js';
+import { recheck, cardMenu } from './tools.js';
+import { moveEditor } from './editor.js';
+import { zoomView } from './zoomview.js';
 import { originalQuestion } from './original.js';
 import { byStudent, askReasons } from './bys.js';
 import { policyPage, topNav } from './policy.js';
@@ -58,22 +60,6 @@ function crop(eid, m, { ink = false, around = 70, width = 900 } = {}) {
  * opens the whole page with the mark. Under it: what was read there, and why points came off (when it is this student's own). */
 const ANG = '#fffefb';
 const LOOK = { pending: { stroke: '#c99700', fill: 'rgba(255,214,0,.16)', dash: [] }, unclear: { stroke: '#2f6fb0', fill: 'rgba(47,111,176,.08)', dash: [4, 4] } };
-function drawMark(g, box, k, ox, oy, s, kind) {
-  const [x0, y0, x1, y1] = box, rx = (x0 * k - ox) * s - 8, ry = (y0 * k - oy) * s - 8, rw = (x1 - x0) * k * s + 16, rh = (y1 - y0) * k * s + 16;
-  const lk = LOOK[kind] || { stroke: '#6f6f6b', fill: null, dash: [9, 6] };      // a deduction: pencil, until she decides (DESIGN.md)
-  g.save(); g.fillStyle = 'rgba(255,254,251,.55)'; g.beginPath(); g.rect(0, 0, g.canvas.width, g.canvas.height); g.rect(rx, ry, rw, rh); g.fill('evenodd'); g.restore();
-  if (lk.fill) { g.fillStyle = lk.fill; g.fillRect(rx, ry, rw, rh); }
-  g.lineWidth = 3; g.strokeStyle = lk.stroke; g.setLineDash(lk.dash); g.strokeRect(rx, ry, rw, rh); g.setLineDash([]);
-}
-function wholePage(eid, m, page, rotate, box, kind, scroller) {
-  const c = h('canvas', { class: 'wp', role: 'img', 'aria-label': `דף ${page} של ${m.name}` });
-  pageBitmap(eid, m.sid, page, rotate).then(bm => {
-    const W = 1100, s = W / bm.width; c.width = W; c.height = Math.round(bm.height * s);
-    const g = c.getContext('2d'); g.fillStyle = ANG; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height);
-    if (box) { drawMark(g, box, bm.width / 1000, 0, 0, s, kind); requestAnimationFrame(() => { const wrap = scroller || c.parentElement; if (wrap) wrap.scrollTop = Math.max(0, box[1] * bm.width / 1000 * s * (c.clientWidth / W) - 120); }); }
-  }).catch(() => c.replaceWith(h('p', { class: 'wait' }, 'הדף לא נטען.')));
-  return c;
-}
 /** a text with math in it (a decision, a reason): the math set as math, so it never reads backwards inside the Hebrew */
 const mt = text => { const v = h('span', { class: 'mtx' }, text || ''); if (text) engineOnly().then(G => v.replaceChildren(...richText(G, text))).catch(() => {}); return v; };
 /** "מה נכתב": the student's line as it was read, the math set as math (mathtext.js) */
@@ -82,35 +68,66 @@ function readLine(text) {
   engineOnly().then(G => v.replaceChildren(...richText(G, text))).catch(() => {});
   return h('p', { class: 'rv-read' }, h('b', {}, 'מה נכתב'), v);
 }
-function context(eid, m, item) {
+/* the page as it will be returned (the owner, 31.12: "I don't understand what will be written in the margin, what will be marked"):
+   drawn by the artifact's own G.render, the same as the PDF, with the margin and its notes; cropped around the place, and a click
+   opens the whole page in the viewer (zoomview.js), where the mark can be moved or resized. One drawing per page per screen. */
+const arts = new Map(), papersSeen = new Map();
+const paperOf = (eid, sid) => { if (!papersSeen.has(sid)) papersSeen.set(sid, api.paper(eid, sid)); return papersSeen.get(sid); };
+function artOf(eid, sid, n, rotate) {
+  const key = `${sid}:${n}:${rotate || 0}`;
+  if (!arts.has(key)) arts.set(key, (async () => {
+    const [G, s, bm] = await Promise.all([engineOnly(), paperOf(eid, sid), pageBitmap(eid, sid, n, rotate)]);
+    const src = document.createElement('canvas'); src.width = bm.width; src.height = bm.height; src.getContext('2d').drawImage(bm, 0, 0);
+    const rs = Object.entries(s.results || {}).map(([q, r]) => ({ ...r, q: +q })).filter(r => r.parts && ((r.marks || []).some(x => x.page === n) || (r.parts || []).some(x => x.page === n) || r.total?.page === n || (r.pageNotes || []).some(x => x.page === n) || r.firstPage === n));
+    const drafts = new Set((s.map?.pages || []).filter(x => x.draft).map(x => x.page));
+    const out = G.render(src, n, rs, { review: true, draft: drafts.has(n), skip: (s.skip || []).filter(a => a.page === n) });
+    return { canvas: out.canvas, U: bm.width / 1000, M: G.MARGIN };
+  })().catch(e => { arts.delete(key); throw e; }));
+  return arts.get(key);
+}
+/** a yellow decision or a hard-to-read place is not drawn on the returned paper: outline it here, for her only */
+function outline(g, box, kind, ox, U, M, s) {
+  const lk = LOOK[kind]; if (!lk || !box) return;
+  const [x0, y0, x1, y1] = box, rx = (M + x0) * U * s - 8, ry = (y0 * U - ox) * s - 8, rw = (x1 - x0) * U * s + 16, rh = (y1 - y0) * U * s + 16;
+  if (lk.fill) { g.fillStyle = lk.fill; g.fillRect(rx, ry, rw, rh); }
+  g.lineWidth = 3; g.strokeStyle = lk.stroke; g.setLineDash(lk.dash); g.strokeRect(rx, ry, rw, rh); g.setLineDash([]);
+}
+/** the whole page, big, in the viewer: on the place, and "להזיז או לשנות את הסימון" when there is a mark of hers to move */
+async function bigPage(eid, q, m, item, page, rotate, box) {
+  try {
+    const a = await artOf(eid, m.sid, page, rotate), pic = document.createElement('canvas');
+    pic.width = a.canvas.width; pic.height = a.canvas.height; const g = pic.getContext('2d'); g.drawImage(a.canvas, 0, 0);
+    outline(g, box, item.kind, 0, a.U, a.M, 1);
+    const f = box ? [(a.M + box[0]) * a.U, box[1] * a.U, (a.M + box[2]) * a.U, box[3] * a.U] : null;
+    const extra = item.kind === 'deduct' && m.k != null && box ? [h('button', { type: 'button', class: 'zv-t', onclick: () => { document.querySelector('dialog.dlg[open]')?.close(); document.querySelector('dialog.dlg')?.remove(); moveEditor({ eid, q, item, sel: m, refresh: route }); } }, '✥ להזיז או לשנות את הסימון')] : [];
+    dialog(`${m.name} · דף ${page}`, zoomView(pic, f, `${m.name}, דף ${page}, אפשר להגדיל ולהזיז`, { here: 'למקום הטעות', all: 'כל הדף', extra }));
+  } catch { toast('הדף לא נטען.'); }
+}
+function context(eid, m, item, q) {
   const page = m.page || m.qpage, rotate = m.page ? m.rotate : m.qrotate, box = m.page && m.box ? m.box : null;
   if (!page) return h('div', { class: 'wait' }, 'אין לזה דף במבחן.');
-  const c = h('canvas', { role: 'img', 'aria-label': `השורות של ${m.name}, דף ${page}` });
-  pageBitmap(eid, m.sid, page, rotate).then(bm => {
-    const k = bm.width / 1000, W = 900, s = W / bm.width;
-    const pageH = bm.height / k, pad = box && box[3] - box[1] > 300 ? 50 : 170;   // a tall mark (a sketch): a little around it
+  const c = h('canvas', { role: 'button', tabindex: '0', class: 'asret', 'aria-label': `הדף של ${m.name}, דף ${page}, כמו שיוחזר. לחיצה: הגדלה`, title: 'לחיצה: הגדלה' });
+  artOf(eid, m.sid, page, rotate).then(a => {
+    // the margin and the page up to a little past the place: the notes stay readable (the margin is wide: G.MARGIN units)
+    const xw = box ? Math.min(a.canvas.width, (a.M + Math.min(1000, box[2] + 160)) * a.U) : a.canvas.width;
+    const W = 1100, s = W / xw, pageH = a.canvas.height / a.U;
+    const pad = box && box[3] - box[1] > 300 ? 50 : 150;                    // a tall mark (a sketch): a little around it
     const y0 = box ? Math.max(0, box[1] - pad) : 0, y1 = box ? Math.min(pageH, box[3] + pad) : Math.min(pageH, 700);
-    c.width = W; c.height = Math.max(60, Math.round((y1 - y0) * k * s));
+    c.width = W; c.height = Math.max(60, Math.round((y1 - y0) * a.U * s));
     const g = c.getContext('2d'); g.fillStyle = ANG; g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(bm, 0, y0 * k, bm.width, (y1 - y0) * k, 0, 0, c.width, c.height);
-    if (box) drawMark(g, box, k, 0, y0 * k, s, item.kind);
+    g.drawImage(a.canvas, 0, y0 * a.U, xw, (y1 - y0) * a.U, 0, 0, c.width, c.height);
+    outline(g, box, item.kind, y0 * a.U, a.U, a.M, s);
   }).catch(() => c.replaceWith(h('div', { class: 'wait' }, 'הדף לא נטען.')));
+  const open = () => { bigPage(eid, q, m, item, page, rotate, box); };
+  c.addEventListener('click', open); c.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(ev); } });
   const own = m.why && m.why !== item.why ? m.why : '';
-  const view = h('div', { class: 'ctxview' }, c);
-  let zoom = 1, full = null;
-  const zoomTo = z => { zoom = Math.max(1, Math.min(3, z)); const cv = full?.querySelector('canvas'); if (cv) { cv.style.width = `${zoom * 100}%`; cv.style.maxWidth = 'none'; } };   // max-width too, or the page never grows (the Chrome pass)
-  const tools = h('div', { class: 'ztools', hidden: true },
-    h('button', { type: 'button', class: 'zb', 'aria-label': 'להקטין', onclick: ev => { ev.stopPropagation(); zoomTo(zoom - 0.5); } }, '−'),
-    h('button', { type: 'button', class: 'zb', 'aria-label': 'להגדיל', onclick: ev => { ev.stopPropagation(); zoomTo(zoom + 0.5); } }, '+'),
-    h('button', { type: 'button', class: 'linkish', onclick: ev => { ev.stopPropagation(); view.replaceChildren(c); tools.hidden = true; wholeB.hidden = false; full = null; } }, 'חזרה לקטע'));
-  const wholeB = h('button', { class: 'linkish whole', type: 'button', onclick: ev => { ev.stopPropagation();       // in the card: the decision stays in reach
-    full = h('div', { class: 'wpwrap' }); full.append(wholePage(eid, m, page, rotate, box, item.kind, full)); view.replaceChildren(full); tools.hidden = false; wholeB.hidden = true; zoom = 1; } }, 'כל הדף');
-  return h('div', { class: 'ctx' }, view, tools,
+  return h('div', { class: 'ctx' }, h('div', { class: 'ctxview' }, c),
     box && !m.approx ? null : h('p', { class: 'nobox' }, !box ? `אין סימון מדויק: זה הדף של השאלה (דף ${page}).` : m.approx === 'mark' ? 'המקום בקירוב: הסימון של אותו שלב.' : m.approx === 'part' ? `המקום בקירוב: איפה שסעיף ${item.part} מתחיל.` : 'המקום בקירוב: תחילת השאלה בדף.'),
     h('div', { class: 'ctxbar' },
+      h('button', { class: 'linkish', type: 'button', onclick: ev => { ev.stopPropagation(); open(); } }, '🔍 הגדלה'),
       m.read ? readLine(m.read) : null,
       own ? h('p', { class: 'own' }, h('b', {}, 'למה: '), own) : null,
-      wholeB));
+      cardMenu({ eid, q, item, sel: m, refresh: route })));
 }
 /** "השאלה והמחוון לסעיף": the question as given and the rubric's part this is about, folded, loaded when opened */
 function contextOf(eid, q, part) {
@@ -177,6 +194,7 @@ const keyGo = fn => ({ tabindex: 0, onkeydown: ev => { if (ev.key === 'Enter' ||
 const selected = new Map();          // item → the student she clicked (the tools act on that student's paper)
 let onSelect = () => {};
 async function byQuestion(eid, q, itemId, root) {
+  arts.clear(); papersSeen.clear();
   const [ex, qs, f, sv] = await Promise.all([api.exam(eid), api.questions(eid), api.flow(eid, q), api.surveyState(eid, q).catch(() => null)]);
   const before = (sv?.card?.main || []).filter(i => i.q === q);       // "לפני שמתחילים": the class survey's open questions here
   const topic = qs.find(x => x.q === q)?.topic;
@@ -223,12 +241,13 @@ async function byQuestion(eid, q, itemId, root) {
   const side = h('aside', { class: 'side' }, originalQuestion(eid, q), h('h2', {}, `בשאלה ${q}, לפי סדר הפתרון`), map,
     h('p', { style: 'margin:0;font-size:14px;color:var(--ink-3)' }, 'טעות שחוזרת: אצל שני תלמידים או יותר. צריך אותך: הורדה גדולה, סימון שנוסף לבד, החלטה צהובה או כתב לא ברור. לפי המחוון: הורדה קטנה, עד 10%.'));
   const item = typeof cur === 'object' ? cur : null;
-  const selOf = () => item ? item.members.find(m => m.sid === selected.get(item.id)) || item.members[0] : null;
-  const ctx = () => ({ eid, q, item, sel: selOf(), refresh: route, rerender: () => { const t = toolsMenu(ctx()); tools.replaceWith(t); tools = t; } });
-  let tools = toolsMenu(ctx());
-  onSelect = sid => { if (!item) return; selected.set(item.id, sid); main.querySelectorAll('.crop').forEach(c => c.classList.toggle('sel', c.dataset.sid === sid)); ctx().rerender(); };
+  onSelect = sid => { if (!item) return; selected.set(item.id, sid); main.querySelectorAll('.crop').forEach(c => c.classList.toggle('sel', c.dataset.sid === sid)); };
   const qsNav = h('nav', { class: 'qs', 'aria-label': 'שאלות' }, qs.map(x => h('a', { href: `#/e/${encodeURIComponent(eid)}/q/${x.q}`, class: x.q === q ? 'on' : x.approved && x.approved === x.answered ? 'dn' : null }, String(x.q))));
-  root.replaceChildren(h('div', { class: 'app' }, bar([h('a', { href: `#/e/${encodeURIComponent(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, `שאלה ${q}${topic ? ' · ' + topic : ''}`)], qsNav), tools, main, side));
+  // the decision in its own column, beside the pages and never over them (BYQ3.md §4); the rubric's part on top of it
+  const dec = h('aside', { class: 'dec', 'aria-label': 'ההחלטה' });
+  const beside = main.querySelector('.qctx.beside'); if (beside) dec.append(beside);
+  const d = main.querySelector(':scope > .decide'); if (d) dec.append(d);
+  root.replaceChildren(h('div', { class: 'app byq3' }, bar([h('a', { href: `#/e/${encodeURIComponent(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, `שאלה ${q}${topic ? ' · ' + topic : ''}`)], qsNav), side, main, dec));
 }
 
 /* "לפני שמתחילים" (B11, PLAN.md §10): before the question is gone over, one question about the whole class at a time, with
@@ -269,7 +288,7 @@ function itemView(eid, q, it, f, next) {
   const selSid = selected.get(it.id) || it.members[0].sid;
   const evid = h('div', { class: 'evid' }, it.members.map(m => h('div', { class: `crop${m.sid === selSid ? ' sel' : ''}`, 'data-sid': m.sid, tabindex: '0', 'aria-label': `לבחור את ${m.name} (הכלים יפעלו על המבחן הזה)`, onclick: () => onSelect(m.sid), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(m.sid); } } },
     h('div', { class: 'ch' }, h('b', {}, m.name), h('span', {}, m.page ? `דף ${m.page}` : ''), m.amount != null && it.kind === 'deduct' ? h('span', { class: 'tag-p' }, `−${m.amount}% ?`) : null),
-    context(eid, m, it), m.state === 'approved' ? h('span', { class: 'was' }, 'המבחן הזה כבר אושר: שינוי יחכה לך כהצעה') : null,
+    context(eid, m, it, q), m.state === 'approved' ? h('span', { class: 'was' }, 'המבחן הזה כבר אושר: שינוי יחכה לך כהצעה') : null,
     m.pagesChanged ? h('span', { class: 'was changed' }, 'הדפים של המבחן השתנו. ', h('button', { class: 'linkish', onclick: ev => { ev.stopPropagation(); recheck(eid, m, route, true); } }, 'לבדוק מחדש')) : null)));
   if (many === 1) evid.style.gridTemplateColumns = 'minmax(0,1fr)';
   const decide = h('div', { class: 'decide' });

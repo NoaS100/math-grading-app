@@ -238,3 +238,43 @@ function whyDialog(s, q, sel) {
     !m?.why && !lost.length ? h('p', {}, 'לא נשמר נימוק לסימון הזה.') : null,
     h('p', { class: 'note' }, 'זה מה שנשמר כשהמבחן נבדק. אם משהו לא נכון: „משהו לא נכון בשאלה”, והשאלה תיבדק שוב.')]);
 }
+
+/* "⋯" on each page in by question (the owner, 31.12: no tools column there): only what belongs to this page and this student.
+   ctx as for toolsMenu, with sel the student of the card. */
+export function cardMenu(ctx) {
+  const { eid, q, item, sel } = ctx;
+  const pop = h('div', { class: 'cmenu', role: 'menu', hidden: true });
+  const close = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); };
+  const out = ev => { if (!wrap.contains(ev.target)) close(); };
+  const it = (label, run, on = true) => on ? h('button', { type: 'button', role: 'menuitem', onclick: ev => { ev.stopPropagation(); close(); run(); } }, label) : null;
+  const sec = label => h('span', { class: 'cm-sec' }, label);
+  const btn = h('button', { type: 'button', class: 'linkish cm-b', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `עוד פעולות על הדף של ${sel.name}`,
+    onclick: ev => { ev.stopPropagation(); if (!pop.hidden) return close(); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); addEventListener('pointerdown', out, true);
+      // over everything, beside the button: a card never clips it; down if there is room, else up
+      const r = btn.getBoundingClientRect(), hgt = Math.min(pop.scrollHeight, innerHeight * 0.7), down = innerHeight - r.bottom > hgt + 12;
+      Object.assign(pop.style, { position: 'fixed', top: `${down ? r.bottom + 6 : Math.max(8, r.top - hgt - 6)}px`, left: `${Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left))}px`, bottom: 'auto', right: 'auto' });
+      pop.querySelector('button')?.focus(); } }, '⋯');
+  pop.addEventListener('keydown', ev => { if (ev.key === 'Escape') { close(); btn.focus(); } });
+  const mark = item?.kind === 'deduct' && sel.k != null, pg = !!sel.page;
+  pop.append(...[
+    mark ? sec('הסימון הזה') : null,
+    it('לשנות את הטקסט בשוליים', () => textDialog(ctx), mark),
+    it('להזיז או לשנות את המלבן', () => moveEditor(ctx), mark),
+    it('למה ירדו כאן?', async () => whyDialog(await api.paper(eid, sel.sid), q, sel), mark),
+    sec('על הדף'),
+    it('+ הוספת הורדה', () => pageEditor(ctx, 'deduct'), pg),
+    it('הערה בשוליים, בלי הורדה', () => pageEditor(ctx, 'note'), pg),
+    it('להוריד מקום מהבדיקה', () => pageEditor(ctx, 'skip'), pg),
+    it('להוסיף מקום לבדיקה', () => pageEditor(ctx, 'only'), pg),
+    sec('הדפים'),
+    it('לסובב את הדף', () => rotateDialog(ctx), pg),
+    it('לשנות את סדר הדפים', () => orderDialog(ctx)),
+    it(`הדף הזה לא של ${sel.name}? להעביר`, () => moveDialog(ctx), pg),
+    it('הוספת דפים שחסרו', () => addDialog(ctx)),
+    sec(sel.name),
+    it(`שאלה ${q} מחוקה או לא להגשה? לא לבדוק אצל ${sel.name}`, () => dropDialog(ctx), q != null),
+    it(`לפתוח את כל המבחן של ${sel.name}`, () => { location.hash = `#/e/${encodeURIComponent(eid)}/s/${encodeURIComponent(sel.sid)}`; }),
+  ].filter(Boolean));
+  const wrap = h('span', { class: 'cm' }, btn, pop);
+  return wrap;
+}

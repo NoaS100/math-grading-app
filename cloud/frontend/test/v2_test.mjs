@@ -79,14 +79,14 @@ try {
     await p.click(ob);
     await p.screenshot({ path: path.join(OUT, `shared-${w}.png`), fullPage: w < 700 });
     // the tools: every tool listed, the ones not offered yet say so; they act on the student she selected
-    await p.click('.evid .crop >> nth=1');
+    await p.click('.evid .crop >> nth=1 >> .ch');
     is('the selected student is outlined', (await p.getAttribute('.evid .crop >> nth=1', 'class')).includes('sel'));
-    await p.click('.tools.closed button');
-    await p.waitForSelector('.tools.open');
-    is('the tools open on the right, the menu has the groups', (await p.locator('.tools.open details').count()) >= 7);
-    is('no tool says "בקרוב" any more', !(await p.textContent('.tools.open')).includes('בקרוב'));
-    is('selecting a student moves the tools to that paper', (await p.textContent('.tools details.ctx summary')).includes(NAMES[1]), await p.textContent('.tools details.ctx summary'));
-    await p.click('.tools .it:has-text("לשנות את הטקסט בשוליים")');
+    // the tools are on each page now (BYQ3.md §10): "⋯" on the card, only what belongs to this page and this student
+    const cm = async name => { await p.click('.crop.sel .cm-b'); await p.click(`.crop.sel .cmenu button:has-text("${name}")`); };
+    await p.click('.crop.sel .cm-b');
+    is('no tools column here; "⋯" on the page has the page\'s tools, for that student', !(await p.locator('.tools').count()) && (await p.textContent('.crop.sel .cmenu')).includes(`לפתוח את כל המבחן של ${NAMES[1]}`) && !(await p.textContent('.crop.sel .cmenu')).includes('בקרוב'));
+    await p.click('.crop.sel .cm-b');
+    await cm('לשנות את הטקסט בשוליים');
     await p.waitForSelector('dialog.dlg textarea');
     await p.fill('dialog.dlg textarea', 'טעות בחישוב: 2 · 3 = 6');
     await p.screenshot({ path: path.join(OUT, `tools-${w}.png`), fullPage: w < 700 });
@@ -94,16 +94,12 @@ try {
     await p.waitForSelector('dialog.dlg', { state: 'detached' });
     const s1 = await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`);
     is('the margin text is saved on that paper only', s1.results[6].marks.some(m => m.why === 'טעות בחישוב: 2 · 3 = 6'));
-    if (await p.isVisible('.tools.closed button')) await p.click('.tools.closed button');
-    if (!(await p.isVisible('.tools .it:has-text("למה ירדו כאן?")'))) await p.click('.tools details.ctx summary');
-    await p.click('.tools .it:has-text("למה ירדו כאן?")'); await p.waitForSelector('dialog.dlg');
+    await cm('למה ירדו כאן?'); await p.waitForSelector('dialog.dlg');
     is('"למה ירדו כאן?": what was kept for the mark', (await p.textContent('dialog.dlg')).includes('טעות בחישוב: 2 · 3 = 6'), await p.textContent('dialog.dlg'));
     await p.click('dialog.dlg .go button'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
     // "להזיז או לשנות את המלבן": drag the box; only where it sits changes
-    if (await p.isVisible('.tools.closed button')) await p.click('.tools.closed button');
-    if (!(await p.isVisible('.tools .it:has-text("להזיז או לשנות את המלבן")'))) await p.click('.tools details.ctx summary');
     const m0 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).results[6].marks.find(m => m.kind === 'deduct' && m.box);
-    await p.click('.tools .it:has-text("להזיז או לשנות את המלבן")'); await p.waitForSelector('dialog.dlg canvas.ed-page');
+    await cm('להזיז או לשנות את המלבן'); await p.waitForSelector('dialog.dlg canvas.ed-page');
     const cb = await p.locator('dialog.dlg canvas.ed-page').boundingBox(), sx = cb.width / 1000;
     const cx = cb.x + (m0.box[0] + m0.box[2]) / 2 * sx, cy = cb.y + (m0.box[1] + m0.box[3]) / 2 * sx;
     await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + 60 * sx, cy + 40 * sx, { steps: 4 }); await p.mouse.up();
@@ -112,15 +108,12 @@ try {
     const m1 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).results[6].marks.find(m => m.moved);
     is('the box moved; the deduction and the text did not', m1 && Math.abs(m1.box[0] - m0.box[0] - 60) <= 3 && Math.abs(m1.box[1] - m0.box[1] - 40) <= 3 && m1.amount === m0.amount && m1.why === m0.why,
       JSON.stringify([m0?.box, m1?.box]));
-    if (w < 700) await p.click('.tools.closed button');
-    await p.waitForSelector('.tools.open .it:has-text("להגדיל את הדף")');
-    await p.click('.tools .it:has-text("להגדיל את הדף")');
+    await p.click('.crop.sel canvas.asret');
     await p.waitForSelector('dialog.dlg .zv canvas'); await p.waitForFunction(() => document.querySelector('dialog.dlg .zv-pct').value.endsWith('%'));
-    is('the page opens large, in the viewer that zooms and moves', true);
+    is('a click on the page opens it large, as it will be returned, in the viewer that zooms and moves', true);
     await p.keyboard.press('Escape'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
-    if (w < 700) await p.click('.tools.closed button');
     // the page tools: turn the page, then check again (her press); put the pages in order; move a page to another student
-    await p.click('.tools .it:has-text("לסובב את הדף")');
+    await cm('לסובב את הדף');
     await p.click('dialog.dlg .ink');   // a quarter turn to the right
     await p.waitForSelector('.crop.sel .was.changed');
     is('turning a page changes no grade, and says to check again', (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.some(pg => pg.rotate === 90));
@@ -128,9 +121,7 @@ try {
     await p.click('dialog.dlg .ink');
     await p.waitForFunction(() => /הבדיקה הסתיימה/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
     is('Claude checked again', !(await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pagesChanged);
-    if (w < 700) await p.click('.tools.closed button');
-    await p.waitForSelector('.tools.open .it:has-text("לשנות את סדר הדפים")');
-    await p.click('.tools .it:has-text("לשנות את סדר הדפים")');
+    await cm('לשנות את סדר הדפים');
     await p.waitForSelector('dialog.dlg .thumbs-row figure >> nth=2');
     await p.click('dialog.dlg .thumbs-row figure >> nth=2');
     await p.click('dialog.dlg button:has-text("מוקדם יותר")', { timeout: 5000 }).catch(async e => { await p.screenshot({ path: path.join(OUT, 'fail.png') }); throw e; });
@@ -143,8 +134,7 @@ try {
     // a missing page as a PDF: drawn into pages in the browser, only the pages are sent
     if (LIBS) {
       const n0 = (await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).pages.length;
-      if (w < 700 || !(await p.locator('.tools.open').count())) await p.click('.tools.closed button');
-      await p.click('.tools .it:has-text("הוספת דפים שחסרו")');
+      await cm('הוספת דפים שחסרו');
       await p.setInputFiles('dialog.dlg input[type=file]', [{ name: 'missing.pdf', mimeType: 'application/pdf', buffer: await twoPagePdf() }]);
       await p.click('dialog.dlg .ink');
       await p.waitForSelector('dialog.dlg', { state: 'detached', timeout: 20000 });
@@ -154,10 +144,7 @@ try {
     // what Claude grades, and what she adds: an area not to grade, a deduction where she drew it, a question taken out and back
     const drag = async (x0, y0, x1, y1) => { const b = await p.locator('dialog.dlg canvas.ed-page').boundingBox();
       await p.mouse.move(b.x + b.width * x0, b.y + b.height * y0); await p.mouse.down(); await p.mouse.move(b.x + b.width * x1, b.y + b.height * y1, { steps: 4 }); await p.mouse.up(); };
-    const tool = async name => { if (w < 700 || !(await p.locator('.tools.open').count())) await p.click('.tools.closed button');
-      const it = p.locator(`.tools .it:has-text("${name}")`);
-      if (!(await it.isVisible())) await p.click(`.tools summary:has-text("להוסיף על הדף")`);
-      await it.click(); };
+    const tool = cm;
     await tool('להוריד מקום מהבדיקה');
     await p.waitForSelector('dialog.dlg canvas.ed-page');
     await drag(0.2, 0.1, 0.8, 0.3);
@@ -183,7 +170,6 @@ try {
     await p.waitForSelector('dialog.dlg', { state: 'detached' });
     is('and back, as it was', !!(await call('GET', `/api/v1/exams/${eid}/papers/${sids[1]}`)).results[6]);
     await p.waitForSelector('.decide .ink');
-    if (w >= 700) { await p.click('.tools .th button'); await p.waitForSelector('.tools.closed'); }
     const top = await p.$$eval('.amount button', bs => Math.max(...bs.map(b => parseFloat(b.textContent)).filter(Number.isFinite)));
     is('no button takes off more than the step is worth', top <= (await call('GET', `/api/v1/exams/${eid}/questions/6/flow`)).items.find(i => i.kind === 'deduct' && i.tier === 'shared').weight, String(top));
     await p.click('.amount button:has-text("אחר")'); await p.fill('.amount input.own-score', '10'); await p.press('.amount input.own-score', 'Enter'); await p.locator('.amount input.own-score').dispatchEvent('change');

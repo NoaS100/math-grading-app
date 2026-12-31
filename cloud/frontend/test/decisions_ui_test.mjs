@@ -46,11 +46,11 @@ try {
     await p.goto(`${base}/v2/#/e/${eid}/q/2/${items[0].id}`); await p.waitForSelector('.crop .ctx canvas');
     is('it shows the page, and says the place is approximate', /בקירוב/.test(await p.textContent('.crop .ctx')) && !/אין מיקום/.test(await p.textContent('main')));
     await p.screenshot({ path: path.join(OUT, `decision-${wd}.png`), fullPage: wd < 700 });
-    await p.click('.crop button:has-text("כל הדף")'); await p.waitForSelector('.crop .wpwrap canvas');
-    const w0 = await p.$eval('.crop .wpwrap canvas', c => c.getBoundingClientRect().width);
-    await p.click('.crop button[aria-label="להגדיל"]'); await p.waitForTimeout(100);
-    is('"כל הדף": + makes the page bigger', (await p.$eval('.crop .wpwrap canvas', c => c.getBoundingClientRect().width)) > w0 * 1.3);
-    await p.click('.crop button:has-text("חזרה לקטע")');
+    await p.click('.crop canvas.asret'); await p.waitForSelector('dialog.dlg .zv canvas'); await p.waitForTimeout(150);
+    const w0 = await p.$eval('dialog.dlg .zv canvas', c => c.getBoundingClientRect().width);
+    await p.click('dialog.dlg button[aria-label="להגדיל"]'); await p.waitForTimeout(300);
+    is('a click on the page: the whole page as it will be returned, and + makes it bigger', (await p.$eval('dialog.dlg .zv canvas', c => c.getBoundingClientRect().width)) > w0 * 1.2);
+    await p.keyboard.press('Escape'); await p.waitForSelector('dialog.dlg', { state: 'detached' });
     await p.click(`.decide .go button:has-text("ניקוד מלא")`);
     await p.waitForFunction(() => /נשמר/.test(document.getElementById('toast').textContent));
     const after = await call('GET', `/exams/${eid}/questions/2/flow`);

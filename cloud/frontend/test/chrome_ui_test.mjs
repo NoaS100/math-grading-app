@@ -43,7 +43,7 @@ const prep = (await call('POST', '/api/v1/exams', { title: 'מבחן בהכנה'
 // [hash, has its own menu in the line, has tools]
 const SCREENS = [['#/', false, false], ['#/exams', false, false], ['#/new', false, false], ['#/students', false, false], ['#/groups', false, false], ['#/rules', false, false],
   ['#/settings', false, false], ['#/usage', false, false], [`#/e/${eid}`, false, false], [`#/e/${eid}/grades`, false, false], [`#/e/${eid}/upload`, false, false],
-  [`#/e/${eid}/understood`, false, false], [`#/e/${eid}/s`, true, false], [`#/e/${eid}/s/${sids[0]}/pages`, true, true], [`#/e/${eid}/q/2`, true, true], ['#/privacy', false, false]];
+  [`#/e/${eid}/understood`, false, false], [`#/e/${eid}/s`, true, false], [`#/e/${eid}/s/${sids[0]}/pages`, true, true], [`#/e/${eid}/q/2`, true, false], ['#/privacy', false, false]];
 const browser = await chromium.launch();
 try {
   for (const [label, opts] of [['her Mac', { viewport: { width: 1920, height: 913 } }], ['a phone, dark', { viewport: { width: 390, height: 844 }, colorScheme: 'dark', isMobile: true, hasTouch: true }]]) {
