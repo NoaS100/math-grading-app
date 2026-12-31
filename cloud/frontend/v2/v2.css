@@ -1002,9 +1002,14 @@ details.more p{margin:8px 0 0;color:var(--ink-2)}
 .where .phase a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 /* the home page: each exam's buttons, and the trash */
 .hrow .acts{display:flex;gap:8px;align-items:center;justify-content:flex-end}
-.hrow .del{width:44px;height:44px;padding:0;display:inline-grid;place-items:center;border-radius:50%;flex:none}
+.hrow .acts .btnlink{min-height:40px;padding:0 18px;border:0;border-radius:var(--r-pill);background:var(--acc-tint);color:var(--acc);font:700 16px var(--f-body);display:inline-flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap;transition:background .15s}
+.hrow .acts .btnlink::after{content:"←";font-weight:400}
+.hrow .acts .btnlink:hover{background:var(--acc-soft)}
+.hrow .del{width:40px;height:40px;min-height:0;padding:0;display:inline-grid;place-items:center;border-radius:50%;border:0;background:transparent;color:var(--ink-3);flex:none;transition:background .15s,color .15s}
 .hrow .del .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.hrow .del:hover{color:var(--chrome-red,#b42318);border-color:currentColor}
+.hrow .del:hover{color:var(--red);background:var(--red-tint)}
+.hrow .acts .btnlink:focus-visible,.hrow .del:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.hrow .acts .btnlink,.hrow .del{transition:none}}
 
 .needwhy.open{border-inline-start-color:#c99700}
 .needwhy.open .nwrow{grid-template-columns:1fr auto}
