@@ -259,3 +259,17 @@
 - The queue folds what she went over in each tier into one line, "✓ עברת על N", and opens it on a click. The open item always shows.
 - The margin stays as written unless she chooses. The deduction is already marked on every paper, so the decision only confirms the amount. The box opens with "לכתוב משפט אחד לכולם", so that everyone gets the same explanation, and "בלי: להשאיר כמו שכתוב" closes it again. It opens by itself only when some student has no reason yet.
 - Under the box, "כך זה יודפס:" shows the math set (x^2 raised).
+
+## 16. Phase 3, step 0: "השאלה במבט אחד" (built, 1.1)
+
+- **The first time she opens a question** that has something in it, the question opens on this card. It shows:
+  - the question: cut from the questionnaire with its drawing, or as it was read from the rubric, with a line that says so;
+  - the answers in brief;
+  - one card per part with its worth, and its steps and expected mistakes from the rubric;
+  - the rubric's own opening line, which is where a choice between parts is written;
+  - "מה יש בשאלה הזו" and "הסדר", in the decision column, with "להתחיל ←".
+- **After "להתחיל"** it is marked as seen, on her computer (localStorage `bodeket.glance`), and does not come first again.
+- **From anywhere in the question:** it is the first line of the list (✓ once seen), the button "השאלה במבט אחד" on the top line, or the Q key (by the key's place, so it works on a Hebrew keyboard too, and not while she types). There it opens in a window.
+- **On the phone:** the card is the page itself, with no top-line button and no Q.
+- **Not yet:** the question's share of the whole exam ("25% מהמבחן"). The server does not know it per question.
+- The code is in `cloud/frontend/v2/glance.js`, and `questionPic` is in `original.js`.

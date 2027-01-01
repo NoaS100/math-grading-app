@@ -41,7 +41,24 @@ try {
     const ctx = await browser.newContext(opts), p = await ctx.newPage(), wd = opts.viewport.width;
     const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await p.addInitScript(() => sessionStorage.setItem('bodeket.token', 'tok-a'));
+    // step 0: opening the question shows "השאלה במבט אחד" first, once
+    await p.goto(`${base}/v2/#/e/${eid}/q/${q}`); await p.waitForSelector('.glance .gl-r .pc');
+    is('opening the question: "השאלה במבט אחד", with the question, each part and its worth, what waits and the order',
+      !!(await p.$('.glance .gl-q .qtext, .glance .gl-q canvas')) && (await p.$$('.glance .gl-r .pc .w')).length > 0 && /טעות אחת שחוזרת|טעויות שחוזרות/.test(await p.textContent('.gl-what')) && (await p.$$('.gl-what .gl-order li')).length >= 2, await p.textContent('.gl-what'));
+    await p.screenshot({ path: path.join(OUT, `byq3-glance-${wd}.png`), fullPage: wd < 700 });
+    await p.click('.gl-what .ink'); await p.waitForSelector('.byq3 .crop');
+    is('"להתחיל": on to the first that waits, and the card is ✓ in the list', !(await p.$('main .glance')) && !!(await p.$('.map li.gl.dn')));
+    await p.goto(`${base}/v2/#/e/${eid}/q/${q}`); await p.waitForSelector('.byq3 .crop');
+    is('… and it does not come first again', !(await p.$('main .glance')));
     await p.goto(`${base}/v2/#/e/${eid}/q/${q}/${item.id}`); await p.waitForSelector('.byq3 .crop canvas.asret');
+    if (wd > 700) {
+      await p.keyboard.press('q'); await p.waitForSelector('dialog.gl-dlg .glance .gl-r .pc');
+      is('the Q key opens it in a window, anywhere in the question', true);
+      await p.screenshot({ path: path.join(OUT, `byq3-glance-dlg-${wd}.png`) });
+      await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('dialog.gl-dlg'));
+      await p.click('.bar .glb'); await p.waitForSelector('dialog.gl-dlg'); is('… and the button on the top line', true);
+      await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('dialog.gl-dlg'));
+    }
     await p.waitForFunction(() => document.querySelectorAll('.byq3 .who .r').length === 3);
     is('three columns, the decision in its own, never over the pages; no tools column', !!(await p.$('.byq3 > .side')) && !!(await p.$('.byq3 > .dec .decide')) && !(await p.$('.tools')));
     is('"מה יקרה": each student, the question\'s grade; as graded, the exam grade does not move', await p.$$eval('.who .r', rs => rs.every(r => /ציון השאלה/.test(r.textContent) && !r.querySelector('.g s'))), await p.textContent('.who'));

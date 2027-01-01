@@ -64,7 +64,7 @@ node cloud/frontend/test/cheer_ui_test.mjs                                  # th
 node cloud/frontend/test/chrome_ui_test.mjs                                 # every screen's top line: בודקת → דף הבית, the menu, דיווח על תקלה, tools only where there are tools (Playwright)
 node cloud/frontend/test/working_ui_test.mjs                                # "עכשיו:" while the rubric is read and the class is graded, with a slow fake Claude (Playwright)
 node cloud/frontend/test/decisions_ui_test.mjs                              # by question: a yellow decision with no place, her own score, a hard-to-read line and her reading (Playwright)
-node cloud/frontend/test/byq3_ui_test.mjs                                  # by question, round 3: the page as returned, the decision beside it, a student taken out, the margin text, "מה יקרה" (Playwright)
+node cloud/frontend/test/byq3_ui_test.mjs                                  # by question, round 3: "השאלה במבט אחד", the page as returned, the decision beside it, a student taken out, the margin text, "מה יקרה", the folded list (Playwright)
 AXE=<axe.min.js> node cloud/frontend/test/crawl.mjs <outdir>                # every /v2/ screen and link: errors, failed requests, overflow, and with AXE accessibility (a map, not a test)
 LIBS=<node_modules with pdfjs-dist@3.11.174 pdf-lib@1.17.1 jszip@3.10.1> node cloud/frontend/test/app_bridge_test.mjs   # the real app on the backend (needs private/kit)
 LIBS=<same> node cloud/frontend/test/batch_bridge_test.mjs   # the batch button: the same grades as the regular run

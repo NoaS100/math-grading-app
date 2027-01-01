@@ -1196,3 +1196,33 @@ main>*,.app>.side>*,.app>.dec>*,.dlg .dlg-body>*{direction:rtl}
 .byq3 .dsec .linkb:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .byq3 .dsec [hidden]{display:none!important}
 .byq3 .mpv{margin:0;color:var(--red);font:600 15px/1.5 var(--f-body)}.byq3 .mpv small{color:var(--ink-3);font-weight:500}
+/* "השאלה במבט אחד" (BYQ3.md §9, step 0): the question, the solution and rubric per part, what waits and in what order */
+.glance{display:grid;gap:18px}
+.glance h3{margin:0 0 8px;font:800 17px/1.3 var(--f-body);color:var(--ink)}
+.glance h3 .w{font-weight:500;color:var(--ink-3);font-size:14px}
+.glance .gl-q,.glance .gl-r{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px;min-width:0}
+.glance .gl-q .orig-img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.glance .gl-q .src{font-size:13px;color:var(--ink-3)}
+.glance .gl-q .qtext p{margin:0 0 6px;line-height:1.6}.glance .gl-q .qtext p.pl{padding-inline-start:14px}
+.glance .gl-ans{margin:0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;line-height:1.6}
+.glance .gl-ans .k{font-size:13px;font-weight:700;color:var(--ink-3);background:var(--paper-2,var(--line));border-radius:6px;padding:1px 8px}
+.glance .pcs{display:grid;gap:10px}
+.gl-what{display:grid;gap:8px}
+.gl-what p{margin:0;line-height:1.55}
+.gl-what .gl-order{margin:0;padding-inline-start:22px;display:grid;gap:4px;line-height:1.5}
+.gl-what .gl-key{color:var(--ink-3);font-size:13px}
+.gl-what kbd{font:700 12px var(--f-body);border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:5px;padding:0 6px;background:var(--surface)}
+.bar .glb{all:unset;cursor:pointer;color:#fff;border:1.5px solid rgba(255,255,255,.45);border-radius:999px;padding:5px 14px;font:700 14px var(--f-body);white-space:nowrap}
+.bar .glb:hover{background:rgba(255,255,255,.1)}.bar .glb:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dlg.gl-dlg{width:min(1100px,94vw)}
+.glance.in-dlg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.glance.in-dlg>.glance{display:contents}
+.glance.in-dlg .gl-what{grid-column:1/-1}
+@media (min-width:1400px){.byq3 main .glance{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.byq3 main .glance>.what{grid-column:1/-1}}
+@media (max-width:900px){.glance.in-dlg{grid-template-columns:1fr}.bar .glb{padding:4px 10px;font-size:13px}}
+@media (max-width:600px){.bar .glb{display:none}}
+.gl-what h3{margin:0}.gl-what h3+p,.gl-what h3+ol{margin-top:-2px}.gl-what ol+*{margin-top:6px}
+.gl-what .gl-order+h3,.gl-what p+h3{margin-top:10px}
+.byq3 .dec .gl-dec{gap:6px}
+@media (max-width:600px){.gl-what .gl-key{display:none}}
+.glance .gl-q,.glance .gl-r{align-content:start}

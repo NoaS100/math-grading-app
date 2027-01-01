@@ -47,7 +47,7 @@ try {
     const q = card.main[0].q;
     await p.reload(); await p.waitForSelector('.ex2');
     is('the exam page says what waits before starting', (await p.textContent('.side')).includes('על הכיתה'));
-    await p.goto(`${base}/v2/#/e/${eid}/q/${q}`); await p.waitForSelector('.kind:has-text("לפני שמתחילים")');
+    await p.goto(`${base}/v2/#/e/${eid}/q/${q}`); await p.waitForSelector('.gl-what .ink'); await p.click('.gl-what .ink'); await p.waitForSelector('.kind:has-text("לפני שמתחילים")');
     is('the question opens with "לפני שמתחילים"', (await p.textContent('.where')).includes('לפני שמתחילים') && (await p.locator('.before-opts .opt').count()) >= 1);
     await p.waitForTimeout(500);
     await p.screenshot({ path: path.join(OUT, `before-${w}.png`), fullPage: w < 700 });

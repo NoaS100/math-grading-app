@@ -12,6 +12,7 @@ import { recheck, cardMenu } from './tools.js';
 import { moveEditor } from './editor.js';
 import { zoomView } from './zoomview.js';
 import { originalQuestion } from './original.js';
+import { glanceCard, glanceSeen, markGlanced } from './glance.js';
 import { byStudent, askReasons } from './bys.js';
 import { policyPage, topNav } from './policy.js';
 import { homePage } from './home.js';
@@ -32,6 +33,9 @@ const el = document.getElementById('root');
 /* each route draws through its own view: a screen still loading when she has moved on (or a re-render it started then) never
  * covers the newer one. Every screen draws with root.replaceChildren only. */
 let seq = 0;
+let glanceNow = null;                 // the Q key: "השאלה במבט אחד" from anywhere in a question
+addEventListener('keydown', e => { if (e.code !== 'KeyQ' || e.ctrlKey || e.metaKey || e.altKey || !glanceNow) return;
+  if (e.target.closest?.('input,textarea,select,[contenteditable=""],[contenteditable="true"]')) return; e.preventDefault(); glanceNow(); });
 const view = n => ({ replaceChildren: (...x) => { if (n === seq) el.replaceChildren(...x); } });
 let root = el;
 const TIER = { shared: 'טעויות שחוזרות', her: 'צריך את ההחלטה שלך', rubric: 'לפי המחוון' };
@@ -157,6 +161,7 @@ function contextOf(eid, q, part) {
 
 /* ------------------------------------------------------------ routing */
 async function route() {
+  glanceNow = null;
   const v = root = view(++seq);
   const [first, eid, kind, q, item, n] = (location.hash.replace(/^#\/?/, '').split('#')[0] || '').split('/').map(decodeURIComponent);
   if (LEGAL[first]) return legalPage(v, first);          // open before sign-in too
@@ -207,7 +212,9 @@ async function byQuestion(eid, q, itemId, root) {
   const topic = qs.find(x => x.q === q)?.topic;
   const open = f.items.filter(i => !i.done), rubric = f.items.filter(i => i.tier === 'rubric');
   // what to show: the item asked for, else the first that waits (shared, then her), then the rubric list, then the end
-  let cur = (itemId == null || itemId === 'before') && before.length && !skipped.has(`${eid}/${q}`) ? 'before' : itemId === 'rubric' ? 'rubric' : itemId === 'end' ? 'end' : f.items.find(i => i.id === itemId)
+  const answered = qs.find(x => x.q === q)?.answered ?? null;
+  // "השאלה במבט אחד" first, the first time she opens the question with something in it (BYQ3.md §9, step 0)
+  let cur = itemId === 'glance' || (itemId == null && (open.length || before.length) && !glanceSeen(eid, q)) ? 'glance' : (itemId == null || itemId === 'before') && before.length && !skipped.has(`${eid}/${q}`) ? 'before' : itemId === 'rubric' ? 'rubric' : itemId === 'end' ? 'end' : f.items.find(i => i.id === itemId)
     || open.find(i => i.tier !== 'rubric') || (rubric.some(i => !i.done) ? 'rubric' : 'end');
   if (!f.items.length && !before.length && itemId == null) {  // nothing at all in this question: on to the next that needs her
     const nq = await nextWithWork(eid, qs, q);
@@ -215,7 +222,7 @@ async function byQuestion(eid, q, itemId, root) {
   }
   const go = id => { location.hash = `#/e/${encodeURIComponent(eid)}/q/${q}${id ? '/' + id : ''}`; };
   const next = () => { const t = `#/e/${encodeURIComponent(eid)}/q/${q}`; if (location.hash === t) route(); else location.hash = t; };
-  const phaseOf = c => c === 'before' ? 'before' : c === 'rubric' ? 'rubric' : c === 'end' ? 'end' : c.tier;
+  const phaseOf = c => c === 'glance' ? 'glance' : c === 'before' ? 'before' : c === 'rubric' ? 'rubric' : c === 'end' ? 'end' : c.tier;
   const ph = phaseOf(cur);
   const n = t => f.items.filter(i => i.tier === t), left = t => n(t).filter(i => !i.done).length;
   const phase = (t, label) => {
@@ -224,18 +231,22 @@ async function byQuestion(eid, q, itemId, root) {
     return h('span', { class: on ? 'on' : dn ? 'dn' : null }, dn ? '✓ ' : '', label, all ? ` · ${on && t !== 'rubric' ? `${Math.min(d + 1, all)} מתוך ${all}` : all}` : ' · אין');
   };
   const answeredHere = sv?.card?.questions?.includes(q) ? (sv.card.answered || 0) : 0;
-  const where = h('div', { class: 'where' }, h('span', { class: 'phase' }, before.length || answeredHere ? h('span', { class: ph === 'before' ? 'on' : 'dn' }, ph === 'before' ? `לפני שמתחילים · ${before.length}` : '✓ לפני שמתחילים') : null, phase('shared', TIER.shared), phase('her', 'צריך אותך'), phase('rubric', TIER.rubric),
+  const where = h('div', { class: 'where' }, h('span', { class: 'phase' }, h('span', { class: ph === 'glance' ? 'on' : 'dn' }, ph === 'glance' ? 'במבט אחד' : '✓ במבט אחד'), before.length || answeredHere ? h('span', { class: ph === 'before' ? 'on' : ph === 'glance' ? null : 'dn' }, ph === 'before' || ph === 'glance' ? `לפני שמתחילים · ${before.length}` : '✓ לפני שמתחילים') : null, phase('shared', TIER.shared), phase('her', 'צריך אותך'), phase('rubric', TIER.rubric),
     h('span', { class: ph === 'end' ? 'on' : null }, 'סוף השאלה')),
     typeof cur === 'object' ? h('span', {}, cur.tier === 'shared' ? `סעיף ${cur.part}` : `${cur.members[0].name} · סעיף ${cur.part}`) : null);
 
-  const main = h('main', {}, where, h('div', { class: 'orig-phone' }, originalQuestion(eid, q)));   // on the phone the narrow column is hidden
-  if (cur === 'before') main.append(...beforeView(eid, q, before, sv.card, next));
+  const main = h('main', {}, where, cur === 'glance' ? null : h('div', { class: 'orig-phone' }, originalQuestion(eid, q)));   // the glance has the question itself   // on the phone the narrow column is hidden
+  if (cur === 'glance') { const g = glanceCard(eid, q, { f, before: before.length, answered, start: () => { markGlanced(eid, q); next(); } });
+    main.append(g.card, h('div', { class: 'decide gl-dec' }, g.what)); }
+  else if (cur === 'before') main.append(...beforeView(eid, q, before, sv.card, next));
   else if (typeof cur === 'object') main.append(...itemView(eid, q, cur, f, next));
   else if (cur === 'rubric') main.append(...rubricView(eid, q, rubric, next));
   else main.append(...endView(eid, q, f, qs, go, await nextWithWork(eid, qs, q)).filter(Boolean));   // the next question with something open
 
   // the question's map, in the order of the solution, in the three tiers
   const map = h('ol', { class: 'map' });
+  map.append(h('li', { class: `ind gl${cur === 'glance' ? ' now' : glanceSeen(eid, q) ? ' dn' : ''}`, onclick: () => go('glance'), ...keyGo(() => go('glance')), 'aria-current': cur === 'glance' ? 'step' : null },
+    h('span', { class: 'd', 'aria-hidden': 'true' }, cur !== 'glance' && glanceSeen(eid, q) ? '✓' : ''), h('b', {}, 'השאלה במבט אחד'), h('small', {}, 'מה נשאל, הפתרון, כמה כל סעיף שווה')));
   for (const t of ['shared', 'her', 'rubric']) {
     const its = n(t); map.append(h('li', { class: 'pt' }, TIER[t]));
     if (!its.length) { map.append(h('li', { class: 'ind' }, h('span', { class: 'd' }), h('b', {}, 'אין'), h('small', {}, t === 'shared' ? 'אף טעות לא חזרה אצל שני תלמידים' : 'אין כאן כלום'))); continue; }
@@ -261,7 +272,11 @@ async function byQuestion(eid, q, itemId, root) {
   const dec = h('aside', { class: 'dec', 'aria-label': 'ההחלטה' });
   const beside = main.querySelector('.qctx.beside'); if (beside) dec.append(beside);
   const d = main.querySelector(':scope > .decide'); if (d) dec.append(d);
-  const app = h('div', { class: 'app byq3' }, bar([h('a', { href: `#/e/${encodeURIComponent(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, `שאלה ${q}${topic ? ' · ' + topic : ''}`)], qsNav), side, main, dec);
+  const gBtn = h('button', { class: 'glb', 'aria-keyshortcuts': 'Q', onclick: () => showGlance() }, 'השאלה במבט אחד');
+  const showGlance = () => { if (cur === 'glance' || document.querySelector('dialog.dlg[open]')) return; const g = glanceCard(eid, q, { f, before: before.length, answered, heading: false });
+    dialog(`שאלה ${q} במבט אחד`, h('div', { class: 'glance in-dlg' }, g.card, g.what)).classList.add('gl-dlg'); };
+  glanceNow = showGlance;
+  const app = h('div', { class: 'app byq3' }, bar([h('a', { href: `#/e/${encodeURIComponent(eid)}` }, `${ex.title} · ${ex.cls || ''}`), ' › ', h('b', {}, `שאלה ${q}${topic ? ' · ' + topic : ''}`)], [qsNav, gBtn]), side, main, dec);
   colGrips(app);
   root.replaceChildren(app);
 }

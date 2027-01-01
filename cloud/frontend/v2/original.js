@@ -12,6 +12,17 @@ const isOpen = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch
 const qnCache = new Map();
 const qnPage = (eid, n) => { const k = `${eid}/${n}`; if (!qnCache.has(k)) qnCache.set(k, api.qnPage(eid, n).then(b => createImageBitmap(b)).catch(e => { qnCache.delete(k); throw e; })); return qnCache.get(k); };
 
+/** the question cut from the questionnaire's page, with its drawing (a canvas, drawn when the page arrives) */
+export function questionPic(eid, q, o) {
+  const c = h('canvas', { class: 'orig-img', role: 'img', 'aria-label': `שאלה ${q} מתוך השאלון, עמוד ${o.page}` });
+  c.ready = qnPage(eid, o.page).then(bm => {
+    const k = bm.width / 1000, [x0, y0, x1, y1] = o.box, pad = 14;
+    const sx = Math.max(0, (x0 - pad) * k), sy = Math.max(0, (y0 - pad) * k), sw = Math.min(bm.width - sx, (x1 - x0 + 2 * pad) * k), sh = Math.min(bm.height - sy, (y1 - y0 + 2 * pad) * k);
+    c.width = Math.round(sw); c.height = Math.round(sh); c.getContext('2d').drawImage(bm, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  }).catch(() => c.replaceWith(h('p', {}, 'העמוד לא נטען.')));
+  return c;
+}
+
 export function originalQuestion(eid, q, onChange) {
   const box = h('div', { class: 'origwrap' });
   const draw = async () => {
@@ -24,12 +35,7 @@ export function originalQuestion(eid, q, onChange) {
     let o; try { o = await api.original(eid, q); } catch { return box.replaceChildren(btn, h('div', { class: 'orig' }, 'לא הצלחתי לטעון את השאלה.')); }
     const card = h('div', { class: 'orig' }, h('h2', { class: 'oh' }, `שאלה ${q}`));
     if (o.page) {
-      const c = h('canvas', { class: 'orig-img', role: 'img', 'aria-label': `שאלה ${q} מתוך השאלון, עמוד ${o.page}` });
-      qnPage(eid, o.page).then(bm => {
-        const k = bm.width / 1000, [x0, y0, x1, y1] = o.box, pad = 14;
-        const sx = Math.max(0, (x0 - pad) * k), sy = Math.max(0, (y0 - pad) * k), sw = Math.min(bm.width - sx, (x1 - x0 + 2 * pad) * k), sh = Math.min(bm.height - sy, (y1 - y0 + 2 * pad) * k);
-        c.width = Math.round(sw); c.height = Math.round(sh); c.getContext('2d').drawImage(bm, sx, sy, sw, sh, 0, 0, c.width, c.height);
-      }).catch(() => c.replaceWith(h('p', {}, 'העמוד לא נטען.')));
+      const c = questionPic(eid, q, o);
       card.append(c, h('span', { class: 'src' }, `מתוך השאלון שהעלית, עמוד ${o.page}`));
     } else {
       if (o.statement) card.append(h('div', { class: 'stmt' }, ...(G ? statementLines(G, o.statement) : [o.statement])), h('span', { class: 'src' }, 'כך נקראה השאלה מהמחוון. זה לא השאלון עצמו.'));

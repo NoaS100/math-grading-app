@@ -61,7 +61,10 @@ try {
     await p.waitForSelector('.qs2 .qc', { timeout: 8000 }).catch(async e => { console.log('page:', (await p.content()).slice(0, 800), errors); throw e; });
     is('the exam page: the next step, the questions, and by student', (await p.locator('.next .ink').count()) === 1 && (await p.locator('.qs2 .qc').count()) === 3 && (await p.locator('.row2').count()) === 1);
     await p.click('.qs2 .qc >> nth=2');
-    await p.waitForSelector('.decide .ink');
+    await p.waitForSelector('.glance .gl-r .pc');
+    is('opening a question: "השאלה במבט אחד" first, the question, the parts and what waits', (await p.textContent('.where .phase .on')).includes('במבט אחד') && /מחכים לך/.test(await p.textContent('.gl-what')), await p.textContent('.gl-what'));
+    await p.click('.gl-what .ink');
+    await p.waitForSelector('.decide .ink:not(:has-text("להתחיל"))');
     is('the first item is the shared mistake', (await p.textContent('.where .phase .on')).includes('טעויות שחוזרות'), await p.textContent('.where'));
     is('one crop per student', (await p.locator('.evid .crop').count()) === 3);
     await p.waitForFunction(() => [...document.querySelectorAll('.evid canvas')].every(c => c.width > 0));
